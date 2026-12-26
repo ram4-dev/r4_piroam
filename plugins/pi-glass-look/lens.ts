@@ -13,7 +13,10 @@ export type Lens = {
 	readonly bend: number;
 	/** How much the middle is frosted, in px. */
 	readonly frost: number;
-	/** How much of the middle's frost and tint there is at the very edge, 0 to 1: less is a clearer rim. */
+	/**
+	 * How much of the middle's frost and color there is at the very edge, 0 to 1: less is a clearer rim. It is the first
+	 * glass's: `--glass-through` turns it with the rest.
+	 */
 	readonly veil: number;
 };
 
@@ -103,11 +106,15 @@ function draw(w: number, h: number, { radius, bezel, veil }: Lens): { readonly m
 	return { map: drawn, middle: canvas.toDataURL("image/png") };
 }
 
+/** Whose color a piece is of: a menu's and the field's, or a window's (`pieces.module.css`). */
+export type Tint = "menu" | "window";
+
 /**
- * The filter's markup. The tint is the page's (`--glass-tint`), so it follows the theme by itself. After each blur the
- * color keeps and the alpha goes back to whole: past the piece's edge there is nothing, and it would darken the rim.
+ * The filter's markup. The color over what is behind is the look's own for that piece (`--glass-face`), so it follows the
+ * theme by itself. After each blur the color keeps and the alpha goes back to whole: past the piece's edge there is
+ * nothing, and it would darken the rim.
  */
-export function lensFilter(id: string, width: number, height: number, lens: Lens): string {
+export function lensFilter(id: string, width: number, height: number, lens: Lens, tint: Tint): string {
 	const w = Math.max(2, Math.round(width));
 	const h = Math.max(2, Math.round(height));
 	const { map, middle } = draw(w, h, lens);
@@ -122,8 +129,8 @@ export function lensFilter(id: string, width: number, height: number, lens: Lens
 <feColorMatrix in="map" values="0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 ${whole}" result="light"/>
 <feComposite in="bent" in2="light" operator="arithmetic" k1="${GATHER}" k2="1" k3="${SHINE}" k4="0" result="rim"/>
 <feGaussianBlur in="SourceGraphic" stdDeviation="${lens.frost}"/>
-<feColorMatrix values="1.4 -0.36 -0.04 0 0 -0.15 1.2 -0.05 0 0 -0.15 -0.36 1.51 0 0 ${whole}" result="frost"/>
-<feFlood data-glass-tint="" result="tint"/>
+<feColorMatrix values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 ${whole}" result="frost"/>
+<feFlood data-glass-tint="${tint}" result="tint"/>
 <feMerge><feMergeNode in="frost"/><feMergeNode in="tint"/></feMerge>
 <feComposite in2="middle" operator="in" result="body"/>
 <feMerge><feMergeNode in="rim"/><feMergeNode in="body"/></feMerge>
