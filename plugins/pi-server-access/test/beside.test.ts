@@ -101,7 +101,10 @@ it("Balancer opens where it did, and what it opens is born without it", async ()
 		) as never as Say;
 	// Without its brake: how busy or full this machine is now is not what is tested.
 	await w.as(w.owner, async (ctx) =>
-		(await balancer(w.pi, "edit", ctx)).setMachine!({ machine: shop, rule: { receives: "on", brake: false, minRamGb: null, maxSessions: null } }, ctx),
+		(await balancer(w.pi, "edit", ctx)).setMachine!(
+			{ machine: shop, rule: { receives: "on", brake: false, minRamGb: null, maxSessions: null } },
+			ctx,
+		),
 	);
 	const answer = await w.as(agentOf(asker), async (ctx) =>
 		(await balancer(asker, "use", ctx)).open!({ workspace: place, name: "Placed" }, ctx),
