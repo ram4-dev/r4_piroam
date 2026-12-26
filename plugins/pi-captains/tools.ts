@@ -23,7 +23,7 @@ import { answered, defineTool, getThingWith, type HarnessTool } from "@earendil-
 import { CrewRow, type LogbookId, LogbookKind, PLACE_ASKED, TEXT_MAX } from "./contract.ts";
 import { GithubStatus, IssueAnswer, IssueRef, NOTICE, Repo } from "./github-contract.ts";
 import { IssueLists, issueLists } from "./issue-lists.ts";
-import { Attend, Attended, OwedPast, OwedShown } from "./owed-contract.ts";
+import { Attended, AttendReview, OwedPast, OwedShown } from "./owed-contract.ts";
 import { ROOM_ASKED, StartedOrWaits, WaitingId, Waitings } from "./waiting-contract.ts";
 
 const DONE = obj({ done: lit(true) });
@@ -103,7 +103,8 @@ export function captainTools(
 			scope: "main",
 			description:
 				"Lists your flock's sessions now, each with its state, role, machine and the start of its newest report. " +
-				"`lastEntryAt`: when anything new last came of it (ms); a long command shows nothing until it ends.",
+				"`lastEntryAt`: when anything new last came of it (ms); a long command shows nothing until it ends. `pending`: why a quiet " +
+				"one is not free: `review` (by `on`), `session` (waits for `on`), `date`, `owner`, `open` (you haven't seen to its report).",
 			parameters: obj({}),
 			structuredOutputSchema: arr(CrewRow),
 			replay: "safe",
@@ -115,11 +116,13 @@ export function captainTools(
 			scope: "main",
 			description:
 				`Sends a flock session (${FROM}) more work or an answer. It waits for a run under way to end, or goes into it ` +
-				'with `steer: "now"`.',
+				'with `steer: "now"`. `reviews`: the session of your flock whose work this one is to review; its owner sees it as ' +
+				"in review, by whom, until this one ends, and its report is set aside until then.",
 			parameters: obj({
 				session: SessionId,
 				message: str({ min: 1, max: TEXT_MAX }),
 				steer: opt(oneOf("now", "after")),
+				reviews: opt(SessionId),
 			}),
 			structuredOutputSchema: DONE,
 			execute: async (args, api, context) => {
@@ -165,10 +168,10 @@ export function captainTools(
 			description:
 				"Says in your logbook what became of reports of your flock; nothing goes to their sessions. For each: `session`, whose " +
 				"newest report it is; `state`: `done`, or what it waits for: `owner` (your owner sees it, and it isn't sent to you " +
-				"again), `session` (comes back when session `on` of your flock ends, or if it isn't at work), `date` (comes back at " +
+				"again), `session` (comes back when session `on` of your flock ends, or if it isn't at work; `review: true` when that one reviews its work), `date` (comes back at " +
 				"`until`, ISO 8601 with its offset); `note`: in a few words, what you did or wait for, which your owner reads. A " +
 				"report whose session you told something or released since you had it needs none. Answers, for each, `ok`, or `why` not.",
-			parameters: obj({ reports: arr(Attend, { min: 1, max: 100 }) }),
+			parameters: obj({ reports: arr(AttendReview, { min: 1, max: 100 }) }),
 			structuredOutputSchema: arr(Attended),
 			execute: async (args, _api, context) =>
 				answered(await chord(async (ctx) => [...(await (await open(ctx)).attend(args, ctx))], context)),

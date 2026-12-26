@@ -119,7 +119,7 @@ it("goes on from 0.15.0, back to it, and on again", { skip: hasCommit(OLD) ? fal
 			{ principal: { kind: "worker", session: captain } },
 		);
 		assert.deepEqual(
-			listed.map((row) => "lastEntryAt" in row),
+			listed.map((row) => "lastEntryAt" in row || "pending" in row),
 			[false, false],
 		);
 		// Sessions still on the older code report as they did.

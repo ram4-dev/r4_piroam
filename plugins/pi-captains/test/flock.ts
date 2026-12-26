@@ -1,5 +1,5 @@
 // A flock with a session in each state, for the browser tests of its sheep: in the panel's tab and in the sidebar.
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, type SessionId } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { callAnswer, ids, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
 import type { CrewRole } from "../contract.ts";
@@ -22,6 +22,9 @@ type Made = {
 	role?: CrewRole;
 	issue?: string;
 	stop?: true;
+	/** What its collie says of its report; left out: that it is done. `with`: the one it waits for. */
+	left?: "review" | "session" | "open";
+	with?: string;
 	sheep: string;
 	says: RegExp;
 };
@@ -51,6 +54,18 @@ export const FLOCK: readonly Made[] = [
 		script: ["Los textos están listos: 3 títulos y 12 descripciones, revisados con la guía de estilo de la tienda."],
 		...{ sheep: "pastando", says: /^(Libre|Free) / },
 	},
+	{
+		...{ name: "Cupones de descuento", script: ["Los cupones andan. PR #31."], role: "worker" },
+		...{ left: "review", with: "Probar el carrito", sheep: "lupa", says: /(la revisa|by) Probar el carrito/ },
+	},
+	{
+		...{ name: "Costo de envío", script: ["Falta el carrito nuevo para seguir."], role: "worker" },
+		...{ left: "session", with: "Carrito nuevo", sheep: "reloj", says: /^(Espera a|Waits for) Carrito nuevo/ },
+	},
+	{
+		...{ name: "Portada nueva", script: ["La portada está lista para mirar."], left: "open" },
+		...{ sheep: "carta", says: /^(El collie todavía no la atendió|The collie hasn't seen to it yet)/ },
+	},
 ];
 /** The issues its sessions are on; and one left at a question, which nobody is on. */
 export const flockGithub = () =>
@@ -70,6 +85,7 @@ export async function startFlock(page: Awaited<ReturnType<typeof captainPage>>):
 	const pi = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 	await page.lead((book, ctx) => book.refresh({ force: true }, ctx));
 	await page.limit(20);
+	const sessions = new Map<string, SessionId>();
 	for (const [at, { name, script, role, issue, stop }] of FLOCK.entries()) {
 		const provider = await testModelProvider(
 			server,
@@ -79,6 +95,20 @@ export async function startFlock(page: Awaited<ReturnType<typeof captainPage>>):
 		const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
 		const asked = { name, brief: "Work.", call: `sheep-${at}`, model, role, issue };
 		const { session } = await page.lead((book, ctx) => book.start(asked, ctx));
+		sessions.set(name, session);
 		if (stop) await page.lead((book, ctx) => book.stopCrew({ session }, ctx));
+	}
+	// The collie says what became of each report, once it has it.
+	const ended = FLOCK.filter(({ sheep }) => ["esquilada", "dormida", "pastando", "lupa", "reloj"].includes(sheep));
+	for (const { name, left, with: other } of ended) {
+		const session = sessions.get(name)!;
+		const waits = { state: "session" as const, on: sessions.get(other ?? ""), review: left === "review" };
+		const said = { session, note: "Visto", ...(left === undefined ? { state: "done" as const } : waits) };
+		for (let tries = 0; ; tries++) {
+			const [one] = await page.lead((book, ctx) => book.attend({ reports: [said] }, ctx));
+			if (one!.ok) break;
+			if (tries > 300) throw new Error(`${name}: ${one!.why}`);
+			await new Promise((resolve) => setTimeout(resolve, 100));
+		}
 	}
 }

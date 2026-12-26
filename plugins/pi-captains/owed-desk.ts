@@ -39,6 +39,7 @@ import {
 import { turnToStart } from "./pauses.ts";
 import { inTime } from "./places.ts";
 import { captainsPlugin } from "./plugin.ts";
+import { type Review, Reviewing } from "./reviews.ts";
 import { processOf, signsOf, stoppedNow } from "./signs-desk.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
@@ -48,6 +49,13 @@ export const Oweds = captainsPlugin.thingValue(LogbookKind, "owed", {
 	version: 1,
 	schema: OwedAll,
 	empty: EMPTY_OWED,
+});
+
+/** Who reviews whose work: apart, so that what is kept of the reports stays as it was. */
+export const Reviews = captainsPlugin.thingValue(LogbookKind, "reviews", {
+	version: 1,
+	schema: Reviewing,
+	empty: [],
 });
 
 const KEPT_PAST = 200;
@@ -98,6 +106,11 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 	const value = Oweds.at(self, thing);
 	const book = Books.at(self, thing);
 	const runtime = self.registry(ServerRuntime);
+	const reviews = Reviews.at(self, thing);
+	/** Ends the reviews `over` says; nothing is written where there is none. */
+	const endReviews = async (over: (review: Review) => boolean, ctx: Root): Promise<void> => {
+		if (reviews.value.value.some(over)) await reviews.update((all) => all.filter((each) => !over(each)), ctx);
+	};
 
 	/** Changes what is kept; what `fn` answers comes back as plain data. */
 	const change = async <T>(fn: (kept: OwedAll) => T, ctx: Root): Promise<T> => {
@@ -172,7 +185,7 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 
 	const look = async (home: WorkspaceId, now: EpochMs, ctx: Root): Promise<number | null> => {
 		const { rows, held } = value.value.value;
-		if (rows.length === 0 && held.length === 0) return null;
+		if (rows.length === 0 && held.length === 0 && reviews.value.value.length === 0) return null;
 		const { captain, owner, reports } = book.value.value;
 		if (captain === null) return null;
 		const things = await ctx.get(Things, {});
@@ -222,7 +235,15 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 		if (kept.held.length > 0 && own !== undefined) {
 			waits.push(MINUTE);
 			if (!busy && !stopped) await tellHeld(captain, kept.held, ctx);
-		} else if (kept.rows.length === 0) return null;
+		}
+		// As what waits for a session: over where that one left, or isn't at work at all.
+		const every = (kept.every || DEFAULT_EVERY) * MINUTE;
+		await endReviews(
+			({ session, by, since }) => !here.has(session) || !here.has(by) || (!works(by) && now - since >= every),
+			ctx,
+		);
+		if (reviews.value.value.length > 0) waits.push(every);
+		else if (kept.rows.length === 0 && kept.held.length === 0) return null;
 		for (const { state, until } of kept.rows) {
 			if (state === "date" && until !== null) waits.push(until - now);
 			if (state === "session") waits.push((kept.every || DEFAULT_EVERY) * MINUTE);
@@ -385,8 +406,26 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 		}, ctx);
 	};
 
+	/** The work of `session` is reviewed by `by`; its report, if the collie had it, waits for that one. */
+	const reviewed = async (session: SessionId, by: SessionId, ctx: Root): Promise<void> => {
+		const run = await received(session, ctx).catch(() => undefined);
+		const since = epochNow();
+		if (run !== undefined)
+			await change((all) => {
+				const row = all.rows.find((each) => each.run === run);
+				if (row !== undefined)
+					Object.assign(row, { state: "session", since, on: by, until: null, times: 0, soon: false });
+			}, ctx);
+		await reviews.update((all) => [...all.filter((each) => each.session !== session), { session, by, since }], ctx);
+		poke();
+	};
+
 	return {
 		value,
+		reviews,
+		reviewed,
+		/** `session` was given work: nobody reviews what it had done any more. */
+		wentOn: (session: SessionId, ctx: Root) => endReviews((each) => each.session === session, ctx),
 		look: ({ home, now }: { readonly home: WorkspaceId; readonly now: EpochMs }, ctx: Root) =>
 			looking(thing, () => look(home, now, ctx)),
 		/**
@@ -439,6 +478,8 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 				});
 				return { at: now, closed: false, ready: null, added: added.join("\n"), behind };
 			}, ctx);
+			// It ended: what it reviewed is reviewed, and what it did before is not what is there now.
+			await endReviews((each) => each.session === session || each.by === session, ctx);
 			poke();
 			return kept;
 		},
@@ -488,9 +529,14 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 			await change((all) => {
 				for (const row of all.rows.filter((each) => each.session === session)) leave(all, row, "released");
 			}, ctx);
+			await endReviews((each) => each.session === session || each.by === session, ctx);
 			poke();
 		},
-		mark: (run: string, ctx: Root) => end([run], "person", ctx),
+		mark: async (run: string, ctx: Root) => {
+			const session = value.value.value.rows.find((each) => each.run === run)?.session;
+			await end([run], "person", ctx);
+			await endReviews((each) => each.session === session, ctx);
+		},
 		times: async (times: { readonly every?: number | undefined; readonly late?: number | undefined }, ctx: Root) => {
 			await change((all) => {
 				all.every = times.every ?? all.every;
@@ -500,7 +546,7 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 		},
 		/** The collie says what became of a report it received; `crew`: the sessions of its flock. */
 		attend: async (
-			{ session, state, note, on, until }: Attend,
+			{ session, state, note, on, until, review }: Attend,
 			crew: ReadonlySet<SessionId>,
 			ctx: Root,
 		): Promise<Attended> => {
@@ -544,6 +590,8 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 					});
 				return { session, ok: true };
 			}, ctx);
+			if (said.ok && state === "session" && review === true) await reviewed(session, on!, ctx);
+			else if (said.ok) await endReviews((each) => each.session === session, ctx);
 			poke();
 			return said;
 		},

@@ -37,6 +37,18 @@
 	background-image: url("./sheep/clasica.webp");
 }
 
+.sheep[data-sheep="lupa"] {
+	background-image: url("./sheep/lupa.webp");
+}
+
+.sheep[data-sheep="reloj"] {
+	background-image: url("./sheep/reloj.webp");
+}
+
+.sheep[data-sheep="carta"] {
+	background-image: url("./sheep/carta.webp");
+}
+
 .sheep[data-sheep="esquilada"] {
 	background-image: url("./sheep/esquilada.webp");
 }

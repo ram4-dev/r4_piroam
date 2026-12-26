@@ -6,7 +6,7 @@ import type { Sheep } from "./sheep.ts";
 
 /**
  * `herded`: it moves, its collie behind it; `front`: it comes to the front and stands there; `apart`: still, away from
- * the flock; `pen`: it goes in; `grazes` and `lies`: near its collie; `stands`: there, its state not known.
+ * the flock; `pen`: it goes in; `grazes` and `lies`: near its collie; `stands`: there, waiting for somebody else, or its state not known.
  */
 export type SheepMove = "herded" | "front" | "apart" | "pen" | "grazes" | "lies" | "stands";
 
@@ -18,6 +18,9 @@ const SHEEP_MOVES = {
 	soporte: "herded",
 	minera: "herded",
 	clasica: "herded",
+	lupa: "stands",
+	reloj: "stands",
+	carta: "stands",
 	esquilada: "pen",
 	dormida: "lies",
 	pastando: "grazes",

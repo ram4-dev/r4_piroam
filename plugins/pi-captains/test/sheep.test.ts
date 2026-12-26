@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import type { SessionId } from "@earendil-works/pi-roam/v1";
+import type { EpochMs, SessionId } from "@earendil-works/pi-roam/v1";
 import type { GithubIssue, Tracker } from "../github-contract.ts";
+import { pendingOf } from "../reviews.ts";
 import { issuesOf, SHEEP, type SheepFacts, seenAs, sheepOf } from "../sheep.ts";
 
 const QUIET: SheepFacts = {
@@ -14,6 +15,7 @@ const QUIET: SheepFacts = {
 	role: null,
 	report: "answered",
 	issues: [],
+	pending: null,
 };
 const is = (sheep: string, facts: Partial<SheepFacts>) =>
 	assert.equal(sheepOf({ ...QUIET, ...facts }), sheep, JSON.stringify(facts));
@@ -72,6 +74,21 @@ describe("the sheep of a session", () => {
 		is("dormida", { report: null, role: "worker" });
 	});
 
+	it("is not free while something of it is left, and says what", () => {
+		is("lupa", { pending: "review" });
+		is("reloj", { pending: "session" });
+		is("reloj", { pending: "date" });
+		is("campana", { pending: "owner" });
+		is("carta", { pending: "open" });
+		// Nor done, nor asleep.
+		is("lupa", { pending: "review", issues: ["done"] });
+		is("carta", { pending: "open", issues: ["done"], stopped: true, report: "stopped" });
+		// At work again, or failed, that is what it is.
+		is("casco", { pending: "review", status: "working", role: "worker" });
+		is("negra", { pending: "open", status: "failed" });
+		is("campana", { pending: "owner", status: "failed" });
+	});
+
 	it("grazes once it reported, read or not", () => {
 		is("pastando", {});
 		is("pastando", { status: "unread", role: "verifier", issues: ["review"] });
@@ -115,11 +132,31 @@ it("knows a session's issues, of the logbook and of GitHub as last read", () => 
 	assert.deepEqual(issuesOf("nobody", { issues }, tracker), []);
 });
 
+it("says what a session waits for: its review first, then its newest report", () => {
+	const [a, b] = ["a", "b"] as SessionId[] as [SessionId, SessionId];
+	const at = 5 as EpochMs;
+	const row = { session: a, state: "open", since: at, on: null, until: null, after: null } as const;
+	assert.equal(pendingOf(a, [], []), null);
+	assert.equal(pendingOf(b, [row], []), null);
+	assert.equal(pendingOf(a, [{ ...row, after: "replaced" }], []), null, "one that only has to arrive");
+	assert.deepEqual(pendingOf(a, [row], []), { kind: "open", on: null, since: at, until: null });
+	assert.equal(pendingOf(a, [{ ...row, state: "session", on: b }], [])?.kind, "session");
+	const review = { session: a, by: b, since: at };
+	assert.deepEqual(pendingOf(a, [{ ...row, state: "session", on: b }], [review]), {
+		...{ kind: "review", on: b, since: at, until: null },
+	});
+	const { says, pending } = seenAs(
+		{ role: null, report: "answered", issues: [], pending: pendingOf(a, [], [review]) },
+		{ asks: false, status: "idle", stopped: false },
+	);
+	assert.deepEqual([says, pending?.on], ["sheep_lupa", b]);
+});
+
 it("is the same sheep and words wherever it shows, also of a session the logbook says nothing of", () => {
 	const idle = { asks: false, status: "idle", stopped: false } as const;
 	assert.deepEqual(seenAs(undefined, idle), { sheep: "dormida", says: "neverReported" });
 	assert.deepEqual(seenAs(undefined, { ...idle, stopped: true }), { sheep: "dormida", says: "sheep_dormida" });
-	const fact = { role: "worker", report: "answered", issues: ["done"] } as const;
+	const fact = { role: "worker", report: "answered", issues: ["done"], pending: null } as const;
 	assert.deepEqual(seenAs({ ...fact, issues: [...fact.issues] }, idle), {
 		sheep: "esquilada",
 		says: "sheep_esquilada",

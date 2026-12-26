@@ -50,6 +50,7 @@ Nada de eso le llega a la sesión.
 - **Detenido por otro agente:** Pi no dice quién lo detuvo, así que vale lo mismo que si fue una persona. Quien lo destrabe tiene que escribirle después.
 - **Espera a otra sesión:** vuelve junto con el informe de esa sesión, o a los 10 minutos si no está trabajando.
 - **Espera a una fecha:** vuelve ese día y a esa hora.
+- **Quién revisa a quién** lo dice el collie: `reviews` en `tell`, al pasarle el trabajo a la que revisa, o `review` en `attend`. Termina solo cuando la que revisa informa, se va o no está trabajando, o cuando la otra recibe trabajo nuevo.
 - **Un informe que nunca le llegó no se pierde,** aunque la sesión mande otro, se archive, se libere o pase a otro collie: le llegan todos, en orden. Tampoco depende de que el reenvío esté encendido.
 - **Un informe nuevo de la misma sesión** toma el lugar del anterior, que queda en la historia (`list_reports`, las últimas 200).
 - **Si la sesión se archiva, se borra o pasa a otro collie,** su informe deja de estar pendiente.
@@ -82,13 +83,16 @@ Si vale más de una, gana la primera:
 
 | Oveja | Cuándo |
 | --- | --- |
-| Con campana | Te espera: hay una pregunta o un permiso de Pi que podés contestar, o quedó quieta con su issue en `agent:question` (o «Bloqueado», si es local) |
+| Con campana | Te espera: hay una pregunta o un permiso de Pi que podés contestar, el collie dejó su informe para vos, o quedó quieta con su issue en `agent:question` (o «Bloqueado», si es local) |
 | Negra | Su última ejecución falló |
 | Con casco, lentes, auriculares o linterna | Trabaja como `worker`, `verifier`, `validation` o `architect` |
 | Clásica | Trabaja, y se abrió sin rol |
+| Con lupa | Otra sesión revisa su trabajo; dice cuál |
+| Con reloj de arena | Espera a otra sesión, o a una fecha |
+| Con una carta | Informó, y el collie todavía no la atendió |
 | Esquilada | Quieta, con todos sus issues terminados: lista para archivar |
 | Dormida | La detuvieron, o está quieta y nunca informó |
-| Pastando | Quieta: ya informó y espera trabajo |
+| Pastando | Libre: ya informó y no queda nada pendiente |
 
 ![La pestaña Rebaño con diez sesiones, en el tema claro de Pi y en el oscuro de RAM4 look](docs/rebano.webp)
 
@@ -111,6 +115,7 @@ Cada oveja es la misma de la barra y de la pestaña Rebaño, y se mueve según s
 | Con casco, lentes, auriculares o linterna, y la clásica | Se mueve; su collie la arrea |
 | Con campana | Viene al frente y se queda ahí, con una marca roja |
 | Negra | Quieta y apartada del rebaño |
+| Con lupa, reloj de arena o carta | De pie, con su señal arriba |
 | Esquilada | Entra al corral |
 | Pastando | Pasta cerca de su collie |
 | Dormida | Echada, con las Z |

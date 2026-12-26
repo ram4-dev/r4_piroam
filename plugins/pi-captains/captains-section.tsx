@@ -37,7 +37,7 @@ import { captainsPlugin } from "./plugin.ts";
 import drawn from "./sheep.module.css";
 import type { Seen } from "./sheep.ts";
 import { useAsking } from "./use-asking.ts";
-import { type SessionRow, saysOf, seenOf, useFlock } from "./use-flock.ts";
+import { type SessionRow, saysOf, seenOf, useFlock, useNames } from "./use-flock.ts";
 
 const SCREEN = captainsPlugin.id("rail");
 const MAKES = ["makes"] as const;
@@ -141,6 +141,7 @@ const NESTED = { "--rail-depth": 1 } as CSSProperties;
 const CaptainItem = memo(function CaptainItem({ row, model }: { readonly row: SessionRow; readonly model: RailModel }) {
 	const { t } = useMessages(messages);
 	const { sessions, own, crew, facts } = useFlock(row.row, SCREEN);
+	const nameOf = useNames(crew);
 	const opening = model.state.useOpening(row.row);
 	const action = useAction();
 	const railRow = useMemo(() => railRowOf(row), [row]);
@@ -161,6 +162,7 @@ const CaptainItem = memo(function CaptainItem({ row, model }: { readonly row: Se
 							key={each.row}
 							// As Pi draws it where its sheep can't be known.
 							model={facts === "none" ? model : flock}
+							nameOf={nameOf}
 							row={each}
 							{...seenOf(each, asking, facts)}
 						/>
@@ -186,15 +188,19 @@ const CrewItem = memo(function CrewItem({
 	folded,
 	sheep,
 	says,
+	pending,
+	nameOf,
 }: {
 	readonly row: SessionRow;
 	readonly model: RailModel;
 	readonly folded: boolean;
+	readonly nameOf: (session: string) => string;
 } & Partial<Seen>) {
 	const { t } = useMessages(messages);
 	const railRow = useMemo(() => railRowOf(row), [row]);
 	const selected = model.state.useSelected(railRow);
-	const label = sheep === undefined || says === undefined ? undefined : saysOf({ sheep, says }, row, t);
+	const label =
+		sheep === undefined || says === undefined ? undefined : saysOf({ sheep, says, pending }, row, t, nameOf);
 	const drawing = useMemo(() => ({ sheep, label }), [sheep, label]);
 	if (folded && !selected) return null;
 	return (

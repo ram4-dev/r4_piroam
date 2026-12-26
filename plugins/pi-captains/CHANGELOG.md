@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.18.0]
+
+- A quiet session looks free only when nothing of it is left. Else its sheep says what: a magnifier while another session reviews its work, and which one; an hourglass while it waits for another session or a date; the bell while it waits for you; a letter while the collie has not seen to its report, and since when.
+- The same in the **Flock** tab, the sidebar and the Lobby, in words too, and in `list_crew` as `pending`.
+- The collie says who reviews whom with `reviews` in `tell`, or with `review` as it attends a report. When the one that reviews ends, or the other is given more work, it changes by itself.
+
 ## [0.17.0]
 
 - A report of the flock is kept as pending from the moment its run ends until the collie attends to it. Reading it is not that: the collie says so with `attend` (done, or it waits for its owner, for a session or for a date), or does it by telling or releasing that session once it had the report.
