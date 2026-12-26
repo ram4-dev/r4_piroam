@@ -198,7 +198,7 @@ function Buttons({
 					const name = file.label ?? t("picture", nth + 1, files.length);
 					return (
 						<button
-							aria-label={name}
+							aria-label={piece.pick === nth + 1 ? `${name}. ${t("mine")}` : name}
 							aria-pressed={nth === at}
 							data-you-thumb={nth}
 							// biome-ignore lint/suspicious/noArrayIndexKey: a picture is its place among them.
@@ -220,7 +220,6 @@ function Buttons({
 		return (
 			<>
 				{thumbs}
-				{piece.pick === at + 1 ? <small className={styles.mine}>{t("mine")}</small> : null}
 				{may ? (
 					<div className={styles.buttons}>
 						<Button data-you-choice={name} hierarchy="primary" onClick={() => acts.choose(row, name)}>

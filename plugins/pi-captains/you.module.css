@@ -15,8 +15,6 @@
 .screen {
 	/* How strong the lights behind the glass are, as the person chose for all of Pi. */
 	--soft: var(--glass-ambience, 1);
-	/* The glass over a slide: its words (`--covered`), what is around them, and the field below. */
-	--cover: calc(var(--covered, 190px) + 125px + env(safe-area-inset-bottom));
 	--round: var(--semantic-dimension-radius-large, 14px);
 	--out: cubic-bezier(0.23, 1, 0.32, 1);
 
@@ -180,6 +178,12 @@
 }
 
 .slide {
+	/* What is drawn on a full color, and what is a little of it. */
+	--on: var(--semantic-color-text-on-primary-fill);
+	--veil: color-mix(in srgb, var(--on) 12%, transparent);
+	/* The glass over a slide: its words (`--covered`), what is around them, and the field below. */
+	--cover: calc(var(--covered, 190px) + 125px + env(safe-area-inset-bottom));
+
 	position: relative;
 	flex: 0 0 100%;
 	block-size: 100%;
@@ -188,97 +192,102 @@
 	scroll-snap-stop: always;
 }
 
+/*
+ * The color behind a piece is the theme's own: one of its full fills, which carry its words by themselves, with two of
+ * its lights over it. A palette or a look that changes those changes this too.
+ */
+.ground,
+.mini {
+	--words: var(--semantic-color-text-on-primary-fill);
+	--base: var(--semantic-color-background-fill-primary);
+	--deep: color-mix(in oklab, var(--base) 78%, #000);
+	--light-1: var(--ram4-mark-2, var(--words));
+	--light-2: var(--ram4-mark-3, var(--semantic-color-background-fill-primary-negative));
+	--at-1: 12% 8%;
+	--at-2: 98% 88%;
+
+	background:
+		radial-gradient(
+			75% 45% at var(--at-1),
+			color-mix(in oklab, var(--light-1) calc(var(--soft, 1) * 38%), transparent),
+			transparent
+		),
+		radial-gradient(
+			85% 58% at var(--at-2),
+			color-mix(in oklab, var(--light-2) calc(var(--soft, 1) * 38%), transparent),
+			transparent
+		), linear-gradient(165deg, var(--base), var(--deep));
+	color: var(--words);
+}
+
 .ground {
 	position: absolute;
 	inset: 0;
 	isolation: isolate;
-	background:
-		radial-gradient(75% 45% at var(--at-1), rgb(from var(--light-1) r g b / var(--soft)), transparent),
-		radial-gradient(85% 58% at var(--at-2), rgb(from var(--light-2) r g b / var(--soft)), transparent),
-		linear-gradient(165deg, var(--from), var(--to));
-}
-
-.ground,
-.mini {
-	--at-1: 15% 12%;
-	--at-2: 95% 82%;
-	--light-1: #8f86ff;
-	--light-2: #ff9ec4;
-	--from: #5a48ff;
-	--to: #2013c9;
-}
-
-:is(.ground, .mini)[data-tone="berry"] {
-	--at-1: 85% 8%;
-	--at-2: 5% 60%;
-	--light-1: #ff7ab0;
-	--light-2: #5b2df5;
-	--from: #c8327a;
-	--to: #5a1fc4;
 }
 
 :is(.ground, .mini)[data-tone="ember"] {
-	--light-1: #ff9a5c;
-	--light-2: #a3123f;
-	--from: #cf3d27;
-	--to: #8f1338;
-}
-
-:is(.ground, .mini)[data-tone="night"] {
-	--at-1: 80% 15%;
-	--at-2: 5% 75%;
-	--light-1: #a06bff;
-	--light-2: #0c62d6;
-	--from: #3a22e0;
-	--to: #150a63;
-}
-
-:is(.ground, .mini)[data-tone="lilac"] {
-	--light-1: #c9b5ff;
-	--light-2: #ff9ec4;
-	--from: #7a6dff;
-	--to: #4a3cd0;
+	--base: var(--semantic-color-background-fill-primary-negative);
 }
 
 :is(.ground, .mini)[data-tone="leaf"] {
-	--at-1: 85% 10%;
-	--at-2: 0% 75%;
-	--light-1: #d7f23c;
-	--light-2: #0a6f9c;
-	--from: #16a673;
-	--to: #0a5a45;
-}
-
-:is(.ground, .mini)[data-tone="sky"] {
-	--at-1: 10% 12%;
-	--at-2: 100% 80%;
-	--light-1: #8fe0ff;
-	--light-2: #17b08a;
-	--from: #3f8dff;
-	--to: #1b46c9;
+	--base: var(--semantic-color-background-fill-primary-positive);
+	--at-1: 90% 10%;
+	--at-2: 0% 80%;
 }
 
 :is(.ground, .mini)[data-tone="dusk"] {
+	--base: var(--semantic-color-background-fill-primary-warning);
 	--at-1: 88% 10%;
 	--at-2: 0% 82%;
-	--light-1: #ffd15c;
-	--light-2: #7a4dff;
-	--from: #ff8a5c;
-	--to: #e0457f;
+}
+
+:is(.ground, .mini)[data-tone="sky"] {
+	--base: color-mix(
+		in oklab,
+		var(--semantic-color-background-fill-primary) 62%,
+		var(--semantic-color-background-fill-primary-positive)
+	);
+}
+
+:is(.ground, .mini)[data-tone="berry"] {
+	--base: color-mix(
+		in oklab,
+		var(--semantic-color-background-fill-primary) 46%,
+		var(--semantic-color-background-fill-primary-negative)
+	);
+	--at-1: 88% 6%;
+	--at-2: 0% 70%;
 }
 
 :is(.ground, .mini)[data-tone="plum"] {
-	--light-1: #ff8ad0;
-	--light-2: #ffb36b;
-	--from: #a34be0;
-	--to: #5b1f9c;
+	--base: color-mix(
+		in oklab,
+		var(--semantic-color-background-fill-primary) 72%,
+		var(--semantic-color-background-fill-primary-negative)
+	);
 }
 
+:is(.ground, .mini)[data-tone="night"] {
+	--base: color-mix(in oklab, var(--semantic-color-background-fill-primary) 78%, #000);
+	--at-1: 82% 14%;
+	--at-2: 4% 78%;
+}
+
+:is(.ground, .mini)[data-tone="lilac"] {
+	--base: color-mix(
+		in oklab,
+		var(--semantic-color-background-fill-primary) 80%,
+		var(--semantic-color-background-fill-primary-neutral)
+	);
+}
+
+/* In the dark it is dimmed by the page's own ground. */
 :root[data-color-scheme="dark"] .ground::after {
 	content: "";
 	position: absolute;
 	inset: 0;
-	background: rgb(10 11 18 / 0.42);
+	background: color-mix(in srgb, var(--semantic-color-background-canvas) 42%, transparent);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -286,7 +295,7 @@
 		content: "";
 		position: absolute;
 		inset: 0;
-		background: rgb(10 11 18 / 0.42);
+		background: color-mix(in srgb, var(--semantic-color-background-canvas) 42%, transparent);
 	}
 }
 
@@ -310,10 +319,10 @@
 	inline-size: min(78vw, 330px);
 	block-size: 100%;
 	border-radius: 30px 30px 0 0;
-	background: rgb(255 255 255 / 0.12);
+	background: var(--veil);
 	box-shadow:
-		0 0 0 1px rgb(255 255 255 / 0.35),
-		0 24px 60px -18px rgb(10 8 50 / 0.55);
+		0 0 0 1px color-mix(in srgb, var(--on) 35%, transparent),
+		var(--semantic-shadow-popup);
 }
 
 button.card.card {
@@ -335,7 +344,7 @@ button.card.card {
 .coming {
 	position: absolute;
 	inset: 0;
-	background: rgb(255 255 255 / 0.12);
+	background: var(--veil);
 }
 
 .missing {
@@ -344,7 +353,7 @@ button.card.card {
 	display: grid;
 	place-items: center;
 	padding: 16px;
-	color: #fff;
+	color: var(--on, var(--words));
 	text-align: center;
 }
 
@@ -355,10 +364,10 @@ button.card.card {
 	inline-size: min(66vw, 38vh, 300px);
 	aspect-ratio: 1;
 	border-radius: 26%;
-	background: rgb(255 255 255 / 0.12);
+	background: var(--veil);
 	box-shadow:
-		0 0 0 1px rgb(255 255 255 / 0.3),
-		0 30px 70px -20px rgb(0 0 0 / 0.55);
+		0 0 0 1px color-mix(in srgb, var(--on) 30%, transparent),
+		var(--semantic-shadow-popup);
 }
 
 .emblem .image,
@@ -368,7 +377,7 @@ button.card.card {
 }
 
 .figure {
-	color: #fff;
+	color: var(--on, var(--words));
 	font-weight: 800;
 	font-size: clamp(3.5rem, 21vw, 7rem);
 	line-height: 0.95;
@@ -384,7 +393,7 @@ button.card.card {
 	inline-size: min(100%, 460px);
 	min-block-size: 0;
 	padding-inline: 24px;
-	color: #fff;
+	color: var(--on, var(--words));
 }
 
 .bars {
@@ -411,11 +420,11 @@ button.card.card {
 	min-block-size: 6px;
 	margin-block: 4px;
 	border-radius: 10px;
-	background: rgb(255 255 255 / 0.34);
+	background: color-mix(in srgb, var(--on) 34%, transparent);
 }
 
 .bars li:last-child i {
-	background: #fff;
+	background: var(--on);
 }
 
 /* The names of the days stand clear of the glass. */
@@ -434,7 +443,7 @@ button.card.card {
 	align-self: center;
 	display: grid;
 	justify-items: center;
-	color: #fff;
+	color: var(--on, var(--words));
 	text-align: center;
 }
 
@@ -487,7 +496,7 @@ button.card.card {
 	position: absolute;
 	inset: 0 auto auto 0;
 	block-size: 5px;
-	background: #fff;
+	background: var(--on);
 	box-shadow: 0 0 6px rgb(0 0 0 / 0.5);
 }
 
@@ -499,7 +508,7 @@ button.card.card {
 	box-sizing: border-box;
 	inline-size: min(100%, 460px);
 	padding-inline: 26px;
-	color: #fff;
+	color: var(--on, var(--words));
 }
 
 .said .play.play {
@@ -521,11 +530,11 @@ button.card.card {
 .wave i {
 	flex: 1;
 	border-radius: 99px;
-	background: rgb(255 255 255 / 0.42);
+	background: color-mix(in srgb, var(--on) 42%, transparent);
 }
 
 .wave i[data-said] {
-	background: #fff;
+	background: var(--on);
 }
 
 .compare {
@@ -534,8 +543,8 @@ button.card.card {
 	inline-size: min(calc(100vw - 28px), 440px);
 	block-size: 100%;
 	border-radius: 30px 30px 0 0;
-	background: rgb(255 255 255 / 0.12);
-	box-shadow: 0 24px 60px -18px rgb(10 8 50 / 0.55);
+	background: var(--veil);
+	box-shadow: var(--semantic-shadow-popup);
 	user-select: none;
 }
 
@@ -561,7 +570,7 @@ button.card.card {
 	inset-inline-start: var(--share);
 	inline-size: 72px;
 	margin-inline-start: -36px;
-	background: linear-gradient(#fff, #fff) center / 3px 100% no-repeat;
+	background: linear-gradient(var(--on), var(--on)) center / 3px 100% no-repeat;
 	filter: drop-shadow(0 0 5px rgb(0 0 0 / 0.4));
 	cursor: ew-resize;
 	touch-action: none;
@@ -592,8 +601,8 @@ button.card.card {
 	inset-inline-start: 12px;
 	padding: 5px 11px;
 	border-radius: 99px;
-	background: rgb(16 16 24 / 0.86);
-	color: #fff;
+	background: var(--semantic-color-background-fill-inverse);
+	color: var(--semantic-color-text-on-inverse-fill);
 	font-weight: 600;
 	font-size: 0.8125rem;
 	pointer-events: none;
@@ -606,14 +615,17 @@ button.card.card {
 /* ── Nothing left: the flock on its hill ── */
 
 .field {
+	--hill: var(--semantic-color-background-fill-primary);
+	--sky: var(--semantic-color-background-canvas);
+
 	position: absolute;
 	inset: 0;
 	overflow: hidden;
 	background: linear-gradient(
-		light-dark(#8fb4ff, #0a0b1c),
-		light-dark(#c9b5ff, #1d1a55) 38%,
-		light-dark(#ffd0e0, #4a2f8f) 62%,
-		light-dark(#ffe9d6, #4a2f8f)
+		color-mix(in oklab, var(--hill) 52%, var(--sky)),
+		color-mix(in oklab, var(--hill) 26%, var(--sky)) 40%,
+		color-mix(in oklab, var(--ram4-mark-3, var(--semantic-color-background-fill-primary-negative)) 34%, var(--sky))
+			68%
 	);
 }
 
@@ -625,15 +637,20 @@ button.card.card {
 }
 
 .field path:nth-child(1) {
-	fill: light-dark(#a79fff, #2a2270);
+	fill: color-mix(in oklab, var(--hill) 48%, var(--sky));
 }
 
 .field path:nth-child(2) {
-	fill: light-dark(#7a6dff, #332a94);
+	fill: color-mix(in oklab, var(--hill) 70%, var(--sky));
 }
 
 .field path:nth-child(3) {
-	fill: light-dark(#4a3cf2, #241c78);
+	fill: var(--ground-near);
+}
+
+.field,
+.field::after {
+	--ground-near: light-dark(var(--hill), color-mix(in oklab, var(--hill) 46%, var(--sky)));
 }
 
 .field::after {
@@ -641,7 +658,7 @@ button.card.card {
 	position: absolute;
 	inset: auto 0 0;
 	block-size: calc(var(--cover) - 59px);
-	background: light-dark(#4a3cf2, #241c78);
+	background: var(--ground-near);
 }
 
 .light {
@@ -651,8 +668,8 @@ button.card.card {
 	inline-size: 74px;
 	block-size: 74px;
 	border-radius: 50%;
-	background: light-dark(#fff6dc, #f2efff);
-	box-shadow: 0 0 60px 20px light-dark(rgb(255 240 200 / 0.75), rgb(180 170 255 / 0.35));
+	background: color-mix(in oklab, var(--semantic-color-text-on-primary-fill) 92%, var(--hill));
+	box-shadow: 0 0 60px 16px color-mix(in oklab, var(--semantic-color-text-on-primary-fill) 45%, transparent);
 }
 
 /* What stands on it is placed in the part the glass leaves free. */
@@ -871,11 +888,6 @@ button.card.card {
 	inline-size: 52px;
 	block-size: 52px;
 	border-radius: min(14px, var(--round));
-}
-
-.mine {
-	margin-block-start: -4px;
-	font-size: 0.85rem;
 }
 
 .stamp {
@@ -1122,9 +1134,9 @@ button.pair > span {
 	min-block-size: 46px;
 	padding-inline: 18px 6px;
 	border-radius: min(99px, calc(var(--round) * 2));
-	background: #15161e;
+	background: var(--semantic-color-background-fill-inverse);
 	box-shadow: var(--semantic-shadow-popup);
-	color: #fff;
+	color: var(--semantic-color-text-on-inverse-fill);
 	font-weight: 600;
 	font-size: 0.97rem;
 }
@@ -1133,7 +1145,7 @@ button.pair > span {
 	position: absolute;
 	inset: auto 0 0;
 	block-size: 3px;
-	background: #a9a4ff;
+	background: currentcolor;
 	transform-origin: left;
 	animation: spends linear forwards;
 }
@@ -1147,7 +1159,8 @@ button.pair > span {
 .screen .held button:not([data-hierarchy]) {
 	min-block-size: 44px;
 	padding-inline: 12px;
-	color: #c9c5f6;
+	text-decoration: underline;
+	text-underline-offset: 3px;
 }
 
 /* The words of the pieces beside, only to be measured: as wide as the pane's. */
@@ -1160,7 +1173,7 @@ button.pair > span {
 	pointer-events: none;
 }
 
-.turn.turn {
+.screen .turn.turn.turn {
 	display: none;
 }
 
@@ -1281,7 +1294,7 @@ button.pair > span {
 	block-size: 52px;
 	border-radius: min(14px, var(--semantic-dimension-radius-large));
 	background: linear-gradient(165deg, var(--from), var(--to));
-	color: #fff;
+	color: var(--on, var(--words));
 	font-weight: 750;
 	font-size: 0.875rem;
 	letter-spacing: -0.03em;
@@ -1340,7 +1353,7 @@ button.pair > span {
 .key {
 	padding: 2px 8px;
 	border-radius: 7px;
-	background: rgb(127 127 150 / 0.16);
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
 	font: 600 0.8rem var(--semantic-font-family-ui);
 	text-align: center;
 }
@@ -1350,6 +1363,9 @@ button.pair > span {
 	.screen {
 		--side: 408px;
 		--edge: max(28px, calc(50% - 560px));
+	}
+
+	.slide {
 		--cover: 60px;
 	}
 
@@ -1411,7 +1427,7 @@ button.pair > span {
 		padding-block-end: 0;
 	}
 
-	.screen .turn.turn {
+	.screen .turn.turn.turn {
 		position: absolute;
 		z-index: 3;
 		inset-block-start: calc(50% - 26px);
