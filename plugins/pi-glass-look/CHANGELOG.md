@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.4]
+
+- The glass is less see-through: the field, the band over a chat, menus, windows, the rail and the panels, all alike.
+
 ## [0.1.3]
 
 - The lights behind everything are stronger.

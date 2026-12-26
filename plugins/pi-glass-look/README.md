@@ -30,7 +30,8 @@ Encendidos los dos, se ve este. Quedan de RAM4 los íconos, el inicio y el colli
 - `air.module.css` pone el aire: una sola escala de cinco pasos para todo Pi. Lo resaltado nunca llega al borde de su pieza ni a lo de al lado; una esquina adentro de otra lleva el radio de afuera menos el aire. En el celular cada control tiene 44 px para el dedo, aunque se vea más chico. `test/crowded.browser.ts` lo mide en un Pi lleno.
 - `lens.ts` calcula la lente de cada pieza desde su forma, como un filtro SVG. El texto nunca pasa por el filtro. La idea de calcularla y no estirar una imagen es de [shuding/liquid-glass](https://github.com/shuding/liquid-glass) (MIT); el código es propio.
 - `place-glass.ts` encuentra las piezas, les pone la lente y al apagar deja la página como estaba.
-- `--glass-gain` le da luz a lo que está detrás antes del tinte. El navegador la corta en blanco (en claro, en negro), así que se ve el doble de lo que pasa por detrás sin que el peor contraste cambie.
+- `--glass-gain` le da luz a lo que está detrás antes del tinte. El navegador la corta en blanco (en claro, en negro), así que se ve más de lo que pasa por detrás sin que el peor contraste cambie.
+- **Qué tan opaco es el vidrio**: `--glass-tint` en los menús, las ventanas y la cabecera, `--glass-tint-thin` en el campo de escribir y `--glass-pane` en la barra y los paneles.
 - `budget.ts` decide cuándo Automático baja un escalón y cuándo vuelve a subir.
 - La barra y los paneles no llevan filtro: detrás solo tienen las luces, que no se mueven. Son translúcidos y se pintan una vez; con filtro eran casi todo el costo.
 

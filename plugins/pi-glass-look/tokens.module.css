@@ -63,9 +63,9 @@
 		radial-gradient(58% 52% at 72% 110%, var(--glass-glow-plum), transparent);
 
 	/* The piece itself: what tints it, how much, and the firm color of the same glass with nothing behind. */
-	--glass-tint: light-dark(rgb(252 252 255 / 0.76), rgb(19 20 30 / 0.72));
+	--glass-tint: light-dark(rgb(252 252 255 / 0.86), rgb(19 20 30 / 0.84));
 	/* The field is thinner than a menu or a window: it has few words, and a chat going by. */
-	--glass-tint-thin: light-dark(rgb(250 250 255 / 0.6), rgb(19 20 30 / 0.62));
+	--glass-tint-thin: light-dark(rgb(250 250 255 / 0.75), rgb(19 20 30 / 0.75));
 	--glass-panel: light-dark(#fafafe, #14151d);
 	/* The words on it: the less it tints, the further from it they have to be. */
 	--glass-quiet-on: light-dark(#2b2c3b, #f0f1f8);
@@ -73,7 +73,7 @@
 	--glass-negative-on: light-dark(#8f0f09, #ffbab2);
 	--glass-positive-on: light-dark(#084a26, #8fe8b1);
 	/* The rail and the panels: nothing moves behind them, so they let the lights through with no filter. */
-	--glass-pane: light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.055));
+	--glass-pane: light-dark(rgb(255 255 255 / 0.7), rgb(30 31 42 / 0.7));
 	--glass-pane-lit: light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.055));
 	/* What is read in a block of its own, over the lights. */
 	--glass-sheet: light-dark(rgb(255 255 255 / 0.62), rgb(255 255 255 / 0.05));
@@ -105,7 +105,7 @@
 	 * the tint goes on, so the worst that a word can have behind it is the tint over white, with gain or without. On the
 	 * light theme the same, upside down: the gain is on what is dark.
 	 */
-	--glass-gain: saturate(1.7) invert(1) brightness(2) invert(1);
+	--glass-gain: saturate(1.7) invert(1) brightness(1.3) invert(1);
 
 	/* RAM4's look, where it is on too: its corners and the colors it keeps for its own pieces. */
 	--ram4-corner: 14px;
@@ -217,12 +217,12 @@
 
 @media (prefers-color-scheme: dark) {
 	:root:root:root:root:root:not([data-color-scheme="light"]) {
-		--glass-gain: saturate(1.7) brightness(2.2);
+		--glass-gain: saturate(1.7) brightness(1.4);
 	}
 }
 
 :root:root:root:root:root[data-color-scheme="dark"] {
-	--glass-gain: saturate(1.7) brightness(2.2);
+	--glass-gain: saturate(1.7) brightness(1.4);
 }
 
 @media (prefers-contrast: more) {
