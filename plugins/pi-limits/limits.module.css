@@ -92,6 +92,10 @@
 	clip-path: inset(50%);
 	white-space: nowrap;
 }
+/* A collie inside another: where it is, which Pi draws on a phone alone and the collie's header doesn't say, is heard too. */
+:root:has([data-captain-screen] > header h2) [data-title-bar] [data-title-bar-subtitle] {
+	display: block;
+}
 
 .panel {
 	--semantic-dimension-radius-default: 0;

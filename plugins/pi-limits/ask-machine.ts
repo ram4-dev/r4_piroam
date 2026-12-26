@@ -1,9 +1,9 @@
 // The questions a harness's CLI answers on the machine it is signed in on: its own commands for whose account it is and
 // for its limits, which call no model. Its credential never leaves that machine, and only those lines are read.
 import type { Context } from "@earendil-works/pi-roam/v1";
-import type { Account } from "./account.ts";
+import type { Person } from "./account.ts";
 import { KINDS, type LimitWindow } from "./contract.ts";
-import { claudeCodeAccount, claudeCodeUsage, codexAccount, codexUsage, NoLimits, READ_ID, WHO_ID } from "./read.ts";
+import { claudeCodePerson, claudeCodeUsage, codexPerson, codexUsage, NoLimits, READ_ID, WHO_ID } from "./read.ts";
 
 /** What a machine runs commands with, as far as asking needs it. */
 export type Runs = {
@@ -89,17 +89,17 @@ type Question = {
 	readonly who: string;
 	/** Whose they are is asked again with them: someone may have signed in as another since. */
 	readonly limits: string;
-	readonly account: (output: string) => Account | undefined;
+	readonly person: (output: string) => Person | undefined;
 	readonly read: (output: string) => LimitWindow[];
 };
 const QUESTIONS: Readonly<Record<string, Question>> = {
 	[KINDS.claudeCode]: {
 		...{ program: "claude", who: CLAUDE_WHO, limits: `${CLAUDE_WHO}${CLAUDE_LIMITS}` },
-		...{ account: claudeCodeAccount, read: claudeCodeUsage },
+		...{ person: claudeCodePerson, read: claudeCodeUsage },
 	},
 	[KINDS.codex]: {
 		...{ program: "codex", who: codexAsks(WHO), limits: codexAsks({ ...WHO, ...LIMITS }) },
-		...{ account: codexAccount, read: codexUsage },
+		...{ person: codexPerson, read: codexUsage },
 	},
 };
 
@@ -107,9 +107,9 @@ const QUESTIONS: Readonly<Record<string, Question>> = {
 export const machineTells = (kind: string): boolean => Object.hasOwn(QUESTIONS, kind);
 
 /** Whose account a machine is signed in with; one signed in that can't say as whom: `noAccount`. */
-export async function whoOnMachine(kind: string, env: Runs, context: Context): Promise<Account> {
-	const { program, who, account } = QUESTIONS[kind]!;
-	const found = account(await answerOf(program, who, env, context));
+export async function whoOnMachine(kind: string, env: Runs, context: Context): Promise<Person> {
+	const { program, who, person } = QUESTIONS[kind]!;
+	const found = person(await answerOf(program, who, env, context));
 	if (found === undefined) throw new NoLimits("noAccount");
 	return found;
 }
@@ -119,10 +119,17 @@ export async function askMachine(
 	kind: string,
 	env: Runs,
 	context: Context,
-): Promise<{ readonly account: Account | undefined; readonly windows: LimitWindow[] }> {
-	const { program, limits, account, read } = QUESTIONS[kind]!;
+): Promise<{ readonly person: Person | undefined; readonly windows: LimitWindow[] }> {
+	const { program, limits, person, read } = QUESTIONS[kind]!;
 	const output = await answerOf(program, limits, env, context);
-	return { account: account(output), windows: read(output) };
+	let found: Person | undefined;
+	try {
+		found = person(output);
+	} catch (error) {
+		// A CLI that can't say whose they are may still tell them.
+		if (!(error instanceof NoLimits) || error.why === "signIn") throw error;
+	}
+	return { person: found, windows: read(output) };
 }
 
 async function answerOf(program: string, body: string, env: Runs, context: Context): Promise<string> {

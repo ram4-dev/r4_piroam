@@ -1,7 +1,7 @@
 // Asks for the limits, or for whose they are, one question at a time, only while someone looks, and keeps the last
 // answer in memory: nothing is written. One that fails is asked less and less often, and never before it said.
 import { BACKGROUND_CONTEXT, type Context, withAbortSignal } from "@earendil-works/pi-roam/v1";
-import { WHYS, type Why } from "./contract.ts";
+import type { Why } from "./contract.ts";
 import { NoLimits } from "./read.ts";
 
 const MINUTE_MS = 60_000;
@@ -10,7 +10,7 @@ const MINUTE_MS = 60_000;
 export type Ask<T> = {
 	readonly key: string;
 	readonly everyMs: number;
-	/** How long after a failure, the first time; left out: `everyMs`. */
+	/** How long after anything but an answer; left out: `everyMs`, and twice as long each time it fails. */
 	readonly againMs?: number;
 	readonly read: (context: Context) => Promise<T>;
 	/** Sooner than `everyMs`, by what it answered. */
@@ -37,8 +37,6 @@ const SILENT: ReadonlySet<Why> = new Set([
 	"unknown",
 	"noAccount",
 ]);
-
-const isWhy = (value: unknown): value is Why => (WHYS as readonly unknown[]).includes(value);
 
 export type Pace = {
 	readonly pauseMs: number;
@@ -70,15 +68,12 @@ export class Poller<T> {
 		return this.#turns.get(key)?.known;
 	}
 
-	/** Another question answered this one too; `value` or why there is none. */
-	tell(key: string, value: T | Why): void {
+	/** Another question answered this one too. */
+	tell(key: string, value: T): void {
 		const turn = this.#turns.get(key);
 		if (turn === undefined) return;
-		const now = Date.now();
 		turn.failures = 0;
-		turn.known = isWhy(value)
-			? { state: SILENT.has(value) ? "silent" : "failed", why: value, at: 0, value: undefined }
-			: { state: "ok", why: "none", at: now, value };
+		turn.known = { state: "ok", why: "none", at: Date.now(), value };
 		for (const changed of this.#listeners) changed();
 	}
 
@@ -102,6 +97,14 @@ export class Poller<T> {
 			if (turn === undefined || turn.known?.why === "tooMany") continue;
 			if (now - turn.asked >= this.#pace.againMs) turn.next = now;
 		}
+		this.#plan();
+	}
+
+	/** Something says the last answer of `key` may no longer hold: it is asked as soon as it may be. */
+	hurry(key: string): void {
+		const turn = this.#turns.get(key);
+		if (turn === undefined || turn.known?.why === "tooMany") return;
+		turn.next = Math.min(turn.next, Math.max(Date.now(), turn.asked + this.#pace.againMs));
 		this.#plan();
 	}
 
@@ -151,8 +154,9 @@ export class Poller<T> {
 			} else {
 				turn.failures++;
 				turn.known = { state: "failed", why, at: before?.at ?? 0, value: before?.value };
-				waitMs = Math.min(this.#pace.longestMs, (ask.againMs ?? ask.everyMs) * 2 ** (turn.failures - 1));
+				waitMs = Math.min(this.#pace.longestMs, ask.everyMs * 2 ** (turn.failures - 1));
 			}
+			waitMs = ask.againMs ?? waitMs;
 			if (error instanceof NoLimits) waitMs = Math.max(waitMs, error.waitMs);
 		}
 		turn.next = Date.now() + waitMs;

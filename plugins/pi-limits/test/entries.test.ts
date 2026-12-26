@@ -3,7 +3,7 @@ import { it } from "node:test";
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
-import { type Account, chatgptAccount, claudeAccount } from "../account.ts";
+import { type Account, accountOf, chatgptPerson, claudePerson, formerKey } from "../account.ts";
 import { KINDS, type Provider, type Why } from "../contract.ts";
 import { entriesOf, type Source, sourcesOf, type Told } from "../entries.ts";
 import type { Known } from "../poller.ts";
@@ -20,9 +20,10 @@ const machines = (...names: string[]) =>
 const sources = (providers: Provider[], ...names: string[]): Source[] =>
 	sourcesOf("w" as WorkspaceId, providers, machines(...names));
 
+const claudeAccount = (of: unknown, mail: unknown) => accountOf(claudePerson(of, mail)!, "a secret");
 const ORG = "0b0e7a4c-0000-4000-8000-000000000001";
-const ANA = claudeAccount(ORG, "ana@example.com")!;
-const LUZ = claudeAccount(ORG, "luz@example.com")!;
+const ANA = claudeAccount(ORG, "ana@example.com");
+const LUZ = claudeAccount(ORG, "luz@example.com");
 const ok = <T>(value: T): Known<T> => ({ state: "ok", why: "none", at: 1000, value });
 const not = (why: Why): Known<never> => ({ state: "failed", why, at: 0, value: undefined });
 const TOLD: Told = { windows: [{ minutes: 300, scope: "", percent: 40, resetsAt: 0 }], documented: true };
@@ -30,13 +31,16 @@ const entries = (all: Source[], who: Record<string, Known<Account>>, limits: Rec
 	entriesOf(all, { who: (id) => who[id], limits: (key) => limits[key] });
 
 it("an account is its ids and never its figures; what comes out names nobody", () => {
-	assert.equal(claudeAccount(ORG, "Ana@Example.com ")!.key, ANA.key);
+	assert.equal(claudeAccount(ORG, "Ana@Example.com ").key, ANA.key);
 	assert.notEqual(LUZ.key, ANA.key, "two of one organization have a limit each");
-	assert.equal(claudeAccount(ORG, ""), undefined);
-	assert.equal(claudeAccount(undefined, "ana@example.com"), undefined);
-	assert.equal(chatgptAccount("w", null, "ana@example.com"), undefined);
-	assert.notEqual(chatgptAccount("w", "u", "")!.key, chatgptAccount("x", "u", "")!.key);
-	assert.deepEqual([ANA.letters, claudeAccount(ORG, "x@y.z")!.letters], ["an…", "x…"]);
+	assert.equal(claudePerson(ORG, ""), undefined);
+	assert.equal(claudePerson(undefined, "ana@example.com"), undefined);
+	assert.equal(chatgptPerson("w", null, "ana@example.com"), undefined);
+	assert.notDeepEqual(chatgptPerson("w", "u", ""), chatgptPerson("x", "u", ""));
+	const elsewhere = accountOf(claudePerson(ORG, "ana@example.com")!, "the secret of another Pi");
+	assert.notEqual(elsewhere.key, ANA.key, "the same account is another in another Pi");
+	assert.notEqual(formerKey(claudePerson(ORG, "ana@example.com")!), ANA.key);
+	assert.deepEqual([ANA.letters, claudeAccount(ORG, "x@y.z").letters], ["an…", "x…"]);
 	assert.doesNotMatch(JSON.stringify([ANA, LUZ]), /example|0b0e7a4c|ana|luz/);
 });
 
@@ -67,7 +71,7 @@ it("two accounts stay two, each with what tells it apart", () => {
 			[LUZ.key, "lu…", "waiting"],
 		],
 	);
-	const other = claudeAccount("another", "ana@example.com")!;
+	const other = claudeAccount("another", "ana@example.com");
 	const same = entries(sources([CLAUDE], "uno", "dos"), { ...who, "cc@dos": ok(other) }).accounts;
 	assert.match(same.map(({ hint }) => hint).join(), /^an…[0-9a-f]{3},an…[0-9a-f]{3}$/);
 	assert.notEqual(same[0]!.hint, same[1]!.hint);

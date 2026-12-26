@@ -44,12 +44,15 @@ export function sourcesOf(
 
 export const reached = ({ machine }: Source): boolean => machine === null || machine.ready;
 
-/** What says that nobody is signed in there: whoever was, is no more. */
+/** What says that nobody is signed in there: whoever was, is no more. Any other failure leaves them where they were. */
 const NOBODY: ReadonlySet<Why> = new Set(["signIn", "notInstalled", "apiKey", "chatgpt", "ownAddress"]);
 /** Whose a source is now; one that can't be reached is still whose it was. */
 export function accountAt(source: Source, knows: Knows): Account | undefined {
 	const known = knows.who(source.id);
-	return known === undefined || NOBODY.has(known.why) ? undefined : known.value;
+	if (known === undefined) return undefined;
+	// Pi asks to sign in again after a single refresh that failed, whatever made it fail: it keeps the account.
+	const kept = source.machine === null && known.why === "signIn";
+	return NOBODY.has(known.why) && !kept ? undefined : known.value;
 }
 /** Signed in, and whose it is can't be told: it is asked by itself, and joined to no other. */
 export function isUnknown(source: Source, knows: Knows): boolean {

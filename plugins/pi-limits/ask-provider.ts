@@ -3,7 +3,7 @@
 import { type Context, isChordError, PluginError } from "@earendil-works/pi-roam/v1";
 import type { RequestAuth } from "@earendil-works/pi-roam/v1/providers";
 import type { RadiusAccessValue } from "@earendil-works/pi-roam/v1/server/radius";
-import { type Account, chatgptAccount, radiusAccount } from "./account.ts";
+import { chatgptPerson, type Person, radiusPerson } from "./account.ts";
 import type { LimitWindow } from "./contract.ts";
 import { chatgptUsage, claudeProfile, claudeUsage, NoLimits, radiusUsage } from "./read.ts";
 
@@ -52,7 +52,9 @@ export async function tokenOf(authorize: () => Promise<RequestAuth>): Promise<st
 		if (token !== undefined) return token;
 	} catch (error) {
 		// Pi gives a provider with an address or headers of its own a credential only for a model's request.
-		if (codeOf(error) === "pi.providers.needs-model") throw new NoLimits("ownAddress");
+		const code = codeOf(error);
+		if (code === "pi.providers.needs-model") throw new NoLimits("ownAddress");
+		if (code !== "pi.providers.sign-in-again") throw new NoLimits("network");
 	}
 	throw new NoLimits("signIn");
 }
@@ -63,7 +65,7 @@ const CLAUDE_HEADERS = (token: string) => ({
 	"anthropic-beta": "oauth-2025-04-20",
 });
 
-export const whoOnClaude = async (token: string, context: Context): Promise<Account | undefined> =>
+export const whoOnClaude = async (token: string, context: Context): Promise<Person | undefined> =>
 	claudeProfile(
 		await answerOf(new URL("https://api.anthropic.com/api/oauth/profile"), CLAUDE_HEADERS(token), context),
 	);
@@ -79,9 +81,9 @@ export async function askChatgpt(token: string, context: Context): Promise<Limit
 }
 
 /** Whose a ChatGPT token is, by its own claims: nobody is asked. */
-export function whoOnChatgpt(token: string): Account | undefined {
+export function whoOnChatgpt(token: string): Person | undefined {
 	const { workspace, user, mail } = claimsOf(token);
-	return chatgptAccount(workspace, user, mail);
+	return chatgptPerson(workspace, user, mail);
 }
 
 function claimsOf(token: string): { readonly workspace?: unknown; readonly user?: unknown; readonly mail?: unknown } {
@@ -98,9 +100,9 @@ function claimsOf(token: string): { readonly workspace?: unknown; readonly user?
 	}
 }
 
-export const whoOnRadius = (access: RadiusAccessValue | undefined): Account | undefined => {
+export const whoOnRadius = (access: RadiusAccessValue | undefined): Person | undefined => {
 	if (access === undefined) throw new NoLimits("signIn");
-	return radiusAccount(access.organization, access.principal);
+	return radiusPerson(access.organization, access.principal);
 };
 
 export async function askRadius(access: RadiusAccessValue | undefined, context: Context): Promise<LimitWindow[]> {

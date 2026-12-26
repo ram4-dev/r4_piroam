@@ -1,6 +1,6 @@
 // What each provider answers, read into windows. Only what is used is read, so a new field breaks nothing; an answer
 // without what is expected is `changed`, never a guess. Where each comes from: README.md, "De dónde sale cada dato".
-import { type Account, chatgptAccount, claudeAccount } from "./account.ts";
+import { chatgptPerson, claudePerson, type Person } from "./account.ts";
 import { DAY_MINUTES, type LimitWindow, MONTH_MINUTES, WEEK_MINUTES, type Why } from "./contract.ts";
 
 /** Why a question gave no windows; `waitMs`: how long it asked to be left alone. */
@@ -71,19 +71,23 @@ export function claudeUsage(answer: unknown): LimitWindow[] {
 }
 
 /** `GET https://api.anthropic.com/api/oauth/profile`: whose a token is. */
-export function claudeProfile(answer: unknown): Account | undefined {
+export function claudeProfile(answer: unknown): Person | undefined {
 	const body = objectOf(answer);
-	return claudeAccount(objectOf(body?.organization)?.uuid, objectOf(body?.account)?.email);
+	return claudePerson(objectOf(body?.organization)?.uuid, objectOf(body?.account)?.email);
 }
 
-/** What `claude auth status --json` prints, in one line, among what else was printed. */
-export function claudeCodeAccount(output: string): Account | undefined {
+/**
+ * What `claude auth status --json` prints, in one line, among what else was printed. Only its own word says that nobody
+ * is signed in (`signIn`): no answer is a failure, and whoever was there still is.
+ */
+export function claudeCodePerson(output: string): Person | undefined {
 	const said = output
 		.split("\n")
 		.map((line) => objectOf(jsonOf(line)))
 		.find((each) => each !== undefined && "loggedIn" in each);
-	if (said?.loggedIn === false) throw new NoLimits("signIn");
-	return claudeAccount(said?.orgId, said?.email);
+	if (said === undefined) throw new NoLimits("network");
+	if (said.loggedIn === false) throw new NoLimits("signIn");
+	return claudePerson(said.orgId, said.email);
 }
 
 /** What `claude -p /usage` prints, a JSON line each: `usage_report` is there only for a subscription. */
@@ -156,12 +160,13 @@ const codexAnswer = (output: string, id: number): Json | undefined =>
 		.map((line) => objectOf(jsonOf(line)))
 		.find((each) => each?.id === id);
 
-/** The answer of `account/read`. */
-export function codexAccount(output: string): Account | undefined {
+/** The answer of `account/read`: as with Claude Code, only its own word says that nobody is signed in. */
+export function codexPerson(output: string): Person | undefined {
 	const result = objectOf(codexAnswer(output, WHO_ID)?.result);
-	if (result?.account === null && result.requiresOpenaiAuth === true) throw new NoLimits("signIn");
-	const account = objectOf(result?.account);
-	return chatgptAccount(objectOf(result?.workspaceRouting)?.chatgptAccountId, result?.userId, account?.email);
+	if (result === undefined) throw new NoLimits("network");
+	if (result.account === null && result.requiresOpenaiAuth === true) throw new NoLimits("signIn");
+	const account = objectOf(result.account);
+	return chatgptPerson(objectOf(result.workspaceRouting)?.chatgptAccountId, result.userId, account?.email);
 }
 
 /** The answer of `account/rateLimits/read`. */
@@ -169,8 +174,8 @@ export function codexUsage(output: string): LimitWindow[] {
 	const answer = codexAnswer(output, READ_ID);
 	if (answer === undefined) throw new NoLimits("noReport");
 	const result = objectOf(answer.result);
-	// Its own words may name the account: only that it refused is told.
-	if (result === undefined) throw new NoLimits(objectOf(answer.error) === undefined ? "changed" : "signIn");
+	// Its own words may name the account, and an error is no proof that nobody is signed in: `account/read` says that.
+	if (result === undefined) throw new NoLimits(objectOf(answer.error) === undefined ? "changed" : "network");
 	const byId = objectOf(result.rateLimitsByLimitId);
 	const main = objectOf(result.rateLimits);
 	const limits = byId === undefined ? [main] : Object.values(byId).map(objectOf);

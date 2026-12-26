@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { claudeAccount } from "../account.ts";
+import { claudePerson } from "../account.ts";
 import { askMachine, type Runs, whoOnMachine } from "../ask-machine.ts";
 import { KINDS, type Why } from "../contract.ts";
 import { NoLimits } from "../read.ts";
@@ -52,12 +52,12 @@ echo '{"type":"system","subtype":"init"}'
 echo '{"type":"assistant","usage_report":{"session":{},"rate_limits":{"limits":${rows}}}}'
 echo '{"type":"result"}'`,
 	);
-	const account = claudeAccount("org", "a@b.c");
+	const person = claudePerson("org", "a@b.c");
 	assert.deepEqual(await askMachine(KINDS.claudeCode, runs, context), {
-		account,
+		person,
 		windows: [{ minutes: 300, scope: "", percent: 12, resetsAt: 0 }],
 	});
-	assert.deepEqual(await whoOnMachine(KINDS.claudeCode, runs, context), account);
+	assert.deepEqual(await whoOnMachine(KINDS.claudeCode, runs, context), person);
 	const [args, folder, secret] = (await readFile(join(home, "asked"), "utf8")).split("\n");
 	assert.match(args!, /^-p \/usage --output-format stream-json /);
 	assert.match(folder!, /\/tmp\/.*\/work$/);
@@ -69,7 +69,7 @@ it("signed out, and one that can't say as whom", async () => {
 	await assert.rejects(whoOnMachine(KINDS.claudeCode, runs, context), says("signIn"));
 	// A CLI from before: it knows no such option.
 	await cli("claude", `echo "error: unknown option '--json'" >&2; exit 1`);
-	await assert.rejects(whoOnMachine(KINDS.claudeCode, runs, context), says("noAccount"));
+	await assert.rejects(whoOnMachine(KINDS.claudeCode, runs, context), says("network"));
 });
 
 it("Codex is held open until it answers, and no longer", async () => {
@@ -86,7 +86,7 @@ while read -r more; do :; done`,
 	);
 	const from = Date.now();
 	assert.deepEqual(await askMachine(KINDS.codex, runs, context), {
-		account: undefined,
+		person: undefined,
 		windows: [{ minutes: 300, scope: "", percent: 9, resetsAt: 1798135200_000 }],
 	});
 	assert.ok(Date.now() - from < 8000);

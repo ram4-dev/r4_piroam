@@ -36,7 +36,8 @@ La misma cuenta en varias máquinas, y en el proveedor de Pi, es una sola entrad
 | Radius | organización y usuario | – |
 
 - **Van los dos datos** porque en una organización cada persona tiene su límite.
-- **Se guarda un resumen** (SHA-256) de los identificadores, y dos letras del correo para distinguir dos cuentas. A la página no llega nada más.
+- **Lo que se compara es un resumen** (HMAC-SHA-256) de los identificadores, con una clave propia de cada Pi que no sale del servidor: la misma cuenta da otro resumen en otro Pi. A la página llegan ese resumen y, si hay dos cuentas del mismo proveedor, dos letras del correo.
+- **Una falla no saca a nadie:** el último dato queda con un `?` y se vuelve a consultar. Una cuenta deja una máquina solo cuando su CLI dice que no hay sesión iniciada, y a esa máquina se le pregunta cada 20 minutos.
 - **Se consulta en un solo lugar por cuenta:** primero el proveedor de Pi, que no arranca ningún programa; si no contesta, una máquina, y después otra. En las demás solo se pregunta de quién es la sesión, cada 3 horas.
 - **Una máquina que no dice de qué cuenta es** (un CLI viejo, por ejemplo) no se junta con ninguna: va aparte en el panel. En la barra aparece solo si no hay una cuenta conocida de ese proveedor.
 - **Lo que ocultaste antes**, cuando se ocultaba por proveedor, sigue oculto. Una cuenta que además está en un proveedor a la vista se ve.
@@ -85,6 +86,6 @@ Con 500 sesiones y un mes de uso, en una máquina de 4 núcleos: abrir el panel 
 
 ## El código
 
-`ask-provider.ts` y `ask-machine.ts` preguntan, `read.ts` lee cada respuesta, `account.ts` dice de quién es, `entries.ts` junta las de una cuenta y `poller.ts` decide cuándo. `worker.ts` cuenta lo que gasta una sesión, `store.ts` lo guarda y `report.ts` lo suma. `bar.tsx`, `room.ts` y `panel.tsx` son la pantalla.
+`ask-provider.ts` y `ask-machine.ts` preguntan, `read.ts` lee cada respuesta, `account.ts` dice de quién es, `secret.ts` guarda la clave de este Pi, `entries.ts` junta las de una cuenta, `asker.ts` elige a quién preguntar y `poller.ts`, cuándo. `worker.ts` cuenta lo que gasta una sesión, `store.ts` lo guarda y `report.ts` lo suma. `bar.tsx`, `room.ts` y `panel.tsx` son la pantalla.
 
 Los tests nunca usan una cuenta real: `test/apart.ts` les da un HOME propio, sin los CLIs de quien los corre. Los de navegador usan los plugins Harnesses, RAM4 look, Glass look y Collies de este repo.

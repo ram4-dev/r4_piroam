@@ -2,7 +2,16 @@
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, until, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	type PiRoamPrincipal,
+	type Reference,
+	type Static,
+	until,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
+import { MyPreferences, type PreferenceKey } from "@earendil-works/pi-roam/v1/preferences";
 import {
 	owner as machineOwner,
 	type PagePerson,
@@ -10,11 +19,14 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import type { AccountLimits } from "../contract.ts";
+import { accountOf, claudePerson, formerKey } from "../account.ts";
+import { type AccountLimits, Shown } from "../contract.ts";
+import { Secret } from "../secret.ts";
 import { box, claude, codex, MACHINES, timesAsked } from "./boxes.ts";
 import {
 	answering,
 	asPerson,
+	asServer,
 	CLAUDE_TOKEN,
 	CLAUDE_USAGE,
 	MAIL,
@@ -137,4 +149,30 @@ it("one that is off, or Pi's own refused, leaves the account to another machine"
 	assert.equal(net.asked.filter(({ url }) => url.includes("/oauth/usage")).length, 1, "Pi's own was asked first");
 	assert.notEqual(told.find((each) => each!.family === "anthropic")!.windows[0]!.percent, 41);
 	assert.equal(timesAsked(other.home, "codex"), 1);
+});
+
+it("what a person hid by an account's former key is hidden by this Pi's own", async () => {
+	const person = claudePerson(ORGANIZATION, MAIL)!;
+	const key = Shown.name as Static<typeof PreferenceKey>;
+	const mine = <T>(fn: (ref: Reference<typeof MyPreferences>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>) =>
+		t.host.root(async (ctx) => fn(await ctx.get(MyPreferences, { key }), ctx), context, { principal: owner });
+	const hidden = ["a-provider", formerKey(person)];
+	await mine((ref, ctx) => ref.set({ version: 1, value: { bar: true, hidden } }, ctx));
+	const all = await asPerson(t, owner, pi, async (ref, ctx) => {
+		const all = await until(ref.accounts, (each) => settled(each, 3), within("the accounts", ctx));
+		await until(ref.accounts, () => true, ctx);
+		await mine(async (own, inner) =>
+			until(
+				own.current,
+				({ value }) => !JSON.stringify(value).includes(formerKey(person)),
+				within("the change", inner),
+			),
+		);
+		return all;
+	});
+	const now = await mine(async (ref) => (ref.current.value.value as { hidden: string[] }).hidden);
+	const secret = await asServer(t, async (ctx) => (await ctx.get(Secret, {})).read({}, ctx));
+	assert.deepEqual(now, ["a-provider", accountOf(person, secret).key]);
+	assert.ok(all.some(({ id }) => id === now[1]));
+	assert.doesNotMatch(JSON.stringify([all, logged]), new RegExp(`${formerKey(person)}|${secret}`));
 });

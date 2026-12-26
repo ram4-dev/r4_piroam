@@ -7,6 +7,7 @@ import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, LocaleChoice, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
+import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
@@ -18,6 +19,7 @@ import {
 import { box, claude, codex, MACHINES } from "./boxes.ts";
 import {
 	answering,
+	asServer,
 	CLAUDE_TOKEN,
 	CLAUDE_USAGE,
 	MAIL,
@@ -117,6 +119,19 @@ it("a desktop: a chip for each account, and the name once", { skip: BROWSER_SKIP
 		assert.ok((await width("[data-captain-screen] > header h2")) > 20);
 		assert.equal(await browser.evaluate(heading), "Mobile", "and it is still the page's heading");
 		assert.equal(await browser.evaluate("document.title"), named);
+
+		const { Captain } = await import(at("pi-captains/contract.ts"));
+		const inner = await asServer(page.server, async (ctx) => {
+			const by = { kind: "person", person: page.as.person };
+			const made = { workspace: page.home, name: "Interior", input: { mission: "" }, by } as never;
+			return (await makeWorkspace(await ctx.get(Things, {}), Captain, made, ctx)).workspace;
+		});
+		await open(inner);
+		await browser.wait(`(document.querySelector("${TITLE}")?.innerText ?? "").includes("Interior")`);
+		assert.match(await browser.evaluate<string>(`document.querySelector("${TITLE}").innerText`), /Interior\s+Mobile/);
+		assert.ok((await width(TITLE)) <= 1, "one inside another keeps its place, heard as its name");
+		await open(page.home);
+		await browser.wait(`${said}.includes("Codex: 5 h")`);
 
 		await browser.evaluate(`document.querySelector("${BAR}").click()`);
 		await browser.wait(`document.querySelectorAll("${PANEL} [data-limits-apart] li").length === 2`);

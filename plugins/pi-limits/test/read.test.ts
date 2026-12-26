@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { chatgptAccount, claudeAccount } from "../account.ts";
-import { waitOf, whoOnChatgpt } from "../ask-provider.ts";
+import { PluginError } from "@earendil-works/pi-roam/v1";
+import { chatgptPerson, claudePerson } from "../account.ts";
+import { tokenOf, waitOf, whoOnChatgpt } from "../ask-provider.ts";
 import type { Why } from "../contract.ts";
 import {
 	chatgptUsage,
-	claudeCodeAccount,
+	claudeCodePerson,
 	claudeCodeUsage,
 	claudeProfile,
 	claudeUsage,
-	codexAccount,
+	codexPerson,
 	codexUsage,
 	NoLimits,
 	radiusUsage,
@@ -86,7 +87,8 @@ it("Codex's app-server: the same windows in its own words", () => {
 		{ minutes: 300, scope: "", percent: 30, resetsAt: AT },
 		{ minutes: 10080, scope: "", percent: 81, resetsAt: AT },
 	]);
-	assert.throws(() => codexUsage('{"id":2,"error":{"code":-32600,"message":"sign in as a@b.c"}}'), says("signIn"));
+	// A 503 comes the same way as any other refusal: none says that nobody is signed in.
+	assert.throws(() => codexUsage('{"id":2,"error":{"code":-32603,"message":"503 for a@b.c"}}'), says("network"));
 	assert.throws(() => codexUsage(""), says("noReport"));
 });
 
@@ -113,11 +115,13 @@ it("how long an address asks to wait", () => {
 });
 
 it("whose they are: the same from Claude's address and its CLI, and from ChatGPT's token and Codex", () => {
-	const claude = claudeAccount("org", "ana@example.com");
+	const claude = claudePerson("org", "ana@example.com");
 	assert.deepEqual(claudeProfile({ account: { email: "ana@example.com" }, organization: { uuid: "org" } }), claude);
-	assert.deepEqual(claudeCodeAccount('{"loggedIn":true,"email":"Ana@example.com","orgId":"org"}\n'), claude);
-	assert.equal(claudeCodeAccount('{"loggedIn":true,"authMethod":"api_key"}'), undefined);
-	assert.throws(() => claudeCodeAccount('{"loggedIn":false}'), says("signIn"));
+	assert.deepEqual(claudeCodePerson('{"loggedIn":true,"email":"Ana@example.com","orgId":"org"}\n'), claude);
+	assert.equal(claudeCodePerson('{"loggedIn":true,"authMethod":"api_key"}'), undefined);
+	assert.throws(() => claudeCodePerson('{"loggedIn":false}'), says("signIn"));
+	assert.throws(() => claudeCodePerson(""), says("network"), "no answer takes nobody away");
+	assert.throws(() => codexPerson(""), says("network"));
 	const auth = { chatgpt_account_id: "w", chatgpt_user_id: "u" };
 	const claims = {
 		"https://api.openai.com/auth": auth,
@@ -128,11 +132,22 @@ it("whose they are: the same from Claude's address and its CLI, and from ChatGPT
 		...{ account: { type: "chatgpt", email: "ana@example.com" }, requiresOpenaiAuth: true },
 		...{ userId: "u", workspaceRouting: { chatgptAccountId: "w" } },
 	};
-	const chat = chatgptAccount("w", "u", "ana@example.com");
+	const chat = chatgptPerson("w", "u", "ana@example.com");
 	assert.deepEqual(whoOnChatgpt(token), chat);
-	assert.deepEqual(codexAccount(JSON.stringify({ id: 3, result })), chat);
+	assert.deepEqual(codexPerson(JSON.stringify({ id: 3, result })), chat);
 	assert.equal(whoOnChatgpt("sk-test"), undefined);
-	assert.equal(codexAccount(JSON.stringify({ id: 3, result: { ...result, workspaceRouting: null } })), undefined);
+	assert.equal(codexPerson(JSON.stringify({ id: 3, result: { ...result, workspaceRouting: null } })), undefined);
 	const out = JSON.stringify({ id: 3, result: { account: null, requiresOpenaiAuth: true } });
-	assert.throws(() => codexAccount(out), says("signIn"));
+	assert.throws(() => codexPerson(out), says("signIn"));
+});
+
+it("a token that can't be had: only Pi's word asks to sign in again", async () => {
+	const failing = (code: string) => tokenOf(() => Promise.reject(new PluginError(code, "no")));
+	await assert.rejects(failing("pi.providers.auth-failed"), says("network"));
+	await assert.rejects(failing("pi.providers.sign-in-again"), says("signIn"));
+	await assert.rejects(failing("pi.providers.needs-model"), says("ownAddress"));
+	await assert.rejects(
+		tokenOf(() => Promise.reject(new Error("socket"))),
+		says("network"),
+	);
 });
