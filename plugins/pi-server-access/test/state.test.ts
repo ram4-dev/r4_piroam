@@ -8,7 +8,16 @@ import { everyoneWords, stateOf } from "../state.ts";
 /** Which text it is, and its why. */
 const t = ((name: string, ...why: unknown[]) => (why.length === 0 ? name : `${name}: ${why.join(" ")}`)) as T;
 const live: Live = { id: "p:1:1", kind: "program", name: "sh", folder: "/", since: 0, sure: true };
-const cut = { may: false, how: "one", opener: "", left: [], doors: [], ending: false, trouble: "" } as const;
+const cut = {
+	may: false,
+	how: "one",
+	opener: "",
+	left: [],
+	doors: [],
+	ending: false,
+	trouble: "",
+	tired: false,
+} as const;
 
 it("says what is true of one's access", () => {
 	const said = (row: Partial<Parameters<typeof stateOf>[0]>) => stateOf({ ...cut, left: [], doors: [], ...row }, t);
@@ -25,6 +34,7 @@ it("says what is true of one's access", () => {
 	assert.deepEqual(said({ may: true, trouble: "still" }), { text: "notCutStill", loud: true });
 	for (const may of [true, false])
 		assert.deepEqual(said({ may, how: "back", trouble: "no answer" }), { text: "notGiven: no answer", loud: true });
+	assert.deepEqual(said({ how: "back", trouble: "no answer", tired: true }).text, "notGivenTired: no answer");
 	assert.deepEqual(said({ how: "back" }), { text: "givingState", loud: false });
 	assert.deepEqual(said({ how: "heir", opener: "Boss" }), { text: "heirState: Boss", loud: false });
 	assert.deepEqual(said({ how: "away" }), { text: "awayState", loud: true });

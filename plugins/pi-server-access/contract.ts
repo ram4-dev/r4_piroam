@@ -71,6 +71,8 @@ export const AgentRow = obj({
 	left: arr(Live),
 	/** The MCP servers it may use that run programs on this machine still. */
 	doors: arr(str()),
+	/** Giving it back failed too often: it is not tried by itself any more. */
+	tired: bool(),
 	/** `admin`, `still` or in words why it isn't as it should be; `""`: it is. */
 	trouble: str(),
 });
@@ -87,6 +89,7 @@ export const ACTS = [
 	"restored",
 	"changed",
 	"adminBack",
+	"extraLost",
 	"ended",
 	"mcpOff",
 	"mcpOn",

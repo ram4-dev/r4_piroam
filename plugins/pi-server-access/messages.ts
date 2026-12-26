@@ -58,6 +58,8 @@ export const messages = accessPlugin.messages({
 			"It was without access before everyone was cut: giving it back to everyone doesn't give it any. If you want, give it in Pi afterwards.",
 		givingState: "You gave it back. It is being written in Pi…",
 		notGiven: (why: string) => `You gave it back, but that isn't done yet: ${why}. It is tried again by itself.`,
+		notGivenTired: (why: string) =>
+			`You gave it back, but that couldn't be done: ${why}. It is not tried any more: press Give it back to try again.`,
 		notCutStill: "NOT taken back yet: Pi still lets it in. It is tried again by itself.",
 		notCutAdmin: "NOT taken back: it is Admin of all of Pi, and that role passes over this.",
 		notCut: (why: string) => `NOT taken back: ${why}`,
@@ -181,6 +183,8 @@ export const messages = accessPlugin.messages({
 			"Ya estaba sin permiso antes del corte: Devolver a todos no se lo da. Si querés, dáselo después desde Pi.",
 		givingState: "Se lo devolviste. Lo estoy escribiendo en Pi…",
 		notGiven: (why: string) => `Se lo devolviste, pero todavía no quedó: ${why}. Sigo intentando solo.`,
+		notGivenTired: (why: string) =>
+			`Se lo devolviste, pero no pude: ${why}. Ya no lo intento solo: tocá Devolver para probar otra vez.`,
 		notCutStill: "Todavía NO quedó cortada: Pi la sigue dejando. Sigo intentando solo.",
 		notCutAdmin: "NO quedó cortada: administra todo Pi, y ese rol pasa por encima de esto.",
 		notCut: (why: string) => `NO quedó cortada: ${why}`,
@@ -281,6 +285,7 @@ const EN: Acts = {
 	changed: (name) =>
 		`“${name}” was given access some other way while cut, and still has it: it is not added to what is given back`,
 	adminBack: (name) => `“${name}” administers all of Pi again`,
+	extraLost: (name) => `“${name}” couldn't be given back: its plugin is off or gone. If it comes back, give it in Pi`,
 	ended: (name) => `Ended: ${name}`,
 	mcpOff: (name) => `MCP server turned off: ${name}`,
 	mcpOn: (name) => `MCP server on again: ${name}`,
@@ -299,6 +304,7 @@ const ES: Acts = {
 	changed: (name) =>
 		`«${name}» recibió permiso por otro lado estando cortada, y todavía lo tiene: Devolver no lo suma`,
 	adminBack: (name) => `«${name}» vuelve a administrar todo Pi`,
+	extraLost: (name) => `No pude devolver «${name}»: su plugin está apagado o ya no está. Si vuelve, dáselo desde Pi`,
 	ended: (name) => `Cerrado: ${name}`,
 	mcpOff: (name) => `Servidor MCP apagado: ${name}`,
 	mcpOn: (name) => `Servidor MCP prendido de nuevo: ${name}`,

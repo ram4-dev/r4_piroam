@@ -303,7 +303,8 @@ function Agent({
 					>
 						{t("cut")}
 					</Button>
-				) : !taken ? null : (
+				) : null}
+				{!taken || (may && how !== "back") ? null : (
 					<Button
 						aria-label={t("giveNamed", name)}
 						data-server-access-give=""

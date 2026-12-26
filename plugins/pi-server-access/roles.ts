@@ -161,12 +161,19 @@ export class Roles {
 		});
 	}
 
-	raise(session: SessionId, extras: readonly string[]): Promise<unknown> {
+	/** Answers those of `extras` that no plugin offers now. */
+	async raise(session: SessionId, extras: readonly string[]): Promise<readonly string[]> {
 		const party = { kind: "agent", session } as const;
-		return this.#share(session, async (share, own) => {
+		const lost: string[] = [];
+		await this.#share(session, async (share, own) => {
 			await share.setRole({ party, role: "admin" }, own);
-			for (const extra of extras) await share.setRoleExtra({ party, extra, on: true }, own);
+			if (extras.length === 0) return;
+			const { agents } = await until(share.roles, () => true, own);
+			for (const extra of extras)
+				if (agents.some(({ name }) => name === extra)) await share.setRoleExtra({ party, extra, on: true }, own);
+				else lost.push(extra);
 		});
+		return lost;
 	}
 }
 

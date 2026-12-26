@@ -1,5 +1,7 @@
 // It gives back what one had when it was cut, no less and no more, and only when a person presses.
 import assert from "node:assert/strict";
+import { cp, rm } from "node:fs/promises";
+import { join } from "node:path";
 import { after, before, it } from "node:test";
 import {
 	AllPeople,
@@ -11,7 +13,8 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { person } from "@earendil-works/pi-roam/v1/testing";
-import { eventually, pause, T, told, type World, world } from "./world.ts";
+import { guardOn } from "./other-guard.ts";
+import { eventually, pause, ROOT, T, told, type World, world } from "./world.ts";
 
 let w: World;
 before(async () => {
@@ -202,6 +205,74 @@ it("one born while all are cut is as Pi makes it, whatever it was given meanwhil
 	await w.restore();
 	assert.deepEqual(await mays([born, raised]), [true, true]);
 	assert.equal(await rowOnMachine(raised), undefined);
+});
+
+it("cut again after it was given back: whoever a failure passes over is told, tried again, and cut", async () => {
+	const [hand, before] = [await w.session("By hand"), await w.session("Given before")];
+	let busy = false;
+	const { guard, cancel } = await guardOn(w, async (member, call, [args]) => {
+		const { cuts = [] } = args as { cuts?: { session: SessionId }[] };
+		if (member === "write" && busy && cuts.some(({ session }) => session === before)) throw new Error("busy");
+		return call();
+	});
+	try {
+		await eventually("it knows them", async () => (await guard.view().catch(() => undefined))?.whole);
+		await guard.cut([hand], true, "Ann");
+		await guard.cutAll(true, "Ann");
+		await guard.restore("Ann");
+		assert.deepEqual(await mays([hand, before]), [false, true]);
+		busy = true;
+		await guard.cutAll(true, "Ann");
+		assert.deepEqual([await w.may(before), (await guard.view()).everyone.missing], [true, ["Given before"]]);
+		busy = false;
+		await eventually("cut", async () => !(await w.may(before)), 20_000);
+		await guard.restore("Ann");
+		await guard.give(hand, "Ann");
+		assert.deepEqual(await mays([hand, before]), [true, true]);
+	} finally {
+		cancel();
+	}
+	await w.restart();
+});
+
+it("a role of a plugin that was turned off meanwhile is told, and holds up neither the rest nor Pi", async () => {
+	const at = join(w.server().userRoot, "test-extra");
+	await cp(join(ROOT, "test/extra"), at, { recursive: true });
+	await w.server().apply(BACKGROUND_CONTEXT);
+	const boss = await w.session("With extra");
+	const party = { kind: "agent", session: boss } as const;
+	await w.role(boss, "admin");
+	await w.share(w.owner, w.pi, (share, ctx) => share.setRoleExtra({ party, extra: "test.extra.more", on: true }, ctx));
+	let asked = 0;
+	const { guard, cancel } = await guardOn(w, (member, call, [args]) => {
+		if ((args as { role?: string }).role === "admin" && member === "setRole") asked++;
+		return call();
+	});
+	const row = async () => (await guard.view()).agents.find(({ session }) => session === boss)!;
+	try {
+		await eventually("it knows it", async () => (await guard.view().catch(() => undefined))?.whole);
+		await guard.cutAll(true, "Ann");
+		await rm(at, { recursive: true });
+		await w.server().apply(BACKGROUND_CONTEXT);
+		await guard.restore("Ann");
+		// It has its access at once; what is missing waits for its plugin a round.
+		assert.deepEqual([await w.may(boss), (await row()).how, asked], [true, "back", 1]);
+		assert.match((await row()).trouble, /test\.extra\.more/);
+		await pause(8_000);
+		assert.equal(asked, 1);
+		await eventually("done", async () => (await row()).how !== "back", 40_000);
+		assert.equal(asked, 2);
+		const { log } = await guard.view();
+		assert.equal(
+			log.some(({ act, name }) => act === "extraLost" && name === "With extra: test.extra.more"),
+			true,
+		);
+		assert.equal((await row()).admin, true);
+	} finally {
+		cancel();
+	}
+	await w.restart();
+	await w.cut(boss, true);
 });
 
 it("cut by hand while all are cut, one that still had it stays cut when all is given back", async () => {

@@ -44,6 +44,8 @@ export const AllSessions = accessPlugin.selection("sessions", {
 /** A collie's place (`ram4.captains`): its first session is the collie, which opens the others there. */
 const COLLIE_PLACE = "ram4.captains.captain";
 const PATROL_MS = 15_000;
+/** How often giving back is tried by itself, a round apart, until a person presses again or Pi starts again. */
+const TRIES = 20;
 const NOTHING = { cuts: [], gone: [], stopped: [], started: [], everyoneAt: -1, notes: [] };
 const NOBODY: View["everyone"] = { at: 0, missing: [], admins: [], stay: [], away: [] };
 export const EMPTY: View = {
@@ -80,6 +82,8 @@ export class Guard {
 	#serversStirred = 0;
 	#serversLooked = -1;
 	#serversSeen = "";
+	/** Those being given back that failed: how often, and when. */
+	readonly #tries = new Map<SessionId, { count: number; at: number }>();
 	/** Those that nobody without the machine could have opened. */
 	readonly #free = new Set<SessionId>();
 	readonly #poke = { patrol: () => {}, mcp: () => {} };
@@ -304,6 +308,10 @@ export class Guard {
 	/** Writes back the picture. Its note stands until that is done, and all that comes of it is kept. In its line. */
 	async #giveBack(note: Cut, who: string): Promise<void> {
 		const { session, name, row, lowered, extras } = note;
+		const { count, at } = this.#tries.get(session) ?? { count: 0, at: 0 };
+		// Its own writes wake the rounds: the next try is a round away, whatever happens meanwhile.
+		if (count >= TRIES || Date.now() < at + PATROL_MS - 1_000) return;
+		this.#tries.set(session, { count: count + 1, at: Date.now() });
 		const said: Noted[] = [];
 		let trouble = "";
 		try {
@@ -315,17 +323,26 @@ export class Guard {
 				await this.#roles.setRow(session, row);
 			}
 			if (lowered) {
-				await this.#roles.raise(session, extras === "" ? [] : extras.split("\n"));
+				const lost = await this.#roles.raise(session, extras === "" ? [] : extras.split("\n"));
+				// Its plugin may only be starting: gone for good the second time.
+				if (lost.length > 0 && count === 0) throw new Error(`${lost.join(", ")}: its plugin isn't on`);
+				said.push(...lost.map((extra) => ({ act: "extraLost" as const, who: "", name: `${name}: ${extra}` })));
 				said.push({ act: "adminBack", who, name });
 			}
 			await this.#mcp.release();
 		} catch (error) {
 			trouble = words(error);
 		}
+		// Cut again meanwhile: that is gone on with.
+		if (this.#notes.get(session)?.how !== "back") return;
 		// While others are without it, that this one was given it is a person's word, kept.
 		const cuts: Cut[] = [{ ...note, how: trouble === "" ? "given" : "back", trouble, unfinished: false }];
 		await this.#write({ cuts, notes: trouble === "" ? said : [] });
+		this.#changed();
+		if (trouble !== "") return;
+		this.#tries.delete(session);
 		this.#poke.patrol();
+		this.#poke.mcp();
 	}
 
 	/** Whoever showed up is looked at at once, and waits for nobody. */
@@ -428,14 +445,21 @@ export class Guard {
 	cutAll(lower: boolean, who: string): Promise<void> {
 		return this.#inTurn(async () => {
 			// First of all: from here on, whoever shows up is born without it.
-			const everyoneAt = this.#everyoneAt > 0 ? this.#everyoneAt : Date.now();
-			await this.#write({ everyoneAt, notes: [{ act: "cutAll", who, name: "" }] });
+			// In one write with what was given back until now, so that none is passed over, whatever fails next.
+			const notes = [...this.#notes.values()];
+			const gone = notes.filter(({ how }) => how === "given").map(({ session }) => session);
+			const cuts = notes.flatMap((note) =>
+				note.how === "back" ? [{ ...note, how: "all" as const, trouble: "still", unfinished: true }] : [],
+			);
+			const everyoneAt = this.#everyoneAt > 0 && gone.length === 0 ? this.#everyoneAt : Date.now();
+			await this.#write({ everyoneAt, gone, cuts, notes: [{ act: "cutAll", who, name: "" }] });
 			await this.#cutThose(this.#rows(), "all", lower, who);
 		});
 	}
 
 	/** Does what a person decided of `rows`, and lets go of what no longer matters. What fails is told, and tried again. */
 	async #finish(rows: readonly Row[], who: string): Promise<void> {
+		for (const { session } of rows) this.#tries.delete(session);
 		await each(rows, (row) => this.#look(row, who));
 		await this.#tidy();
 		await this.#mcp.giveBack(() => this.#without());
@@ -632,6 +656,7 @@ export class Guard {
 					(this.#ending.has(session) ||
 						Math.max(this.#stirred.get(session) ?? 0, this.#serversStirred) > this.#serversLooked),
 				doors: out ? this.#mcp.doorsOf(session) : [],
+				tired: note?.how === "back" && (this.#tries.get(session)?.count ?? 0) >= TRIES,
 				trouble: note === undefined || note.how === "given" ? "" : note.trouble,
 			};
 		});

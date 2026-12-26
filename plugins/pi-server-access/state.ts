@@ -1,14 +1,14 @@
 import type { AgentRow, View } from "./contract.ts";
 import type { T } from "./messages.ts";
 
-type Row = Pick<AgentRow, "may" | "how" | "opener" | "left" | "trouble" | "ending" | "doors">;
+type Row = Pick<AgentRow, "may" | "how" | "opener" | "left" | "trouble" | "ending" | "doors" | "tired">;
 
 /** What is said of an agent's access. Never that all is well while something of it is known, or feared, to go on. */
 export function stateOf(
-	{ may, how, opener, left, trouble, ending, doors }: Row,
+	{ may, how, opener, left, trouble, ending, doors, tired }: Row,
 	t: T,
 ): { text: string; loud: boolean } {
-	if (how === "back" && trouble !== "") return { text: t("notGiven", trouble), loud: true };
+	if (how === "back" && trouble !== "") return { text: t(tired ? "notGivenTired" : "notGiven", trouble), loud: true };
 	if (may) {
 		if (trouble === "admin") return { text: t("notCutAdmin"), loud: true };
 		if (trouble === "still") return { text: t("notCutStill"), loud: true };

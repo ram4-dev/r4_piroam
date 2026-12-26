@@ -47,6 +47,7 @@ Primero quita el permiso, a todas las que correspondan. Después cierra lo que t
 - **Las que se abrieron durante el corte** quedan como Pi las haría en ese lugar, sin rol propio, salvo las que pudo abrir una que sigue cortada.
 - **Los servidores MCP** vuelven cuando ninguna sin permiso los pueda usar, aunque los hayas movido de lugar. Si uno no se puede prender, la pantalla dice por qué, con un botón **Reintentar**.
 - **Un rol de administrar prestado por un rato** no vuelve.
+- **Un permiso de un plugin que apagaste o quitaste** tampoco: queda anotado cuál era. Si algo más falla, lo reintenta cada 15 segundos, hasta 20 veces, y después te pide tocar **Devolver** otra vez.
 
 ## Lo que cortar no deshace
 
