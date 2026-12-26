@@ -24,25 +24,10 @@ export type Acts = {
 
 /** The letters that press them, for who has a keyboard; hidden from a screen reader, that has the buttons. */
 const Key = ({ children }: { readonly children: ReactNode }) => (
-	<kbd aria-hidden="true" className={styles.key}>
+	<span aria-hidden="true" className={styles.key}>
 		{children}
-	</kbd>
+	</span>
 );
-
-/** One mark a piece, as many as there are to go through, and the one in front. */
-export function Marks({
-	deck,
-	rows,
-	fresh,
-	onTurn,
-}: {
-	readonly deck: Deck;
-	readonly rows: ReadonlyMap<string, PieceRow>;
-	/** The one that just came. */
-	readonly fresh: string | undefined;
-	readonly onTurn: (id: string) => void;
-}) {
-	const { t } = useMessages(youMessages);
 	const front = deck.ids.indexOf(deck.front);
 	return (
 		<nav aria-label={t("pieces")} className={styles.marks}>
@@ -103,6 +88,7 @@ export function Words({
 			? t("answered")
 			: `${row.later && group === "waits" ? t("laterOn") : group === "waits" ? t("waits") : group === "trouble" ? t("trouble") : t("look")}${count.of > 1 ? ` · ${t("of", count.at, count.of)}` : ""}`);
 	const title = piece.title ?? piece.text ?? "";
+	const last = title.lastIndexOf(" ") + 1;
 	const more = piece.title === undefined ? undefined : piece.text;
 	return (
 		<>
@@ -130,8 +116,14 @@ export function Words({
 				onClick={() => acts.detail(row)}
 				type="button"
 			>
-				<h2>{title}</h2>
-				<ChevronRightIcon />
+				<h2>
+					{title.slice(0, last)}
+					{/* Its sign never stands in a line alone. */}
+					<span>
+						{title.slice(last)}
+						<ChevronRightIcon />
+					</span>
+				</h2>
 			</button>
 			{piece.kind === "audio" ? (
 				<p className={styles.sentence} data-you-sentence="">

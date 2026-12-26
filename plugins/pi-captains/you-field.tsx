@@ -63,31 +63,33 @@ export function Field({
 	return (
 		<div aria-hidden="true" className={styles.field} data-you-field="">
 			<i className={styles.light} />
-			<svg preserveAspectRatio="none" viewBox="0 0 400 300">
+			<svg aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 400 300">
 				<path d="M0 150C70 90 130 96 200 130S330 60 400 74V300H0Z" />
 				<path d="M0 236C90 200 150 196 220 172S340 120 400 128V300H0Z" />
 				<path d="M0 272C120 262 240 262 400 238V300H0Z" />
 			</svg>
-			{sheep.map(({ id, look, x, y, step, nth }) => (
-				<span
-					className={styles.stands}
-					key={id}
-					style={{ insetInlineStart: `${x}%`, insetBlockStart: `${y}%`, zIndex: nth + 1 }}
-				>
-					<SheepFace look={look} style={{ animationDelay: `${step * -0.7}s` }} />
-				</span>
-			))}
-			<i
-				className={styles.dog}
-				data-does={awake ? "walks" : "lies"}
-				style={
-					{
-						"--cell-x": cell % 4,
-						"--cell-y": Math.floor(cell / 4),
-						insetInlineStart: sheep.length === 0 ? "50%" : below ? "76%" : "24%",
-					} as CSSProperties
-				}
-			/>
+			<div className={styles.flock}>
+				{sheep.map(({ id, look, x, y, step, nth }) => (
+					<span
+						className={styles.stands}
+						key={id}
+						style={{ insetInlineStart: `${x}%`, insetBlockStart: `${y}%`, zIndex: nth + 1 }}
+					>
+						<SheepFace look={look} style={{ animationDelay: `${step * -0.7}s` }} />
+					</span>
+				))}
+				<i
+					className={styles.dog}
+					data-does={awake ? "walks" : "lies"}
+					style={
+						{
+							"--cell-x": cell % 4,
+							"--cell-y": Math.floor(cell / 4),
+							insetInlineStart: sheep.length === 0 ? "50%" : below ? "76%" : "24%",
+						} as CSSProperties
+					}
+				/>
+			</div>
 		</div>
 	);
 }

@@ -62,7 +62,6 @@ export function Stage(props: StageProps) {
 }
 
 function Medium({ piece, at, front, voice, onEnlarge, face }: StageProps) {
-	const { t } = useMessages(youMessages);
 	const { kind, title = "", files = [] } = piece;
 	const file = files[Math.min(at, files.length - 1)];
 	if (kind === "compare" && files[0] !== undefined && files[1] !== undefined)
@@ -76,20 +75,8 @@ function Medium({ piece, at, front, voice, onEnlarge, face }: StageProps) {
 				<Picture file={file} name={file.label ?? title} />
 			</div>
 		);
-	if (file !== undefined) {
-		const name = file.label ?? title;
-		return (
-			<button
-				aria-label={t("enlarge", name)}
-				className={styles.card}
-				data-you-picture=""
-				onClick={() => onEnlarge(Math.min(at, files.length - 1))}
-				type="button"
-			>
-				<Picture file={file} name="" />
-			</button>
-		);
-	}
+	if (file !== undefined)
+		return <Card file={file} name={file.label ?? title} onPress={() => onEnlarge(Math.min(at, files.length - 1))} />;
 	if (kind === "text") return <div className={styles.speaker}>{face}</div>;
 	return (
 		<div className={styles.told}>
@@ -99,23 +86,73 @@ function Medium({ piece, at, front, voice, onEnlarge, face }: StageProps) {
 	);
 }
 
+/** What tells a box how its picture is. */
+const shaped = (ratio: number | undefined) =>
+	ratio === undefined || !Number.isFinite(ratio) || ratio <= 0
+		? {}
+		: { "data-wide": ratio > 0.8 ? "" : undefined, style: { "--ratio": ratio } as CSSProperties };
+
+function Card({
+	file,
+	name,
+	onPress,
+}: {
+	readonly file: PieceFile;
+	readonly name: string;
+	readonly onPress: () => void;
+}) {
+	const { t } = useMessages(youMessages);
+	const [ratio, setRatio] = useState<number>();
+	return (
+		<button
+			aria-label={t("enlarge", name)}
+			className={styles.card}
+			data-you-picture=""
+			onClick={onPress}
+			type="button"
+			{...shaped(ratio)}
+		>
+			<Picture file={file} name="" onRatio={setRatio} />
+		</button>
+	);
+}
+
 export const SheepFace = ({ look, style }: { readonly look: Sheep; readonly style?: CSSProperties }) => (
 	<span aria-hidden="true" className={`${sheepStyles.sheep} ${styles.sheep}`} data-sheep={look} style={style} />
 );
 
 /** A picture filling its box from the top, or what became of it. `name`: "" where what is around it says it. */
-export function Picture({ file, name }: { readonly file: PieceFile; readonly name: string }) {
+export function Picture({
+	file,
+	name,
+	onRatio,
+}: {
+	readonly file: PieceFile;
+	readonly name: string;
+	/** Told its width by its height once it is in. */
+	readonly onRatio?: (ratio: number) => void;
+}) {
 	const { t } = useMessages(youMessages);
 	const [address, failed] = useAddress(file);
 	if (address === "loading") return <span aria-hidden="true" className={styles.coming} />;
 	if (address === "none") return <span className={styles.missing}>{t("noFile")}</span>;
-	return <img alt={name} className={styles.image} draggable={false} onError={failed} src={address} />;
+	return (
+		<img
+			alt={name}
+			className={styles.image}
+			draggable={false}
+			onError={failed}
+			onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => onRatio?.(naturalWidth / naturalHeight)}
+			src={address}
+		/>
+	);
 }
 
 /** Two pictures and a line between: dragged, pressed anywhere, or moved with the arrows. */
 function Compare({ before, after }: { readonly before: PieceFile; readonly after: PieceFile }) {
 	const { t } = useMessages(youMessages);
 	const [share, setShare] = useState(50);
+	const [ratio, setRatio] = useState<number>();
 	const box = useRef<HTMLDivElement>(null);
 	const put = (x: number) => {
 		const { left, width } = box.current?.getBoundingClientRect() ?? { left: 0, width: 1 };
@@ -131,11 +168,11 @@ function Compare({ before, after }: { readonly before: PieceFile; readonly after
 			data-you-compare={share}
 			onClick={(event) => put(event.clientX)}
 			ref={box}
-			style={{ "--share": `${share}%` } as CSSProperties}
+			style={{ ...shaped(ratio).style, "--share": `${share}%` } as CSSProperties}
 		>
 			<Picture file={before} name={before.label ?? t("before")} />
 			<div className={styles.after}>
-				<Picture file={after} name={after.label ?? t("now")} />
+				<Picture file={after} name={after.label ?? t("now")} onRatio={setRatio} />
 			</div>
 			<input
 				aria-label={t("compare")}
@@ -175,6 +212,7 @@ function Film({ file, front, title }: { readonly file: PieceFile; readonly front
 	const film = useRef<HTMLVideoElement>(null);
 	const [plays, setPlays] = useState(false);
 	const [done, setDone] = useState(0);
+	const [ratio, setRatio] = useState<number>();
 	useEffect(() => {
 		if (!front) film.current?.pause();
 	}, [front]);
@@ -187,7 +225,7 @@ function Film({ file, front, title }: { readonly file: PieceFile; readonly front
 		else now.pause();
 	};
 	return (
-		<div className={styles.card} data-plays={plays ? "" : undefined}>
+		<div className={styles.card} data-plays={plays ? "" : undefined} {...shaped(ratio)}>
 			{address === "loading" ? (
 				<span aria-hidden="true" className={styles.coming} />
 			) : (
@@ -197,6 +235,7 @@ function Film({ file, front, title }: { readonly file: PieceFile; readonly front
 					loop
 					muted
 					onError={failed}
+					onLoadedMetadata={({ currentTarget: { videoWidth, videoHeight } }) => setRatio(videoWidth / videoHeight)}
 					onPause={() => setPlays(false)}
 					onPlay={() => setPlays(true)}
 					onTimeUpdate={({ currentTarget: { currentTime, duration } }) =>
@@ -237,7 +276,7 @@ function Said({ words, voice }: { readonly words: string; readonly voice: Voice 
 				))}
 			</div>
 			<PlayButton name={t(speaks ? "pause" : "listen")} onPress={toggle} plays={speaks} />
-			{mute ? <p role="status">{t("noVoice")}</p> : null}
+			{mute ? <output>{t("noVoice")}</output> : null}
 		</div>
 	);
 }

@@ -244,7 +244,7 @@
 
 :is(.ground, .mini)[data-tone="sky"] {
 	--base: color-mix(
-		in oklab,
+		in oklch,
 		var(--semantic-color-background-fill-primary) 62%,
 		var(--semantic-color-background-fill-primary-positive)
 	);
@@ -252,7 +252,7 @@
 
 :is(.ground, .mini)[data-tone="berry"] {
 	--base: color-mix(
-		in oklab,
+		in oklch,
 		var(--semantic-color-background-fill-primary) 46%,
 		var(--semantic-color-background-fill-primary-negative)
 	);
@@ -262,7 +262,7 @@
 
 :is(.ground, .mini)[data-tone="plum"] {
 	--base: color-mix(
-		in oklab,
+		in oklch,
 		var(--semantic-color-background-fill-primary) 72%,
 		var(--semantic-color-background-fill-primary-negative)
 	);
@@ -305,24 +305,45 @@
 	inset: calc(66px + env(safe-area-inset-top)) 0 calc(var(--cover) - 40px);
 	display: grid;
 	justify-items: center;
-	align-items: stretch;
+	align-items: start;
+	container-type: size;
+}
+
+/* Of what is short, all stays clear of the glass. */
+.medium > * {
+	align-self: center;
+	max-block-size: 100cqh;
 }
 
 .reel[data-writing] .medium {
 	inset-block-end: calc(200px + env(safe-area-inset-bottom));
 }
 
-.screen .card.card {
+/* As large as its picture allows (`--ratio`): what doesn't fit goes on under the glass, from the bottom. */
+.screen :is(.card, .compare) {
+	--wide: min(78cqw, 330px);
+
 	position: relative;
 	display: block;
 	overflow: hidden;
-	inline-size: min(78vw, 330px);
-	block-size: 100%;
-	border-radius: 30px 30px 0 0;
+	box-sizing: border-box;
+	inline-size: var(--wide);
+	block-size: min(100cqh, var(--wide) / var(--ratio, 0.5625));
+	align-self: start;
+	border-radius: min(30px, calc(var(--round) * 1.2));
 	background: var(--veil);
 	box-shadow:
 		0 0 0 1px color-mix(in srgb, var(--on) 35%, transparent),
 		var(--semantic-shadow-popup);
+}
+
+.screen :is(.card[data-wide], .compare) {
+	--wide: min(100cqw - 28px, 640px);
+}
+
+.screen .card[data-wide] {
+	align-self: center;
+	margin-block-end: 40px;
 }
 
 button.card.card {
@@ -359,9 +380,8 @@ button.card.card {
 
 .emblem {
 	position: relative;
-	align-self: center;
 	overflow: hidden;
-	inline-size: min(66vw, 38vh, 300px);
+	inline-size: min(66cqw, 82cqh, 300px);
 	aspect-ratio: 1;
 	border-radius: 26%;
 	background: var(--veil);
@@ -538,13 +558,6 @@ button.card.card {
 }
 
 .compare {
-	position: relative;
-	overflow: hidden;
-	inline-size: min(calc(100vw - 28px), 440px);
-	block-size: 100%;
-	border-radius: 30px 30px 0 0;
-	background: var(--veil);
-	box-shadow: var(--semantic-shadow-popup);
 	user-select: none;
 }
 
@@ -673,6 +686,11 @@ button.card.card {
 }
 
 /* What stands on it is placed in the part the glass leaves free. */
+.flock {
+	position: absolute;
+	inset: 0;
+}
+
 .stands,
 .dog {
 	position: absolute;
@@ -824,6 +842,10 @@ button.card.card {
 	line-height: 1.14;
 	letter-spacing: -0.024em;
 	overflow-wrap: anywhere;
+}
+
+.title h2 > span {
+	white-space: nowrap;
 }
 
 .title[data-long] h2 {
@@ -1028,7 +1050,10 @@ button.pair > span {
 }
 
 .write textarea::placeholder {
+	overflow: hidden;
 	color: inherit;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 	opacity: 0.78;
 }
 
@@ -1369,6 +1394,10 @@ button.pair > span {
 		--cover: 60px;
 	}
 
+	.flock {
+		inset-inline-end: calc(var(--edge) + var(--side));
+	}
+
 	.top {
 		margin: 0;
 		min-block-size: max(var(--title-row-block-size, 0px), 60px);
@@ -1401,22 +1430,16 @@ button.pair > span {
 		inset: 78px calc(var(--edge) + var(--side) + 90px) 30px max(90px, calc(50% - 500px));
 	}
 
-	.screen .card.card {
-		inline-size: auto;
-		max-inline-size: 100%;
-		aspect-ratio: 9 / 16;
-		border-radius: 30px;
-	}
+	/* All of it is seen: nothing is under the glass. */
+	.screen :is(.card, .compare) {
+		--wide: min(100cqw, 100cqh * var(--ratio, 0.5625));
 
-	.compare {
-		inline-size: auto;
-		max-inline-size: 100%;
-		aspect-ratio: 3 / 4;
-		border-radius: 30px;
+		align-self: center;
+		margin: 0;
 	}
 
 	.emblem {
-		inline-size: min(56vh, 100%, 420px);
+		inline-size: min(78cqh, 100cqw, 420px);
 	}
 
 	.figure {

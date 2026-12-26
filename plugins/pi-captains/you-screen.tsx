@@ -23,7 +23,6 @@ import {
 import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import {
 	type ReactNode,
-	type RefObject,
 	useCallback,
 	useEffect,
 	useLayoutEffect,
@@ -41,13 +40,13 @@ import { useLogbook, useLogbookId } from "./use-logbook.ts";
 import styles from "./you.module.css";
 import { Detail, Everything, KeysSheet, type Reads, type Tab } from "./you-book.tsx";
 import { type Exchange, type Piece, type PieceRow, You } from "./you-contract.ts";
-import { type Deck, dealt, deckOf, END, isDue, placeOf, putBack, putOff } from "./you-deck.ts";
+import { type Deck, dealt, deckOf, END, placeOf, putBack, putOff } from "./you-deck.ts";
 import { Field, worksOf } from "./you-field.tsx";
 import { Addresses, YouFiles } from "./you-file.ts";
 import { useKeys, useMoves } from "./you-gestures.ts";
 import { useHold } from "./you-hold.ts";
 import { youMessages } from "./you-messages.ts";
-import { CHAT, groupOf } from "./you-pieces.ts";
+import { groupOf } from "./you-pieces.ts";
 import { Picture, Stage } from "./you-stage.tsx";
 import { useVoice } from "./you-voice.ts";
 import { type Acts, Calm, Marks, Words } from "./you-words.tsx";
@@ -488,7 +487,7 @@ function Chat({
 				name={name}
 				unread={unread}
 			/>
-			<div className={styles.notices} role="status">
+			<output className={styles.notices}>
 				{notice === undefined ? null : (
 					<button
 						className={`${styles.glass} ${styles.notice}`}
@@ -504,7 +503,7 @@ function Chat({
 						<b>{notice.text}</b>
 					</button>
 				)}
-			</div>
+			</output>
 			{alone === undefined ? (
 				<>
 					<Turn at="start" disabled={place === 0} name={t("previous")} onPress={() => turn(-1)} />
@@ -513,13 +512,13 @@ function Chat({
 			) : null}
 			<div className={styles.foot} data-writing={writing ? "" : undefined}>
 				{held === undefined ? null : (
-					<div className={styles.held} data-you-held="" key={held.says} role="status">
+					<output className={styles.held} data-you-held="" key={held.says}>
 						<i aria-hidden="true" style={{ animationDuration: `${held.ms}ms` }} />
 						{held.says}
 						<button data-you-undo="" onClick={undo} type="button">
 							{t("undo")}
 						</button>
-					</div>
+					</output>
 				)}
 				<section
 					aria-label={piece?.title ?? piece?.text ?? t("going")}
