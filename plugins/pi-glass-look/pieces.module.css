@@ -46,7 +46,7 @@
 		[data-glass-tint]
 	) {
 	--glass-own: var(--semantic-color-background-surface);
-	--glass-lets: 28%;
+	--glass-lets: var(--glass-piece-lets);
 	--glass-behind: blur(16px) var(--glass-gain);
 	--glass-face: color-mix(
 		in srgb,
@@ -69,7 +69,13 @@
 
 /* The field is thinner than a menu or a window: it has few words, and a chat going by. */
 :where([data-composer]) {
-	--glass-lets: 40%;
+	--glass-lets: var(--glass-field-lets);
+	--glass-behind: blur(16px) var(--glass-field-gain);
+}
+
+/* Behind a window the page is dimmed already: its light would only make the window darker. */
+:where([data-base-ui-portal] :is([role="dialog"], [role="alertdialog"]):not([data-side])) {
+	--glass-behind: blur(16px);
 }
 
 :where([data-coding-sidebar], [data-captain-side], [data-pr-dock]) {
