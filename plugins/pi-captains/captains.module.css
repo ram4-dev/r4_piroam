@@ -635,25 +635,12 @@ button.groupHead {
 	font: var(--semantic-typography-ui-tertiary);
 }
 
-.owedState {
-	color: var(--semantic-color-text-secondary);
-	font-weight: var(--semantic-font-weight-ui-selected);
-}
-
-[data-captain-owed="open"] .owedState {
-	color: var(--semantic-color-text-warning);
-}
-
-[data-captain-owed="owner"] .owedState {
-	color: var(--ram4-accent, var(--semantic-color-text-negative));
-}
-
 .owed .rowLink {
 	font-family: inherit;
 }
 
 .owedNote {
-	flex-basis: 100%;
+	min-inline-size: 0;
 	overflow-wrap: anywhere;
 }
 

@@ -63,7 +63,7 @@ export const FLOCK: readonly Made[] = [
 		...{ left: "session", with: "Carrito nuevo", sheep: "reloj", says: /^(Espera a|Waits for) Carrito nuevo/ },
 	},
 	{
-		...{ name: "Portada nueva", script: ["La portada está lista para mirar."], left: "open" },
+		...{ name: "Página de inicio", script: ["El inicio está listo para mirar."], left: "open" },
 		...{ sheep: "carta", says: /^(El collie todavía no la atendió|The collie hasn't seen to it yet)/ },
 	},
 ];

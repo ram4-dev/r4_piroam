@@ -192,6 +192,7 @@ function CrewItem({
 					<span className={styles.crewState} id={state}>
 						{wordsOf(seen, t, onName)}
 					</span>
+					{seen.pending === undefined || seen.pending.kind === "date" ? null : <TimeAgo at={seen.pending.since} />}
 					{on === undefined ? null : (
 						<button className={styles.rowLink} onClick={() => open(on)} type="button">
 							{shortRef(on, tracker.repos.length)}
@@ -207,7 +208,6 @@ function CrewItem({
 				)}
 				{owed === undefined ? null : (
 					<span className={styles.owed} data-captain-owed={owed.state}>
-						{owed.state === "date" ? null : <TimeAgo at={owed.since} />}
 						{owed.note === "" || owed.state === "open" ? null : (
 							<span className={styles.owedNote}>{owed.note}</span>
 						)}
