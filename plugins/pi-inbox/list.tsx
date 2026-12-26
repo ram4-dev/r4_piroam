@@ -97,9 +97,16 @@ function Need({
 						{fix.label}
 					</Notice.Action>
 				) : (
-					<a className={styles.link} data-inbox-fix="" href={fix.href}>
+					<Notice.Action
+						data-inbox-fix=""
+						nativeButton={false}
+						render={
+							// biome-ignore lint/a11y/useAnchorContent: its words are the action's.
+							<a href={fix.href} />
+						}
+					>
 						{fix.label}
-					</a>
+					</Notice.Action>
 				)}
 			</Notice.Actions>
 		</Notice.Root>

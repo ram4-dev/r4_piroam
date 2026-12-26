@@ -53,8 +53,8 @@ function Entry({ root, desk, model, was, onSeen }: EntryProps) {
 		if (ready) onSeen({ desk, waiting: waits });
 	}, [ready, desk, waits, onSeen]);
 	const asks =
-		accounts.some(({ state, refused }) => state === "stopped" || refused > 0) ||
-		(ready && hold.held.data.letters.some(asksPerson));
+		(ready && hold.held.data.letters.some(asksPerson)) ||
+		accounts.some(({ state, refused }) => state === "stopped" || refused > 0);
 	return (
 		<div
 			className={elsewhere ? `${styles.entry} ${styles.ceded}` : styles.entry}
