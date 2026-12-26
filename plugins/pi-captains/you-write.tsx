@@ -73,6 +73,7 @@ export function Write({
 	return (
 		<div
 			className={`${styles.glass} ${styles.write}`}
+			data-glass-tint="field"
 			data-full={text.trim() === "" ? undefined : ""}
 			data-you-write=""
 		>

@@ -1,8 +1,7 @@
 /*
  * The owner's chat with their collie. Three layers: the pieces, that go by; over them, on glass that stays, what is said
- * of the one in front; and for a moment, what just happened. The glass is the glass look's (`pi-glass-look`): its tint,
- * its rim and how soft what is behind it is come from its tokens. Without that look the same pieces are firm, of Pi's
- * own colors.
+ * of the one in front; and for a moment, what just happened. Every color is the theme's. The glass is the glass look's
+ * (`pi-glass-look`), all of it from its tokens; without that look the same pieces are firm.
  */
 [data-coding-hosted]:has([data-you]) {
 	--hosted-gutter: 0px;
@@ -48,6 +47,7 @@
 
 /* ── Glass ── */
 
+/* Without the glass look: a firm piece of the theme's own. */
 .screen .glass.glass {
 	border: 0;
 	border-radius: var(--round);
@@ -57,22 +57,21 @@
 		var(--semantic-shadow-popup);
 }
 
-:root[data-glass] .screen .glass.glass {
-	--semantic-color-text-secondary: var(--glass-quiet-on, var(--glass-text));
-	--semantic-color-background-fill-secondary: var(--glass-fill-more);
-	--semantic-color-background-fill-secondary-hover: var(--glass-fill-more);
+/* With it: its face, what it does to what is behind, its rim and its shadow (`data-glass-tint` gives them). */
+:root[data-glass] .screen {
 	--round: 26px;
+}
 
-	background: var(--glass-tint-thin, var(--glass-tint));
-	-webkit-backdrop-filter: blur(16px) var(--glass-gain, saturate(1.6));
-	backdrop-filter: blur(16px) var(--glass-gain, saturate(1.6));
-	box-shadow: var(--glass-rim, inset 0 1px 0 var(--glass-lit), inset 0 0 0 1px var(--glass-side)), var(--glass-shadow);
+:root[data-glass] .screen .glass.glass {
+	background: var(--glass-face);
+	-webkit-backdrop-filter: var(--glass-behind);
+	backdrop-filter: var(--glass-behind);
+	box-shadow: var(--glass-rim), var(--glass-shadow);
 }
 
 :root:is([data-glass="solid"], [data-glass="still"]) .screen .glass.glass {
-	background: var(--glass-panel);
-	-webkit-backdrop-filter: none;
-	backdrop-filter: none;
+	--glass-lets: 0%;
+	--glass-behind: none;
 }
 
 /* ── The top ── */
@@ -130,7 +129,7 @@
 }
 
 .screen {
-	--waits: var(--glass-waits, var(--ram4-accent, var(--semantic-color-text-negative)));
+	--waits: var(--ram4-accent, var(--semantic-color-text-negative));
 }
 
 .screen .both.both {
@@ -148,13 +147,10 @@
 	font-weight: 600;
 }
 
-/* Where one is: on the dark theme the light seat over a light glass can't be read, so it is the full block. */
-.screen :is(.both [aria-selected="true"], .write fieldset [aria-pressed="true"], .tabs [aria-selected="true"]) {
-	background: light-dark(
-		var(--glass-seat, var(--semantic-color-background-canvas)),
-		var(--glass-block, var(--semantic-color-background-fill-selected))
-	);
-	box-shadow: 0 1px 3px rgb(0 0 0 / 0.14);
+/* Where one is: the theme's full block. */
+.screen :is(.both [aria-selected="true"], .write fieldset [aria-pressed="true"]):not([data-hierarchy]) {
+	background: var(--semantic-color-background-fill-selected);
+	color: var(--semantic-color-text-on-primary-fill);
 }
 
 /* ── The pieces, going by ── */
@@ -900,7 +896,7 @@ button.card.card {
 }
 
 .screen .thumbs [aria-pressed="true"]:not([data-hierarchy]) {
-	background: var(--glass-seat, var(--semantic-color-background-fill-ghost-neutral-active));
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
 	box-shadow: 0 1px 3px rgb(0 0 0 / 0.14);
 }
 
@@ -926,7 +922,7 @@ button.card.card {
 	block-size: 26px;
 	padding: 4px;
 	border-radius: 50%;
-	background: var(--glass-block, var(--semantic-color-background-fill-selected));
+	background: var(--semantic-color-background-fill-selected);
 	color: var(--semantic-color-icon-on-selected-fill);
 	stroke-width: 3;
 }
@@ -941,7 +937,7 @@ button.card.card {
 
 .screen button.pair.pair {
 	padding-block-start: 9px;
-	border-block-start: 1px solid var(--glass-back, var(--semantic-color-border-secondary));
+	border-block-start: 1px solid var(--semantic-color-border-secondary);
 }
 
 .pair > span {
@@ -1006,7 +1002,7 @@ button.pair > span {
 }
 
 .steps [data-on] {
-	background: var(--glass-blue, var(--semantic-color-text-link));
+	background: var(--semantic-color-text-link);
 	opacity: 1;
 }
 
@@ -1089,7 +1085,7 @@ button.pair > span {
 	block-size: 44px;
 	margin: 1px;
 	border-radius: min(99px, calc(var(--round) * 4));
-	background: var(--glass-fill-more, var(--semantic-color-background-fill-secondary));
+	background: var(--semantic-color-background-fill-secondary);
 }
 
 .screen .write[data-full] .send:not([data-hierarchy]) {
@@ -1347,7 +1343,7 @@ button.pair > span {
 	gap: 8px;
 	padding: 14px;
 	border-radius: min(18px, var(--semantic-dimension-radius-large));
-	background: var(--glass-sheet, var(--semantic-color-background-surface));
+	background: var(--semantic-color-background-surface);
 	overflow-wrap: anywhere;
 }
 

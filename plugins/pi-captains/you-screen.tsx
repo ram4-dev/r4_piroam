@@ -492,6 +492,7 @@ function Chat({
 				{notice === undefined ? null : (
 					<button
 						className={`${styles.glass} ${styles.notice}`}
+						data-glass-tint="field"
 						data-you-notice=""
 						key={notice.text}
 						onClick={() => {
@@ -524,6 +525,7 @@ function Chat({
 				<section
 					aria-label={piece?.title ?? piece?.text ?? t("going")}
 					className={`${styles.glass} ${styles.pane}`}
+					data-glass-tint="field"
 					data-you-pane={front}
 					ref={glass}
 				>
@@ -544,7 +546,9 @@ function Chat({
 						onWriting={setWriting}
 					/>
 				) : kept === undefined ? null : (
-					<p className={`${styles.glass} ${styles.only}`}>{t("readOnly")}</p>
+					<p className={`${styles.glass} ${styles.only}`} data-glass-tint="field">
+						{t("readOnly")}
+					</p>
 				)}
 			</div>
 			{copies}
@@ -619,19 +623,13 @@ function Top({
 }) {
 	const { t } = useMessages(youMessages);
 	const [bar, room] = useRowRoom();
-	const round = `${styles.glass} ${styles.round}`;
+	const round = { className: `${styles.glass} ${styles.round}`, "data-glass-tint": "field" } as const;
 	return (
 		<header className={styles.top} ref={bar} style={{ paddingInlineStart: room.start, paddingInlineEnd: room.end }}>
-			<button
-				aria-label={`${name}. ${t("going")}`}
-				className={round}
-				data-you-home=""
-				onClick={onHome}
-				type="button"
-			>
+			<button aria-label={`${name}. ${t("going")}`} {...round} data-you-home="" onClick={onHome} type="button">
 				{face}
 			</button>
-			<div className={`${styles.glass} ${styles.both}`} role="tablist">
+			<div className={`${styles.glass} ${styles.both}`} data-glass-tint="field" role="tablist">
 				<button aria-selected="true" role="tab" type="button">
 					{t("you")}
 				</button>
@@ -640,23 +638,11 @@ function Top({
 				</button>
 			</div>
 			<span className={styles.gap} />
-			<button
-				aria-label={t("talked")}
-				className={round}
-				data-you-talk=""
-				onClick={() => onBook("talk")}
-				type="button"
-			>
+			<button aria-label={t("talked")} {...round} data-you-talk="" onClick={() => onBook("talk")} type="button">
 				<ChatBubbleIcon />
 				{unread ? <i data-you-unread="" /> : null}
 			</button>
-			<button
-				aria-label={t("find")}
-				className={round}
-				data-you-find=""
-				onClick={() => onBook("pieces")}
-				type="button"
-			>
+			<button aria-label={t("find")} {...round} data-you-find="" onClick={() => onBook("pieces")} type="button">
 				<SearchIcon />
 			</button>
 		</header>
@@ -678,6 +664,7 @@ function Turn({
 		<button
 			aria-label={name}
 			className={`${styles.glass} ${styles.round} ${styles.turn}`}
+			data-glass-tint="field"
 			data-at={at}
 			data-you-turn={at}
 			disabled={disabled}

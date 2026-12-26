@@ -192,7 +192,7 @@ function Compare({ before, after }: { readonly before: PieceFile; readonly after
 				}}
 				onPointerMove={drag}
 			/>
-			<span aria-hidden="true" className={`${styles.glass} ${styles.knob}`}>
+			<span aria-hidden="true" className={`${styles.glass} ${styles.knob}`} data-glass-tint="field">
 				<Sign d="M9 6.5 3.5 12 9 17.5M15 6.5 20.5 12 15 17.5" />
 			</span>
 			<span aria-hidden="true" className={styles.tag}>
@@ -302,6 +302,7 @@ function PlayButton({
 		<button
 			aria-label={name}
 			className={`${styles.glass} ${styles.play}`}
+			data-glass-tint="field"
 			data-you-play={plays ? "on" : ""}
 			onClick={onPress}
 			type="button"
