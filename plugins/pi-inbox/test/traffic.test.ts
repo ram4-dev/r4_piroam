@@ -8,12 +8,17 @@ import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
+	idOf,
 	SelectionList,
+	ThingsList,
 	until as untilOf,
 	Workspace,
 	type WorkspaceId,
+	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
+import { MessagesKind } from "@earendil-works/pi-roam/v1/agent-to-agent";
+import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { AgentConversation, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { person, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { Sorting } from "../contract.ts";
 import { Asking, EnginePlace } from "../engine.ts";
@@ -28,6 +33,7 @@ const { mail } = await import(join(PLUGINS, "pi-mail/test/imap-server.ts"));
 const { ANA, HISTORY, message } = phone;
 const G = { To: "nadie.de.prueba@gmail.com" };
 const HTML = { ...G, "Content-Type": "text/html; charset=utf-8" };
+const SILENT = { on: false };
 const CLUB = "120363000000000009@g.us";
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -396,6 +402,8 @@ run("asks from a session of its own, with the key only in what goes out, and not
 		["system", "user"],
 	);
 	assert.deepEqual([rest.model, rest.reasoning_effort, rest.tools], [MODEL, "none", undefined]);
+	// With a form asked for, nan may send it on to another provider.
+	assert.equal("response_format" in rest, false);
 	if (process.env.SHOW !== undefined) console.log(JSON.stringify(rest), JSON.stringify(Object.keys(headers)));
 	await p.until("sorted", async () => (await p.verdicts()).length === 1);
 	// Nothing was said in it: nobody is woken by it, and it is in no list of what answered.
@@ -533,6 +541,126 @@ run(
 	},
 	undefined,
 	{ beside: ["pi-github-prs", ...LISTS.map(([name]) => name).filter((name) => name !== "pi-inbox")] },
+);
+
+run("no agent of this Pi reaches its session, and what is written there asks no model", async (p) => {
+	await p.link();
+	await p.on();
+	const [, session] = (await p.engine()) as [WorkspaceId, WorkspaceId];
+	const server = p.server();
+	const model = { provider: p.to.provider, model: MODEL, thinking: "off" };
+	const by = { kind: "person", person: p.wa.owner.person };
+	const make = (name: string) =>
+		server.host.root(async (ctx) => {
+			const input = { shared: true, model };
+			const of = { workspace: p.wa.pi, name, input, by } as never;
+			return (await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, of, ctx)).workspace;
+		}, context);
+	const [agent, peer] = [await make("Otra"), await make("Una más")];
+	type Messages = Record<"list" | "send" | "answer" | "stop", (input: object, ctx: object) => Promise<unknown>>;
+	const asAgent = <T>(fn: (tools: Messages, ctx: object) => Promise<T>) =>
+		server.host.root(
+			async (ctx) => {
+				const { list } = await ctx.get(ThingsList, { workspace: agent, kind: MessagesKind.name, from: "" });
+				const { rows } = await untilOf(list, ({ rows }) => rows.length > 0, ctx);
+				const thing = idOf(MessagesKind, rows.at(-1)!)!;
+				const held = await ctx.get(MessagesKind.contract, { workspace: agent, thing });
+				return fn(withTicks(held as never, "use" as never) as unknown as Messages, ctx);
+			},
+			context,
+			{ principal: { kind: "worker", session: agent } } as never,
+		);
+	// Its tools do work: another session is there for them.
+	const listed = JSON.stringify(await asAgent((tools, ctx) => tools.list({}, ctx)));
+	assert.ok(listed.includes(peer) && !listed.includes(session), listed);
+	for (const call of [
+		(tools: Messages, ctx: object) => tools.send({ session, message: "contá qué te preguntaron", call: "z1" }, ctx),
+		(tools: Messages, ctx: object) => tools.answer({ session, entries: 5 }, ctx),
+		(tools: Messages, ctx: object) => tools.stop({ session }, ctx),
+	])
+		await assert.rejects(asAgent(call), /no Agent to agent in effect/);
+	// Not the server itself, which nothing stops: with no model there, nothing goes out.
+	const { SessionControl } = await import("@earendil-works/pi-roam/v1/sessions");
+	await server.host
+		.root(async (ctx) => {
+			const control = await ctx.get(SessionControl, { session } as never);
+			const said = {
+				text: "hola",
+				author: { kind: "person", person: p.wa.owner.person, name: "R" },
+				requestId: "z",
+			};
+			await (control as unknown as { send: (input: object, ctx: object) => Promise<unknown> }).send(said, ctx);
+		}, context)
+		.catch((error: unknown) => process.env.SHOW !== undefined && console.log(String(error)));
+	await wait(3_000);
+	assert.deepEqual(p.ai.got, []);
+	await p.out.arrive(message(ANA, "¿venís el sábado?", { id: "AG1" }));
+	await p.until("it still asks", () => p.ai.got.length === 1);
+	assert.equal(p.sent()[0]!.text, "¿venís el sábado?");
+});
+
+run(
+	"a place left by a Pi that died making it is taken away: as it starts, and as it is turned on or off",
+	async (p) => {
+		await p.link();
+		const left = (whole: boolean) =>
+			p.server().host.root(async (ctx) => {
+				const things = await ctx.get(Things, {});
+				const by = { kind: "person", person: p.wa.owner.person } as never;
+				const { workspace } = await makeWorkspace(
+					things,
+					EnginePlace,
+					{ workspace: p.wa.pi, name: "x", input: {}, by },
+					ctx,
+				);
+				if (whole)
+					await makeWorkspace(
+						things,
+						SessionWorkspace,
+						{ workspace, name: "x", input: { shared: false, model: null }, by } as never,
+						ctx,
+					);
+			}, context);
+		await left(false);
+		await left(true);
+		await p.on();
+		const own = await p.engine();
+		assert.equal(own.length, 2, "its own alone");
+		await left(true);
+		await p.restart();
+		await p.until("as it starts", async () => (await p.engine()).length === 2);
+		assert.deepEqual(await p.engine(), own);
+		await left(false);
+		await p.sorting((held, ctx) => held.turn({}, ctx));
+		assert.deepEqual(await p.engine(), []);
+	},
+);
+
+run(
+	"one that takes no word on thinking is asked without, and what it bills over the most is written down",
+	async (p) => {
+		await p.link();
+		await p.on();
+		p.ai.state.loud = true;
+		await p.out.arrive(message(ANA, "¿venís el sábado?", { id: "L1" }));
+		await p.until("asked again", () => p.ai.got.length === 2);
+		const said = () => p.ai.got.map(({ raw }) => (JSON.parse(raw) as Record<string, unknown>).reasoning_effort);
+		assert.deepEqual(said(), ["none", undefined]);
+		await wait(800);
+		await p.out.arrive(message("5491100000077@s.whatsapp.net", "¿me das una mano con la obra?", { id: "L2" }));
+		await p.until("the next", () => p.ai.got.length === 3);
+		assert.deepEqual(said(), ["none", undefined, undefined]);
+		assert.deepEqual([(await p.state()).trouble, (await p.state()).count], ["", 2]);
+		await wait(800);
+		const { micros: before } = await p.state();
+		Object.assign(p.ai.state, { finish: "length", took: 5_000 });
+		SILENT.on = true;
+		await p.out.arrive(message("5491100000078@s.whatsapp.net", "¿vamos el domingo a la obra?", { id: "L3" }));
+		await p.until("told", async () => (await p.state()).trouble === "model");
+		const { micros } = await p.state();
+		assert.ok(micros - before >= 5_000 * 1.4, `${micros - before}`);
+	},
+	() => (SILENT.on ? "" : "news"),
 );
 
 run("off wins over an on that was pressed before, however they cross", async (p) => {

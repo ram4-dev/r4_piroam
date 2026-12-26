@@ -15,6 +15,7 @@ import {
 	query,
 	type Static,
 	str,
+	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { ENGINE, Engine, EngineOrNone } from "./engine.ts";
 import { inboxPlugin } from "./plugin.ts";
@@ -57,6 +58,7 @@ export const SorterStore = inboxPlugin.local("sorter-store", {
 		/** The person's own session, where their messages are asked about (engine.ts). */
 		engine: method(obj({ person: PersonId }), EngineOrNone),
 		setEngine: method(obj({ person: PersonId, engine: opt(Engine) })),
+		engines: method(obj({}), obj({ places: arr(WorkspaceId) })),
 	},
 });
 
@@ -137,6 +139,12 @@ export function serveSorterStore(host: FacetHost<PiRoamPrincipal>): void {
 					if (row === undefined) return {};
 					const { person: _, ...engine } = row;
 					return { engine };
+				}, ctx),
+			engines: (_args, ctx) =>
+				self.tx(async (tx) => {
+					const places: WorkspaceId[] = [];
+					for await (const { place } of tx.rows(engines, query(Engines))) places.push(place);
+					return { places };
 				}, ctx),
 			setEngine: async ({ person, engine }, ctx) => {
 				await self.tx(async (tx) => {

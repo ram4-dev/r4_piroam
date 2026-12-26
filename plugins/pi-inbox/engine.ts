@@ -1,6 +1,7 @@
 // Where a message is asked about: a session of the Inbox's own, one for each person that has sorting on, in a place of its
-// own. Nothing is ever said in it: it is only a worker that has the person's model providers as Pi itself gives them, so
-// a provider of any kind can be asked, and its key stays with Pi's own code for providers.
+// own. Nothing is ever said in it: it is only a worker that has the person's model provider as Pi itself gives it, so a
+// provider of any kind can be asked, and its key stays with Pi's own code for providers. The place shows nothing else of
+// Pi: no tools, and no network of agents. Its main conversation has no model, so what anybody wrote there would ask none.
 
 import {
 	bool,
@@ -15,10 +16,11 @@ import {
 	str,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { inboxPlugin } from "./plugin.ts";
 
 /** No tick to make one: only this plugin does, as it is turned on. */
-export const EnginePlace = inboxPlugin.workspace("engine", { leaf: false, input: obj({}), showsThings: true });
+export const EnginePlace = inboxPlugin.workspace("engine", { leaf: false, input: obj({}), showsThings: false });
 
 const Model = { provider: str({ min: 1, max: 200 }), model: str({ min: 1, max: 200 }) };
 /** One message, asked about once: never written down on the way, nor by whoever answers. */
@@ -30,6 +32,8 @@ export const Question = obj({
 	text: str({ max: 4_000 }),
 	most: int({ min: 1, max: 1_000 }),
 	waitMs: int({ min: 1, max: 60_000 }),
+	/** It is told not to think first. */
+	hush: bool(),
 });
 export type Question = Static<typeof Question>;
 export const Answer = obj({
@@ -60,6 +64,8 @@ export const Asking = inboxPlugin.remote("asking", {
 		/** Whether it has the model: asked before anything is counted, as it can take a while to start. */
 		ready: method(obj(Model), bool()),
 		ask: method(Question, Answer),
+		/** Makes the conversation that has the model, where nobody writes. */
+		aside: method(obj({}), ConversationKey),
 	},
 });
 /** Whose it is, and for which model. */

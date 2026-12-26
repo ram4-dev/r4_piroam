@@ -20,7 +20,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, Things, workspaceServer } from "@earendil-works/pi-roam/v1/server";
 import { Sorting, type SortingState } from "./contract.ts";
-import { endEngine, engineOf } from "./engine.server.ts";
+import { endEngine, engineOf, sweepEngines } from "./engine.server.ts";
 import { EnginePlace } from "./engine.ts";
 import { type IncomingSource, IncomingSources } from "./incoming.ts";
 import { messages } from "./messages.ts";
@@ -94,6 +94,7 @@ export function serveSorting(host: FacetHost<PiRoamPrincipal>): void {
 			await runtime.value.host.root(async (root) => {
 				for (const { person, on } of await (await storeOf(root)).settings({}, root))
 					if (!on) await endEngine(person, root);
+				await sweepEngines(root);
 			}, ctx);
 			const clock = setInterval(() => {
 				if (sorter.busy) void sorter.look();
