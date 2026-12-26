@@ -248,8 +248,11 @@
 /* ── The band over what scrolls ── */
 
 :root:root:root:root {
-	/* What is read goes on under the tabs too, to the window's top: a chat, and the Inbox's list. */
-	& [data-pane-group]:has(> [data-pane="transcript"]),
+	/*
+	 * What is read goes on under the tabs too, to the window's top: a chat's list, and the Inbox's. Where Pi has no list to
+	 * show (it loads, it failed, a message that is gone), what it says instead stays below them.
+	 */
+	& [data-pane-group]:has(> [data-pane="transcript"] [data-transcript-scroller]),
 	& [data-inbox-board="desktop"] {
 		--glass-head: 40px;
 	}
@@ -257,6 +260,11 @@
 	& [data-pane-group] > [data-pane="transcript"],
 	& [data-inbox-board="desktop"] > header + div > :has(> [data-inbox-list]) {
 		margin-block-start: calc(-1 * var(--glass-head, 0px));
+	}
+
+	/* What it says over the list, while it looks for a message. */
+	& [data-pane-group] [data-transcript] > [role="status"] {
+		margin-block-start: var(--glass-head, 0px);
 	}
 
 	& [data-pane-group] [data-transcript-scroller] {
@@ -273,7 +281,7 @@
 	}
 
 	/* It frosts whole down to the row's end, and goes out below: there is no line where it ends. */
-	& [data-pane-group]:has(> [data-pane="transcript"]) > [data-pane-tabs]::before,
+	& [data-pane-group]:has(> [data-pane="transcript"] [data-transcript-scroller]) > [data-pane-tabs]::before,
 	& [data-inbox-board="desktop"] > header + div > :has(> [data-inbox-list])::before {
 		content: "";
 		background: var(--glass-face);
@@ -283,7 +291,7 @@
 		pointer-events: none;
 	}
 
-	& [data-pane-group]:has(> [data-pane="transcript"]) > [data-pane-tabs] {
+	& [data-pane-group]:has(> [data-pane="transcript"] [data-transcript-scroller]) > [data-pane-tabs] {
 		z-index: 2;
 
 		&::before {
@@ -315,7 +323,7 @@
 		background: var(--glass-face);
 	}
 
-	& [data-pane-group]:has(> [data-pane="transcript"]) > [data-pane-tabs] {
+	& [data-pane-group]:has(> [data-pane="transcript"] [data-transcript-scroller]) > [data-pane-tabs] {
 		background: transparent;
 	}
 
