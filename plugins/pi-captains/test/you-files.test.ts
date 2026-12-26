@@ -1,7 +1,7 @@
 // The files of a collie's pieces on a real server: from its machine to its owner's page, whom their addresses serve, and
 // that each is on the disk for as long as something shows it, and no longer.
 import assert from "node:assert/strict";
-import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { BACKGROUND_CONTEXT as context, type SessionId, Workspace, withTicks } from "@earendil-works/pi-roam/v1";
@@ -178,6 +178,11 @@ describe("a piece's files", () => {
 			asAgents((you, ctx) => you.address({ kept: mine! }, ctx)),
 			/signed in/,
 		);
+
+		// One that is gone from the disk alone.
+		const lost = await address(other!, page);
+		await rm(join(t.dataDir, "ram4.captains", "you", other!));
+		await nothing(lost, "a file that isn't there");
 
 		// Who may no longer read the chat, with an address from when they did.
 		const lee = await signedIn(await person(t, { name: "Lee", in: [one.home], role: "viewer" }, context));

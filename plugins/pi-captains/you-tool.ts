@@ -85,7 +85,8 @@ export const showTool = (own: () => Held | undefined) =>
 			if ("wrong" in read) throw new Error(refusal(read.wrong));
 			const chat = { workspace: held.workspace, thing: held.thing };
 			const kept = await sendFiles(chat, read.piece, api.env, context);
-			const { answer } = await chord(async (ctx) => (await ctx.get(You, chat)).show({ piece, kept }, ctx), context);
+			const put = () => chord(async (ctx) => (await ctx.get(You, chat)).show({ piece, kept }, ctx), context);
+			const { answer } = await trying(put, context);
 			const text = answer === null ? "Shown." : `Shown. They answered it already: "${answer.what}".`;
 			return { output: [{ type: "text", text }] };
 		},
