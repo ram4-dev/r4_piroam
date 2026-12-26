@@ -83,7 +83,7 @@
 	:root:root:root:root:root:not([data-color-scheme="light"]) {
 		--glass-gain: brightness(2.2);
 		--glass-piece-lets: 28%;
-		--glass-field-lets: 38%;
+		--glass-field-lets: 36%;
 		--glass-field-gain: brightness(2.2);
 		--glass-rail-lets: 94%;
 	}
@@ -92,7 +92,7 @@
 :root:root:root:root:root[data-color-scheme="dark"] {
 	--glass-gain: brightness(2.2);
 	--glass-piece-lets: 28%;
-	--glass-field-lets: 38%;
+	--glass-field-lets: 36%;
 	--glass-field-gain: brightness(2.2);
 	--glass-rail-lets: 94%;
 }
