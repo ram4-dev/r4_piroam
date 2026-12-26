@@ -106,8 +106,8 @@ function draw(w: number, h: number, { radius, bezel, veil }: Lens): { readonly m
 	return { map: drawn, middle: canvas.toDataURL("image/png") };
 }
 
-/** Whose color a piece is of: a menu's and the field's, or a window's (`pieces.module.css`). */
-export type Tint = "menu" | "window";
+/** Whose color a piece is of: a menu's, the field's or a window's (`pieces.module.css`). */
+export type Tint = "menu" | "field" | "window";
 
 /**
  * The filter's markup. The color over what is behind is the look's own for that piece (`--glass-face`), so it follows the

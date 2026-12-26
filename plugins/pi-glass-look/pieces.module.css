@@ -67,10 +67,16 @@
 	--glass-own: var(--semantic-color-background-canvas);
 }
 
-/* The field is thinner than a menu or a window: it has few words, and a chat going by. */
-:where([data-composer]) {
+/* The field is thinner than a menu or a window: it has few words, and a chat going by. Pi paints it as a quiet fill. */
+:where([data-composer], [data-glass-tint="field"]) {
+	--glass-own: var(--semantic-color-background-fill-secondary);
 	--glass-lets: var(--glass-field-lets);
 	--glass-behind: blur(16px) var(--glass-field-gain);
+}
+
+/* RAM4's look makes it a panel. */
+:where(:root[data-ram4-palette] :is([data-composer], [data-glass-tint="field"])) {
+	--glass-own: var(--semantic-color-background-surface);
 }
 
 /* Behind a window the page is dimmed already: its light would only make the window darker. */

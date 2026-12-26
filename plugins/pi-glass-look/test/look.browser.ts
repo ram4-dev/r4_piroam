@@ -33,7 +33,9 @@ const PIECES: Readonly<Record<string, readonly [selector: string, inset: Box]>> 
 
 /** Where each piece is now. From its end where a number is less than 0. */
 const BOXES = `(() => Object.fromEntries(Object.entries(${JSON.stringify(PIECES)}).flatMap(([name, [selector, [x, y, w, h]]]) => {
-	const box = [...document.querySelectorAll(selector)].map((each) => each.getBoundingClientRect()).find((each) => each.width > 40 && each.top >= 0 && each.bottom <= innerHeight + 1);
+	// What scrolls counts where nothing is over it: a piece half under the band is the band's.
+	const free = (each) => (each.closest("[data-transcript-scroller] > *") === null ? 0 : 110);
+	const box = [...document.querySelectorAll(selector)].filter((each) => each.getBoundingClientRect().top >= free(each)).map((each) => each.getBoundingClientRect()).find((each) => each.width > 40 && each.bottom <= innerHeight + 1);
 	if (box === undefined) return [];
 	const [left, top] = [box.x + x, y < 0 ? box.bottom + y : box.y + y];
 	return [[name, [left, top, w < 0 ? box.width - x + w : w, h]]];
@@ -105,7 +107,8 @@ for (const [name, beside, palettes] of [
 				await close();
 				for (const [piece, was] of Object.entries(before)) {
 					const is = after[piece];
-					if (is === undefined) continue;
+					// A menu lies over the rail's rows.
+					if (is === undefined || (screen === "menu" && piece !== "a menu")) continue;
 					const { tone, light } = apart(was, is);
 					if (tone > TONE || Math.abs(light) > LIGHT)
 						faults.push(`${label}: ${piece} ${was} -> ${is}, tone ${tone.toFixed(1)}, light ${light.toFixed(1)}`);

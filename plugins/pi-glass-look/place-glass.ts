@@ -59,7 +59,13 @@ export function placeGlass(worn: Step | "solid"): () => void {
 		document.getElementById(piece.id)?.remove();
 		filters.insertAdjacentHTML(
 			"beforeend",
-			lensFilter(piece.id, w, h, lensOf(piece.thick), node.matches(WINDOWS) ? "window" : "menu"),
+			lensFilter(
+				piece.id,
+				w,
+				h,
+				lensOf(piece.thick),
+				piece.thick === "field" ? "field" : node.matches(WINDOWS) ? "window" : "menu",
+			),
 		);
 		node.style.setProperty(LENS, `url(#${piece.id})`);
 	};
