@@ -75,8 +75,8 @@ const NEXT_MS = 900;
 const NOTICE_MS = 7_000;
 /** Away for so long, they come back: what waits is first again. */
 const AWAY_MS = 10 * 60_000;
-/** A press this soon after the pieces moved was meant for the one before. */
-const SETTLES_MS = 140;
+/** A press this soon after another piece came in front was meant for the one before. */
+const SETTLES_MS = 250;
 
 /** `name`: the collie's. `onFlock`: to the chat with its flock. */
 export function YouScreen({
@@ -177,7 +177,7 @@ function Chat({
 	const reel = useRef<HTMLDivElement>(null);
 	const glass = useRef<HTMLElement>(null);
 	const field = useRef<HTMLTextAreaElement>(null);
-	const moved = useRef(0);
+	const turned = useRef(0);
 
 	// What came or went while they look.
 	const before = useRef(served);
@@ -234,6 +234,7 @@ function Chat({
 		if (last !== undefined && may && !last.seen && groupOf(last) !== "waits")
 			void call.overlap((ctx) => you.seen({ id: last.piece.id, rev: last.rev }, ctx));
 		if (id === fresh) setFresh(undefined);
+		turned.current = performance.now();
 		setElsewhere(false);
 		setDeck((now) => ({ ...now, front: id }));
 	};
@@ -256,7 +257,7 @@ function Chat({
 			return next;
 		});
 	const choose = (one: PieceRow, choice: string) => {
-		if (performance.now() - moved.current < SETTLES_MS) return;
+		if (performance.now() - turned.current < SETTLES_MS) return;
 		const { id, spends } = one.piece;
 		setGiven((now) => new Map(now).set(id, choice));
 		const again = () => {
@@ -440,7 +441,6 @@ function Chat({
 				className={styles.reel}
 				data-writing={writing ? "" : undefined}
 				onScroll={({ currentTarget: { scrollLeft, clientWidth } }) => {
-					moved.current = performance.now();
 					if (clientWidth > 0) arrive(strip[Math.round(scrollLeft / clientWidth)] ?? front);
 				}}
 				ref={reel}

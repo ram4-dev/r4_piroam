@@ -124,6 +124,12 @@ it("the collie shows with its own tool, and its owner answers, by touch", { skip
 		assert.equal(said.filter(({ text }) => text === "Publish").length, 1);
 		await says(browser, "Nothing waits for you");
 		await page.shot("calm-phone");
+
+		// The collie heard it as their message, and the chat with its flock shows it so, without the marks its model reads.
+		await browser.click("[data-you-flock]");
+		await browser.wait('document.querySelectorAll("[data-you-owner-said]").length === 2');
+		assert.match(await browser.text("[data-transcript]"), /About «Publish the card payment\?»/);
+		assert.doesNotMatch(await browser.text("[data-transcript]"), /owner-message|owner-answer/);
 	} finally {
 		await page.close();
 	}
@@ -176,6 +182,7 @@ it(
 			await browser.click("[data-you-notice]");
 			await inFront(browser, "when");
 			await browser.wait('document.querySelector("[data-you-notice]") === null');
+			assert.equal((await marks(browser)).length, all.length + 1, "it is among the others, not by itself");
 
 			// Each kind, as it is drawn.
 			for (const [at, id] of (await marks(browser)).entries()) {
