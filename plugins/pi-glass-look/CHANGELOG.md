@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.3]
+
+- The lights behind everything are stronger.
+
 ## [0.1.2]
 
 - Safari shows the glass, not only its shapes. Behind everything there is now a ground with four soft lights, in light and in dark; the rail and the panels let it through, and the rail floats, as it was meant to. Its width can be changed again.
