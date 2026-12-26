@@ -14,7 +14,10 @@ export type ErrandsHere = {
 	readonly last: (source: string) => Whom | undefined;
 	/** `undefined`: they can't be asked for anything now. */
 	readonly give: ((asked: Asked) => Promise<Errand>) | undefined;
-	readonly answer: (id: string) => Promise<string>;
+	/** The draft it left, once. */
+	readonly take: (id: string) => Promise<string>;
+	readonly cut: (id: string) => Promise<void>;
+	readonly close: (id: string) => Promise<void>;
 	readonly see: (id: string, seen: boolean) => Promise<void>;
 };
 export function useErrands(): ErrandsHere {
@@ -31,8 +34,14 @@ export function useErrands(): ErrandsHere {
 			last: (source) => mine?.last.find((each) => each.source === source)?.whom,
 			give:
 				plain === undefined ? undefined : (asked) => host.root((ctx) => plain.give(asked, ctx), BACKGROUND_CONTEXT),
-			answer: async (id) =>
-				plain === undefined ? "" : (await host.root((ctx) => plain.answer({ id }, ctx), BACKGROUND_CONTEXT)).text,
+			take: async (id) =>
+				plain === undefined ? "" : (await host.root((ctx) => plain.take({ id }, ctx), BACKGROUND_CONTEXT)).text,
+			cut: async (id) => {
+				if (plain !== undefined) await host.root((ctx) => plain.cut({ id }, ctx), BACKGROUND_CONTEXT);
+			},
+			close: async (id) => {
+				if (plain !== undefined) await host.root((ctx) => plain.close({ id }, ctx), BACKGROUND_CONTEXT);
+			},
 			see: async (id, seen) => {
 				if (plain !== undefined) await host.root((ctx) => plain.see({ id, seen }, ctx), BACKGROUND_CONTEXT);
 			},

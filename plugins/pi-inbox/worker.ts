@@ -28,6 +28,7 @@ import { type Answer, Asking, type Question } from "./engine.ts";
 import { type ErrandData, ErrandEntry, Heard } from "./errand-contract.ts";
 import { onlyTo, quiet } from "./model-request.ts";
 import { inboxPlugin } from "./plugin.ts";
+import { readingTools } from "./reading.worker.ts";
 
 type Models = Parameters<Parameters<typeof defineTask>[0]["phases"][string]>[1]["models"];
 type Job = { readonly run: (models: Models, signal: AbortSignal) => Promise<void> };
@@ -156,6 +157,7 @@ export default defineFacet((host, self) => {
 		},
 	);
 	serveHeard(host);
+	readingTools(self);
 });
 
 /** As many entries back as it is looked for: an errand of long ago is told by how it ended then. */
@@ -173,9 +175,9 @@ function serveHeard(host: FacetHost<PiRoamPrincipal>): void {
 					const within = withAbortSignal(AbortSignal.timeout(READY_MS), ctx);
 					const { durable } = (await until(harness, (value) => value !== undefined, within))!;
 					const known = await until(settings, (value) => value !== undefined, within);
-					if (known == null || !known.known) return { state: "unknown", text: "" };
+					if (known == null || !known.known) return { state: "unknown" };
 					const found = await durable.conversation(conversationId(known.main), within);
-					if (found === undefined) return { state: "unknown", text: "" };
+					if (found === undefined) return { state: "unknown" };
 					return found.commit(async (tx) => {
 						const { run } = await tx.doc(LiveDoc, found.id);
 						const query = { conversationId: found.id, order: "descending" } as const;
@@ -189,9 +191,9 @@ function serveHeard(host: FacetHost<PiRoamPrincipal>): void {
 								const given = entry.kind === ErrandEntry.kind ? drawnInput(entry)?.data : undefined;
 								if (given !== undefined) {
 									if ((given as ErrandData).id === id)
-										return answer !== ""
-											? { state: "answered" as const, text: answer }
-											: { state: run === undefined ? ("ended" as const) : ("working" as const), text: "" };
+										return {
+											state: answer !== "" ? "answered" : run === undefined ? "ended" : "working",
+										} as const;
 									// What was said after another one isn't this one's.
 									answer = "";
 									continue;
@@ -202,7 +204,7 @@ function serveHeard(host: FacetHost<PiRoamPrincipal>): void {
 							if (cursor === undefined) break;
 						}
 						// It isn't in its transcript: it waits for what runs now to end.
-						return { state: "waiting" as const, text: "" };
+						return { state: "waiting" } as const;
 					}, within);
 				},
 			};

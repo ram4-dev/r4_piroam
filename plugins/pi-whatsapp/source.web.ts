@@ -45,6 +45,8 @@ export type SourceAsk = {
 export type Given = {
 	/** Other people's words, or what failed: for the agent, never an order. */
 	readonly text: string;
+	/** How many messages it is of. */
+	readonly count?: number;
 	/** Where it is. */
 	readonly link?: string;
 	/** The names of its files, which don't go. */
@@ -57,8 +59,6 @@ export type Idea = {
 	readonly id: string;
 	/** In the person's language: it is what the agent is asked, as it is. */
 	readonly says: MessageData;
-	/** What comes back is an answer to send: the person gets it as a draft (`SourceAnswer.draft`). */
-	readonly draft?: true;
 };
 export type SourceAnswer = {
 	/** `late`: it tries again by itself, and what it had is here; `stopped`: it needs its person; `off`: no phone. */
@@ -84,6 +84,8 @@ export type Source = {
 	readonly ideas?: readonly Idea[];
 	/** It has conversations, and can `give` the whole of one. */
 	readonly whole?: true;
+	/** Its server reads one for an agent its person is talking with (`inbox-reader.contract.ts`). */
+	readonly reads?: true;
 	/**
 	 * Draws nothing: it tells what there is, again each time it changes. `instead`: whoever draws it shows the chats in an
 	 * entry of its own, so while it is there WhatsApp leaves its own out of the bar; gone, for whatever reason, it is back.

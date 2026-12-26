@@ -718,6 +718,41 @@ export class Hub {
 		};
 	}
 
+	/** The newest of a conversation with their files, for one agent its person is talking with. */
+	async item(owner: PersonId, account: string, thread: string, limit: number) {
+		const all = this.#threadOf(owner, account, thread);
+		if (all.length === 0) return undefined;
+		const { messages: said } = await this.said(
+			owner,
+			{ kind: "thread", account, id: thread },
+			{ unread: false, limit },
+		);
+		const own = [this.#one(owner, account).row].flatMap(({ address, others }) => [address, ...others]).map(plain);
+		const last = all.slice(-said.length);
+		return {
+			messages: last.map(({ id, from, at, files }, n) => ({
+				...{ id: String(id), who: said[n]!.who, at, mine: own.includes(plain(from.address)), text: said[n]!.text },
+				files: files.map(({ part, name, size }) => ({ id: `${id}:${part}`, name, size })),
+			})),
+			more: all.length > last.length,
+		};
+	}
+	/** Only of that conversation, whatever is asked for. */
+	async fileIn(owner: PersonId, account: string, thread: string, file: string): Promise<{ path: string } | undefined> {
+		const at = file.indexOf(":");
+		const [id, part] = [Number(file.slice(0, at)), file.slice(at + 1)];
+		const message = this.#threadOf(owner, account, thread).find((each) => each.id === id);
+		if (message?.files.some((each) => each.part === part) !== true) return undefined;
+		return { path: (await this.file(owner, id, part)).path };
+	}
+	#threadOf(owner: PersonId, account: string, thread: string): Message[] {
+		try {
+			return this.thread(owner, account, thread)?.messages ?? [];
+		} catch {
+			return [];
+		}
+	}
+
 	// Acting.
 
 	/** Done here at once; the mail server is told after, however long it takes to reach it. */

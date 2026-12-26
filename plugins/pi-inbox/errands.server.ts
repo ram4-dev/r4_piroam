@@ -1,5 +1,6 @@
 // Errands on the server: made and told as the person, by the same ways they have by hand, and followed from here.
 
+import { readFile } from "node:fs/promises";
 import {
 	allow,
 	BACKGROUND_CONTEXT,
@@ -17,21 +18,39 @@ import {
 	PluginError,
 	type SessionId,
 	sessionOf,
+	type ThingId,
 	until,
 	Workspace,
 	type WorkspaceId,
 	withAbortSignal,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { callerKey, ServerRuntime, SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
+import {
+	callerKey,
+	makeThing,
+	ServerRuntime,
+	SessionAccess,
+	Things,
+	thingServer,
+} from "@earendil-works/pi-roam/v1/server";
 import { nearestDefaults } from "@earendil-works/pi-roam/v1/server/sessions";
 import { type LocationChoiceInput, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { type Asked, ErrandCaptainsRegistry, ErrandEntry, ErrandPlacers, Errands, Heard } from "./errand-contract.ts";
+import {
+	type Asked,
+	ErrandCaptainsRegistry,
+	ErrandEntry,
+	ErrandPlacers,
+	Errands,
+	Heard,
+	PIECE,
+	ReadingKind,
+} from "./errand-contract.ts";
 import { type By, ErrandKeeper } from "./errand-keeper.ts";
 import { ErrandStore, serveErrandStore } from "./errand-store.ts";
 import { errandText } from "./errand-text.ts";
 import { messages } from "./messages.ts";
 import { inboxPlugin } from "./plugin.ts";
+import { ItemReaders } from "./readers.ts";
 import { SorterStore } from "./sorter-store.ts";
 import { world } from "./world.ts";
 
@@ -40,6 +59,12 @@ const EVERY_MS = 3_000;
 const HEAR_MS = 20_000;
 const SEND_MS = 60_000;
 const NAME_MAX = 80;
+const nameOf = (who: string, subject: string) =>
+	[who, subject].filter(Boolean).join(": ").replace(/\s+/g, " ").trim().slice(0, NAME_MAX) || "Inbox";
+/** As much of a conversation as an agent gets at once. */
+const READ = { messages: 40, letters: 60_000 };
+/** The most of a file it may bring. */
+const FILE_MAX = 25_000_000;
 const PEOPLE = constant(allow({}));
 const NOBODY = constant(deny("inbox: a person's own"));
 const Pulse = inboxPlugin.local("errand-pulse", {
@@ -65,6 +90,57 @@ export function serveErrands(host: FacetHost<PiRoamPrincipal>): void {
 		};
 	});
 	let running: ErrandKeeper | undefined;
+	host.serve(ItemReaders, { compose: (table) => table.map(({ value }) => value) });
+	thingServer(host, ReadingKind, {
+		implement: ({ thing, caller, self }) => {
+			const readers = self.registry(ItemReaders);
+			const here = self.writable(true);
+			/** Asked each time, before and after: what its person took back is taken back at once. */
+			const own = () => {
+				const at = running?.through(thing);
+				if (at === undefined || caller.kind !== "agent" || caller.session !== at.errand.session)
+					throw forbidden("inbox: your person no longer lets you read this");
+				return at;
+			};
+			const readerOf = (source: string) => {
+				const reader = readers.value?.find(({ id }) => id === source);
+				if (reader === undefined) throw invalid("args", "inbox: it can't be read now; try again later");
+				return reader;
+			};
+			return {
+				here: () => self.derive([here], ([value]) => value),
+				read: async () => {
+					const { person, errand } = own();
+					const found = await readerOf(errand.source).read(person, errand.conversation, READ.messages);
+					own();
+					if (found === undefined) throw invalid("args", "inbox: it isn't there any more");
+					let room = READ.letters;
+					const messages = [];
+					for (const each of found.messages.toReversed()) {
+						if (room <= 0) break;
+						const text = each.text.slice(0, room);
+						room -= text.length;
+						messages.unshift({ ...each, text, files: [...each.files] });
+					}
+					return { messages, more: found.more || room <= 0 };
+				},
+				file: async ({ file, from }) => {
+					const { person, errand } = own();
+					const found = await readerOf(errand.source).file(person, errand.conversation, file);
+					if (found === undefined) throw invalid("args", "inbox: no such file here");
+					const bytes = await readFile(found.path);
+					own();
+					if (bytes.length > FILE_MAX) throw invalid("args", "inbox: that file is too big");
+					return { data: bytes.toString("base64").slice(from, from + PIECE), size: bytes.length };
+				},
+				draft: async ({ text }) => {
+					own();
+					await running!.write(thing, text);
+					return null;
+				},
+			};
+		},
+	});
 	contribute(host, inboxPlugin.id("errand-keeper"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		const placers = self.registry(ErrandPlacers);
@@ -77,7 +153,7 @@ export function serveErrands(host: FacetHost<PiRoamPrincipal>): void {
 				pi().root(fn, root, { principal: { kind: "person", ...by } as PiRoamPrincipal });
 			const make = async (by: By, { who, subject }: Asked, root: Root) => {
 				const home = await (await root.get(Things, {})).pi({}, root);
-				const name = [who, subject].filter(Boolean).join(": ").replace(/\s+/g, " ").trim().slice(0, NAME_MAX);
+				const name = nameOf(who, subject);
 				const at = (location: LocationChoiceInput | undefined) =>
 					asPerson(
 						by,
@@ -88,10 +164,7 @@ export function serveErrands(host: FacetHost<PiRoamPrincipal>): void {
 							// What it is given is the person's own mail: nobody else's to read, where Pi lets them say so.
 							const alone = withTicks(here, "share") === undefined ? {} : { shared: false };
 							const input = { ...alone, ...(location === undefined ? {} : { location }) };
-							const made = await may.makeWorkspace(
-								{ kind: SessionWorkspace.name, name: name || "Inbox", input },
-								own,
-							);
+							const made = await may.makeWorkspace({ kind: SessionWorkspace.name, name, input }, own);
 							return sessionOf(made.workspace);
 						},
 						root,
@@ -189,6 +262,17 @@ export function serveErrands(host: FacetHost<PiRoamPrincipal>): void {
 								]),
 						);
 					}),
+				open: ({ person }, session) =>
+					asServer(async (root) => {
+						const by = { kind: "person", person } as const;
+						const of = { workspace: session as WorkspaceId, name: "Inbox", input: {}, by };
+						return (await makeThing(await root.get(Things, {}), ReadingKind, of, root)).thing as string;
+					}),
+				shut: (session, reading) =>
+					asServer(async (root) => {
+						const at = await root.get(Workspace, { workspace: session as WorkspaceId });
+						await withTicks(at, "move")?.removeThing({ thing: reading as ThingId }, root);
+					}),
 				hear: (session, id) =>
 					asServer(
 						async (root) => (await root.get(Heard, { session: session as SessionId })).of({ id }, root),
@@ -224,7 +308,6 @@ export function serveErrands(host: FacetHost<PiRoamPrincipal>): void {
 			if (principal.kind !== "person") throw forbidden("inbox: a person's own");
 			const { person, name } = principal;
 			const pulse = self.get(Pulse, {});
-			const runtime = self.registry(ServerRuntime);
 			const now = (): ErrandKeeper => {
 				if (running === undefined) throw invalid("args", "inbox: still starting");
 				return running;
@@ -232,14 +315,14 @@ export function serveErrands(host: FacetHost<PiRoamPrincipal>): void {
 			return {
 				mine: self.derive([pulse.beat], () => running?.view(person) ?? { errands: [], last: [] }),
 				give: (asked) => now().give({ person, name }, asked),
-				answer: async ({ id }) => {
-					const errand = now().one(person, id);
-					if (errand === undefined) return { text: "" };
-					const { text } = await runtime.value.host.root(
-						async (root) => (await root.get(Heard, { session: errand.session as SessionId })).of({ id }, root),
-						withAbortSignal(AbortSignal.timeout(SEND_MS), BACKGROUND_CONTEXT),
-					);
-					return { text };
+				take: async ({ id }) => ({ text: await now().take(person, id) }),
+				cut: async ({ id }) => {
+					await now().cut(person, id);
+					return null;
+				},
+				close: async ({ id }) => {
+					await now().cut(person, id, true);
+					return null;
 				},
 				see: async ({ id, seen }) => {
 					await now().see(person, id, seen);

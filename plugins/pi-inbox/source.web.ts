@@ -49,6 +49,8 @@ export type SourceRow = {
 	readonly note?: string;
 	/** Where it is: pressed, one goes there, and `View` isn't drawn. */
 	readonly href?: string;
+	/** With `href`: it says something to read first, as what failed, so it opens here, with the way there. */
+	readonly inside?: true;
 	/** What it is about, `session:<id>` say: of several rows about the same, from any service, one shows. */
 	readonly about?: string;
 	/** Whose it is, when it is a program that repeats itself: several of one show together. */
@@ -78,7 +80,9 @@ export type Given = {
 	readonly text: string;
 	/** Where it is. */
 	readonly link?: string;
-	/** The names of its files, which don't go. */
+	/** How many messages it is of. */
+	readonly count?: number;
+	/** The names of its files: they don't go with it. */
 	readonly files?: readonly string[];
 	/** It was too long, and something was left out. */
 	readonly cut?: boolean;
@@ -88,8 +92,6 @@ export type Idea = {
 	readonly id: string;
 	/** In the person's language: it is what the agent is asked, as it is. */
 	readonly says: MessageData;
-	/** What comes back is an answer to send: the person gets it as a draft (`SourceAnswer.draft`). */
-	readonly draft?: true;
 };
 export type SourceAnswer = {
 	/** `late`: it tries again by itself, and what it had is here; `stopped`: it needs its person; `off`: nothing linked. */
@@ -123,6 +125,8 @@ export type Source = {
 	readonly ideas?: readonly Idea[];
 	/** It has conversations, and can `give` the whole of one. */
 	readonly whole?: true;
+	/** Its server reads one for an agent its person is talking with (`readers.ts` of the Inbox). */
+	readonly reads?: true;
 	/**
 	 * Draws nothing: it tells what there is, again each time it changes. `instead`: the Inbox shows it, so while this is
 	 * drawn the service leaves its own entry out of the bar; gone, for whatever reason, it is back.

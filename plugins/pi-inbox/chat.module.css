@@ -1,0 +1,306 @@
+/* Apart from the box that answers a person: under it, with a ground and a border of its own, and its name always there. */
+.chat {
+	position: relative;
+	flex: none;
+	margin: 0.5rem;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.start,
+.small {
+	box-sizing: border-box;
+	inline-size: 100%;
+	padding: 0.5rem 0.625rem;
+	border: 1.5px dashed var(--semantic-color-text-secondary);
+	border-radius: 0.875rem;
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+.start {
+	display: flex;
+	flex-direction: column;
+	gap: 0.375rem;
+}
+
+.small {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-block-size: 2.75rem;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.small[hidden],
+.panel[hidden],
+.more[hidden] {
+	display: none;
+}
+
+.small svg,
+.to svg {
+	flex: none;
+	block-size: 1.125rem;
+	inline-size: 1.125rem;
+}
+
+.small b {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.rest {
+	flex: none;
+	margin-inline-start: auto;
+	text-decoration: underline;
+}
+
+.ideas {
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.to {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 0.25rem;
+	max-inline-size: 60%;
+	margin-inline-end: 0.25rem;
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+
+.idea,
+.one {
+	flex: none;
+	min-block-size: 2rem;
+	padding: 0.25rem 0.75rem;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 999px;
+	background: var(--semantic-color-background-page, transparent);
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.idea:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+
+.idea:hover:enabled,
+.one:hover,
+.small:hover {
+	border-color: var(--semantic-color-text-primary);
+}
+
+.plain {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	min-block-size: 1.75rem;
+	padding: 0 0.25rem;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+	cursor: pointer;
+}
+
+.plain svg {
+	block-size: 1rem;
+	inline-size: 1rem;
+}
+
+.idea:focus-visible,
+.one:focus-visible,
+.plain:focus-visible,
+.small:focus-visible,
+.given:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 1px;
+}
+
+@media (pointer: coarse) {
+	.idea,
+	.one,
+	.plain {
+		min-block-size: 2.75rem;
+	}
+}
+
+.line {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 0 0.75rem;
+	font-size: 0.75rem;
+}
+
+.line .plain {
+	flex: 0 1 auto;
+	text-decoration: none;
+}
+
+.more {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+
+.switch {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	cursor: pointer;
+}
+
+.found {
+	display: flex;
+	flex-direction: column;
+	gap: 0.25rem;
+	max-block-size: 11rem;
+	margin: 0;
+	padding: 0;
+	overflow: auto;
+	list-style: none;
+}
+
+.one {
+	inline-size: 100%;
+	border-color: transparent;
+	border-radius: var(--semantic-dimension-radius-small);
+	text-align: start;
+}
+
+.one[aria-pressed="true"] {
+	font-weight: 700;
+	text-decoration: underline;
+}
+
+.given {
+	max-block-size: min(30dvh, 14rem);
+	padding: 0.5rem 0.75rem;
+	border-inline-start: 3px solid var(--semantic-color-text-secondary);
+	overflow: auto;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.link {
+	display: block;
+	margin-block-start: 0.375rem;
+	text-decoration: underline;
+}
+
+.quiet,
+.warns {
+	margin: 0;
+}
+
+.quiet {
+	color: var(--semantic-color-text-secondary);
+}
+
+.warns {
+	font-weight: 700;
+}
+
+.told {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+	padding: 0 0.25rem 0.25rem;
+}
+
+/* Over what it is about, which stays in sight behind. */
+.panel {
+	position: absolute;
+	inset-block-end: 0;
+	inset-inline-end: 0;
+	z-index: 5;
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	inline-size: min(100%, 28rem);
+	block-size: min(34rem, 62dvh);
+	border: 1.5px dashed var(--semantic-color-text-secondary);
+	border-radius: 0.875rem;
+	background: var(--semantic-color-background-page, Canvas);
+	background-image: linear-gradient(
+		var(--semantic-color-background-fill-secondary),
+		var(--semantic-color-background-fill-secondary)
+	);
+	box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 35%);
+	overflow: hidden;
+}
+
+.head,
+.access {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 0.5rem;
+	margin: 0;
+	padding: 0.375rem 0.75rem;
+}
+
+.head > :last-child {
+	margin-inline-start: auto;
+}
+
+.access {
+	padding-block: 0 0.25rem;
+	font-size: 0.75rem;
+}
+
+.go {
+	color: inherit;
+	text-underline-offset: 2px;
+}
+
+.said {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-block-size: 0;
+}
+
+/* A phone: a sheet from the foot, with what it is about over it. */
+@media (width < 48rem) {
+	.panel {
+		position: fixed;
+		inset-inline: 0;
+		inline-size: 100%;
+		block-size: 62dvh;
+		border-end-start-radius: 0;
+		border-end-end-radius: 0;
+	}
+}
+
+.entry {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+
+.wants {
+	margin: 0;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}

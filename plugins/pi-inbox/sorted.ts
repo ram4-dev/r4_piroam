@@ -12,8 +12,10 @@ export type Said = {
 	readonly at: number;
 	readonly important: boolean;
 	readonly said: string;
-	/** An agent has it (errand.tsx), read or not: the person said so, and it wins over whatever else is known. */
+	/** An agent has it (chat.tsx), read or not: the person said so, and it wins over whatever else is known. */
 	readonly firm?: true;
+	/** It says only that: what the row was, it is. */
+	readonly only?: true;
 	/** Of one that matters: to draw it where its service has more than it gives. */
 	readonly row?:
 		| { readonly who: string; readonly subject: string; readonly start: string; readonly group: boolean }
@@ -34,6 +36,7 @@ export function sortedBy(
 ): SourceAnswer {
 	const over = (row: SourceRow): SourceRow => {
 		const verdict = verdicts.get(`${source} ${row.id}`);
+		if (verdict?.only === true) return { ...row, note: words(verdict.said) };
 		if (verdict === undefined || (row.unread === 0 && verdict.firm !== true)) return row;
 		// With something later, only that it matters is still so.
 		if (row.at > verdict.at && !verdict.important)
@@ -100,12 +103,17 @@ export function sortedBy(
 
 /** What the person gave to an agent, over what sorting says: with whoever has it, it asks for nothing until it ends. */
 export function withErrands(verdicts: Verdicts | undefined, errands: readonly Errand[]): Verdicts | undefined {
-	const mine = errands.filter(({ state, seen }) => state !== "starting" && !seen);
+	const mine = errands.filter(({ state, over }) => state !== "starting" && !over);
 	if (mine.length === 0) return verdicts;
 	return new Map([
 		...(verdicts ?? []),
 		...mine.map((errand): [string, Said] => {
-			const { source, conversation, state, name, at, ended, who, subject } = errand;
+			const { source, conversation, state, name, at, ended, who, subject, seen } = errand;
+			if (ended > 0 && seen)
+				return [
+					`${source} ${conversation}`,
+					{ ...{ source, conversation, important: false, only: true, said: `${state} ${name}` }, at: ended },
+				];
 			const working = state === "working";
 			return [
 				`${source} ${conversation}`,

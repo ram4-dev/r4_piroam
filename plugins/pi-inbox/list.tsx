@@ -548,7 +548,8 @@ function ListRow({
 	const nameOf = (act: Act) => t(act !== "unread" ? act : row.source === AGENTS ? "asBefore" : "markUnread");
 	const hold = useHold(() => onAsk(!asked));
 	/** A link where it goes somewhere else, for whoever opens it in another tab. */
-	const Press = (row.href === undefined ? "button" : "a") as "button";
+	const goes = row.inside === true ? undefined : row.href;
+	const Press = (goes === undefined ? "button" : "a") as "button";
 	const via = row.account?.name || service;
 	const name = subject === "" ? who : subject;
 	return (
@@ -562,7 +563,7 @@ function ListRow({
 		>
 			<Press
 				{...hold}
-				{...(row.href === undefined ? { type: "button" as const } : { href: row.href })}
+				{...(goes === undefined ? { type: "button" as const } : { href: goes })}
 				aria-current={open ? "true" : undefined}
 				className={styles.row}
 				data-inbox-row={name}

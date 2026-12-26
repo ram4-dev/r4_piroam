@@ -40,6 +40,7 @@ import { ChatId, DeskKind } from "./contract.ts";
 import { isGroup, phoneOf } from "./copy.ts";
 import { Hub, type Keep } from "./hub.ts";
 import { IncomingSources } from "./inbox.contract.ts";
+import { ItemReaders } from "./inbox-reader.contract.ts";
 import { world } from "./line.ts";
 import { messages } from "./messages.ts";
 import { whatsappPlugin } from "./plugin.ts";
@@ -237,6 +238,31 @@ export default defineFacet((host) => {
 			unread: async (person, since) => running().unreadSince(person, since),
 			one: async (person, { conversation, message }) => running().unreadOne(person, conversation, message),
 			known: async (person, who) => running().saved(person, who),
+		});
+		// One chat, for an agent its person is talking with about it in the Inbox.
+		self.contribute(ItemReaders, {
+			id: "whatsapp",
+			read: async (person, chat, limit) => {
+				const { copy } = running().line(person);
+				const about = copy.about(chat);
+				if (about === undefined) return undefined;
+				const { items, more } = copy.items(chat, limit);
+				return {
+					more,
+					messages: items.map(({ id, mine, who, at, kind, text, file }) => ({
+						...{ id, mine, at, who: mine ? "" : who || about.name },
+						text: kind === "text" ? text : [`[${kind}]`, text].filter(Boolean).join(" "),
+						files: file === undefined ? [] : [{ id, name: file.name || kind, type: file.type, size: file.size }],
+					})),
+				};
+			},
+			file: async (person, chat, id) => {
+				const line = running().line(person);
+				if (line.copy.about(chat) === undefined || line.copy.fileOf(chat, id) === undefined) return undefined;
+				await line.file(chat, id);
+				const found = line.copy.file(chat, id);
+				return found === undefined ? undefined : { path: found.path };
+			},
 		});
 	});
 });

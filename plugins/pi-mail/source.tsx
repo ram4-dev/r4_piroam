@@ -145,7 +145,7 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 				files,
 			} = await host.root((ctx) => words.of({ ...one, whole }, ctx), BACKGROUND_CONTEXT);
 			const text = all.map(({ who, at, text }) => `${who} · ${formatTime(at, WHEN)}\n${text}`).join("\n\n");
-			return { text, cut, files };
+			return { text, cut, files, count: all.length };
 		},
 		draft: async (id, text) => {
 			const one = threadOf(id);
@@ -232,8 +232,9 @@ const View: Source["View"] = ({ workspace, id, look = 1, onClose }) => {
 export const SOURCE: Source = {
 	...{ id: "mail", name: messages.message("mail"), Icon: MailIcon, Feed, View },
 	whole: true,
+	reads: true,
 	ideas: [
-		{ id: "reply", says: messages.message("askReply"), draft: true },
+		{ id: "reply", says: messages.message("askReply") },
 		{ id: "sum", says: messages.message("askSum") },
 		{ id: "see", says: messages.message("askSee") },
 	],

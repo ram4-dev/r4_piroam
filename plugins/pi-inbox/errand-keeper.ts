@@ -4,7 +4,7 @@
 import type { PersonId } from "@earendil-works/pi-roam/v1";
 import type { Asked, Errand, Whom } from "./errand-contract.ts";
 
-/** One that ended and was seen is forgotten after so long; and any, much later. */
+/** One that is over is forgotten after so long; and any, much later. */
 const SEEN_MS = 7 * 86_400_000;
 const OLD_MS = 60 * 86_400_000;
 /** Idle, with no answer, for so long: it won't come. What was just placed takes a moment to begin. */
@@ -12,7 +12,7 @@ const GRACE_MS = 15_000;
 /** What the person reads when it can't be given: said as it is. */
 export class NotGiven extends Error {}
 
-export type Heard = { readonly state: "waiting" | "working" | "answered" | "ended" | "unknown"; readonly text: string };
+export type Heard = { readonly state: "waiting" | "working" | "answered" | "ended" | "unknown" };
 /** Who asks, as Pi says it. */
 export type By = { readonly person: PersonId; readonly name: string };
 export type Parts = {
@@ -27,6 +27,9 @@ export type Parts = {
 	readonly send: (by: By, session: string, asked: Asked) => Promise<void>;
 	/** How each of these sessions is, from what Pi knows without waking any; left out: it is gone. */
 	readonly facts: (sessions: readonly string[]) => Promise<ReadonlyMap<string, "working" | "idle" | "failed">>;
+	/** Lets that session read what the errand is about, and says through which thing. */
+	readonly open: (by: By, session: string) => Promise<string>;
+	readonly shut: (session: string, reading: string) => Promise<void>;
 	readonly hear: (session: string, id: string) => Promise<Heard>;
 	readonly changed: () => void;
 	readonly now?: () => number;
@@ -67,7 +70,7 @@ export class ErrandKeeper {
 		};
 	}
 	get busy(): boolean {
-		return [...this.#people.values()].some(({ errands }) => [...errands.values()].some(isOpen));
+		return [...this.#people.values()].some(({ errands }) => [...errands.values()].some(isFollowed));
 	}
 	async #put(person: PersonId, errand: Errand): Promise<Errand> {
 		await this.#parts.keep.put(person, errand);
@@ -89,13 +92,16 @@ export class ErrandKeeper {
 		const mine = this.#of(person);
 		const before = mine.errands.get(asked.id);
 		if (before !== undefined && before.state !== "starting") return before;
-		const { id, source, conversation, who, subject, draft, whom } = asked;
+		const { id, source, conversation, who, subject, whom } = asked;
 		// Made already and not told yet: that one, and not another.
-		const at = before ?? {
-			...{ id, source, conversation, who, subject, draft, seen: false, ended: 0, at: this.#now() },
+		let at = before ?? {
+			...{ id, source, conversation, who, subject, seen: false, over: false, ended: 0, at: this.#now() },
+			...{ own: whom.to === "new", reading: "", written: "" },
 			...{ state: "starting" as const, ...(await this.#parts.session(by, asked)) },
 		};
 		if (before === undefined) await this.#put(person, at);
+		if (asked.reads && at.reading === "")
+			at = await this.#put(person, { ...at, reading: await this.#parts.open(by, at.session) });
 		await this.#parts.send(by, at.session, asked);
 		// What was asked before of the same is over: this is who has it.
 		const old = [...mine.errands.values()].filter(
@@ -106,7 +112,10 @@ export class ErrandKeeper {
 				person,
 				old.map(({ id }) => id),
 			);
-			for (const each of old) mine.errands.delete(each.id);
+			for (const each of old) {
+				mine.errands.delete(each.id);
+				await this.#shut(each);
+			}
 		}
 		mine.last.set(source, whom);
 		await this.#parts.keep.remember(person, source, whom);
@@ -115,6 +124,36 @@ export class ErrandKeeper {
 	/** Of the person's own: nobody else's are found. */
 	one(person: PersonId, id: string): Errand | undefined {
 		return this.#of(person).errands.get(id);
+	}
+	/** Whose and which it is that is read through that thing. */
+	through(reading: string): { person: PersonId; errand: Errand } | undefined {
+		if (reading === "") return undefined;
+		for (const [person, { errands }] of this.#people)
+			for (const errand of errands.values()) if (errand.reading === reading) return { person, errand };
+		return undefined;
+	}
+	/** What says that it may not read any more is `reading`: the thing itself goes after. */
+	async #shut({ session, reading }: Errand): Promise<void> {
+		if (reading !== "") await this.#parts.shut(session, reading).catch((error) => this.#parts.heard?.(error));
+	}
+	async cut(person: PersonId, id: string, over = false): Promise<void> {
+		const errand = this.one(person, id);
+		if (errand === undefined || (errand.reading === "" && (!over || errand.over))) return;
+		await this.#put(person, { ...errand, reading: "", ...(over ? { over, seen: true } : {}) });
+		await this.#shut(errand);
+	}
+	async write(reading: string, text: string): Promise<void> {
+		const at = this.through(reading);
+		if (at !== undefined) await this.#put(at.person, { ...at.errand, written: text });
+	}
+	/** Once, whoever comes first: two pages don't both put it. */
+	async take(person: PersonId, id: string): Promise<string> {
+		const errand = this.one(person, id);
+		if (errand === undefined || errand.written === "") return "";
+		const { written } = errand;
+		this.#of(person).errands.set(id, { ...errand, written: "" });
+		await this.#put(person, { ...this.one(person, id)!, written: "" });
+		return written;
 	}
 	async see(person: PersonId, id: string, seen: boolean): Promise<void> {
 		const errand = this.one(person, id);
@@ -135,26 +174,34 @@ export class ErrandKeeper {
 		);
 		const now = this.#now();
 		for (const { person, errand } of all) {
-			const { ended, seen, at, id } = errand;
-			if (!(ended > 0 && seen && now - ended > SEEN_MS) && now - at <= OLD_MS) continue;
+			const { ended, over, at, id } = errand;
+			if (!(over && now - ended > SEEN_MS) && now - at <= OLD_MS) continue;
 			await this.#parts.keep.drop(person, [id]);
 			this.#of(person).errands.delete(id);
+			await this.#shut(errand);
 		}
-		const open = all.filter(({ errand }) => errand.state === "working");
+		const open = all.filter(({ errand }) => isFollowed(errand) && errand.state !== "starting");
 		if (open.length === 0) return;
 		const facts = await this.#parts.facts([...new Set(open.map(({ errand }) => errand.session))]);
 		for (const { person, errand } of open)
 			try {
 				const { session, id } = errand;
 				const how = facts.get(session);
+				if (how === undefined && errand.reading !== "") await this.cut(person, id);
+				const ended = errand.state !== "working";
 				if (how === "working") {
 					this.#lost.delete(id);
-					continue;
+					// The person went on talking with it.
+					const now = this.one(person, id);
+					if (ended && errand.own && now !== undefined)
+						await this.#put(person, { ...now, state: "working", ended: 0, seen: false, over: false });
 				}
+				if (how === "working" || ended) continue;
 				const end = async (state: "answered" | "failed" | "stopped") => {
 					this.#lost.delete(id);
 					// Given to somebody else meanwhile: there is nothing to say of it.
-					if (this.one(person, id)?.state === "working") await this.#put(person, { ...errand, state, ended: now });
+					const last = this.one(person, id);
+					if (last?.state === "working") await this.#put(person, { ...last, state, ended: now });
 				};
 				if (how === undefined) {
 					await end("stopped");
@@ -174,4 +221,6 @@ export class ErrandKeeper {
 			}
 	}
 }
-export const isOpen = ({ state }: Errand): boolean => state === "starting" || state === "working";
+/** Those of which there may be something to hear: a session made for one can be told more, and one that reads, end. */
+const isFollowed = ({ state, own, over, reading }: Errand): boolean =>
+	state === "starting" || state === "working" || reading !== "" || (own && !over && state !== "stopped");

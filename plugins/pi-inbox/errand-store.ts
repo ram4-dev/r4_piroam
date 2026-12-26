@@ -32,7 +32,7 @@ export const ErrandStore = inboxPlugin.local("errand-store", {
 });
 const own = { person: PersonId };
 /** A column takes no limits: what comes in was looked at before. */
-const PLAIN = { id: str(), source: str(), conversation: str(), state: str() };
+const PLAIN = { reading: str(), written: str(), id: str(), source: str(), conversation: str(), state: str() };
 const Rows = inboxPlugin.table("errands", {
 	version: 1,
 	columns: { ...own, ...ERRAND, ...PLAIN },

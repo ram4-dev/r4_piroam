@@ -15,7 +15,9 @@ import { Sources } from "./agent-access.contract.ts";
 import { Given } from "./contract.ts";
 import type { Hub } from "./hub.ts";
 import { IncomingSources } from "./inbox.contract.ts";
+import { type ItemMessage, ItemReaders } from "./inbox-reader.contract.ts";
 import { mailPlugin } from "./plugin.ts";
+import { threadOf } from "./route.ts";
 import { parsed, SOURCE } from "./scope.ts";
 
 /** `running`: the hub, once it is there; it throws before. */
@@ -48,6 +50,29 @@ export function serveGiven(host: FacetHost<PiRoamPrincipal>, running: () => Hub)
 			untraced: true,
 		},
 	);
+}
+
+/** One conversation, for an agent its person is talking with about it in the Inbox: its files too, and nothing else. */
+export function serveReader(host: FacetHost<PiRoamPrincipal>, running: () => Hub): void {
+	contribute(host, mailPlugin.id("reader"), (self) => {
+		self.contribute(ItemReaders, {
+			id: "mail",
+			read: async (person, conversation, limit) => {
+				const at = threadOf(conversation);
+				if (at === undefined) return undefined;
+				const said = await running().item(person, at.account, at.thread, limit);
+				if (said === undefined) return undefined;
+				const messages = said.messages.map(
+					({ files, ...rest }): ItemMessage => ({ ...rest, files: files.map((each) => ({ ...each, type: "" })) }),
+				);
+				return { messages, more: said.more };
+			},
+			file: async (person, conversation, file) => {
+				const at = threadOf(conversation);
+				return at === undefined ? undefined : running().fileIn(person, at.account, at.thread, file);
+			},
+		});
+	});
 }
 
 /** What isn't read, for the Inbox to say what needs the person: only while they have it sort (`inbox.contract.ts`). */

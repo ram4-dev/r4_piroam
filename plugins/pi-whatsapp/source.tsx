@@ -83,7 +83,12 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 			});
 			const files = chat.items.flatMap(({ file }) => (file === undefined ? [] : [file.name || file.type]));
 			const text = said.join("\n\n");
-			return { text: text.slice(-GIVEN.letters), files, cut: text.length > GIVEN.letters || (whole && chat.more) };
+			return {
+				text: text.slice(-GIVEN.letters),
+				count: said.length,
+				files,
+				cut: text.length > GIVEN.letters || (whole && chat.more),
+			};
 		},
 		draft: async (id, text) => {
 			const before = drafts.get(id)?.trim() ?? "";
@@ -129,8 +134,9 @@ const View: Source["View"] = ({ workspace, id, reach, look }) => {
 export const SOURCE: Source = {
 	...{ id: "whatsapp", name: messages.message("whatsapp"), Icon: WhatsappIcon, Feed, View },
 	whole: true,
+	reads: true,
 	ideas: [
-		{ id: "reply", says: messages.message("askReply"), draft: true },
+		{ id: "reply", says: messages.message("askReply") },
 		{ id: "sum", says: messages.message("askSum") },
 		{ id: "see", says: messages.message("askSee") },
 	],

@@ -72,6 +72,7 @@ const Feed: Source["Feed"] = ({ workspace, ask, onAnswer }) => {
 					.join(" "),
 				reason: t(what === "letBe" ? "toldLetBeShort" : "toldFailed"),
 				href: links.href({ kind: "workspace", workspace: row.row }),
+				...(what === "answered" ? {} : { inside: true }),
 				about: `session:${session}`,
 			}),
 		)

@@ -594,6 +594,7 @@ function PrView({ pr, load, last, send, publish, review, reviewProblem, readines
 	const asker = useRegistry(AskerRegistry);
 	// The sent review being handed to a session.
 	const [asking, setAsking] = useState("");
+	const [calls, setCalls] = useState(0);
 	// The pending comment whose new line is being chosen.
 	const [moving, setMoving] = useState<Draft | null>(null);
 	const latestLoad = useRef(load);
@@ -741,7 +742,8 @@ function PrView({ pr, load, last, send, publish, review, reviewProblem, readines
 
 	function ask(submission: string) {
 		setAsking(submission);
-		sheet.open("ask");
+		setCalls((times) => times + 1);
+		if (asker === undefined) sheet.open("ask");
 	}
 
 	const drawDraft = (each: Draft) =>
@@ -1148,8 +1150,11 @@ function PrView({ pr, load, last, send, publish, review, reviewProblem, readines
 						</section>
 					)}
 					{reviewing && reviewBar}
-					{review && asker !== undefined && sheet.isOpen("ask") && (
-						<asker.Sheet
+					{review && asker !== undefined && asking !== "" && (
+						<asker.Chat
+							call={calls}
+							fresh
+							key={asking}
 							about={{ source: "prs", id: prName(pr), who: `${pr.repo} #${pr.number}`, subject: snapshot.title }}
 							give={async () => {
 								const { text, url } = await host.root(async (ctx) => {
@@ -1163,8 +1168,6 @@ function PrView({ pr, load, last, send, publish, review, reviewProblem, readines
 								return { text, link: url };
 							}}
 							ideas={REVIEWED}
-							onClose={sheet.close}
-							onSent={(message) => setNotice({ message })}
 						/>
 					)}
 					{/* Without the Inbox there is no other way to ask: this one. */}
