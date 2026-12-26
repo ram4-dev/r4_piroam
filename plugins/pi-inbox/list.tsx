@@ -2,28 +2,26 @@
 // what waits for the person.
 
 import { Button, IconButton, Notice, Search, SegmentedControl } from "@earendil-works/elanor-react";
-import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	ArchiveIcon,
 	CheckIcon,
 	CloseIcon,
 	DeleteIcon,
-	ErrorLine,
 	KeyboardArrowDownIcon,
 	SettingsIcon,
-	useAction,
-	useLinks,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { type ComponentType, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { PiInboxLink } from "./agents.tsx";
-import { type Answers, type Apart, needing, needsOf, type Service } from "./feeds.tsx";
+import type { Answers, Apart, Service } from "./feeds.tsx";
 import { useHold } from "./hold.ts";
+import { Home } from "./home.tsx";
 import { AttachFileIcon, FilterIcon, MarkEmailReadIcon, MarkEmailUnreadIcon, MuteIcon, StarIcon } from "./icons.tsx";
 import styles from "./inbox.module.css";
 import { merged, type Row } from "./merge.ts";
 import { messages } from "./messages.ts";
-import type { AnswerWithNeeds, SourceNeed } from "./needs.web.ts";
+import { Need, needing, needsOf, Places } from "./needs.tsx";
 import { type Drawn, grouped } from "./notices.ts";
 import { AGENTS, VIEWS, type View } from "./services.ts";
 import type { LaterAct, SourceAct } from "./source.web.ts";
@@ -47,72 +45,6 @@ const ACT_ICONS: Readonly<Record<Act, ComponentType>> = {
 /** The keys that press them, in the row one is at (`KEYS`, board.tsx). */
 const SHORT: Partial<Record<Act, string>> = { archive: "E", trash: "#", read: "U", unread: "U" };
 const WHY = { direct: "whyDirect", mention: "whyMention", agent: "whyAgent" } as const;
-
-/** A service's own section: its settings, and all that isn't in this list. */
-function Home({ workspace, desk, title }: { workspace: WorkspaceId; desk: ThingId; title: string }) {
-	const { t } = useMessages(messages);
-	const links = useLinks();
-	return (
-		<a className={styles.link} data-inbox-home={title} href={links.href({ kind: "thing", workspace, thing: desk })}>
-			{t("open", title)}
-		</a>
-	);
-}
-
-/** What of a service needs the person: which account, what happened, and what puts it right. */
-function Need({
-	service,
-	need,
-	workspace,
-}: {
-	service: Service;
-	need: SourceNeed | undefined;
-	workspace: WorkspaceId;
-}) {
-	const { t } = useMessages(messages);
-	const action = useAction();
-	const { id, title, desk } = service;
-	const { who = "", says = t("stopped", title), fix } = need ?? {};
-	return (
-		<Notice.Root
-			className={styles.need}
-			data-inbox-need={need?.id ?? ""}
-			data-inbox-trouble={id}
-			data-quiet={need?.quiet ? "" : undefined}
-			live={false}
-			semantic="warning"
-		>
-			<Notice.Icon />
-			<Notice.Title>
-				<b>{[title, who].filter(Boolean).join(" · ")}</b>
-				{`: ${says}`}
-				<ErrorLine text={action.error} />
-			</Notice.Title>
-			<Notice.Actions>
-				{fix === undefined ? (
-					desk === undefined ? null : (
-						<Home desk={desk} title={title} workspace={workspace} />
-					)
-				) : fix.href === undefined ? (
-					<Notice.Action data-inbox-fix="" disabled={action.pending} onClick={() => action.run(() => fix.run!())}>
-						{fix.label}
-					</Notice.Action>
-				) : (
-					<Notice.Action
-						data-inbox-fix=""
-						nativeButton={false}
-						render={
-							// biome-ignore lint/a11y/useAnchorContent: its words are the action's.
-							<a href={fix.href} />
-						}
-					>
-						{fix.label}
-					</Notice.Action>
-				)}
-			</Notice.Actions>
-		</Notice.Root>
-	);
-}
 
 export function List({
 	workspace,
@@ -268,30 +200,7 @@ export function List({
 					<FilterIcon />
 				</IconButton>
 			</div>
-			{going ? (
-				<nav aria-label={t("places")} className={styles.places} data-inbox-ways="">
-					{services.map(({ id, title, desk, source: { Icon } }) => {
-						const { places } = (attention[id] ?? {}) as Partial<AnswerWithNeeds>;
-						return desk === undefined ? null : (
-							<div key={id}>
-								<span className={styles.placesOf}>
-									<Icon />
-									{title}
-								</span>
-								{places === undefined ? (
-									<Home desk={desk} title={title} workspace={workspace} />
-								) : (
-									places.map(({ id: place, name, href }) => (
-										<a className={styles.link} data-inbox-way={`${id} ${place}`} href={href} key={place}>
-											{name}
-										</a>
-									))
-								)}
-							</div>
-						);
-					})}
-				</nav>
-			) : null}
+			{going ? <Places answers={attention} services={services} workspace={workspace} /> : null}
 			{choosing ? (
 				<div className={styles.filters} data-inbox-filters="">
 					<SegmentedControl.Root

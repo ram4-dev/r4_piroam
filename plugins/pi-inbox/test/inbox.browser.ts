@@ -698,7 +698,8 @@ it("the three together: mail opens, and is put away, as in Mail", { skip: BROWSE
 		icloud.cutAll();
 		await p.open();
 		await p.has("[data-inbox-trouble=mail]");
-		await p.waits(5);
+		// Three conversations, as that mail was read; and the account.
+		await p.waits(4);
 		assert.equal(await p.browser.evaluate(MAIL_IN_BAR), false);
 		await p.has("[data-inbox-row='Otra cosa']");
 		await p.has("[data-inbox-row='Ana Ríos']");
