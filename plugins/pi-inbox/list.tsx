@@ -75,6 +75,7 @@ function Need({
 	const { who = "", says = t("stopped", title), fix } = need ?? {};
 	return (
 		<Notice.Root
+			className={styles.need}
 			data-inbox-need={need?.id ?? ""}
 			data-inbox-trouble={id}
 			data-quiet={need?.quiet ? "" : undefined}
