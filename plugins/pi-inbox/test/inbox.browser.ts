@@ -1322,11 +1322,11 @@ const WATCH = `(() => {
 // biome-ignore lint/suspicious/noExplicitAny: said above.
 type Asked = Record<string, (args: object, ctx: object) => Promise<any>>;
 /** The ways an account can need its person, or not be there yet; on a desk and on a phone, in the looks there are. */
-for (const [language, size, look] of [
-	["es", "escritorio", "ram4"],
-	["en", "celular", "ram4"],
-	["es", "celular", "glass"],
-	["en", "escritorio", "glass"],
+for (const [language, size, look, scheme] of [
+	["es", "escritorio", "ram4", "dark"],
+	["en", "celular", "ram4", "light"],
+	["es", "celular", "glass", "dark"],
+	["en", "escritorio", "glass", "light"],
 ] as const)
 	it(`one entry in the bar, whatever happens (${language}, ${size}, ${look})`, { skip: BROWSER_SKIP }, async () => {
 		const p = await start([...ALL.slice(0, 3), at(look === "ram4" ? "pi-ram4-look" : "pi-glass-look")], language);
@@ -1334,6 +1334,7 @@ for (const [language, size, look] of [
 		await during(p, async () => {
 			const { browser, letters, out } = p;
 			await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: WATCH });
+			await browser.colorScheme(scheme);
 			if (phone) await browser.size(PHONE);
 			const never = async (when: string) => {
 				assert.equal(
