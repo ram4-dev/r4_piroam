@@ -8,6 +8,7 @@ El uso está en el [README](README.md). Issue #35. Rama eligió una entrada para
 | Cuáles se buscan | `services.ts`, `feeds.tsx` |
 | Los pedidos de los agentes | `agents.tsx` |
 | Juntar | `merge.ts` |
+| Qué necesita una cuenta, y los caminos a su sección | `needs.web.ts` |
 | La entrada de la barra, y cuándo se oculta el botón de Pi | `rail.tsx`, `inbox.module.css` |
 | Que un servicio que falla no arrastre al resto | `guard.tsx`, `broken.ts` |
 
@@ -47,7 +48,19 @@ Una sola para los tres servicios (`ListRow`, `list.tsx`). El servicio da datos, 
 | Fondo, punto y negrita en lo no leído; adjuntos, destacado, etiquetas, dirección y cantidad | Igual |
 | `e`, `#`, `u`, `s`, `j`, `k` y `/` | Igual, y también en la fila enfocada |
 | Archivar o borrar cierra la pestaña, con deshacer | Igual |
-| Carpetas, filtro por cuenta o por dirección, traer más antiguos y buscar en el servidor | No están: **Correo** → **Abrir Correo** |
+| Carpetas, filtro por cuenta o por dirección, traer más antiguos y buscar en el servidor | No están: **Cuentas y carpetas** → **Enviados y otras carpetas** |
+
+## Una sola entrada
+
+Correo y WhatsApp no vuelven a la barra por nada que les pase: Rama lo pidió así (#114). A cambio, nada de eso puede quedar escondido.
+
+- **`needs`** dice qué cuenta, qué pasó y qué lo arregla. Suma al número y va primero en la lista, sin importar el filtro. Lo que se reintenta solo (`quiet`) se dice y no suma.
+- **`places`** son los caminos a su sección, para lo que Inbox no tiene.
+- **En un archivo aparte de `source.web.ts`,** porque ese lo copian también los que solo avisan. Un servicio que no los da se dice como antes: «te necesita», con **Abrir**.
+- **Sin parpadeo:** la entrada se recuerda en la página (`rail-entry`). La primera vez, mientras se pregunta si hay Inbox (`data-inbox-rail="starting"`), las otras dos esperan ocultas.
+- **Vuelven** si su `Feed` deja de estar dibujado: Inbox apagado, su entrada rota (`Guard`) o el servicio roto.
+
+`test/inbox.browser.ts` mira la barra en cada cuadro que se pinta, en cada estado.
 
 ## Lo mismo, una vez
 

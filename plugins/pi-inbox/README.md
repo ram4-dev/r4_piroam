@@ -6,8 +6,9 @@ Una sola lista con todos tus avisos: tu correo, tus chats de WhatsApp, lo que te
 
 ## Uso
 
-- **En la barra:** una entrada, **Inbox**. El número rojo son las conversaciones que necesitan tu atención. Correo, WhatsApp y la bandeja de Pi dejan de mostrar la suya.
+- **En la barra:** una entrada, **Inbox**. El número rojo es lo que necesita tu atención: conversaciones, y cuentas con un problema. Correo, WhatsApp y la bandeja de Pi dejan de mostrar la suya, pase lo que pase con sus cuentas.
 - **La lista:** todo junto. Arriba, lo que necesita tu atención; debajo, el resto, de lo más nuevo a lo más viejo. Cada fila dice de qué servicio y cuenta es.
+- **Cuentas y carpetas:** el engranaje junto a la búsqueda. Lleva a Enviados y las otras carpetas, a tus cuentas de correo (ver, agregar la primera u otra), a todos tus chats y al teléfono vinculado.
 - **Listo:** saca una fila de atención con un toque, y se deshace. **Marcar todo como listo** las saca a todas, después de confirmar.
 - **Más opciones:** mantené apretada una fila o deslizala a la izquierda; con el mouse, botón derecho.
 - **Cómo se lee:** lo no leído tiene fondo, un punto y negrita; lo leído queda en gris; lo abierto, con un borde. Lo que necesita tu atención resalta más que todo, con el punto rojo y el motivo.
@@ -48,15 +49,18 @@ En el menú del celular compartido con Radius, la bandeja de Pi se ve siempre.
 
 | Dice | Qué hacer |
 | --- | --- |
-| Correo o WhatsApp te necesita | **Abrir**. Mientras tanto vuelve a su entrada de la barra |
-| WhatsApp no tiene conexión | Nada: se ve lo que ya estaba, y vuelve a intentar |
+| Una cuenta rechazó tu contraseña | **Volver a ingresar**: abre el formulario de esa cuenta |
+| Un mail no salió, o no se sabe si salió | **Ver** |
+| El servidor rechazó un cambio, o el mail salió desde otra dirección | **Entendido** |
+| WhatsApp se desvinculó, o está abierto en otro lado | **Vincular de nuevo** o **Probar ahora** |
+| Una cuenta no tiene conexión | Nada: se ve lo que ya estaba, y vuelve a intentar. **Probar ahora** no espera |
 | Lo que piden tus agentes no se pudo leer acá | Abrí la bandeja de Pi |
 
 ## Qué se guarda
 
 Qué avisos pasaste a **Listo**, por su identificador, en tus preferencias. Ningún mensaje, ni lo que buscás. Los agentes no tienen ninguna herramienta de Inbox.
 
-**Si lo apagás,** todo vuelve a como estaba, sin recargar.
+**Si lo apagás,** o si falla, Correo y WhatsApp vuelven a la barra, sin recargar.
 
 ## Instalar
 
@@ -64,7 +68,7 @@ Qué avisos pasaste a **Listo**, por su identificador, en tus preferencias. Ning
 pi-roam plugin install ./pi-inbox
 ```
 
-Necesita Correo 0.5.0 (0.6.2 para que **Listo** también lo marque como leído) y WhatsApp 0.2.1 o posteriores. Si falta uno, muestra los demás; uno más viejo sigue en su propia entrada, y la lista lo dice.
+Necesita Correo 0.5.0 (0.6.2 para que **Listo** también lo marque como leído; 0.6.3 para que nunca vuelva a la barra) y WhatsApp 0.2.1 (0.3.1 para que diga qué le pasó) o posteriores. Si falta uno, muestra los demás; uno más viejo sigue en su propia entrada, y la lista lo dice.
 
 ## Desarrollo
 
