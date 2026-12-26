@@ -738,6 +738,8 @@ b.told {
 
 /* A button to the eye too, also where it is a link. */
 .need [data-inbox-fix] {
+	display: inline-flex;
+	align-items: center;
 	border: var(--semantic-dimension-border-width-small) solid currentcolor;
 	text-decoration: none;
 }
