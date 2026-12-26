@@ -2,7 +2,7 @@
 
 /**
  * Every text in view whose contrast with what is painted behind it is under 4.5 (3 where it is large). A piece of glass
- * counts by its tint over the page's ground: over any other color, and over the page's lights, `tokens.test.ts` has it.
+ * counts by its own color over the page's ground: over any other color, and over the page's lights, `tokens.test.ts` has it.
  */
 export const DIM_TEXTS = `(() => {
 	const paint = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
@@ -29,7 +29,7 @@ export const DIM_TEXTS = `(() => {
 		const layers = [];
 		for (let at = element; at !== null; at = at.parentElement) {
 			const { backgroundColor, backgroundImage, clipPath } = getComputedStyle(at);
-			const own = rgba(getComputedStyle(at).getPropertyValue("--glass-face") !== "" && at.style.getPropertyValue("--glass-lens") !== "" ? getComputedStyle(document.querySelector("[data-glass-tint]") ?? at).floodColor : backgroundColor);
+			const own = rgba(getComputedStyle(at).getPropertyValue("--glass-face") !== "" && at.style.getPropertyValue("--glass-lens") !== "" ? getComputedStyle(document.querySelector((/#[\\w-]+/.exec(at.style.getPropertyValue("--glass-lens"))?.[0] ?? "#none") + " [data-glass-tint]") ?? at).floodColor : backgroundColor);
 			const stops = backgroundImage.startsWith("linear-gradient") ? (backgroundImage.match(/(?:rgba?|oklab|oklch|color)\\([^()]*\\)/g) ?? []).map(rgba) : [];
 			if (own[3] > 0) layers.push([own]);
 			if (stops.length > 0) layers.push(stops);

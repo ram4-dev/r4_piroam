@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.4]
+
+- Glass no longer changes any color: grounds, words, accents and states are those of the look under it, RAM4's with any of its palettes or Pi's own. Behind the page there is only a little more light, of the same tone.
+- Everything lets through half as much of what is behind it: the rail, a collie's panel, the field, menus, windows and the band. One number turns them all.
+- A block of code has its look's frame again.
+- What Pi says where a chat would be (it loads, it failed, a message that is gone) is no longer under the tabs.
+
 ## [0.1.3]
 
 - The lights behind everything are stronger.

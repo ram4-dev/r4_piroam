@@ -1,9 +1,9 @@
 /*
- * Glass's colors, on Elanor's tokens: all of Pi and its plugins take them from there. Each is a `light-dark()`, so they
- * follow the person's Theme. Blue is where you are and what you press; red is what waits for you, and nothing else.
+ * Glass brings no color of its own: every one is the theme's, whichever look is on under it. What it adds is light, and
+ * how much of what is behind each piece lets through. `test/look.browser.ts` compares every surface with it off and on.
  *
- * The root is written five times to win over RAM4's look wherever its sheet lands: with this plugin on, this look is the
- * page's; off, nothing of it stays.
+ * The root is written five times to win over RAM4's look wherever its sheet lands: with this plugin on, these shapes are
+ * the page's; off, nothing of them stays.
  */
 @font-face {
 	font-family: "Inter Glass";
@@ -18,218 +18,85 @@
 	--primitive-font-family-sans-serif: var(--glass-type);
 	--primitive-font-family-serif: var(--glass-type);
 
-	--glass-ground: light-dark(#e7e7f0, #0c0d13);
-	--glass-firm: light-dark(#f6f6fb, #15161e);
-	--glass-raised: light-dark(#d6d6e6, #262833);
-	--glass-line: light-dark(#c6c6d8, #2b2d39);
-	--glass-edge-line: light-dark(#7c7d95, #74778c);
-	--glass-text: light-dark(#101018, #ffffff);
-	--glass-quiet: light-dark(#3a3c4b, #cdcfda);
-	--glass-blue: light-dark(#1b0cc4, #bab6ff);
-	--glass-block: #2e1ff5;
-	--glass-block-lit: #4537ff;
-	--glass-waits: light-dark(#c4170f, #ff6b5e);
-	--glass-on-waits: light-dark(#ffffff, #1b0705);
-
-	/* A row not read yet, and one that waits: two steps of the same contrast. */
-	--glass-new: light-dark(rgb(84 68 255 / 0.07), rgb(150 144 255 / 0.11));
-	--glass-needs: light-dark(rgb(84 68 255 / 0.13), rgb(150 144 255 / 0.22));
-
-	/*
-	 * What is behind everything, so there is something to see through: four lights over the ground. How strong they are
-	 * is this one number: 0 is a plain ground. `tokens.test.ts` says if a text stops reading at any point of the window.
-	 */
-	--glass-ambience: 1;
-	--glass-glow-blue: light-dark(
-		rgb(132 120 255 / calc(0.42 * var(--glass-ambience))),
-		rgb(78 62 255 / calc(0.42 * var(--glass-ambience)))
-	);
-	--glass-glow-sky: light-dark(
-		rgb(108 196 255 / calc(0.4 * var(--glass-ambience))),
-		rgb(0 138 190 / calc(0.27 * var(--glass-ambience)))
-	);
-	--glass-glow-violet: light-dark(
-		rgb(196 140 255 / calc(0.34 * var(--glass-ambience))),
-		rgb(146 64 230 / calc(0.27 * var(--glass-ambience)))
-	);
-	--glass-glow-plum: light-dark(
-		rgb(255 168 214 / calc(0.34 * var(--glass-ambience))),
-		rgb(196 62 160 / calc(0.23 * var(--glass-ambience)))
-	);
-	--glass-ambient:
-		radial-gradient(52% 62% at 0% 0%, var(--glass-glow-blue), transparent),
-		radial-gradient(46% 58% at 4% 104%, var(--glass-glow-sky), transparent),
-		radial-gradient(50% 56% at 104% -6%, var(--glass-glow-violet), transparent),
-		radial-gradient(58% 52% at 72% 110%, var(--glass-glow-plum), transparent);
-
-	/* The piece itself: what tints it, how much, and the firm color of the same glass with nothing behind. */
-	--glass-tint: light-dark(rgb(252 252 255 / 0.76), rgb(19 20 30 / 0.72));
-	/* The field is thinner than a menu or a window: it has few words, and a chat going by. */
-	--glass-tint-thin: light-dark(rgb(250 250 255 / 0.6), rgb(19 20 30 / 0.62));
-	--glass-panel: light-dark(#fafafe, #14151d);
-	/* The words on it: the less it tints, the further from it they have to be. */
-	--glass-quiet-on: light-dark(#2b2c3b, #f0f1f8);
-	--glass-blue-on: light-dark(#1a0db0, #cbc8ff);
-	--glass-negative-on: light-dark(#8f0f09, #ffbab2);
-	--glass-positive-on: light-dark(#084a26, #8fe8b1);
-	/* The rail and the panels: nothing moves behind them, so they let the lights through with no filter. */
-	--glass-pane: light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.055));
-	--glass-pane-lit: light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.055));
-	/* What is read in a block of its own, over the lights. */
-	--glass-sheet: light-dark(rgb(255 255 255 / 0.62), rgb(255 255 255 / 0.05));
-	--glass-fill: light-dark(rgb(24 20 80 / 0.07), rgb(255 255 255 / 0.1));
-	--glass-fill-more: light-dark(rgb(24 20 80 / 0.12), rgb(255 255 255 / 0.17));
-	--glass-seat: light-dark(#ffffff, rgb(255 255 255 / 0.18));
-	--glass-lit: light-dark(#ffffff, rgb(255 255 255 / 0.62));
-	--glass-side: light-dark(rgb(58 50 140 / 0.16), rgb(255 255 255 / 0.09));
-	--glass-back: light-dark(rgb(58 50 140 / 0.34), rgb(255 255 255 / 0.32));
-	/*
-	 * The rim: the light comes in above, to the left, runs along the edge, gathers inside it and leaves below, to the
-	 * right. Painted once, with no filter: where the browser can't bend what is behind, this is what says "thick glass".
-	 */
-	--glass-rim:
-		inset 0 0 0 0.5px var(--glass-side), inset 1.5px 1.5px 1px -1px var(--glass-lit),
-		inset -1.5px -1.5px 1px -1px var(--glass-back), inset 4px 5px 6px -5px var(--glass-lit),
-		inset -4px -5px 6px -5px var(--glass-back),
-		inset 0 0 7px 1px light-dark(rgb(70 60 160 / 0.1), rgb(0 0 0 / 0.24)),
-		inset 0 0 22px 2px light-dark(rgb(255 255 255 / 0.75), rgb(196 192 255 / 0.13));
-	--glass-shadow:
-		0 1px 2px light-dark(rgb(40 34 110 / 0.13), rgb(0 0 0 / 0.4)), 0 14px 40px -12px
-		light-dark(rgb(40 34 110 / 0.3), rgb(0 0 0 / 0.8));
-	--glass-shadow-high:
-		0 2px 6px light-dark(rgb(40 34 110 / 0.15), rgb(0 0 0 / 0.4)), 0 30px 80px -16px
-		light-dark(rgb(40 34 110 / 0.5), rgb(0 0 0 / 0.95));
-
-	/*
-	 * What a piece does to what is behind it: frosts it, and gives it light and color. The gain is cut at white before
-	 * the tint goes on, so the worst that a word can have behind it is the tint over white, with gain or without. On the
-	 * light theme the same, upside down: the gain is on what is dark.
-	 */
-	--glass-gain: saturate(1.7) invert(1) brightness(2) invert(1);
-
-	/* RAM4's look, where it is on too: its corners and the colors it keeps for its own pieces. */
 	--ram4-corner: 14px;
-	--ram4-canvas: var(--glass-ground);
-	--ram4-panel: var(--glass-firm);
-	--ram4-raised: var(--glass-raised);
-	--ram4-side: var(--glass-panel);
-	--ram4-text: var(--glass-text);
-	--ram4-quiet: var(--glass-quiet);
-	--ram4-line: var(--glass-line);
-	--ram4-edge: var(--glass-edge-line);
-	--ram4-block: var(--glass-block);
-	--ram4-onBlock: #ffffff;
-	--ram4-action: var(--glass-blue);
-	--ram4-onAction: light-dark(#ffffff, #101018);
-	--ram4-detail: var(--glass-blue);
-	--ram4-accent: var(--glass-waits);
-	--ram4-on-accent: var(--glass-on-waits);
-	--ram4-string: var(--semantic-color-text-code-string);
-	--ram4-number: var(--semantic-color-text-code-number);
-	--ram4-type: var(--semantic-color-text-code-type);
-
 	--primitive-dimension-radius-100: 10px;
 	--primitive-dimension-radius-200: 14px;
 	--primitive-dimension-radius-300: 18px;
 
-	--semantic-color-background-canvas: var(--glass-ground);
-	--semantic-color-background-surface: var(--glass-firm);
-	--semantic-color-background-skeleton: var(--glass-raised);
-	--semantic-color-background-activity: var(--glass-fill);
-	--semantic-color-background-backdrop: light-dark(rgb(20 18 50 / 0.3), rgb(5 6 10 / 0.5));
-	--semantic-color-text-primary: var(--glass-text);
-	--semantic-color-text-secondary: var(--glass-quiet);
-	--semantic-color-border-primary: var(--glass-edge-line);
-	--semantic-color-border-secondary: var(--glass-line);
-	--semantic-color-border-edge: var(--glass-side);
+	/*
+	 * The two numbers to turn. How much every piece lets through of what is behind it: 1 is twice as much, 0 is firm. And
+	 * how much light there is behind the page: 0 is a plain ground.
+	 */
+	--glass-through: 0.5;
+	--glass-ambience: 1;
 
-	--semantic-color-background-fill-primary: var(--glass-block);
-	--semantic-color-background-fill-primary-hover: var(--glass-block-lit);
-	--semantic-color-background-fill-primary-active: #2212d8;
-	--semantic-color-background-fill-primary-information: var(--glass-block);
-	--semantic-color-background-fill-primary-information-hover: var(--glass-block-lit);
-	--semantic-color-background-fill-primary-information-active: #2212d8;
-	--semantic-color-background-fill-selected: var(--glass-block);
-	--semantic-color-background-fill-selected-hover: var(--glass-block-lit);
-	--semantic-color-background-fill-selected-active: #2212d8;
-	--semantic-color-background-switch: var(--glass-edge-line);
-	--semantic-color-background-switch-selected: var(--glass-block);
-	--semantic-color-text-on-primary-fill: #ffffff;
-	--semantic-color-icon-on-selected-fill: #ffffff;
-	--semantic-color-text-link: var(--glass-blue);
-	--semantic-color-text-information: var(--glass-blue);
-	--semantic-color-icon-information: var(--glass-blue);
-	--semantic-color-border-information: var(--glass-blue);
-	--semantic-color-focus-ring: var(--glass-blue);
-	--semantic-color-focus-halo: color-mix(in srgb, var(--glass-blue) 55%, transparent);
+	/* The page's ground, and the same one with more light: its lightness moves, its hue and its strength don't. */
+	--glass-ground: var(--semantic-color-background-canvas);
+	--glass-glow: oklch(from var(--glass-ground) calc(l + 0.03 * var(--glass-ambience)) c h);
+	--glass-ambient:
+		radial-gradient(52% 62% at 0% 0%, var(--glass-glow), transparent),
+		radial-gradient(46% 58% at 4% 104%, var(--glass-glow), transparent),
+		radial-gradient(50% 56% at 104% -6%, var(--glass-glow), transparent),
+		radial-gradient(58% 52% at 72% 110%, var(--glass-glow), transparent);
 
-	/* The other full fills carry the same white words. */
-	--semantic-color-background-fill-primary-negative: #b4231c;
-	--semantic-color-background-fill-primary-negative-hover: #c92d25;
-	--semantic-color-background-fill-primary-negative-active: #9a1b15;
-	--semantic-color-background-fill-primary-positive: #0f6a37;
-	--semantic-color-background-fill-primary-positive-hover: #127c41;
-	--semantic-color-background-fill-primary-positive-active: #0c582d;
-	--semantic-color-background-fill-primary-warning: #7a4b00;
-	--semantic-color-background-fill-primary-warning-hover: #8a5600;
-	--semantic-color-background-fill-primary-warning-active: #683f00;
-	--semantic-color-background-fill-primary-neutral: #55576a;
-	--semantic-color-background-fill-primary-neutral-hover: #63657a;
-	--semantic-color-background-fill-primary-neutral-active: #494b5c;
+	/*
+	 * The rim: the light comes in above, to the left, runs along the edge, gathers inside it and leaves below, to the
+	 * right. Light and shade alone, painted once: where the browser can't bend what is behind, this is what says "glass".
+	 */
+	--glass-shade: var(--semantic-color-text-primary);
+	--glass-lit: light-dark(#ffffff, rgb(255 255 255 / 0.55));
+	--glass-side: color-mix(in srgb, var(--glass-shade) 11%, transparent);
+	--glass-back: color-mix(in srgb, var(--glass-shade) 27%, transparent);
+	--glass-rim:
+		inset 0 0 0 0.5px var(--glass-side), inset 1.5px 1.5px 1px -1px var(--glass-lit),
+		inset -1.5px -1.5px 1px -1px var(--glass-back), inset 4px 5px 6px -5px var(--glass-lit),
+		inset -4px -5px 6px -5px var(--glass-back), inset 0 0 7px 1px light-dark(rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.2)),
+		inset 0 0 22px 2px light-dark(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.05));
+	--glass-shadow:
+		0 1px 2px light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.4)), 0 14px 40px -12px
+		light-dark(rgb(0 0 0 / 0.22), rgb(0 0 0 / 0.8));
+	--glass-shadow-high:
+		0 2px 6px light-dark(rgb(0 0 0 / 0.12), rgb(0 0 0 / 0.4)), 0 30px 80px -16px
+		light-dark(rgb(0 0 0 / 0.38), rgb(0 0 0 / 0.95));
 
-	--semantic-color-background-fill-secondary: var(--glass-raised);
-	--semantic-color-background-fill-secondary-hover: color-mix(in srgb, var(--glass-raised) 90%, var(--glass-text));
-	--semantic-color-background-fill-secondary-active: color-mix(in srgb, var(--glass-raised) 84%, var(--glass-text));
-	--semantic-color-text-on-secondary-fill: var(--glass-text);
-	--semantic-color-background-fill-secondary-information: light-dark(#d9d6f5, #26253f);
-	--semantic-color-background-fill-secondary-information-hover: light-dark(#cfcbf3, #2d2b4a);
-	--semantic-color-background-fill-secondary-information-active: light-dark(#c9c5f6, #343256);
-	--semantic-color-text-on-secondary-fill-information: var(--glass-text);
-	--semantic-color-background-fill-ghost-hover: var(--glass-fill);
-	--semantic-color-background-fill-ghost-active: var(--glass-fill-more);
-	--semantic-color-background-fill-ghost-neutral-hover: var(--glass-fill);
-	--semantic-color-background-fill-ghost-neutral-active: var(--glass-fill-more);
-	--semantic-color-background-fill-ghost-information-hover: var(--glass-fill);
-	--semantic-color-background-fill-ghost-information-active: var(--glass-fill-more);
-	--semantic-color-background-fill-inverse: var(--glass-text);
-	--semantic-color-text-on-inverse-fill: var(--glass-ground);
-
-	--semantic-color-text-positive: light-dark(#08481f, #7fdca2);
-	--semantic-color-text-warning: light-dark(#5c3800, #f6cf7a);
-	--semantic-color-text-negative: light-dark(#8a0d08, #ffa9a0);
-
-	--semantic-color-text-code: var(--glass-text);
-	--semantic-color-text-code-comment: var(--glass-quiet);
-	--semantic-color-text-code-punctuation: var(--glass-quiet);
-	--semantic-color-text-code-variable: var(--glass-text);
-	--semantic-color-text-code-keyword: light-dark(#3a20c9, #b9b4ff);
-	--semantic-color-text-code-function: light-dark(#0a5188, #93d2ff);
-	--semantic-color-text-code-string: light-dark(#0b5c2f, #a5e3bd);
-	--semantic-color-text-code-number: light-dark(#6b4200, #f6cf7a);
-	--semantic-color-text-code-type: light-dark(#961650, #ffc3dc);
+	/*
+	 * What a piece does to what is behind it: frosts it, and gives it light. The gain is cut at white before the piece's
+	 * own color goes on, so the worst that a word can have behind it is that color over white, with gain or without. On
+	 * the light theme the same, upside down: the gain is on what is dark. It never adds color.
+	 */
+	--glass-gain: invert(1) brightness(6) invert(1);
+	/*
+	 * How much each lets through, before `--glass-through`: menus, windows and the bands; the field; the rail and the
+	 * panels. On the light theme little, with a high gain: the words going by show just as much, and a dark block of code
+	 * behind can't turn a white piece grey.
+	 */
+	--glass-piece-lets: 10%;
+	--glass-field-lets: 10%;
+	--glass-rail-lets: 50%;
 
 	--semantic-shadow-popup: var(--glass-shadow-high);
 	--semantic-shadow-sticky: var(--glass-shadow);
-
-	accent-color: var(--glass-block);
-	background: var(--glass-ground);
 }
 
 @media (prefers-color-scheme: dark) {
 	:root:root:root:root:root:not([data-color-scheme="light"]) {
-		--glass-gain: saturate(1.7) brightness(2.2);
+		--glass-gain: brightness(2.2);
+		--glass-piece-lets: 28%;
+		--glass-field-lets: 36%;
+		--glass-rail-lets: 94%;
 	}
 }
 
 :root:root:root:root:root[data-color-scheme="dark"] {
-	--glass-gain: saturate(1.7) brightness(2.2);
+	--glass-gain: brightness(2.2);
+	--glass-piece-lets: 28%;
+	--glass-field-lets: 36%;
+	--glass-rail-lets: 94%;
 }
 
 @media (prefers-contrast: more) {
 	:root:root:root:root:root {
-		--glass-quiet: var(--glass-text);
-		--glass-line: var(--glass-edge-line);
-		--glass-side: var(--glass-edge-line);
+		--glass-side: var(--semantic-color-border-primary);
 	}
 }
 

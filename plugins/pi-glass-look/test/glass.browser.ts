@@ -90,6 +90,57 @@ it("every screen reads and answers, on a phone", { skip: BROWSER_SKIP }, async (
 	}
 });
 
+it(
+	"what Pi says in place of a chat is below its tabs, and the rail's grip on its edge",
+	{ skip: BROWSER_SKIP },
+	async () => {
+		const p = await dressed({ plugins: [LOOK, GLASS], post: false, flock: [] });
+		const { browser, has } = p;
+		/** Where the band ends, where the words begin, and whether a press on them reaches them. */
+		const words = (selector: string) =>
+			browser.evaluate<{ band: number; top: number; free: boolean }>(`(() => {
+			const said = document.querySelector(${JSON.stringify(selector)});
+			const range = document.createRange();
+			range.selectNodeContents(said);
+			const box = range.getBoundingClientRect();
+			return { band: document.querySelector("[data-pane-tabs]").getBoundingClientRect().bottom, top: box.top, free: said.contains(document.elementFromPoint(box.x + 4, box.y + box.height / 2)) };
+		})()`);
+		const below = ({ band, top, free }: { band: number; top: number; free: boolean }, what: string) =>
+			assert.ok(top >= band && free, `${what}: at ${top}, the band ends at ${band}, free: ${free}`);
+		try {
+			await p.talk(1);
+			// The list itself does go under it.
+			assert.ok(
+				await browser.evaluate(
+					`document.querySelector("[data-transcript-scroller]").getBoundingClientRect().top < document.querySelector("[data-pane-tabs]").getBoundingClientRect().bottom`,
+				),
+			);
+			// As Pi says "Finding the message…", over the list.
+			await browser.evaluate(`void (() => {
+			const said = Object.assign(document.createElement("p"), { textContent: "…" });
+			said.setAttribute("role", "status");
+			said.setAttribute("data-test-finding", "");
+			document.querySelector("[data-transcript]").prepend(said);
+		})()`);
+			below(await words("[data-test-finding]"), "over the list");
+			for (const width of [1440, 800]) {
+				await browser.size({ width, height: 800, phone: false });
+				await rest(500);
+				const off = await browser.evaluate<number>(
+					`document.querySelector("[data-coding-splitter]").getBoundingClientRect().right - document.querySelector("[data-coding-sidebar]").getBoundingClientRect().right`,
+				);
+				assert.ok(Math.abs(off) <= 1, `the grip is ${off} px off the rail's edge at ${width}`);
+			}
+			await p.page.open(`/w/${p.pi}/${p.chat}/-/~c/1/~entry/99999?app=pi.coding.app`);
+			await has("[data-transcript-message-unavailable]");
+			await rest(500);
+			below(await words("[data-transcript-message-unavailable]"), "a message that is gone");
+		} finally {
+			await p.end();
+		}
+	},
+);
+
 for (const [name, beside] of [
 	["RAM4's look", [LOOK]],
 	["Pi's own look", []],

@@ -1,123 +1,81 @@
+// Glass brings no colors, so what reads on it depends on the look under it: here, on every palette of RAM4's.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { contrast, over, type Rgb } from "./contrast.ts";
+import { contrast, lighter, over, type Rgb } from "./contrast.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const sheet = (name: string) => readFileSync(`${ROOT}${name}`, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-/** How strong the page's lights are. `AMBIENCE=1.3 npm test` says whether another strength reads. */
-const AMBIENCE = Number(process.env.AMBIENCE ?? /--glass-ambience:\s*([\d.]+);/.exec(sheet("tokens.module.css"))?.[1]);
-const TOKENS = sheet("tokens.module.css").replace(/calc\(([\d.]+) \* var\(--glass-ambience\)\)/g, (_, alpha) =>
-	String(Math.min(1, Number(alpha) * AMBIENCE)),
-);
+const TOKENS = sheet("tokens.module.css");
 
-/** A color token of the sheet, on the light (0) or the dark (1) theme. */
-function color(name: string, theme: 0 | 1): { readonly rgb: Rgb; readonly alpha: number } {
-	const value = new RegExp(`\\s--${name}:\\s*([^;]+);`).exec(TOKENS)?.[1]?.trim() ?? "";
-	const inner = /^var\(--([\w-]+)\)$/.exec(value)?.[1];
-	if (inner !== undefined) return color(inner, theme);
-	const said = value.startsWith("light-dark(") ? value.match(/#[0-9a-f]{6}|rgb\([^)]*\)/g)?.[theme] : value;
-	assert.ok(said, `--${name}: ${value}`);
-	if (said.startsWith("#")) {
-		const [r = 0, g = 0, b = 0] = [1, 3, 5].map((at) => Number.parseInt(said.slice(at, at + 2), 16));
-		return { rgb: [r, g, b], alpha: 1 };
-	}
-	const [r = 0, g = 0, b = 0, alpha = 1] = (said.match(/[\d.]+/g) ?? []).map(Number);
-	return { rgb: [r, g, b], alpha };
+type Pair = readonly [light: string, dark: string];
+type Palette = Readonly<Record<"canvas" | "panel" | "text" | "quiet" | "action", Pair>>;
+/** By path: that plugin's types need packages this one doesn't have. */
+const { COLORS } = (await import(new URL("../../pi-ram4-look/palettes.ts", import.meta.url).href)) as {
+	COLORS: Readonly<Record<string, Palette>>;
+};
+
+/** A number of the sheet, on the light (0) or the dark (1) theme. `THROUGH=1 npm test` tries another one. */
+function number(name: string, theme: 0 | 1): number {
+	const asked = process.env[name.toUpperCase()];
+	if (asked !== undefined) return Number(asked);
+	const all = [...TOKENS.matchAll(new RegExp(`--glass-${name}:\\s*([\\d.]+)(%?);`, "g"))];
+	const found = all.at(theme === 0 ? 0 : -1);
+	assert.ok(found, name);
+	return Number(found[1]) / (found[2] === "%" ? 100 : 1);
 }
 
-const TEXTS = ["glass-text", "glass-quiet", "glass-blue", "semantic-color-text-negative"];
-const STATES = ["semantic-color-text-positive", "semantic-color-text-warning"];
-const CODE = ["keyword", "function", "string", "number", "type"].map((name) => `semantic-color-text-code-${name}`);
-/** What says something on a menu, a window or the band, and on the field, which is thinner. */
-const ON_GLASS = ["quiet-on", "blue-on", "negative-on", "positive-on"].map((name) => `glass-${name}`);
-const ON_THICK = ["glass-text", "glass-quiet", "semantic-color-text-warning", ...ON_GLASS];
-const ON_THIN = ["glass-text", "glass-quiet-on"];
+const rgb = (hex: string): Rgb => [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)) as unknown as Rgb;
 const PURE = [0, 255].flatMap((r) => [0, 255].flatMap((g) => [0, 255].map((b): Rgb => [r, g, b])));
 
-/** The page's lights (`--glass-ambient`): each an ellipse of a color that goes out evenly to its edge. */
-const LIGHTS = [
-	...TOKENS.matchAll(
-		/radial-gradient\(([\d.]+)% ([\d.]+)% at (-?[\d.]+)% (-?[\d.]+)%, var\(--([\w-]+)\), transparent\)/g,
-	),
-].map(([, w, h, x, y, name = ""]) => ({ w: Number(w), h: Number(h), x: Number(x), y: Number(y), name }));
+for (const [name, palette] of Object.entries(COLORS))
+	for (const [theme, scheme] of [
+		[0, "light"],
+		[1, "dark"],
+	] as const) {
+		const color = (each: keyof Palette) => rgb(palette[each][theme]);
+		const reads = (text: keyof Palette, ground: Rgb, where: string) => {
+			const found = contrast(color(text), ground);
+			assert.ok(found >= 4.5, `${text} on ${where} (${ground.map(Math.round)}): ${found.toFixed(2)}`);
+		};
+		/** A piece's own color over what is behind it. */
+		const face = (own: Rgb, lets: string, behind: Rgb) =>
+			over(own, 1 - number(lets, theme) * number("through", theme), behind);
 
-/** The ground at every point of a window, the first light on top. */
-function grounds(theme: 0 | 1): readonly Rgb[] {
-	const lights = LIGHTS.map((each) => ({ ...each, ...color(each.name, theme) })).reverse();
-	const steps = Array.from({ length: 41 }, (_, n) => n * 2.5);
-	return steps.flatMap((x) =>
-		steps.map((y) =>
-			lights.reduce<Rgb>((under, { rgb, alpha, ...at }) => {
-				const out = Math.hypot((x - at.x) / at.w, (y - at.y) / at.h);
-				return over(rgb, alpha * Math.max(0, 1 - out), under);
-			}, color("glass-ground", theme).rgb),
-		),
-	);
-}
-
-for (const [theme, name] of [
-	[0, "light"],
-	[1, "dark"],
-] as const) {
-	const reads = (text: string, ground: Rgb, where: string) => {
-		const found = contrast(color(text, theme).rgb, ground);
-		assert.ok(found >= 4.5, `${text} on ${where} (${ground.map(Math.round)}): ${found.toFixed(2)}`);
-	};
-
-	it(`every text reads on every firm ground, ${name}`, () => {
-		for (const ground of ["glass-ground", "glass-firm", "glass-panel"])
-			for (const text of [...TEXTS, ...STATES, ...CODE]) reads(text, color(ground, theme).rgb, ground);
-		for (const text of ["glass-text", "glass-quiet"]) reads(text, color("glass-raised", theme).rgb, "glass-raised");
-		const waits = contrast(color("glass-on-waits", theme).rgb, color("glass-waits", theme).rgb);
-		assert.ok(waits >= 4.5, `what waits: ${waits.toFixed(2)}`);
-	});
-
-	it(`every text reads over the page's lights, alone and on what lets them through, ${name}`, () => {
-		assert.equal(LIGHTS.length, 4);
-		for (const ground of grounds(theme)) {
-			for (const text of [...TEXTS, ...STATES]) reads(text, ground, "the lights");
-			for (const [veils, texts] of [
-				[["glass-pane"], [...TEXTS, ...STATES]],
-				[
-					["glass-pane", "glass-pane-lit"],
-					[...TEXTS, ...STATES],
-				],
-				[["glass-sheet"], ["glass-text", "glass-quiet", ...CODE]],
-				[["glass-new"], ["glass-text", "glass-quiet"]],
-				[["glass-needs"], ["glass-text", "glass-quiet"]],
-			] as const) {
-				const veiled = veils.reduce(
-					(under, veil) => over(color(veil, theme).rgb, color(veil, theme).alpha, under),
-					ground,
-				);
-				for (const text of texts) reads(text, veiled, veils.join(" and "));
-			}
-		}
-	});
-
-	// The frost gives an even color, never a purer one than what is behind: the pure ones are the worst there is. The gain
-	// (`--glass-gain`) is cut at them too, before the tint goes on.
-	it(`the words on glass read over any color, ${name}`, () => {
-		for (const [tint, texts] of [
-			["glass-tint", ON_THICK],
-			["glass-tint-thin", ON_THIN],
-		] as const)
+		// The frost gives an even color, never a purer one than what is behind: the pure ones are the worst there is. The
+		// gain (`--glass-gain`) is cut at them too, before the piece's own color goes on.
+		it(`the words on glass read over any color, ${name} ${scheme}`, () => {
 			for (const behind of PURE)
-				for (const text of texts)
-					reads(text, over(color(tint, theme).rgb, color(tint, theme).alpha, behind), `${tint} over ${behind}`);
-	});
-}
+				for (const text of ["text", "quiet"] as const) {
+					reads(text, face(color("panel"), "piece-lets", behind), `a menu or the band over ${behind}`);
+					reads(text, face(color("canvas"), "piece-lets", behind), `a window over ${behind}`);
+					reads(text, face(color("panel"), "field-lets", behind), `the field over ${behind}`);
+				}
+		});
 
-it("white reads on every full fill", () => {
-	for (const fill of ["glass-block", "glass-block-lit"])
-		assert.ok(contrast([255, 255, 255], color(fill, 0).rgb) >= 4.5, fill);
-	for (const kind of ["negative", "positive", "warning", "neutral"])
-		for (const state of ["", "-hover", "-active"]) {
-			const fill = `semantic-color-background-fill-primary-${kind}${state}`;
-			assert.ok(contrast([255, 255, 255], color(fill, 0).rgb) >= 4.5, fill);
-		}
+		it(`every text reads where the page has most light, ${name} ${scheme}`, () => {
+			const lit = lighter(color("canvas"), 3 * number("ambience", theme));
+			for (const ground of [color("canvas"), lit])
+				for (const text of ["text", "quiet", "action"] as const) {
+					reads(text, ground, "the page");
+					reads(text, face(color("panel"), "rail-lets", ground), "the rail");
+				}
+		});
+	}
+
+// The look under it is the one that has them: a color here would be one that turning glass on changes.
+it("glass has no color of its own, only light and shade", () => {
+	for (const name of readdirSync(ROOT).filter((each) => each.endsWith(".css"))) {
+		const css = sheet(name);
+		assert.doesNotMatch(css, /--semantic-color-[\w-]+:/, `${name} changes a color of the look's`);
+		assert.doesNotMatch(css, /--ram4-(?!corner)[\w-]+:/, `${name} changes a color of RAM4's`);
+		for (const [said, hex = ""] of css.matchAll(/#([0-9a-f]{3,8})\b/gi))
+			assert.match(hex, /^(f+|0+)$/i, `${name}: ${said}`);
+		for (const [said, r, g, b] of css.matchAll(/rgba?\((\d+) (\d+) (\d+)/g))
+			assert.ok(r === g && g === b && (r === "0" || r === "255"), `${name}: ${said}`);
+		assert.doesNotMatch(css, /saturate\(|hue-rotate\(|sepia\(/, name);
+	}
 });
 
 // Such a rule makes the browser work out a whole session's style again at every row and key.
