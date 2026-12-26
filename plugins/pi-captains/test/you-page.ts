@@ -1,5 +1,5 @@
 // A page on a Pi of its own with a collie that shows its owner things: what the browser tests of their chat share.
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
 	type Ctx,
@@ -9,6 +9,7 @@ import {
 	type SessionId,
 	ThingsList,
 	until,
+	uuidv7,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
@@ -25,9 +26,30 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { Captain, type CaptainInput, LogbookKind } from "../contract.ts";
 import { You } from "../you-contract.ts";
+import { PART_BYTES } from "../you-media.ts";
 import { connected } from "./you-connect.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
+
+type Shown = {
+	readonly kind: string;
+	readonly files?: readonly { readonly path: string; readonly label?: string }[];
+} & Record<string, unknown>;
+type Chat = Awaited<ReturnType<Root["get"]>> & { readonly upload: (part: Part, ctx: Root) => Promise<Came> };
+type Part = { upload: string; as: "image" | "video"; size: number; at: number; bytes: Uint8Array };
+type Came = { readonly kind: "more" | "again" } | { readonly kind: "kept"; readonly kept: string };
+
+/** The server's copy of the file at `path`, sent in parts as the tool does. */
+async function keep(you: Chat, path: string, kind: string, ctx: Root): Promise<string> {
+	const file = new Uint8Array(await readFile(path));
+	const upload = uuidv7();
+	for (let at = 0; ; at += PART_BYTES) {
+		const part = { upload, as: kind === "video" ? "video" : "image", size: file.length, at } as const;
+		const came = await you.upload({ ...part, bytes: file.slice(at, at + PART_BYTES) }, ctx);
+		if (came.kind === "kept") return came.kept;
+		if (came.kind === "again") throw new Error(`${path} was not taken whole`);
+	}
+}
 
 /** `beside`: the folders of other plugins, a look for one. `script`: what the collie's model answers. */
 export async function youPage({
@@ -87,8 +109,14 @@ export async function youPage({
 			home,
 			captain,
 			lead,
-			show: async (...pieces: readonly Record<string, unknown>[]) => {
-				for (const piece of pieces) await lead((you, ctx) => you.show({ piece }, ctx));
+			/** Shows them as `show` does: each with its files kept first. */
+			show: async (...pieces: readonly Shown[]) => {
+				for (const piece of pieces) {
+					const kept: string[] = [];
+					for (const { path } of piece.files ?? [])
+						kept.push(await lead((you, ctx) => keep(you, path, piece.kind, ctx)));
+					await lead((you, ctx) => you.show({ piece, kept }, ctx));
+				}
 			},
 			visit: async () => {
 				await page.open(`/at/w/${home}?app=${CodingApp}`);

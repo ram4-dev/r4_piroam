@@ -28,6 +28,21 @@ const Key = ({ children }: { readonly children: ReactNode }) => (
 		{children}
 	</span>
 );
+
+/** One mark a piece, as many as there are to go through, and the one in front. */
+export function Marks({
+	deck,
+	rows,
+	fresh,
+	onTurn,
+}: {
+	readonly deck: Deck;
+	readonly rows: ReadonlyMap<string, PieceRow>;
+	/** The one that just came. */
+	readonly fresh: string | undefined;
+	readonly onTurn: (id: string) => void;
+}) {
+	const { t } = useMessages(youMessages);
 	const front = deck.ids.indexOf(deck.front);
 	return (
 		<nav aria-label={t("pieces")} className={styles.marks}>
