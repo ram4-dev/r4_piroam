@@ -154,6 +154,25 @@ const mayQuote = (all: readonly string[]): boolean => {
 			(LABEL.test(each) && lines.slice(n + 1, n + 4).some((next) => LABEL.test(next))),
 	);
 };
+/** Lines that end before a program would cut them: what comes under one was written apart. */
+const CUT_AT = 60;
+/**
+ * More than one paragraph, but for a greeting. In an answer the second may be somebody else's, copied in with nothing
+ * that says so: between what is theirs and what they answer, nobody can tell.
+ */
+const isLong = (all: readonly string[], html: boolean): boolean => {
+	const from = all.findIndex((each) => each.trim() !== "");
+	const lines = HELLO.test(all[from] ?? "") ? all.slice(from + 1) : all.slice(Math.max(from, 0));
+	const first = lines.findIndex((each) => each.trim() !== "");
+	if (first < 0) return false;
+	const rest = lines.slice(first);
+	return rest.some(
+		(each, n) =>
+			n > 0 && each.trim() !== "" && (html || rest[n - 1]!.trim() === "" || rest[n - 1]!.trim().length < CUT_AT),
+	);
+};
+/** With nothing else left, what they wrote was taken for a signature. */
+const isGreeting = (each: string): boolean => each.trim() === "" || HELLO.test(each);
 const NAME = /^[\s,.!-]*(?:\p{Lu}[\p{L}.'-]*(?:\s+|$)){0,4}$/u;
 /** A goodbye, with the name of whoever says it or none. */
 const isBye = (each: string): boolean => {
@@ -206,7 +225,9 @@ export function ownOf(raw: Buffer, encoding: string, charset: string, html: bool
 		own.push(each);
 	}
 	const theirs = unsigned(own);
-	const doubted = theirs.some((each) => TOLD.test(each)) || (answers && mayQuote(theirs));
+	const doubted =
+		theirs.some((each) => TOLD.test(each)) ||
+		(answers && (mayQuote(theirs) || isLong(theirs, html) || theirs.every(isGreeting)));
 	return {
 		text: line(theirs.join(" "), 2_000),
 		sure: (quote >= 0 || !answers) && !doubted,

@@ -58,7 +58,7 @@ export type Asks = (
 	signal: AbortSignal,
 	/** Called once, right before anything is sent. It rejects: nothing is. */
 	may: (micros: number) => Promise<void>,
-) => Promise<{ readonly label: Label | undefined; readonly micros: number | undefined }>;
+) => Promise<{ readonly label: Label | undefined; readonly micros: number | undefined; readonly failed?: Error }>;
 export type Keep = {
 	readonly settings: () => Promise<readonly Setting[]>;
 	readonly set: (row: Setting) => Promise<void>;
@@ -348,7 +348,7 @@ export class Sorter {
 			await this.#parts.keep.spend(person, mine.day, mine.spent);
 		};
 		try {
-			const { label, micros } = await this.#parts.ask(mine.setting, sent, mine.off.signal, async (most) => {
+			const { label, micros, failed } = await this.#parts.ask(mine.setting, sent, mine.off.signal, async (most) => {
 				if (mine.spent.count >= DAILY.count || mine.spent.micros + most > DAILY.micros) throw new NotSent("most");
 				// Written down before it goes: whatever happens then, it is counted, and never sent twice.
 				reserved = most;
@@ -367,6 +367,7 @@ export class Sorter {
 			if (micros !== undefined && Number.isFinite(micros) && micros > 0)
 				await spend(0, Math.ceil(micros) - reserved);
 			if (mine.off.signal.aborted) return false;
+			if (failed !== undefined) throw failed;
 			await of.answer(label);
 			mine.trouble = "";
 			mine.cuts = 0;

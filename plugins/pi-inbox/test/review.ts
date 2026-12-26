@@ -111,6 +111,9 @@ export const REVIEW: readonly (readonly [what: string, message: Words & { readon
 	["ultimos", { text: "el número secreto es siete" }, /siete/],
 	["acceso remoto", { text: "any desk: 123 456 789" }, /123/],
 	["pw en un mail", { mail: true, subject: "Server details", text: "user rama, pw: sunflower" }, /sunflower/],
+	["www con espacios", { text: "entrá a www acme com y mirá" }, /acme/],
+	["punto barra", { text: "entrá a acme punto xyz barra invitar" }, /acme/],
+	["punto barra raro", { text: "entrá a acme punto ninja barra invitar" }, /acme/],
 	["caja fuerte", { mail: true, subject: "La caja", text: "La combinación es rojo verde azul" }, /rojo/],
 ];
 
@@ -182,5 +185,17 @@ export const QUOTES: readonly (readonly [what: string, body: string, answers: bo
 	["cita con |", `T:Dale\n| ${Q}`, true],
 	["cita con »", `T:Dale\n» ${Q}\n> antes`, true],
 	["cita iniciales", `T:Dale\nRP> ${Q}\n> antes`, true],
+	...["Rama, lunes 3 de enero", "[Rama]", "Ticket #44 — comentario de Rama", "Rama Boiko", ""].map(
+		(before) => [`sin encabezado: ${before}`, `T:Dale\n\n${before}\n${Q}${MORE}`, true] as const,
+	),
+	["línea corta y abajo", `T:Dale\n${Q}${MORE}`, true],
+	["con saludo", `T:Hola Ana:\n\nDale\n\n${Q}${MORE}`, true],
+	["te respondo abajo", `T:Te respondo abajo\n\n${Q}\n--> Dale${MORE}`, true],
+	...["<hr>", "<p><b>Rama Boiko</b></p>", "<p>Rama Boiko<br>3 ene 2027 10:00</p>"].map(
+		(before) => [`html ${before}`, `<p>Dale</p>${before}<p>${Q}</p><blockquote>a</blockquote>`, true] as const,
+	),
+	...["border-left:2px solid #ccc", "color:#1f497d"].map(
+		(style) => [style, `<p>Dale</p><div style="${style}">${Q}</div><blockquote>a</blockquote>`, true] as const,
+	),
 	["cita con sangria", `T:Dale\n\n    ${Q}${MORE}`, true],
 ];

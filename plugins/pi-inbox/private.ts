@@ -111,7 +111,7 @@ const SAID_TO_BE =
 const HOME = /\p{L}{3,} \d{1,5},? .{0,20}\b(?:piso|depto|dpto|departamento|apt|apto|apartment|unit)\b/u;
 /** An address or a link said aloud, or taken apart: where it begins, nobody can tell. */
 const TAKEN_APART =
-	/\b(?:punto|dot) (?:com|net|org|ar|io|app|dev|me|info|es)\b|\barroba\b|\b(?:com|net|org|ar|io|app) (?:barra|slash)\b|(?:^|\s)(?:gmail|hotmail|yahoo|icloud|outlook|protonmail)\.\w|\b(?:gmail|hotmail|yahoo|icloud|protonmail)\b(?!\.)|\S \. \p{L}/u;
+	/\bwww\b|\b(?:punto|dot) (?:xyz|online|store|shop|site|website|web|tienda|link|live|club|tech|cloud|page|top|info|biz|co|us|uk|br|cl|mx|uy|pe|py|tv|cc|ly|gl|gg|gob|gov|edu)\b|\b(?:punto|dot) \w+ (?:barra|slash)\b|\bslash\b|\b(?:punto|dot) (?:com|net|org|ar|io|app|dev|me|info|es)\b|\barroba\b|\b(?:com|net|org|ar|io|app) (?:barra|slash)\b|(?:^|\s)(?:gmail|hotmail|yahoo|icloud|outlook|protonmail)\.\w|\b(?:gmail|hotmail|yahoo|icloud|protonmail)\b(?!\.)|\S \. \p{L}/u;
 /** The longest of them, also with their letters set apart. */
 const SPREAD =
 	/contrasen|password|passcode|verificacion|verification|codigo(?:de|es|n|\b)|(?:tu|la|mi|su)clave|clave(?:s?es|ser|del|wifi)/;

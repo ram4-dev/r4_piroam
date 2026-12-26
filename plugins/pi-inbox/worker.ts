@@ -12,6 +12,7 @@ import {
 	until,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
+import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { defineExtension, defineTask } from "@earendil-works/pi-roam/v1/worker";
 import { HarnessPlugins, type OpenHarness, SessionHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { type Answer, Asking, type Question } from "./engine.ts";
@@ -70,7 +71,7 @@ async function askOf(models: Models, question: Question, signal: AbortSignal): P
 			maxRetries: 0,
 			cacheRetention: "short",
 			fetch: guard,
-			onPayload: quiet,
+			...(question.hush ? { onPayload: quiet } : {}),
 		},
 	);
 	// It says its failures in what it answers; one it throws is said the same way.
@@ -126,6 +127,10 @@ export default defineFacet((host, self) => {
 				}
 			};
 			return {
+				aside: async (_args, ctx) => {
+					const { durable } = await open(ctx);
+					return conversationKey((await durable.createConversation({ ownership: { kind: "ownerless" } }, ctx)).id);
+				},
 				ready: async ({ provider, model }, ctx) =>
 					run(ctx, async (models) => models.getModel(provider, model) !== undefined),
 				ask: async (question, ctx) => {

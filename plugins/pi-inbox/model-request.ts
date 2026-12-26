@@ -24,3 +24,6 @@ export function quiet(payload: unknown, model: { readonly api: string; readonly 
 	if (payload === null || typeof payload !== "object" || THINKS.some((key) => key in payload)) return undefined;
 	return { ...payload, reasoning_effort: "none" };
 }
+/** Whether it was refused for what `quiet` says: nothing was done of it, and it may be asked without. */
+export const refusesQuiet = (status: number, failed: string): boolean =>
+	(status === 400 || status === 422) && /reasoning|effort/i.test(failed);

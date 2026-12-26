@@ -61,8 +61,17 @@ export type Request = { readonly path: string; readonly headers: Record<string, 
 
 export async function deepseek(answer: (message: { from: string; subject?: string; text: string }) => string) {
 	const got: Request[] = [];
-	/** `to`: it sends whoever asks to another machine. `usage`: it says what it took. `late`: how long it takes. `finish`: why it ended. */
-	const state = { status: 200, to: "", usage: true, late: 0, finish: "stop", error: "Insufficient Balance" };
+	/** `loud`: it takes no `reasoning_effort`. `took`: tokens of its answer. `to`: it sends whoever asks to another machine. `usage`: it says what it took. `late`: how long it takes. `finish`: why it ended. */
+	const state = {
+		status: 200,
+		to: "",
+		usage: true,
+		late: 0,
+		finish: "stop",
+		error: "Insufficient Balance",
+		loud: false,
+		took: 2,
+	};
 	const server = createServer(async (request, response) => {
 		let raw = "";
 		for await (const part of request) raw += part;
@@ -71,6 +80,10 @@ export async function deepseek(answer: (message: { from: string; subject?: strin
 		if (state.to !== "") {
 			response.writeHead(307, { location: `http://${state.to}${request.url}` });
 			return response.end();
+		}
+		if (state.loud && "reasoning_effort" in JSON.parse(raw)) {
+			response.writeHead(400, { "content-type": "application/json" });
+			return response.end(JSON.stringify({ error: { message: "Unrecognized argument: reasoning_effort" } }));
 		}
 		if (state.status !== 200) {
 			response.writeHead(state.status, { "content-type": "application/json" });
@@ -90,7 +103,7 @@ export async function deepseek(answer: (message: { from: string; subject?: strin
 			chunk({
 				choices: [],
 				usage: {
-					...{ prompt_tokens: 700, completion_tokens: 2, total_tokens: 702 },
+					...{ prompt_tokens: 700, completion_tokens: state.took, total_tokens: 700 + state.took },
 					...{ prompt_cache_hit_tokens: 600, prompt_cache_miss_tokens: 100 },
 					prompt_tokens_details: { cached_tokens: 600 },
 				},

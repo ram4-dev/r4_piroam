@@ -17,6 +17,7 @@ import { answered, asked, RULES } from "./ask.ts";
 import { engineOf } from "./engine.server.ts";
 import { Asking } from "./engine.ts";
 import type { Label } from "./labels.ts";
+import { refusesQuiet } from "./model-request.ts";
 import type { Sent } from "./private.ts";
 import { Cut, NotSent } from "./sorter.ts";
 
@@ -103,6 +104,8 @@ export async function whereTo(place: WorkspaceId, choice: Choice, ctx: Root): Pr
 /** It answers, but not to this: it is of the message, and the others need not wait. */
 const REFUSED = /finish_reason|content|policy|risk|safety|moderat|filter/i;
 
+/** Those that don't take being told not to think, while this runs. */
+const LOUD = new Set<string>();
 /** Sorts one message, in the person's own session. Nothing goes out before `may`, nor to another machine than `host`. */
 export async function sortOne(
 	{ person, choice, host, place }: { person: PersonId; choice: Choice; host: string; place: WorkspaceId },
@@ -110,7 +113,7 @@ export async function sortOne(
 	signal: AbortSignal,
 	may: (micros: number) => Promise<void>,
 	ctx: Root,
-): Promise<{ label: Label | undefined; micros: number | undefined }> {
+): Promise<{ label: Label | undefined; micros: number | undefined; failed?: Error }> {
 	const { model } = await modelOf(place, choice, signal, ctx);
 	if (host === "" || hostOf(model) !== host) throw new NotSent("host");
 	const within = withAbortSignal(signal, ctx);
@@ -125,24 +128,34 @@ export async function sortOne(
 	if (!(await asking.ready(choice, within).catch(cut))) throw new NotSent("login");
 	const price = priceOf(model);
 	const text = asked(sent);
-	await may(Math.ceil(((RULES.length + text.length) / LETTERS) * price.input + MOST_TOKENS * price.output));
-	const said = await asking
-		.ask({ ...choice, host, rules: RULES, text, most: MOST_TOKENS, waitMs: WAIT_MS }, within)
-		.catch(cut);
-	signal.throwIfAborted();
+	const most = Math.ceil(((RULES.length + text.length) / LETTERS) * price.input + MOST_TOKENS * price.output);
+	await may(most);
+	const ask = async (hush: boolean) => {
+		const question = { ...choice, host, rules: RULES, text, most: MOST_TOKENS, waitMs: WAIT_MS, hush };
+		const answer = await asking.ask(question, within).catch(cut);
+		signal.throwIfAborted();
+		return answer;
+	};
+	const which = JSON.stringify([choice.provider, choice.model]);
+	let said = await ask(!LOUD.has(which));
+	if (!LOUD.has(which) && refusesQuiet(said.status, said.failed)) {
+		LOUD.add(which);
+		said = await ask(false);
+	}
 	if (said.elsewhere) throw new NotSent("host");
 	if (said.missing) throw new NotSent("login");
-	const odd = { label: undefined, micros: undefined };
+	const { input, output, cacheRead, cacheWrite } = said;
+	const billed = Math.ceil(
+		input * price.input + output * price.output + cacheRead * price.cacheRead + cacheWrite * price.cacheWrite,
+	);
+	// With no answer it is never told short: all that was put aside, or what it says it took where that is more.
+	const odd = { label: undefined, micros: Math.max(most, billed || 0) };
 	if (said.stop === "error" || said.stop === "aborted") {
 		const its = said.stop === "error" && (said.status === 200 || said.status === 400);
 		if (its && REFUSED.test(said.failed) && !/network/i.test(said.failed)) return odd;
-		throw new Error(said.failed || "no answer");
+		return { ...odd, failed: new Error(said.failed || "no answer") };
 	}
 	// It spent it all thinking: so it would of any other.
-	if (said.stop === "length" && said.said.trim() === "") throw new Error("inbox: it only thinks");
-	const { input, output, cacheRead, cacheWrite } = said;
-	const micros = Math.ceil(
-		input * price.input + output * price.output + cacheRead * price.cacheRead + cacheWrite * price.cacheWrite,
-	);
-	return { label: answered(said.said), micros: input + output + cacheRead + cacheWrite > 0 ? micros : undefined };
+	if (said.stop === "length" && said.said.trim() === "") return { ...odd, failed: new Error("inbox: it only thinks") };
+	return { label: answered(said.said), micros: billed > 0 ? billed : undefined };
 }
