@@ -342,7 +342,8 @@ export class Guard {
 		if (trouble !== "") return;
 		this.#tries.delete(session);
 		this.#poke.patrol();
-		this.#poke.mcp();
+		// Gone on with by itself: who presses sees to them too.
+		if (who === "") this.#poke.mcp();
 	}
 
 	/** Whoever showed up is looked at at once, and waits for nobody. */

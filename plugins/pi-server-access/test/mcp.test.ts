@@ -189,9 +189,15 @@ it("Pi stopped halfway: what was being turned off is, and what was being given b
 	assert.deepEqual(await reached(thing), was);
 	await w.restart();
 	await eventually("turned off", () => isOff(thing), 5_000);
+	await w.give(s);
 
-	const second = await guardOn(w, never);
+	// Cut by the one that gives it back: the plugin's own would take it again.
+	let hangs = false;
+	const second = await guardOn(w, (member, call) => (hangs ? never(member, call) : call()));
 	await known(second.guard);
+	await second.guard.cut([s], true, "Ann");
+	await eventually("turned off again", () => isOff(thing), 5_000);
+	hangs = true;
 	await second.guard.give(s, "Ann");
 	assert.equal(
 		(await second.guard.view()).mcpOff.some(({ name }) => name === "Half"),
