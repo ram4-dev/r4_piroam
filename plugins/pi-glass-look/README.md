@@ -25,7 +25,7 @@ Encendidos los dos, los colores son los de RAM4 y elegir otra paleta los cambia;
 ## Cómo está hecho
 
 - `tokens.module.css` no define ningún color: cada pieza de vidrio se tiñe con el que ya tenía en el look (`--glass-own`). `test/look.browser.ts` compara la misma página con el vidrio apagado y prendido, elemento por elemento y en píxeles, y falla si algo cambia de tono.
-- **Cuánto deja ver el vidrio** es un solo número, `--glass-through`, en ese archivo: 0,5 es el de fábrica, la mitad que en la 0.1.3; 1 es como aquella y 0, firme. Vale para todas las piezas.
+- **Cuánto deja ver el vidrio** es un solo número, `--glass-through`, en ese archivo: 0,5 es el de fábrica, 1 deja ver el doble y 0 es firme. Vale para todas las piezas.
 - **Cuánta luz tiene el fondo** es otro, `--glass-ambience`: aclara un poco el fondo del look en cuatro lugares, sin cambiarle el tono. 0 es un fondo liso.
 - `npm test` dice si algún texto no se lee sobre el vidrio, con cualquier color detrás y en todas las paletas de RAM4. `THROUGH=0.6 npm test` prueba otro valor.
 - `pieces.module.css` viste las piezas. Las nombra por sus marcas `data-` y sus roles, nunca por clases: si una versión de Pi cambia una, ese detalle vuelve al de Pi y lo demás sigue.

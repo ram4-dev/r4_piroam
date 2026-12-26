@@ -30,8 +30,8 @@
 /* ── Glass ── */
 
 /*
- * What a piece is made of: its own color, the one it has without glass (`--glass-own`), and how much the first glass let
- * through there (`--glass-lets`), which `--glass-through` turns for all of them at once. As weak as a rule can be, so
+ * What a piece is made of: its own color, the one it has without glass (`--glass-own`), and how much it lets through
+ * (`--glass-lets`), which `--glass-through` turns for all of them at once. As weak as a rule can be, so
  * every case below wins.
  */
 :where(
@@ -71,7 +71,6 @@
 :where([data-composer], [data-glass-tint="field"]) {
 	--glass-own: var(--semantic-color-background-fill-secondary);
 	--glass-lets: var(--glass-field-lets);
-	--glass-behind: blur(16px) var(--glass-field-gain);
 }
 
 /* RAM4's look makes it a panel. */
