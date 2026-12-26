@@ -1,15 +1,90 @@
 /*
- * The pieces. Glass is only what floats: windows, what opens from a button, and the field over its chat. What is beside
- * the page (the rail, the panels) is the same glass with nothing behind it, so it is painted once and costs nothing. What
- * is read stays firm. Pi's pieces are named by their `data-` marks and roles: where one goes, that detail is Pi's again.
+ * The pieces. Glass that looks at what is behind it is only what floats: windows, what opens from a button, the field
+ * over its chat and the band over its top. What is beside the page (the rail, the panels) has only the page's lights
+ * behind, which don't move: it lets them through with no filter, painted once. Pi's pieces are named by their `data-`
+ * marks and roles: where one goes, that detail is Pi's again.
  */
+
+/* ── What is behind ── */
+
+:root:root:root:root {
+	/* The same ground anywhere: what has to hide something paints it over, and it meets the page's with no seam. */
+	--glass-page: var(--glass-ambient) fixed, var(--glass-ground);
+
+	& [data-area="main"][data-frame] {
+		background: var(--glass-ambient), var(--glass-ground);
+	}
+
+	/* An iPhone draws no fixed background: there, the plain ground. */
+	@supports (-webkit-touch-callout: none) {
+		--glass-page: var(--glass-ground);
+	}
+
+	/* Without transparency: the same pieces, firm, on a plain ground. */
+	&[data-glass="solid"] {
+		--glass-through: 0;
+		--glass-ambient: linear-gradient(transparent, transparent);
+	}
+}
 
 /* ── Glass ── */
 
-/* What a piece is made of, before anything says otherwise: as weak as a rule can be, so every case below wins. */
-:where([data-base-ui-portal] :is([data-side], [role="dialog"], [role="alertdialog"]), [data-composer]) {
-	--glass-face: var(--glass-tint);
-	--glass-behind: blur(18px) saturate(1.6);
+/*
+ * What a piece is made of: its own color, the one it has without glass (`--glass-own`), and how much it lets through
+ * (`--glass-lets`), which `--glass-through` turns for all of them at once. As weak as a rule can be, so
+ * every case below wins.
+ */
+:where(
+		[data-base-ui-portal] :is([data-side], [role="dialog"], [role="alertdialog"]),
+		[data-composer],
+		[data-pane-tabs],
+		[data-coding-strip],
+		[data-inbox-board="desktop"],
+		[data-coding-sidebar],
+		[data-captain-side],
+		[data-pr-dock],
+		[data-glass-tint]
+	) {
+	--glass-own: var(--semantic-color-background-surface);
+	--glass-lets: var(--glass-piece-lets);
+	--glass-behind: blur(16px) var(--glass-gain);
+	--glass-face: color-mix(
+		in srgb,
+		var(--glass-own) calc(100% - var(--glass-lets) * var(--glass-through)),
+		transparent
+	);
+}
+
+/* Windows, what a button opens to be read, the Inbox's title and what is beside the page are of the page's color. */
+:where(
+		[data-base-ui-portal] :is([role="dialog"], [role="alertdialog"]),
+		[data-inbox-board="desktop"],
+		[data-coding-sidebar],
+		[data-captain-side],
+		[data-pr-dock],
+		[data-glass-tint="window"]
+	) {
+	--glass-own: var(--semantic-color-background-canvas);
+}
+
+/* The field is thinner than a menu or a window: it has few words, and a chat going by. Pi paints it as a quiet fill. */
+:where([data-composer], [data-glass-tint="field"]) {
+	--glass-own: var(--semantic-color-background-fill-secondary);
+	--glass-lets: var(--glass-field-lets);
+}
+
+/* RAM4's look makes it a panel. */
+:where(:root[data-ram4-palette] :is([data-composer], [data-glass-tint="field"])) {
+	--glass-own: var(--semantic-color-background-surface);
+}
+
+/* Behind a window the page is dimmed already: its light would only make the window darker. */
+:where([data-base-ui-portal] :is([role="dialog"], [role="alertdialog"]):not([data-side])) {
+	--glass-behind: blur(16px);
+}
+
+:where([data-coding-sidebar], [data-captain-side], [data-pr-dock]) {
+	--glass-lets: var(--glass-rail-lets);
 }
 
 :root:root:root:root {
@@ -22,11 +97,7 @@
 		background: var(--glass-face);
 		-webkit-backdrop-filter: var(--glass-behind);
 		backdrop-filter: var(--glass-behind);
-		box-shadow:
-			inset 0 1px 0 var(--glass-lit),
-			inset 0 0 0 1px var(--glass-side),
-			inset 0 -1px 0 var(--glass-back),
-			var(--glass-shadow-high);
+		box-shadow: var(--glass-rim), var(--glass-shadow-high);
 	}
 
 	& [data-base-ui-portal] [data-side]:not([role="presentation"], [role="tooltip"], [aria-hidden]) {
@@ -39,7 +110,7 @@
 	}
 
 	& [data-glass-tint] {
-		flood-color: var(--glass-tint);
+		flood-color: var(--glass-face);
 	}
 
 	/* The lens brings its own tint. */
@@ -48,49 +119,42 @@
 		--glass-behind: var(--glass-lens);
 	}
 
-	/* Without transparency: the same piece, firm. */
 	&[data-glass="solid"]
 		:is([data-base-ui-portal] :is([data-side], [role="dialog"], [role="alertdialog"]), [data-composer]) {
-		--glass-face: var(--glass-panel);
 		--glass-behind: none;
 	}
 
 	/* Before a chat's first message there is nothing behind the field. */
-	& [data-coding-start-composer] [data-composer] {
-		--glass-face: var(--glass-panel);
-		--glass-behind: none;
-	}
-
+	& [data-coding-start-composer] [data-composer],
 	/* Automatic, where the computer can't keep up: what stays on the page goes firm; what opens for a moment doesn't. */
-	&[data-glass="still"] [data-composer] {
-		--glass-face: var(--glass-panel);
+		&[data-glass="still"]
+		[data-composer] {
+		--glass-lets: 0%;
 		--glass-behind: none;
 	}
 }
 
-/* ── The rail and the panels: the same glass, with nothing behind ── */
+/* ── The rail and the panels: the same glass, with only the page's lights behind ── */
 
 :root:root:root:root {
+	/* It floats: the page's lights go around it. */
+	& [data-coding-app="desktop"] [data-coding-sidebar] {
+		margin-block: 8px;
+		margin-inline-start: 8px;
+	}
+
 	& [data-coding-app="desktop"] [data-coding-sidebar]:not([data-collapsed]) {
-		inset-block: 10px;
-		inset-inline-start: 10px;
-		inline-size: calc(var(--sidebar-width) - 16px);
 		padding-block-end: 8px;
 	}
 
 	& [data-coding-sidebar],
 	& [data-captain-side]:not([data-whole]),
 	& [data-pr-dock="beside"] {
-		--semantic-color-background-canvas: var(--glass-panel);
-
 		overflow: hidden;
 		border: 0;
 		border-radius: 26px;
-		background: var(--glass-panel);
-		box-shadow:
-			inset 0 1px 0 var(--glass-lit),
-			inset 0 0 0 1px var(--glass-side),
-			var(--glass-shadow);
+		background: var(--glass-face);
+		box-shadow: var(--glass-rim), var(--glass-shadow);
 	}
 
 	& [data-captain-side]:not([data-whole]) {
@@ -100,27 +164,25 @@
 		scrollbar-width: none;
 	}
 
+	/* The panel's inside takes its ground from it: once is enough. Its tabs stay, so they hide what goes under. */
+	& [data-captain-side] [data-captain-logbook] {
+		background: none;
+	}
+
+	& [data-captain-side]:not([data-whole]) [data-captain-logbook] > :first-child {
+		background: linear-gradient(var(--glass-face), var(--glass-face)), var(--glass-page);
+	}
+
 	& [data-coding-splitter]:not(:hover, :focus-visible) {
 		background: transparent;
 	}
 
-	/* Where the reader is: the one full block of blue. */
+	/* Where the reader is: the look's own block, round and lit. */
 	& [data-coding-rail] :is(:has(> a[data-active]), [data-current]) {
-		--semantic-color-background-canvas: var(--glass-block);
-		--semantic-color-text-primary: #ffffff;
-		--semantic-color-text-secondary: #ffffff;
-		--semantic-color-text-link: #ffffff;
-		--semantic-color-icon-primary: #ffffff;
-		--semantic-color-icon-secondary: #ffffff;
-		--semantic-color-background-fill-ghost-neutral-hover: transparent;
-		--semantic-color-background-fill-ghost-neutral-active: transparent;
-
 		border-radius: 18px;
-		background: linear-gradient(var(--glass-block-lit), var(--glass-block));
 		box-shadow:
 			inset 0 0.5px 0 rgb(255 255 255 / 0.6),
 			inset 0 0 0 0.5px rgb(255 255 255 / 0.16);
-		color: #ffffff;
 	}
 
 	& [data-coding-rail] a {
@@ -151,14 +213,17 @@
 		padding-block-end: calc(12px + var(--transcript-dock-overlap, 0px) + var(--glass-dock, 0px));
 	}
 
-	/* Below it the chat goes out: half a line under a window's edge is noise. */
+	/* Below it the chat goes out: half a line under a window's edge is noise. It is the page's own ground, at its place. */
 	& [data-transcript] ~ * [data-main-foot]::after {
 		content: "";
 		position: absolute;
 		z-index: -1;
 		inset-block: 60% 0;
 		inset-inline: -100vw;
-		background: linear-gradient(transparent, var(--glass-ground) 70%);
+		background:
+			var(--glass-ambient) fixed,
+			var(--glass-ground);
+		mask-image: linear-gradient(transparent, #000 70%);
 		pointer-events: none;
 	}
 
@@ -169,11 +234,7 @@
 	& [data-composer] {
 		padding: 4px 4px 2px;
 		border-radius: 26px;
-		box-shadow:
-			inset 0 1px 0 var(--glass-lit),
-			inset 0 0 0 1px var(--glass-side),
-			inset 0 -1px 0 var(--glass-back),
-			var(--glass-shadow);
+		box-shadow: var(--glass-rim), var(--glass-shadow);
 	}
 
 	& [data-composer] [data-composer-field],
@@ -181,6 +242,98 @@
 		border-color: transparent;
 		background: transparent;
 		box-shadow: none;
+	}
+}
+
+/* ── The band over what scrolls ── */
+
+:root:root:root:root {
+	/*
+	 * What is read goes on under the tabs too, to the window's top: a chat's list, and the Inbox's. Where Pi has no list to
+	 * show (it loads, it failed, a message that is gone), what it says instead stays below them.
+	 */
+	& [data-pane-group]:has(> [data-pane="transcript"] [data-transcript-scroller]),
+	& [data-inbox-board="desktop"] {
+		--glass-head: 40px;
+	}
+
+	& [data-pane-group] > [data-pane="transcript"],
+	& [data-inbox-board="desktop"] > header + div > :has(> [data-inbox-list]) {
+		margin-block-start: calc(-1 * var(--glass-head, 0px));
+	}
+
+	/* What it says over the list, while it looks for a message. */
+	& [data-pane-group] [data-transcript] > [role="status"] {
+		margin-block-start: var(--glass-head, 0px);
+	}
+
+	& [data-pane-group] [data-transcript-scroller] {
+		scroll-padding-block-start: var(--glass-head, 0px);
+	}
+
+	& [data-pane-group] [data-transcript-scroller] > [data-selectable] {
+		padding-block-start: calc(var(--glass-head, 0px) + 32px);
+	}
+
+	& [data-inbox-board="desktop"] > header + div > :has(> [data-inbox-list]) {
+		padding-block-start: var(--glass-head);
+		scroll-padding-block-start: var(--glass-head);
+	}
+
+	/* It frosts whole down to the row's end, and goes out below: there is no line where it ends. */
+	& [data-pane-group]:has(> [data-pane="transcript"] [data-transcript-scroller]) > [data-pane-tabs]::before,
+	& [data-inbox-board="desktop"] > header + div > :has(> [data-inbox-list])::before {
+		content: "";
+		background: var(--glass-face);
+		-webkit-backdrop-filter: var(--glass-band-behind, blur(14px) var(--glass-gain));
+		backdrop-filter: var(--glass-band-behind, blur(14px) var(--glass-gain));
+		mask-image: linear-gradient(#000 calc(100% - 22px), transparent);
+		pointer-events: none;
+	}
+
+	& [data-pane-group]:has(> [data-pane="transcript"] [data-transcript-scroller]) > [data-pane-tabs] {
+		z-index: 2;
+
+		&::before {
+			position: absolute;
+			z-index: -1;
+			inset: 0 0 -20px;
+		}
+	}
+
+	/* The Inbox's goes with its list, which is half the width beside an open letter. */
+	& [data-inbox-board="desktop"] > header {
+		position: relative;
+		z-index: 2;
+	}
+
+	& [data-inbox-board="desktop"] > header + div > :has(> [data-inbox-list])::before {
+		position: sticky;
+		z-index: 1;
+		/* What sticks counts from inside the scroller's padding. */
+		inset-block-start: calc(-1 * var(--glass-head));
+		display: block;
+		block-size: 48px;
+		margin-block: calc(-1 * var(--glass-head)) -8px;
+		mask-image: linear-gradient(#000 38px, transparent);
+	}
+
+	/* Any other row of tabs: nothing goes under it. */
+	& :is([data-pane-tabs], [data-coding-strip]) {
+		background: var(--glass-face);
+	}
+
+	& [data-pane-group]:has(> [data-pane="transcript"] [data-transcript-scroller]) > [data-pane-tabs] {
+		background: transparent;
+	}
+
+	&:is([data-glass="solid"], [data-glass="still"]) {
+		--glass-band-behind: none;
+
+		& [data-pane-group] > [data-pane-tabs],
+		& [data-inbox-board="desktop"] {
+			--glass-lets: 0%;
+		}
 	}
 }
 
@@ -194,7 +347,6 @@
 	}
 
 	& :is(button, a)[data-hierarchy="primary"] {
-		background: linear-gradient(var(--glass-block-lit), var(--glass-block));
 		box-shadow:
 			inset 0 0.5px 0 rgb(255 255 255 / 0.6),
 			inset 0 0 0 0.5px rgb(255 255 255 / 0.16);
@@ -202,8 +354,6 @@
 
 	& [data-composer-send]:not([disabled], [data-disabled]) {
 		border-radius: 99px;
-		background: linear-gradient(var(--glass-block-lit), var(--glass-block));
-		color: #ffffff;
 	}
 
 	/* A choice of a few: its seat slides to the one chosen. */
@@ -211,14 +361,12 @@
 		--ram4-corner: 99px;
 
 		border-radius: 99px;
-		background: var(--glass-fill);
 
 		&::after {
 			content: none;
 		}
 
 		&::before {
-			background: var(--glass-seat);
 			box-shadow: 0 1px 3px rgb(0 0 0 / 0.14);
 		}
 
@@ -238,10 +386,6 @@
 
 	& [role="menu"] > :is([role^="menuitem"], [role="group"] > *) {
 		border-radius: 14px;
-	}
-
-	& :is([role^="menuitem"], [role="option"])[data-highlighted] {
-		background: var(--glass-fill-more);
 	}
 }
 
@@ -286,7 +430,6 @@
 		--tab-edge: transparent;
 
 		border: 0;
-		background: transparent;
 		box-shadow: none;
 	}
 
@@ -297,11 +440,9 @@
 	& :is([data-pane-tab], [data-coding-chip]) {
 		border: 0;
 		border-radius: 99px;
-		background: transparent;
 	}
 
 	& :is([data-pane-tab], [data-coding-chip])[data-active] {
-		background: var(--glass-fill);
 		box-shadow: inset 0 0 0 1px var(--glass-side);
 	}
 
@@ -316,21 +457,16 @@
 		border-radius: 6px;
 	}
 
+	/* Code keeps the frame its look gives it, round: 18 and the frame's 2. */
 	& [data-code-snippet][data-variant="block"] {
-		--semantic-color-background-fill-secondary: var(--glass-firm);
-
-		color-scheme: inherit;
-		padding-block-start: 0;
-		border: 1px solid var(--glass-line);
 		border-radius: 18px;
-		background: var(--glass-firm);
 
 		&::before {
-			content: none;
+			border-radius: 16px 16px 0 0;
 		}
 	}
 
-	/* The Inbox: the list is firm, its rows round, and what waits for the reader is told from afar. */
+	/* The Inbox: its rows are round. */
 	& [data-inbox-row] {
 		border-radius: 14px;
 	}
@@ -341,19 +477,5 @@
 
 	& [data-inbox-act="done"] {
 		border-radius: 6px 14px 14px 6px;
-	}
-
-	& [data-inbox-row][data-unread],
-	& [data-inbox-act="done"] {
-		background: var(--glass-new);
-	}
-
-	& :is([data-inbox-row], [data-inbox-act="done"])[data-waits] {
-		background: var(--glass-needs);
-	}
-
-	& [data-inbox-row][aria-current] {
-		background: var(--glass-fill-more);
-		box-shadow: inset 0 0 0 1.5px var(--glass-blue);
 	}
 }
