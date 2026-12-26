@@ -1,4 +1,4 @@
-// What stays when Pi stops: each person's team and battles, those going on, and whether PokéAPI's are played with.
+// What stays when Pi stops: each person's team and battles, and those going on.
 // Whole values, written by the arena alone, which keeps them in memory while they are in use.
 import {
 	arr,
@@ -18,15 +18,16 @@ import { battlePlugin } from "./plugin.ts";
 export type Past = { at: number; rival: string; machine: boolean; won: boolean; why: End["why"] };
 export type Person = {
 	person: string;
-	/** Of each set, the pair drawn; `null`: not yet. */
-	own: Team | null;
-	api: Team | null;
+	/** The pair drawn; `null`: not yet. */
+	team: Team | null;
 	/** The day of the last draw asked for; `""`: none. */
 	drawnOn: string;
 	won: number;
 	lost: number;
 	/** The last ones, the newest first. */
 	past: Past[];
+	/** Playing with other Pis; left out: never turned on. */
+	far?: { on: boolean; name: string };
 };
 /** `person` is `""` for the machine. */
 export type Seated = { person: string; name: string; level: number; goneAt: number; again: boolean; left: boolean };
@@ -39,9 +40,25 @@ export type Playing = {
 	/** When its last turn was played, and when the one going on ends. */
 	at: number;
 	endsAt: number;
+	/** Of one between two Pis: each one's creatures, for each Pi to know them by. */
+	drawn?: { seeds: [number, number] };
 };
 
-/** `body`: JSON, a `Person`, a `Playing`, or whether the API is on (`id` is `"api"`). */
+/* What 0.1 kept, as it is now: it had creatures of its own besides, and a setting (`api`) to choose between them. */
+
+/** Their battles and PokéAPI's pair stay; one of the plugin's own goes, and another is drawn. */
+export function personOf(kept: Person | (Omit<Person, "team"> & { own: unknown; api: Team | null })): Person {
+	if (!("api" in kept)) return kept;
+	const { own: _own, api, ...rest } = kept;
+	return { ...rest, team: api };
+}
+/** `undefined`: with creatures that are gone. It counts for nobody. */
+export const playingOf = (kept: Playing): Playing | undefined =>
+	kept.battle.sides.some(({ team }) => team.some(({ creature }) => creature.art.startsWith("own:")))
+		? undefined
+		: kept;
+
+/** `body`: JSON, a `Person`, a `Playing`, or a setting: the referee's address (`referee`); `api` was of 0.1. */
 const KeptTable = battlePlugin.table("kept", {
 	version: 1,
 	columns: { kind: str(), id: str(), body: str() },

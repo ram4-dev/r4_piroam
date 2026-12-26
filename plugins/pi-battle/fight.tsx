@@ -2,15 +2,18 @@
 import { Button } from "@earendil-works/elanor-react";
 import { ErrorLine, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type CSSProperties, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
+import { About, useAbout } from "./about.tsx";
 import { Art } from "./art.tsx";
 import styles from "./battle.module.css";
 import { type Play, secondsTo, useNow } from "./clock.ts";
 import { colorOf } from "./colors.ts";
-import type { Event, Match, Pick, Shown, View, Who } from "./contract.ts";
+import type { Event, FarView, Match, Pick, Shown, View, Who } from "./contract.ts";
 import { LASTS } from "./engine.ts";
 import { messages } from "./messages.ts";
+import { shown } from "./names.ts";
+import { FarSwitch } from "./other-pis.tsx";
 import { framesOf, type Scene, settled } from "./replay.ts";
-import { type Language, TypeChip } from "./types.tsx";
+import { type Language, nameOf, TypeChip } from "./types.tsx";
 
 const TURN_SECONDS = 30;
 
@@ -20,6 +23,8 @@ type Props = {
 	readonly types: View["types"];
 	readonly ahead: number;
 	readonly lang: Language;
+	/** Of one with another Pi. */
+	readonly far: FarView | undefined;
 };
 
 /** What to draw now: each turn is told step by step; one that was there when the page opened, already told. */
@@ -60,15 +65,16 @@ function useFocusHere(ref: RefObject<HTMLElement | null>): void {
 	}, [ref]);
 }
 
-export function Fight({ match, play, types, ahead, lang }: Props) {
+export function Fight({ match, play, types, ahead, lang, far }: Props) {
 	const { t } = useMessages(messages);
 	const action = useAction(play);
 	const { scene, telling } = useScene(match);
 	const [sure, setSure] = useState(false);
 	const { id, turn, you, rival, end } = match;
-	const choosing = !telling && end === null && !match.chose && !action.pending;
+	const cut = far !== undefined && far.line !== "on";
+	const choosing = !telling && end === null && !match.chose && !action.pending && !cut;
 	const now = useNow(ahead, end === null);
-	const rivalName = rival.machine ? t("machine") : rival.name;
+	const rivalName = rival.machine ? t("machine") : shown(rival.name);
 	const mine = you.team[scene.active.you] ?? null;
 	const bench = you.team.find((each) => each !== null && !each.active) ?? null;
 	const choose = (pick: Pick) => {
@@ -95,6 +101,8 @@ export function Fight({ match, play, types, ahead, lang }: Props) {
 		asked.current = sure;
 		(sure ? keepOn : giveUp).current?.focus({ preventScroll: true });
 	}, [sure]);
+	const about = useAbout();
+	const read = typeof about.open === "number" ? mine?.moves[about.open] : undefined;
 	const fight = useRef<HTMLElement>(null);
 	useFocusHere(fight);
 	const left = secondsTo(match.endsAt, now);
@@ -135,32 +143,46 @@ export function Fight({ match, play, types, ahead, lang }: Props) {
 					{t("gone", rivalName, goneIn)}
 				</output>
 			) : null}
+			{far === undefined ? null : <OfFar far={far} lang={lang} match={match} play={play} />}
 			{end !== null && !telling ? (
 				<Result match={match} play={play} rivalName={rivalName} />
 			) : (
 				<>
 					<div className={styles.choices}>
 						{(mine?.moves ?? []).map((move, at) => (
-							<button
-								className={styles.choice}
-								data-battle-move={at}
-								// Never `disabled`: it would lose the focus, turn after turn.
-								aria-disabled={!choosing}
+							// Reading what it does is apart from choosing it: a finger, or the keyboard, can't take one for the other.
+							<div
+								className={styles.choiceBox}
 								// biome-ignore lint/suspicious/noArrayIndexKey: its place is what it is, so the focus stays when another comes in.
 								key={at}
-								onClick={() => choose(`${at}` as Pick)}
 								style={{ "--type": colorOf(move.type, types) } as CSSProperties}
-								type="button"
 							>
-								<span className={styles.moveName}>{move.name[lang]}</span>
-								<span className={styles.choiceMore}>
-									<TypeChip lang={lang} type={move.type} types={types} />
-									<span title={`${t("power")} · ${t("accuracy")}`}>
-										{move.power} · {move.accuracy}%
+								<button
+									className={styles.choice}
+									data-battle-move={at}
+									// Never `disabled`: it would lose the focus, turn after turn.
+									aria-disabled={!choosing}
+									onClick={() => choose(`${at}` as Pick)}
+									type="button"
+								>
+									<span className={styles.moveName}>{move.name[lang]}</span>
+									<span className={styles.choiceMore}>
+										<TypeChip lang={lang} type={move.type} types={types} />
+										<span title={`${t("power")} · ${t("accuracy")}`}>
+											{move.power} · {move.accuracy}%
+										</span>
+										<Effect effect={move.effect} />
 									</span>
-									<Effect effect={move.effect} />
-								</span>
-							</button>
+								</button>
+								<button
+									aria-label={t("aboutMove", move.name[lang])}
+									className={styles.info}
+									type="button"
+									{...about.props(at)}
+								>
+									<span aria-hidden="true">i</span>
+								</button>
+							</div>
 						))}
 					</div>
 					<div className={styles.buttons}>
@@ -173,6 +195,12 @@ export function Fight({ match, play, types, ahead, lang }: Props) {
 						>
 							{bench === null || bench.hp === 0 ? t("changeNo") : t("change", bench.name[lang])}
 						</Button>
+						<button className={styles.infoAbility} type="button" {...about.props("ability")}>
+							{t("aboutAbility")}
+							<span aria-hidden="true" className={styles.infoMark}>
+								i
+							</span>
+						</button>
 						{sure ? (
 							<span className={styles.sure}>
 								{t("giveUpSure")}
@@ -194,10 +222,46 @@ export function Fight({ match, play, types, ahead, lang }: Props) {
 							</Button>
 						)}
 					</div>
+					{about.open !== undefined && mine !== null ? (
+						<About
+							creature={Number(mine.art)}
+							facts={read && t("moveFacts", nameOf(read.type, types, lang), read.power, read.accuracy)}
+							id={about.id}
+							key={`${mine.art}-${about.open}`}
+							lang={lang}
+							named
+							play={play}
+							which={about.open}
+						/>
+					) : null}
 				</>
 			)}
+			{far !== undefined && end === null ? <FarSwitch far={far} play={play} /> : null}
 			<ErrorLine text={action.error} />
 		</section>
+	);
+}
+
+/** What there is to know of a battle with another Pi. */
+function OfFar(props: { readonly far: FarView; readonly match: Match; readonly play: Play; readonly lang: Language }) {
+	const { far, match, play, lang } = props;
+	const { t } = useMessages(messages);
+	const action = useAction(play);
+	const [one, two] = far.theirs;
+	if (far.line !== "on" && match.end === null)
+		return (
+			<div className={styles.seeking} data-battle-lost="">
+				<output className={styles.gone}>{t("farLost")}</output>
+				<Button hierarchy="secondary" onClick={() => action.run((ctx) => play.leave({ match: match.id }, ctx))}>
+					{t("farQuit")}
+				</Button>
+			</div>
+		);
+	if (match.end !== null) return null;
+	return (
+		<p className={styles.quiet} data-battle-theirs="">
+			{one === undefined || two === undefined ? null : t("farTheirs", shown(match.rival.name), one[lang], two[lang])}
+		</p>
 	);
 }
 
@@ -267,7 +331,7 @@ function Stage({ match, scene, types, lang, rivalName }: StageProps) {
 						<Box
 							hp={hp}
 							lang={lang}
-							name={who === "you" ? match.you.name : rivalName}
+							name={who === "you" ? shown(match.you.name) : rivalName}
 							one={one}
 							player={match[who]}
 							scene={scene}
