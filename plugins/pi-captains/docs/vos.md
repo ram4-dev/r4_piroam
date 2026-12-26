@@ -1,0 +1,48 @@
+# El chat del dueño ("Vos")
+
+Un collie tiene dos chats. En **Rebaño** habla con sus sesiones: informes, avisos, automatizaciones y sus propios pasos. En **Vos** ves solo lo que él decide mostrarte, de a una pieza por pantalla, y le contestás.
+
+## Cómo se usa
+
+- **Pasar y volver:** deslizá hacia los costados, sobre la imagen o sobre el vidrio. En la computadora, las flechas.
+- **Qué va primero:** lo que te espera, después lo que salió mal, después lo que hay para mirar. Arriba del texto dice cuántas quedan ("Te espera · 1 de 3").
+- **Contestar:** con los botones. Hay unos segundos para deshacer, más si gasta plata o no se puede volver atrás. Recién entonces le llega al collie.
+- **Después:** deslizá hacia abajo o tocá el reloj. Va al final y vuelve la próxima vez.
+- **El detalle:** deslizá hacia arriba o tocá el título. Están lo que hablaron de esa pieza y el último informe de la sesión que la hizo.
+- **Escribir:** el campo está siempre abajo y dice sobre qué es. Al tocarlo podés pasar a «Otra cosa». Lo que dejás a medio escribir queda con su pieza.
+- **Lo que hablamos** y **la lupa**, arriba: todo lo que se dijeron y todo lo que te mostró, por día y con un buscador.
+- **Si llega algo mientras mirás otra cosa,** aparece un aviso chico y nada se mueve.
+- **Con nada pendiente** ves el rebaño en su loma, cada oveja tan arriba como su trabajo.
+
+Con el teclado: `← →` pasar, `1 2 3` los botones, `D` después, `↑` el detalle, `Espacio` ver o escuchar, `E` escribir, `B` buscar, `?` esta lista.
+
+## Qué puede mostrar
+
+Texto, trabajo (una sola tarjeta que cambia de etapa), decisión, pregunta, elegir entre imágenes, algo que salió mal, antes y después, imágenes, video, audio, número con barras y «probá esto». Son datos, nunca HTML: el collie no puede poner código en la página.
+
+- **Imágenes** PNG, JPEG, WebP, GIF o AVIF de hasta 8 MB, y **videos** MP4 o WebM de hasta 40 MB. Se copian al Pi cuando los muestra.
+- **El audio** lo dice la voz de tu equipo, solo cuando tocás. Nada suena solo.
+
+## Quién ve y quién contesta
+
+Lo ve quien puede leer la bitácora del collie. Contesta y escribe quien puede mandarle mensajes. Muestra solo el collie: ninguna sesión de su rebaño.
+
+## El aspecto
+
+Los colores salen del tema de Pi y de tu paleta. Con [Glass look](../../pi-glass-look/README.md) encendido, lo que flota es de su vidrio, con sus valores.
+
+## Cómo está hecho
+
+| Archivo | Qué es |
+| --- | --- |
+| `you-pieces.ts` | Qué es una pieza, cómo se lee lo que manda el modelo, y en qué orden se miran |
+| `you-contract.ts`, `you.ts`, `you-store.ts` | El contrato, quién puede qué, y dónde se guarda |
+| `you-media.ts`, `you-send.ts`, `you-shelf.ts`, `you-disk.ts`, `you-route.ts` | Los archivos: cuáles se aceptan, cómo viajan, dónde quedan y cómo los pide la página |
+| `you-tool.ts` | La herramienta `show` del collie, y la red para una respuesta que se olvidó de mostrar |
+| `you-deck.ts` | El mazo: el orden mientras mirás, y dónde entra lo que llega |
+| `you-screen.tsx` | La pantalla, que junta todo |
+| `you-stage.tsx`, `you-words.tsx`, `you-field.tsx` | La pieza, lo que se dice de ella sobre el vidrio, y la loma |
+| `you-write.tsx`, `you-book.tsx` | Dónde escribís, y las ventanas |
+| `you-gestures.ts`, `you-hold.ts`, `you-voice.ts`, `you-file.ts` | El dedo y las teclas, deshacer, la voz y las direcciones de los archivos |
+
+`npm run test:browser` prueba el recorrido entero; `YOU_BESIDE` dice qué looks poner al lado.

@@ -830,8 +830,8 @@ button.card.card {
 .screen .title.title {
 	display: block;
 	inline-size: 100%;
-	padding-block: 7px;
-	margin-block: -7px;
+	padding-block: 9px;
+	margin-block: -9px;
 	text-align: start;
 }
 

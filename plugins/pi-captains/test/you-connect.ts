@@ -17,8 +17,14 @@ const EDITS: readonly Edit[] = [
 	[
 		"web.tsx",
 		'import { CaptainsSource } from "./source.web.ts";\n',
-		'import { youMessages } from "./you-messages.ts";\n',
+		[
+			'import { entryRenderer } from "@earendil-works/pi-roam/v1/web/transcript";',
+			'import { OwnerSaid } from "./you-contract.ts";',
+			'import { youMessages } from "./you-messages.ts";',
+			'import { OwnerSaidView } from "./you-said.tsx";\n',
+		].join("\n"),
 	],
+	["web.tsx", "	self.contribute(CaptainsSource, SOURCE);\n", "	entryRenderer(self, OwnerSaid, OwnerSaidView);\n"],
 	["web.tsx", "	self.contribute(Translations, [", "...youMessages.translations, "],
 	[
 		"captain-view.tsx",

@@ -4,7 +4,7 @@
 // what they look at.
 
 import { ImageViewer, type ImageViewerItem } from "@earendil-works/elanor-react";
-import { bool, num, type SessionId, sessionOf, uuidv7, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { bool, formatTime, num, type SessionId, sessionOf, uuidv7, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	ChatBubbleIcon,
 	ChevronLeftIcon,
@@ -193,7 +193,7 @@ function Chat({
 		tell({
 			text: t("came", came.piece.title ?? came.piece.text ?? ""),
 			picture: came.piece.files?.[0] === undefined ? undefined : <Picture file={came.piece.files[0]} name="" />,
-			onPress: () => see(came),
+			onPress: () => latest.current.see(came),
 		});
 	});
 	// They come back after a while: it starts over.
@@ -261,7 +261,7 @@ function Chat({
 		setGiven((now) => new Map(now).set(id, choice));
 		const again = () => {
 			forget(id);
-			see(one);
+			latest.current.see(one);
 		};
 		hold({
 			says: t("saying", choice),
@@ -281,7 +281,7 @@ function Chat({
 						const { value } = sent;
 						tell({
 							text: value.kind === "already" ? t("already", value.answer.what) : t("changed"),
-							onPress: () => see(one),
+							onPress: () => latest.current.see(one),
 						});
 					});
 			},
@@ -310,8 +310,9 @@ function Chat({
 			},
 		});
 	};
-	const latest = useRef({ front, given, turnTo });
-	latest.current = { front, given, turnTo };
+	// For what is pressed or comes later than it was drawn.
+	const latest = useRef({ front, given, turnTo, see });
+	latest.current = { front, given, turnTo, see };
 
 	// ── Talking ──
 	const [elsewhere, setElsewhere] = useState(false);
@@ -334,7 +335,7 @@ function Chat({
 			onPress: () => {
 				const about = byId.get(said.piece);
 				if (about === undefined) openBook("talk");
-				else see(about);
+				else latest.current.see(about);
 			},
 		});
 	});
@@ -583,8 +584,7 @@ const asGiven = (what: string) => ({ what, person: "" as never, name: "", at: Da
 const calledOf = ({ short, title }: Piece, otherwise: string) =>
 	short ?? (title !== undefined && title.length <= 24 ? title : otherwise);
 const languageOf = () => document.documentElement.lang || navigator.language;
-const dayOf = (at: number) =>
-	new Date(at).toLocaleDateString(languageOf(), { weekday: "long", day: "numeric", month: "long" });
+const dayOf = (at: number) => formatTime(at, { weekday: "long", day: "numeric", month: "long" });
 
 /** Presses the `nth` of `selector` in `root`, as a finger would; whether there is one. */
 function pressIn(root: HTMLElement | null, selector: string, nth = 0): boolean {
