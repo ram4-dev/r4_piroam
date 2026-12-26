@@ -7,7 +7,7 @@ import { feedIn, isFeed, readFeed } from "./feeds.ts";
 import { keyOf, type Line } from "./lines.ts";
 import { getJson, getText, publicUrl } from "./network.ts";
 import { clean, fromHtml, fromMarkdown, line, start } from "./plain.ts";
-import { now } from "./world.ts";
+import { now, world } from "./world.ts";
 
 export type Somebody = {
 	readonly name: string;
@@ -49,6 +49,8 @@ export type Found = {
 const DAY = 86_400_000;
 const BLUESKY = "https://api.bsky.app/xrpc/";
 const MANY = { account: 15, words: 12, release: 3, model: 3, papers: 15, arxiv: 6, news: 8, blog: 6 };
+/** Some blogs send every post they ever had, whole. */
+const FEED_MAX = 8 * 1024 * 1024;
 const NONE = { replies: -1, reposts: -1, likes: -1 };
 
 type Any = Readonly<Record<string, unknown>>;
@@ -192,13 +194,15 @@ export async function blueskyVideo({ did, cid }: { did: string; cid: string }, s
 // The others
 
 async function github(name: string, via: string, signal?: AbortSignal): Promise<Found[]> {
-	const found = await getJson(`https://api.github.com/repos/${name}/releases?per_page=${MANY.release}`, signal);
+	const found = await getJson(`https://api.github.com/repos/${name}/releases?per_page=20`, signal);
 	const owner = name.split("/")[0]!;
-	return list(found).flatMap((each) => {
+	const out = list(found).filter((each) => each.draft !== true && each.prerelease !== true);
+	return out.slice(0, MANY.release).flatMap((each) => {
 		const url = href(each.html_url);
-		if (url === "" || each.draft === true || each.prerelease === true) return [];
+		if (url === "") return [];
 		const title = line(text(each.name, 200)) || text(each.tag_name, 100);
-		const notes = start(fromMarkdown(text(each.body, 12_000)), 500);
+		const said = fromMarkdown(text(each.body, 12_000));
+		const notes = start(said.startsWith(title) ? said.slice(title.length).trim() : said, 500);
 		return [
 			{
 				...{ key: url, kind: "github" as const, url, via, by: "", lang: "", links: [], pictures: [], counts: NONE },
@@ -275,12 +279,18 @@ async function papers(via: string, signal?: AbortSignal): Promise<Found[]> {
 }
 const authorsOf = (names: readonly string[]): string =>
 	names.length === 0 ? "arXiv" : names.length > 2 ? `${line(names[0]!)} et al.` : names.map(line).join(", ");
-let lastArxiv = 0;
+/** One request at a time, and three seconds between them, of everybody here together: what arXiv asks for. */
+let arxivTurn: Promise<unknown> = Promise.resolve();
+function arxivText(address: string, signal?: AbortSignal): Promise<string> {
+	const mine = arxivTurn.then(async () => {
+		signal?.throwIfAborted();
+		return (await getText(address, signal)).text;
+	});
+	const pause = () => new Promise((done) => setTimeout(done, world().ask === undefined ? 3_100 : 0));
+	arxivTurn = mine.then(pause, pause);
+	return mine;
+}
 async function arxiv(words: string, via: string, signal?: AbortSignal): Promise<Found[]> {
-	const wait = lastArxiv + 3_100 - Date.now();
-	lastArxiv = Math.max(Date.now(), lastArxiv + 3_100);
-	if (wait > 0) await new Promise((done) => setTimeout(done, wait));
-	signal?.throwIfAborted();
 	const asked = words
 		.split(" ")
 		.map((each) => `all:${each.replace(/[^\p{L}\p{N}.-]/gu, "")}`)
@@ -289,7 +299,7 @@ async function arxiv(words: string, via: string, signal?: AbortSignal): Promise<
 		...{ search_query: asked.join(" AND "), sortBy: "submittedDate", sortOrder: "descending" },
 		max_results: String(MANY.arxiv),
 	});
-	const { text: xml } = await getText(`https://export.arxiv.org/api/query?${query}`, signal);
+	const xml = await arxivText(`https://export.arxiv.org/api/query?${query}`, signal);
 	return (xml.match(/<entry>[\s\S]*?<\/entry>/g) ?? []).flatMap((block) => {
 		const of = (name: string) => fromHtml(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`).exec(block)?.[1] ?? "");
 		const id = /arxiv\.org\/abs\/(\d{4}\.\d{4,6}(v\d+)?)/.exec(of("id"))?.[1];
@@ -323,12 +333,14 @@ async function news(words: string, via: string, signal?: AbortSignal): Promise<F
 		];
 	});
 }
+/** What some blogs add to every post of their feed. */
+const withoutFooter = (said: string) => said.replace(/\s*The post [^\n]{1,300} appeared first on [^\n]{1,120}$/, "");
 async function blog(address: string, via: string, signal?: AbortSignal): Promise<Found[]> {
-	let { text: read, url } = await getText(address, signal);
+	let { text: read, url } = await getText(address, signal, FEED_MAX);
 	if (!isFeed(read)) {
 		const at = feedIn(read);
 		if (at === undefined) throw new Error("feed: no feed there");
-		({ text: read, url } = await getText(new URL(at, url).href, signal));
+		({ text: read, url } = await getText(new URL(at, url).href, signal, FEED_MAX));
 	}
 	const { title, entries } = readFeed(read, MANY.blog);
 	const home = siteOf(entries[0]?.url ?? "") || siteOf(url.href);
@@ -338,7 +350,7 @@ async function blog(address: string, via: string, signal?: AbortSignal): Promise
 		.flatMap((each) => {
 			const link = publicUrl(each.url, url.href)?.href;
 			if (link === undefined) return [];
-			const more = each.text === "" || each.text.startsWith(each.title) ? "" : start(each.text, 380);
+			const more = each.text === "" || each.text.startsWith(each.title) ? "" : start(withoutFooter(each.text), 380);
 			return [
 				{
 					...{

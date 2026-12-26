@@ -9,6 +9,15 @@
 	src: url("./assets/libre-franklin-latin-wght.woff2") format("woff2");
 }
 
+/* It fills the main area, up to the window's title row, as a session does. */
+[data-coding-hosted]:has([data-feed-board]) {
+	--hosted-gutter: 0px;
+
+	margin: calc(-1 * var(--semantic-dimension-space-padding-x-large));
+	margin-block-start: calc(-1 * (var(--semantic-dimension-space-padding-x-large) + var(--title-row-block-size, 0px)));
+	padding: 0;
+}
+
 .feed {
 	--bg: light-dark(#fff, #000);
 	--tx: light-dark(#0f1419, #e7e9ea);
@@ -152,6 +161,8 @@
 }
 
 .head {
+	display: flex;
+	align-items: center;
 	position: absolute;
 	z-index: 4;
 	inset: 0 0 auto;
@@ -161,21 +172,10 @@
 	will-change: transform;
 }
 
-.bar {
+.feed .dogs {
 	display: grid;
-	grid-template-columns: 1fr auto 1fr;
-	align-items: center;
-	block-size: 48px;
-	padding-inline: 12px;
-}
-
-.bar strong {
-	font-size: 17px;
-	font-weight: 800;
-}
-
-.dogs {
-	display: grid;
+	flex: none;
+	margin-inline-start: 12px;
 	place-items: center;
 	inline-size: 36px;
 	block-size: 36px;
@@ -185,6 +185,8 @@
 
 .tabs {
 	display: flex;
+	flex: 1;
+	min-inline-size: 0;
 	overflow-x: auto;
 	scrollbar-width: none;
 }
@@ -241,7 +243,7 @@
 	flex: 0 0 100%;
 	inline-size: 100%;
 	block-size: 100%;
-	padding-block: 93px 110px;
+	padding-block: 45px 110px;
 	overflow: hidden auto;
 	overscroll-behavior-y: contain;
 	scroll-snap-align: start;
@@ -862,7 +864,7 @@ article.post[data-feed-post] {
 .pill {
 	position: absolute;
 	z-index: 3;
-	inset-block-start: 105px;
+	inset-block-start: 57px;
 	inset-inline-start: 50%;
 	display: flex;
 	align-items: center;
@@ -936,7 +938,7 @@ article.post[data-feed-post] {
 	align-items: center;
 	gap: 16px;
 	block-size: 53px;
-	padding-inline: 12px;
+	padding-inline: max(12px, var(--room-start, 0px)) max(12px, var(--room-end, 0px));
 	background: var(--glass);
 	backdrop-filter: blur(12px);
 }
@@ -1358,6 +1360,7 @@ article.post[data-feed-post] {
 }
 
 .places button {
+	border-radius: 12px;
 	flex: 0 0 76px;
 	overflow: hidden;
 	font-size: 13px;
@@ -1684,8 +1687,13 @@ article.post[data-feed-post] {
 
 .keep {
 	position: sticky;
-	inset-block-end: -150px;
+	inset-block-end: -80px;
 	display: flex;
+	margin-inline: calc(-1 * var(--gutter));
+	padding: 10px var(--gutter);
+	border-block-start: 1px solid var(--line);
+	background: var(--glass);
+	backdrop-filter: blur(12px);
 	align-items: center;
 	gap: 12px;
 }
@@ -1816,13 +1824,13 @@ article.post[data-feed-post] {
 }
 
 @container feed (inline-size >= 700px) {
+	.tabs {
+		padding-inline: var(--room-start, 0px) var(--room-end, 0px);
+	}
+
 	.column {
 		border: solid var(--line);
 		border-width: 0 1px;
-	}
-
-	.bar {
-		display: none;
 	}
 
 	.tabs button {
@@ -1841,7 +1849,7 @@ article.post[data-feed-post] {
 	}
 
 	.keep {
-		inset-block-end: -60px;
+		inset-block-end: -80px;
 	}
 
 	.pill {
@@ -1858,7 +1866,7 @@ article.post[data-feed-post] {
 		align-items: center;
 		inline-size: 76px;
 		block-size: 100%;
-		padding: 8px 8px 12px;
+		padding: max(8px, var(--title-row-block-size, 0px)) 8px 12px;
 		overflow: auto;
 		scrollbar-width: none;
 	}
@@ -1920,7 +1928,7 @@ article.post[data-feed-post] {
 		inline-size: 350px;
 		block-size: 100%;
 		margin-inline-start: 30px;
-		padding-block-end: 40px;
+		padding-block: var(--title-row-block-size, 0px) 40px;
 		overflow: auto;
 		scrollbar-width: none;
 	}

@@ -84,7 +84,7 @@ export async function get(address: string, limits: Limits, signal?: AbortSignal)
 	throw new Error("feed: sent around too long");
 }
 export async function getJson(address: string, signal?: AbortSignal): Promise<unknown> {
-	const limits = { max: 3 * 1024 * 1024, timeout: 12_000, accept: "application/json" };
+	const limits = { max: 8 * 1024 * 1024, timeout: 12_000, accept: "application/json" };
 	return JSON.parse((await get(address, limits, signal)).body.toString("utf8"));
 }
 export async function getText(address: string, signal?: AbortSignal, max = 2 * 1024 * 1024) {

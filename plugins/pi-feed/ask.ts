@@ -66,36 +66,34 @@ Answer: ["…"]`,
 });
 
 /**
- * The list in an answer: a model asked for JSON alone may still fence it, talk around it, wrap it in an object, or be
- * cut short, and then what came whole is kept.
+ * The list in an answer: a model asked for JSON alone may still fence it, talk around it, wrap it in an object, write an
+ * object a line, or be cut short, and then what came whole is kept.
  */
 export function listIn(answer: string): unknown[] {
 	const text = answer.replace(/^[\s\S]*?```(?:json)?\s*\n([\s\S]*?)\n?```[\s\S]*$/i, "$1");
-	for (let at = text.search(/[[{]/); at >= 0; ) {
+	const all: unknown[] = [];
+	let at = text.search(/[[{]/);
+	for (let broken = 0; at >= 0 && broken < 200; ) {
 		const end = endOf(text, at);
-		try {
-			const value: unknown = JSON.parse(text.slice(at, end ?? undefined));
-			if (Array.isArray(value)) return value;
-			const inside = Object.values(value as object).find(Array.isArray);
-			if (inside !== undefined) return inside;
-		} catch {
-			// Cut short, or not JSON: what is whole inside it, one by one.
-			const found: unknown[] = [];
-			for (let from = text.indexOf("{", at + 1); from >= 0; ) {
-				const to = endOf(text, from);
-				if (to === undefined) break;
-				try {
-					found.push(JSON.parse(text.slice(from, to)));
-				} catch {}
-				from = text.indexOf("{", to);
-			}
-			if (found.length > 0) return found;
-		}
-		const next = text.slice(end ?? text.length).search(/[[{]/);
-		if (end === undefined || next < 0) break;
-		at = end + next;
+		const value = end === undefined ? undefined : parsed(text.slice(at, end));
+		if (Array.isArray(value)) return value;
+		if (value !== undefined) all.push(value);
+		else broken += 1;
+		// Cut short, or not JSON: what is whole inside it, one by one.
+		const from = value === undefined ? at + 1 : end!;
+		const next = text.slice(from).search(value === undefined ? /\{/ : /[[{]/);
+		at = next < 0 ? -1 : from + next;
 	}
-	return [];
+	const [only] = all;
+	if (all.length !== 1 || field(only, "id") !== undefined) return all;
+	return Object.values(only as object).find(Array.isArray) ?? all;
+}
+function parsed(text: string): unknown {
+	try {
+		return JSON.parse(text);
+	} catch {
+		return undefined;
+	}
 }
 function endOf(text: string, from: number): number | undefined {
 	let [depth, quoted] = [0, false];

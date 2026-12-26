@@ -3,6 +3,7 @@
 
 import { type ThingViewProps, useMessages } from "@earendil-works/pi-roam/v1/web";
 import {
+	type CSSProperties,
 	type ReactNode,
 	type UIEvent,
 	useCallback,
@@ -36,6 +37,8 @@ import { SettingsPage } from "./settings.tsx";
 import { type Feed, FeedProvider, type Overlay, useFeed, useList, usePosts } from "./use-feed.ts";
 
 const WIDE = 700;
+/** How tall the tabs are on a phone: how far they go away. */
+const HEAD = 46;
 type Props = ThingViewProps<typeof DeskKind, readonly ["mine"], FeedRoute>;
 
 export function Board({ held, workspace, route }: Props) {
@@ -177,8 +180,13 @@ export function Board({ held, workspace, route }: Props) {
 						</button>
 					</nav>
 				) : null}
-				<main className={styles.column} data-over={page === null ? undefined : ""}>
-					<Timeline bar={bar} desk={mine} go={go} onAnswered={say} room={room} wide={wide} />
+				<main
+					className={styles.column}
+					data-over={page === null ? undefined : ""}
+					ref={bar}
+					style={{ "--room-start": `${room.start}px`, "--room-end": `${room.end}px` } as CSSProperties}
+				>
+					<Timeline desk={mine} go={go} onAnswered={say} wide={wide} />
 					{page}
 					{wide ? null : (
 						<>
@@ -218,12 +226,10 @@ type TimelineProps = {
 	readonly desk: Props["held"]["data"]["mine"];
 	readonly go: (route: FeedRoute) => void;
 	readonly wide: boolean;
-	readonly bar: (element: HTMLElement | null) => void;
-	readonly room: { readonly start: number; readonly end: number };
 	readonly onAnswered: (text: string) => void;
 };
 /** The tabs, each a page beside the other: a finger goes from one to the next. */
-function Timeline({ desk, go, wide, bar, room, onAnswered }: TimelineProps) {
+function Timeline({ desk, go, wide, onAnswered }: TimelineProps) {
 	const { t } = useMessages(messages);
 	const { call, over } = useFeed();
 	const [projects, setProjects] = useState<readonly string[]>([]);
@@ -284,7 +290,7 @@ function Timeline({ desk, go, wide, bar, room, onAnswered }: TimelineProps) {
 		const by = top - last.current.top;
 		last.current.top = top;
 		if (wide) return;
-		const hidden = top < 4 ? 0 : Math.min(48, Math.max(0, last.current.hidden + by));
+		const hidden = top < 4 ? 0 : Math.min(HEAD, Math.max(0, last.current.hidden + by));
 		const was = pager.current?.parentElement?.hasAttribute("data-away") === true;
 		bars(hidden, Math.abs(by) > 3 ? by > 0 && top > 60 : was);
 	};
@@ -307,14 +313,7 @@ function Timeline({ desk, go, wide, bar, room, onAnswered }: TimelineProps) {
 	return (
 		<>
 			<div className={styles.head} ref={head}>
-				<div
-					className={styles.bar}
-					ref={bar}
-					style={{
-						paddingInlineStart: `${Math.max(12, room.start)}px`,
-						paddingInlineEnd: `${Math.max(12, room.end)}px`,
-					}}
-				>
+				{wide ? null : (
 					<button
 						aria-label={t("menu")}
 						className={styles.dogs}
@@ -324,8 +323,7 @@ function Timeline({ desk, go, wide, bar, room, onAnswered }: TimelineProps) {
 					>
 						<DogIcon />
 					</button>
-					<strong>{t("feed")}</strong>
-				</div>
+				)}
 				<div className={styles.tabs} ref={tabsRef} role="tablist">
 					{tabs.map(({ text }, at) => (
 						<button

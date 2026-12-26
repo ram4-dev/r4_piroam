@@ -18,7 +18,7 @@ for (const [size, scheme] of [
 	["desktop", "light"],
 	["phone", "dark"],
 ] as const)
-	it(`is used on a ${size}`, { skip: BROWSER_SKIP, timeout: 230_000 }, async () => {
+	it(`is used on a ${size}`, { skip: BROWSER_SKIP, timeout: 160_000 }, async () => {
 		const out = outside();
 		const phone = size === "phone";
 		const leo = { handle: "leo.bsky.social" };
@@ -51,6 +51,15 @@ for (const [size, scheme] of [
 			await has(selector);
 			await browser.evaluate(`${q(selector)}.scrollIntoView({ block: "nearest" })`);
 			await browser.click(selector);
+		};
+		const key = async (name: string, code: number) => {
+			const about = { key: name, code: name, windowsVirtualKeyCode: code };
+			await browser.call("Input.dispatchKeyEvent", {
+				type: "keyDown",
+				...about,
+				...(code === 13 ? { text: "\r" } : {}),
+			});
+			await browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...about });
 		};
 		const shot = async (name: string) => {
 			if (SHOTS === undefined) return;
@@ -155,7 +164,7 @@ for (const [size, scheme] of [
 			await browser.evaluate(`${q("[data-feed-picture]")}.click()`);
 			await has("[data-feed-modal] [data-feed-close]");
 			await shot("5-picture");
-			await browser.press("Escape");
+			await key("Escape", 27);
 			await browser.wait(`${q("[data-feed-modal]")} === null`);
 
 			// Sent to an agent.
@@ -164,7 +173,7 @@ for (const [size, scheme] of [
 			await shot("6-send");
 			await press("[data-feed-send]");
 			await has("[data-feed-session]");
-			await browser.press("Escape");
+			await key("Escape", 27);
 			await browser.wait(`${q("[data-feed-modal]")} === null`);
 
 			// New ones wait to be asked for.
@@ -186,7 +195,7 @@ for (const [size, scheme] of [
 			await browser.wait(`${q('[data-feed-sheet="Karaoke"] [data-feed-post]')} !== null`);
 			await press("[data-feed-go=search]");
 			await write("[data-feed-page] [data-feed-search]", "webrtc");
-			await browser.press("Enter");
+			await key("Enter", 13);
 			await browser.wait(`document.querySelectorAll("[data-feed-page] [data-feed-post]").length === 1`);
 			await shot("7-search");
 			await press("[data-feed-go=sent]");

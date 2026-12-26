@@ -120,7 +120,15 @@ it("believes of a model's answer only what can be", () => {
 	assert.deepEqual(listIn('```json\n[{"id":1}]\n```'), [{ id: 1 }]);
 	assert.deepEqual(listIn('Acá va: {"posts":[{"id":1}]} listo'), [{ id: 1 }]);
 	assert.deepEqual(listIn('[{"id":1},{"id":2,"text":"a ] } b"},{"id":3,"te'), [{ id: 1 }, { id: 2, text: "a ] } b" }]);
+	assert.deepEqual(listIn('{"id":1,"replies":[]}\n{"id":2,"replies":["a"]}'), [
+		{ id: 1, replies: [] },
+		{ id: 2, replies: ["a"] },
+	]);
+	assert.deepEqual(listIn('{"id":7,"replies":[]}'), [{ id: 7, replies: [] }]);
 	assert.deepEqual(listIn("nada"), []);
+	const bad = performance.now();
+	listIn("{[".repeat(20_000));
+	assert.ok(performance.now() - bad < 5_000);
 	const projects = [{ name: "Karaoke", about: "" }];
 	assert.deepEqual(
 		chosen(
