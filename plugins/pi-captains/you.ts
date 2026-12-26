@@ -15,12 +15,15 @@ import {
 	type PiRoamPrincipal,
 } from "@earendil-works/pi-roam/v1";
 import { callerOfPrincipal, givesTo, ThingCleanups, ThingRecords } from "@earendil-works/pi-roam/v1/server";
+import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { type LogbookId, LogbookKind } from "./contract.ts";
 import { Books } from "./logbook.ts";
 import { captainsPlugin } from "./plugin.ts";
 import { You, YouStore } from "./you-contract.ts";
-import { inOrder, readPiece } from "./you-pieces.ts";
+import { MOST_KEPT } from "./you-media.ts";
+import { inOrder, readPiece, refusal } from "./you-pieces.ts";
 import { mayWrite } from "./you-post.ts";
+import { filePath, serveYouRoute } from "./you-route.ts";
 import { LIVE, MOST_PIECES, recordOf, serveYouStore } from "./you-store.ts";
 
 const READS = allow({});
@@ -35,9 +38,10 @@ const admitReader: Admit<typeof You, PiRoamPrincipal> = ({ workspace, thing }, p
 
 export function serveYou(host: FacetHost<PiRoamPrincipal>): void {
 	serveYouStore(host);
+	serveYouRoute(host);
 	host.serve(
 		You,
-		({ thing: logbook }, principal, _admitted, self) => {
+		({ workspace, thing: logbook }, principal, _admitted, self) => {
 			const store = self.get(YouStore, {});
 			const book = Books.at(self, logbook);
 			const checkCollie = () => {
@@ -65,15 +69,33 @@ export function serveYou(host: FacetHost<PiRoamPrincipal>): void {
 				talk: self.derive([talk], ([{ rows }]) => rows),
 				pastPieces: (past, ctx) => store.pastPieces({ logbook, past }, ctx),
 				pastTalk: (past, ctx) => store.pastTalk({ logbook, past }, ctx),
-				show: async ({ piece: given }, ctx) => {
+				address: async ({ kept }, ctx) => {
+					// The calling sign-in: this object serves every one of the person's.
+					const person = ctx.principal;
+					if (person?.kind !== "person" || person.signIn === undefined)
+						throw forbidden("collies: a file is shown to a person who is signed in");
+					if ((await store.file({ logbook, kept }, ctx)) === null)
+						throw invalid("args", "collies: that file is not here any more");
+					const path = filePath(workspace, logbook, kept);
+					return (await ctx.get(SignIns, {})).urlToken({ signIn: person.signIn, path, lasts: "day" }, ctx);
+				},
+				show: async ({ piece: given, kept = [] }, ctx) => {
 					checkCollie();
 					const read = readPiece(given);
-					if ("wrong" in read)
-						throw invalid("args", `Not shown. Fix this and call again:\n${read.wrong.join("\n")}`);
-					const { piece, about } = read;
+					if ("wrong" in read) throw invalid("args", refusal(read.wrong));
+					const { about } = read;
+					// Whatever the model gave as `kept` is not in what was read.
+					const files = read.piece.files?.map((file, at) =>
+						kept[at] === undefined ? file : { ...file, kept: kept[at] },
+					);
+					const piece = files === undefined ? read.piece : { ...read.piece, files };
 					if (about === undefined) return store.show({ logbook, piece }, ctx);
 					await store.reply({ logbook, about, piece }, ctx);
 					return { answer: null };
+				},
+				upload: async (part, ctx) => {
+					checkCollie();
+					return store.upload({ logbook, ...part, most: MOST_KEPT }, ctx);
 				},
 				drop: async ({ id }, ctx) => {
 					checkCollie();

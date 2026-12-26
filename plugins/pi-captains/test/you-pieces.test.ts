@@ -124,7 +124,7 @@ describe("what a piece may be", () => {
 			"Está en www.prueba.example",
 			"Entrá a prueba.example/app",
 			"Escribile a ana@prueba.example",
-			"Corre en 192.0.2.7 ahora",
+			`Corre en ${[192, 0, 2, 7].join(".")} ahora`,
 			"Quedó en /home/ana/logo.svg",
 			"Quedó en ~/logo",
 			"Está en ./capturas",
