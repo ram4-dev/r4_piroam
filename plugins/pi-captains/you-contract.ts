@@ -5,6 +5,7 @@
 import {
 	arr,
 	bool,
+	bytes,
 	EpochMs,
 	int,
 	lit,
@@ -27,6 +28,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { LogbookId } from "./contract.ts";
 import { captainsPlugin } from "./plugin.ts";
+import { PART_BYTES } from "./you-media.ts";
 import { KINDS, STAGES } from "./you-pieces.ts";
 
 /** A piece as `readPiece` leaves it: its bounds, and what each kind has, are checked there. */
@@ -42,8 +44,11 @@ export const Piece = obj({
 	session: opt(str()),
 	report: opt(str()),
 	stage: opt(oneOf(...STAGES)),
-	/** On the collie's machine. */
-	files: opt(arr(obj({ path: str(), label: opt(str()) }))),
+	/**
+	 * `path`: on the collie's machine. `kept`: this server's copy, by which `You.address` tells where to see it; put by
+	 * the server alone, and none once it had to make room.
+	 */
+	files: opt(arr(obj({ path: str(), label: opt(str()), kept: opt(str()) }))),
 	actions: opt(arr(str())),
 	/** The one the collie recommends, from 1. */
 	pick: opt(int()),
@@ -117,6 +122,17 @@ const LATER = { id: PieceKey, later: bool() };
 const SEEN = { id: PieceKey, rev: str() };
 const ANSWER = { id: PieceKey, rev: str(), choice: str({ min: 1, max: 100 }), requestId: RequestId };
 const SAY = { id: opt(PieceKey), text: SaidText, requestId: RequestId };
+/** One part of a file; `upload`: the sender's name for it, `at`: where in the file the part goes. */
+const UPLOAD = {
+	upload: str({ min: 1, max: 100 }),
+	as: oneOf("image", "video"),
+	size: int({ min: 0 }),
+	at: int({ min: 0 }),
+	bytes: bytes({ max: PART_BYTES }),
+};
+/** `again`: it is to be sent from its start, as the server was not there for the parts before. */
+export const Uploaded = union([obj({ kind: oneOf("more", "again") }), obj({ kind: lit("kept"), kept: str() })]);
+const Kept = str({ min: 1, max: 100 });
 const SETTLE = { said: arr(str(), { max: 100 }), text: str({ max: SAID_MAX }) };
 
 /** The chat of logbook `thing`, as seen at `workspace`. */
@@ -134,8 +150,14 @@ export const You = captainsPlugin.remote("you", {
 	methods: {
 		pastPieces: method(Past, PastPieces),
 		pastTalk: method(Past, PastTalk),
-		/** The collie's own; refused for anyone else, its flock too. `piece`: as its model gave it (`readPiece`). */
-		show: method(obj({ piece: unknown() }), Shown),
+		/** Where to see a piece's file, for an `img` or a `video` of this page: signed for this caller, for a day. */
+		address: method(obj({ kept: Kept }), obj({ url: str() })),
+		/**
+		 * The collie's own; refused for anyone else, its flock too. `piece`: as its model gave it (`readPiece`); `kept`:
+		 * its files as `upload` kept them, in their order.
+		 */
+		show: method(obj({ piece: unknown(), kept: opt(arr(Kept, { max: 10 })) }), Shown),
+		upload: method(obj(UPLOAD), Uploaded),
 		drop: method(obj({ id: PieceKey })),
 		/** Its run ended with `text` after it was told these: those it showed no answer to get that. */
 		settle: method(obj(SETTLE)),
@@ -171,6 +193,12 @@ export const YouStore = captainsPlugin.local("you-store", {
 		seen: method(obj({ ...BOOK, ...SEEN })),
 		/** The logbook is gone for good. */
 		forget: method(obj(BOOK)),
+		/** `most`: all this collie may keep, in bytes. */
+		upload: method(obj({ ...BOOK, ...UPLOAD, most: int() }), Uploaded),
+		/** A file a piece of it shows, and what it is; `null`: none does. */
+		file: method(obj({ ...BOOK, kept: str() }), union([obj({ path: str(), type: str() }), nul()])),
+		/** Lets go of what nobody shows. */
+		tidy: method(),
 	},
 });
 

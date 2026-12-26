@@ -10,7 +10,6 @@ import {
 	described,
 	type FacetHost,
 	int,
-	isChordError,
 	num,
 	obj,
 	opt,
@@ -34,7 +33,8 @@ import { CaptainToolSets } from "./contract.worker.ts";
 import { plainStart } from "./plain.ts";
 import { captainsPlugin } from "./plugin.ts";
 import { OwnerSaid, SAID_MAX, type SaidData, You } from "./you-contract.ts";
-import { KINDS, STAGES } from "./you-pieces.ts";
+import { KINDS, readPiece, refusal, STAGES } from "./you-pieces.ts";
+import { sendFiles, trying } from "./you-send.ts";
 
 /** The rule and the tool in one text: it is sent with every request, so each word of it is paid for each time. */
 export const DESCRIPTION = `Puts one piece in your owner's chat ("You"), the only thing they see. Your plain text, the flock's reports and your steps stay in the flock's chat.
@@ -44,7 +44,7 @@ Prefer a picture, a video or a number to words. Titles of up to 6 words, text of
 
 type Held = Pick<HeldThing<typeof LogbookKind>, "thing" | "workspace">;
 
-/** Loose on purpose: the server says in words what doesn't fit (`readPiece`). `own`: the logbook of this collie. */
+/** Loose on purpose: what doesn't fit is said back in words (`readPiece`). `own`: the logbook of this collie. */
 export const showTool = (own: () => Held | undefined) =>
 	defineTool({
 		name: "show",
@@ -78,20 +78,18 @@ export const showTool = (own: () => Held | undefined) =>
 		}),
 		// The same piece again changes nothing.
 		replay: "safe",
-		execute: async (piece, _api, context) => {
+		execute: async (piece, api, context) => {
 			const held = own();
 			if (held === undefined) throw new Error("collies: your logbook can't be reached now; try again");
-			const { answer } = await chord(
-				async (ctx) => (await ctx.get(You, { workspace: held.workspace, thing: held.thing })).show({ piece }, ctx),
-				context,
-			);
+			const read = readPiece(piece);
+			if ("wrong" in read) throw new Error(refusal(read.wrong));
+			const chat = { workspace: held.workspace, thing: held.thing };
+			const kept = await sendFiles(chat, read.piece, api.env, context);
+			const { answer } = await chord(async (ctx) => (await ctx.get(You, chat)).show({ piece, kept }, ctx), context);
 			const text = answer === null ? "Shown." : `Shown. They answered it already: "${answer.what}".`;
 			return { output: [{ type: "text", text }] };
 		},
 	});
-
-/** The waits before each further try: a server restarting is back within them. */
-const RETRY_MS = [1_000, 5_000, 20_000, 60_000];
 
 type AfterRun = NonNullable<Parameters<typeof hook<typeof GenerationTask>>[1]["afterRun"]>;
 type Api = Parameters<AfterRun>[1];
@@ -128,23 +126,15 @@ const netHook = (own: () => Held | undefined) =>
 			// They read words, not Markdown.
 			const text = plainStart(words, SAID_MAX - 1);
 			if (text === "") return undefined;
-			for (let attempt = 0; ; attempt++)
-				try {
-					await chord(
-						async (ctx) =>
-							(await ctx.get(You, { workspace: held.workspace, thing: held.thing })).settle({ said, text }, ctx),
-						context,
-					);
-					return undefined;
-				} catch (error) {
-					context.abortSignal?.throwIfAborted();
-					const wait = RETRY_MS[attempt];
-					if (wait === undefined || isChordError(error, "forbidden")) {
-						reportError("collies: a collie's last words did not reach its owner's chat", error, context);
-						return undefined;
-					}
-					await new Promise((resolve) => setTimeout(resolve, wait));
-				}
+			const settle = () =>
+				chord(async (ctx) => {
+					await (await ctx.get(You, { workspace: held.workspace, thing: held.thing })).settle({ said, text }, ctx);
+				}, context);
+			await trying(settle, context).catch((error: unknown) => {
+				context.abortSignal?.throwIfAborted();
+				reportError("collies: a collie's last words did not reach its owner's chat", error, context);
+			});
+			return undefined;
 		},
 	});
 

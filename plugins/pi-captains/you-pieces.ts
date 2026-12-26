@@ -241,6 +241,9 @@ export function readPiece(given: unknown): Read {
 	return wrong.length > 0 ? { wrong } : { piece, about };
 }
 
+/** What the model is told of a piece that isn't shown. */
+export const refusal = (wrong: readonly string[]) => `Not shown. Fix this and call again:\n${wrong.join("\n")}`;
+
 function isOpen(address: string): boolean {
 	if (!URL.canParse(address)) return false;
 	const { protocol, username, password } = new URL(address);

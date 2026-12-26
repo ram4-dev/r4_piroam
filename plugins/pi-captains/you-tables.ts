@@ -1,0 +1,73 @@
+// What the server keeps of the owners' chats: their pieces, what was said, and which files the pieces show.
+
+import { bool, EpochMs, eq, int, json, nul, PersonId, query, str, union } from "@earendil-works/pi-roam/v1";
+import { LogbookId } from "./contract.ts";
+import { captainsPlugin } from "./plugin.ts";
+import { Answer, type Exchange, Piece, Reply } from "./you-contract.ts";
+
+export const Pieces = captainsPlugin.table("you-pieces", {
+	version: 1,
+	columns: {
+		logbook: LogbookId,
+		id: str(),
+		rev: str(),
+		/** It asks its owner something and has no answer. */
+		waits: bool(),
+		piece: json(Piece, { version: 1 }),
+		bornAt: EpochMs,
+		changedAt: EpochMs,
+		answer: json(union([Answer, nul()]), { version: 1 }),
+		seen: bool(),
+		later: bool(),
+	},
+	key: ["logbook", "id"],
+	indexes: { by_rev: ["logbook", "rev"], by_waits: ["logbook", "waits", "rev"] },
+});
+
+export const Talk = captainsPlugin.table("you-talk", {
+	version: 1,
+	columns: {
+		logbook: LogbookId,
+		id: str(),
+		how: str<Exchange["how"]>(),
+		piece: str(),
+		title: str(),
+		text: str(),
+		person: PersonId,
+		name: str(),
+		at: EpochMs,
+		/** The page's: the same one again is the same thing said once. */
+		request: str(),
+		sent: bool(),
+		reply: json(union([Reply, nul()]), { version: 1 }),
+	},
+	key: ["logbook", "id"],
+	indexes: { by_request: ["logbook", "person", "request"], by_sent: ["logbook", "person", "sent"] },
+});
+
+/** The files a collie sent, by what is in them (`you-disk.ts`): its own to show, whoever else has the same. */
+export const Files = captainsPlugin.table("you-files", {
+	version: 1,
+	columns: {
+		logbook: LogbookId,
+		kept: str(),
+		type: str(),
+		size: int(),
+		at: EpochMs,
+		/** A piece or an answer has shown it: it goes with the last one that does. */
+		shown: bool(),
+	},
+	key: ["logbook", "kept"],
+	indexes: { by_kept: ["kept"] },
+});
+
+export type Book = { readonly logbook: LogbookId };
+
+export const newestPieces = ({ logbook }: Book) =>
+	query(Pieces)
+		.where((row) => eq(row.logbook, logbook))
+		.orderBy((row) => row.rev, "desc");
+export const newestTalk = ({ logbook }: Book) =>
+	query(Talk)
+		.where((row) => eq(row.logbook, logbook))
+		.orderBy((row) => row.id, "desc");

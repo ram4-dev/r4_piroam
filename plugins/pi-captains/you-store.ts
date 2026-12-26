@@ -1,19 +1,16 @@
 // Every collie's chat with its owner, as the server keeps it. What a person says is written first and then sent by a
 // job that outlives a failure and a restart, in the order they said it. It checks no caller: `you.ts` does.
 
+import { join } from "node:path";
 import {
 	and,
-	bool,
 	type Ctx,
-	EpochMs,
 	epochNow,
 	eq,
 	type FacetHost,
 	invalid,
-	json,
 	lt,
 	matchesWords,
-	nul,
 	obj,
 	PersonId,
 	type PiRoamPrincipal,
@@ -21,17 +18,18 @@ import {
 	reportError,
 	SessionId,
 	sleep,
-	str,
 	type Tx,
-	union,
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, ThingRecords } from "@earendil-works/pi-roam/v1/server";
 import { LogbookId } from "./contract.ts";
 import { captainsPlugin } from "./plugin.ts";
-import { Answer, type Exchange, Piece, type PieceRow, Reply, YouStore } from "./you-contract.ts";
+import { type Exchange, type Piece, type PieceRow, YouStore } from "./you-contract.ts";
+import { diskIn } from "./you-disk.ts";
 import { CHAT, choicesOf, cut, groupOf, isSameMatter, LIMITS, pieceWords, talkWords } from "./you-pieces.ts";
 import { deliver } from "./you-post.ts";
+import { shelfOf } from "./you-shelf.ts";
+import { type Book, Files, newestPieces, newestTalk, Pieces, Talk } from "./you-tables.ts";
 
 /** What each collie keeps. */
 export const MOST_PIECES = 500;
@@ -39,49 +37,10 @@ export const MOST_TALK = 1_000;
 /** What a holder of the chat gets live, besides all that waits. */
 export const LIVE = 50;
 const PAGE = 30;
+const TIDY_MS = 10 * 60_000;
 /** The waits before another try to send: doubled from the first up to the longest, for as long as it takes. */
 const FIRST_MS = 1_000;
 const LONGEST_MS = 60_000;
-
-const Pieces = captainsPlugin.table("you-pieces", {
-	version: 1,
-	columns: {
-		logbook: LogbookId,
-		id: str(),
-		rev: str(),
-		/** It asks its owner something and has no answer. */
-		waits: bool(),
-		piece: json(Piece, { version: 1 }),
-		bornAt: EpochMs,
-		changedAt: EpochMs,
-		answer: json(union([Answer, nul()]), { version: 1 }),
-		seen: bool(),
-		later: bool(),
-	},
-	key: ["logbook", "id"],
-	indexes: { by_rev: ["logbook", "rev"], by_waits: ["logbook", "waits", "rev"] },
-});
-
-const Talk = captainsPlugin.table("you-talk", {
-	version: 1,
-	columns: {
-		logbook: LogbookId,
-		id: str(),
-		how: str<Exchange["how"]>(),
-		piece: str(),
-		title: str(),
-		text: str(),
-		person: PersonId,
-		name: str(),
-		at: EpochMs,
-		/** The page's: the same one again is the same thing said once. */
-		request: str(),
-		sent: bool(),
-		reply: json(union([Reply, nul()]), { version: 1 }),
-	},
-	key: ["logbook", "id"],
-	indexes: { by_request: ["logbook", "person", "request"], by_sent: ["logbook", "person", "sent"] },
-});
 
 /** One person's words to one collie, all that wait, one after another. */
 const Post = captainsPlugin.job("you-post", {
@@ -91,17 +50,8 @@ const Post = captainsPlugin.job("you-post", {
 	persist: { resume: "rerun" },
 });
 
-type Book = { readonly logbook: LogbookId };
+type Root = Ctx<PiRoamPrincipal>;
 type Past = { readonly before?: string | undefined; readonly words?: string | undefined };
-
-const newestPieces = ({ logbook }: Book) =>
-	query(Pieces)
-		.where((row) => eq(row.logbook, logbook))
-		.orderBy((row) => row.rev, "desc");
-const newestTalk = ({ logbook }: Book) =>
-	query(Talk)
-		.where((row) => eq(row.logbook, logbook))
-		.orderBy((row) => row.id, "desc");
 
 const pieceRow = ({ piece, rev, bornAt, changedAt, answer, seen, later }: PieceRow): PieceRow => ({
 	...{ piece, rev, bornAt, changedAt, answer, seen, later },
@@ -148,8 +98,33 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(YouStore, (_params, self) => {
 		const pieces = self.table(Pieces);
 		const talk = self.table(Talk);
+		const files = self.table(Files);
 		const records = self.get(ThingRecords, {});
 		const runtime = self.registry(ServerRuntime);
+		let opened: ReturnType<typeof diskIn> | undefined;
+		// Where, it is told once the server runs.
+		const disk = () => {
+			opened ??= diskIn(join(runtime.value.dataDir, captainsPlugin.name, "you"));
+			return opened;
+		};
+		const shelf = shelfOf({ self, pieces, talk, files, disk });
+		/** One commit, and then from the disk the files it let go of, which `work` adds to `gone`. */
+		const commit = async <T>(work: (tx: Tx, gone: string[]) => Promise<T>, ctx: Root): Promise<T> => {
+			const gone: string[] = [];
+			const answer = await self.tx((tx) => work(tx, gone), ctx);
+			await shelf.clear(gone, ctx);
+			return answer;
+		};
+		// What a cut left goes now, and what is never shown an hour after it came.
+		self.onLive(async (ctx) => {
+			for (;;) {
+				await shelf.tidy(ctx).catch((error: unknown) => {
+					ctx.abortSignal?.throwIfAborted();
+					reportError("collies: the files of the owners' chats could not be tidied", error, ctx);
+				});
+				await sleep(TIDY_MS, ctx);
+			}
+		});
 
 		const nextToSend = async (tx: Tx, { logbook, person }: Book & { person: PersonId }) =>
 			(
@@ -185,18 +160,17 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 			},
 		});
 
-		const forget = ({ logbook }: Book, ctx: Ctx<PiRoamPrincipal>) =>
-			self.tx(async (tx) => {
+		const forget = ({ logbook }: Book, ctx: Root) =>
+			commit(async (tx, gone) => {
+				const its = query(Files).where((row) => eq(row.logbook, logbook));
+				for await (const { kept } of tx.rows(files, its)) gone.push(kept);
+				tx.deleteWhere(files, (row) => eq(row.logbook, logbook));
 				tx.deleteWhere(pieces, (row) => eq(row.logbook, logbook));
 				tx.deleteWhere(talk, (row) => eq(row.logbook, logbook));
 				return null;
 			}, ctx);
 		/** Runs `write`, whose rows then go with the logbook; refused, with nothing left, for one that is gone. */
-		const keptWith = async <T>(
-			logbook: LogbookId,
-			write: () => Promise<T>,
-			ctx: Ctx<PiRoamPrincipal>,
-		): Promise<T> => {
+		const keptWith = async <T>(logbook: LogbookId, write: () => Promise<T>, ctx: Root): Promise<T> => {
 			const record = recordOf(logbook);
 			const gone = () => invalid("args", "collies: this collie is gone");
 			if (!(await records.isBound(record, ctx))) {
@@ -220,12 +194,15 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 			return (await tx.page(talk, same, 1)).items.length > 0;
 		};
 		/** Writes it down and has it sent, both or neither. */
-		const add = async (tx: Tx, { logbook, captain, person, requestId }: Told, said: Said) => {
+		const add = async (tx: Tx, { logbook, captain, person, requestId }: Told, said: Said, gone: string[]) => {
 			const goes = await leaving(tx.rows(talk, newestTalk({ logbook })), MOST_TALK, {
 				done: ({ reply }) => reply !== null,
 				waits: ({ sent }) => !sent,
 			});
-			if (goes !== undefined) tx.delete(talk, { logbook, id: goes.id });
+			if (goes !== undefined) {
+				tx.delete(talk, { logbook, id: goes.id });
+				gone.push(...(await shelf.release(tx, logbook, [goes.reply?.piece], { talk: [goes.id] })));
+			}
 			const written = {
 				...said,
 				logbook,
@@ -275,19 +252,30 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 				keptWith(
 					logbook,
 					() =>
-						self.tx(async (tx) => {
+						commit(async (tx, gone) => {
 							const { id } = piece;
 							const before = await tx.get(pieces, { logbook, id });
 							// Nothing new, so nothing to look at again.
 							if (before !== undefined && JSON.stringify(before.piece) === JSON.stringify(piece))
 								return { answer: before.answer };
-							if (before === undefined) {
-								const goes = await leaving(tx.rows(pieces, newestPieces({ logbook })), MOST_PIECES, {
-									done: ({ seen }) => seen,
-									waits: ({ waits }) => waits,
-								});
-								if (goes !== undefined) tx.delete(pieces, { logbook, id: goes.id });
-							}
+							await shelf.claim(tx, logbook, piece);
+							const goes =
+								before !== undefined
+									? undefined
+									: await leaving(tx.rows(pieces, newestPieces({ logbook })), MOST_PIECES, {
+											done: ({ seen }) => seen,
+											waits: ({ waits }) => waits,
+										});
+							if (goes !== undefined) tx.delete(pieces, { logbook, id: goes.id });
+							const out = [before, goes].flatMap((row) => row ?? []);
+							gone.push(
+								...(await shelf.release(
+									tx,
+									logbook,
+									out.map((row) => row.piece),
+									{ pieces: out.map((row) => row.id), now: piece },
+								)),
+							);
 							const same = before !== undefined && isSameMatter(before.piece, piece);
 							const answer = same ? before.answer : null;
 							const now = epochNow();
@@ -303,10 +291,12 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 					ctx,
 				),
 			reply: ({ logbook, about, piece }, ctx) =>
-				self.tx(async (tx) => {
-					for await (const { id, piece: on, sent } of tx.rows(talk, newestTalk({ logbook }))) {
+				commit(async (tx, gone) => {
+					for await (const { id, piece: on, sent, reply } of tx.rows(talk, newestTalk({ logbook }))) {
 						// What has not reached the collie, it does not answer.
 						if (on !== about || !sent) continue;
+						await shelf.claim(tx, logbook, piece);
+						gone.push(...(await shelf.release(tx, logbook, [reply?.piece], { talk: [id], now: piece })));
 						tx.update(talk, { logbook, id }, { reply: { piece, at: epochNow() } });
 						return null;
 					}
@@ -331,15 +321,17 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 					return null;
 				}, ctx),
 			drop: ({ logbook, id }, ctx) =>
-				self.tx(async (tx) => {
+				commit(async (tx, gone) => {
+					const row = await tx.get(pieces, { logbook, id });
 					tx.delete(pieces, { logbook, id });
+					gone.push(...(await shelf.release(tx, logbook, [row?.piece], { pieces: [id] })));
 					return null;
 				}, ctx),
 			answer: ({ id, rev, choice, person, name, ...told }, ctx) =>
 				keptWith(
 					told.logbook,
 					() =>
-						self.tx(async (tx) => {
+						commit(async (tx, gone) => {
 							const { logbook } = told;
 							if (await wasSaid(tx, { ...told, person })) return { kind: "taken" as const };
 							const row = await pieceIn(tx, { logbook, id });
@@ -356,6 +348,7 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 								tx,
 								{ ...told, person },
 								{ how: "answer", piece: id, title, text: choice, person, name },
+								gone,
 							);
 							return { kind: "taken" as const };
 						}, ctx),
@@ -365,11 +358,16 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 				keptWith(
 					told.logbook,
 					() =>
-						self.tx(async (tx) => {
+						commit(async (tx, gone) => {
 							if (await wasSaid(tx, { ...told, person })) return null;
 							const on = id === undefined ? undefined : (await pieceIn(tx, { logbook: told.logbook, id })).piece;
 							const title = on?.title ?? "";
-							await add(tx, { ...told, person }, { how: "say", piece: id ?? CHAT, title, text, person, name });
+							await add(
+								tx,
+								{ ...told, person },
+								{ how: "say", piece: id ?? CHAT, title, text, person, name },
+								gone,
+							);
 							return null;
 						}, ctx),
 					ctx,
@@ -386,6 +384,16 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 					return null;
 				}, ctx),
 			forget,
+			upload: ({ logbook, ...part }, ctx) => keptWith(logbook, () => shelf.take(logbook, part, ctx), ctx),
+			file: ({ logbook, kept }, ctx) =>
+				self.tx(async (tx) => {
+					const row = await tx.get(files, { logbook, kept });
+					return row?.shown === true ? { path: disk().pathOf(kept), type: row.type } : null;
+				}, ctx),
+			tidy: async (ctx) => {
+				await shelf.tidy(ctx);
+				return null;
+			},
 		};
 	});
 }
