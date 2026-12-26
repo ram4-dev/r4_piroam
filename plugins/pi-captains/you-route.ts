@@ -9,7 +9,7 @@ import {
 	type PiRoamPrincipal,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { fileResponse, Http, type HttpResponse } from "@earendil-works/pi-roam/v1/server";
+import { fileResponse, Http, HttpFailure, type HttpResponse } from "@earendil-works/pi-roam/v1/server";
 import type { LogbookId } from "./contract.ts";
 import { captainsPlugin } from "./plugin.ts";
 import { You, YouStore } from "./you-contract.ts";
@@ -43,14 +43,16 @@ export function serveYouRoute(host: FacetHost<PiRoamPrincipal>): void {
 						try {
 							// Held as them: it is refused to who may not read it now.
 							await ctx.get(You, { workspace, thing });
+							const file = await store.file({ logbook: thing, kept }, ctx);
+							if (file === null) return NONE;
+							const answer = await fileResponse(file.path, { mime: file.type, inline: true, ranges: true });
+							return { ...answer, headers: HEADERS };
 						} catch (error) {
-							if (isChordError(error, "forbidden") || isChordError(error, "invalid")) return NONE;
+							const none = isChordError(error, "forbidden") || isChordError(error, "invalid");
+							// A `HttpFailure`: the file is gone from the disk.
+							if (none || error instanceof HttpFailure) return NONE;
 							throw error;
 						}
-						const file = await store.file({ logbook: thing, kept }, ctx);
-						if (file === null) return NONE;
-						const answer = await fileResponse(file.path, { mime: file.type, inline: true, ranges: true });
-						return { ...answer, headers: HEADERS };
 					},
 				},
 			},
