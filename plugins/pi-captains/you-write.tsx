@@ -36,7 +36,8 @@ export function Write({
 	/** They said it is about something else. */
 	readonly elsewhere: boolean;
 	readonly onElsewhere: (elsewhere: boolean) => void;
-	readonly onSay: (text: string, piece: string | undefined) => void;
+	/** Whether it was taken. */
+	readonly onSay: (text: string, piece: string | undefined) => Promise<boolean>;
 	readonly onWriting: (writing: boolean) => void;
 	readonly field: RefObject<HTMLTextAreaElement | null>;
 }) {
@@ -68,7 +69,8 @@ export function Write({
 		if (said === "") return field.current?.focus();
 		set("");
 		field.current?.blur();
-		onSay(said, on?.id);
+		// Refused, it is theirs again, unless they went on writing.
+		void onSay(said, on?.id).then((taken) => !taken && set((now) => (now === "" ? said : now)));
 	};
 	return (
 		<div

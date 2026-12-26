@@ -318,14 +318,14 @@ function Chat({
 	// ── Talking ──
 	const [elsewhere, setElsewhere] = useState(false);
 	const [writing, setWriting] = useState(false);
-	const say = (text: string, id: string | undefined) => {
+	const say = async (text: string, id: string | undefined) => {
 		setElsewhere(false);
-		void call
-			.overlap((ctx) => you.say({ text, requestId: uuidv7(), ...(id === undefined ? {} : { id }) }, ctx))
-			.then((sent) => {
-				if (sent.kind === "failed") tell({ text: t("notSent", sent.error) });
-				else if (id === undefined) tell({ text: t("sentGeneral"), picture: face });
-			});
+		const sent = await call.overlap((ctx) =>
+			you.say({ text, requestId: uuidv7(), ...(id === undefined ? {} : { id }) }, ctx),
+		);
+		if (sent.kind === "failed") tell({ text: t("notSent", sent.error) });
+		else if (id === undefined) tell({ text: t("sentGeneral"), picture: face });
+		return sent.kind === "done";
 	};
 	const open = !sheet.isOpen("book") && !sheet.isOpen("detail") && !sheet.isOpen("keys");
 	const [heard, unread] = useHeard(book, talk, open ? front : undefined, (said) => {
