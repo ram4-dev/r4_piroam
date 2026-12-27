@@ -239,6 +239,9 @@ export async function dressed({
 		/** The collie's screen: its chat, with its flock and its issues beside it. */
 		collie: async () => {
 			await page.open(`/at/w/${page.home}?app=${CodingApp}`);
+			// It opens on its owner's chat: to the one with its flock.
+			await has(`[data-you-flock], ${FIELD}`);
+			await browser.evaluate(`document.querySelector("[data-you-flock]")?.click()`);
 			await has(FIELD);
 			await has("[data-transcript-answer]");
 		},

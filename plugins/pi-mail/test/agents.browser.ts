@@ -506,6 +506,9 @@ for (const slow of [1, 4])
 				await browser.click(`${NOTE} [data-access-send]`);
 				await browser.wait(`${q(NOTE)} === null`);
 				await page.open(`/at/w/${place}?app=${CodingApp}`);
+				// A collie opens on its owner's chat: to the one with its flock.
+				await browser.wait(`document.querySelector("[data-you-flock], [data-captain-screen] > header") !== null`);
+				await browser.evaluate(`document.querySelector("[data-you-flock]")?.click()`);
 				await browser.wait(`document.body.innerText.includes("Your person read this")`);
 				await quiet("the note, in the captain's chat");
 				await browser.screenshot(join(SHOTS, "es-imagenes-3-captain.png"));
