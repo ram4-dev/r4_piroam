@@ -2,7 +2,7 @@
 // in a panel over it. Pi's own transcript and composers. What is written here goes to an agent and to nobody else: the
 // box that answers a person is another one, its service's own, and looks nothing like this.
 
-import { IconButton, Input, Switch } from "@earendil-works/elanor-react";
+import { Button, IconButton, Input, Switch } from "@earendil-works/elanor-react";
 import { type Context, PI_WORKSPACE, type SessionId, uuidv7, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { AgentConversation, type SendPart } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -323,6 +323,11 @@ function Start({
 					{t("askSecret")}
 				</output>
 			) : null}
+			{who.to === "new" ? null : (
+				<p className={styles.quiet} data-inbox-chat-able="">
+					{t("chatAble", nameOf(who))}
+				</p>
+			)}
 			<div className={styles.line}>
 				<button
 					aria-controls={names}
@@ -425,7 +430,7 @@ function Start({
 
 /** Once somebody has it: a line that says how it goes, and what was said over what it is about. */
 function Talk({
-	errand: { id, session, name, state, reading },
+	errand: { id, session, name, state, reading, locked },
 	errands,
 	open,
 	onOpen,
@@ -441,6 +446,13 @@ function Talk({
 	const links = useLinks();
 	const why = useErrorText();
 	const [error, setError] = useState<string>();
+	/** Asked whether it is to work on the machine: said what it means before. */
+	const [letting, setLetting] = useState(false);
+	const does = (what: Promise<void>) =>
+		void what.then(
+			() => setLetting(false),
+			(failed) => setError(why(failed)),
+		);
 	/** Kept while it is small: what one was writing, and where one was reading, stay. */
 	const [was, setWas] = useState(open);
 	useEffect(() => {
@@ -482,10 +494,38 @@ function Talk({
 							<button
 								className={styles.plain}
 								data-inbox-chat-cut=""
-								onClick={() => void errands.cut(id).catch((failed) => setError(why(failed)))}
+								onClick={() => does(errands.cut(id))}
 								type="button"
 							>
 								{t("chatCut")}
+							</button>
+						</p>
+					)}
+					{!locked ? null : letting ? (
+						<div className={styles.letting} data-inbox-chat-letting="">
+							<p>{t("chatWorkWarns")}</p>
+							<Button
+								data-inbox-chat-work-yes=""
+								density="compact"
+								hierarchy="primary"
+								onClick={() => does(errands.work(id))}
+							>
+								{t("chatWorkYes")}
+							</Button>
+							<Button density="compact" hierarchy="secondary" onClick={() => setLetting(false)}>
+								{t("chatWorkNo")}
+							</Button>
+						</div>
+					) : (
+						<p className={styles.access} data-inbox-chat-locked="">
+							{t("chatLocked")}
+							<button
+								className={styles.plain}
+								data-inbox-chat-work=""
+								onClick={() => setLetting(true)}
+								type="button"
+							>
+								{t("chatWork")}
 							</button>
 						</p>
 					)}

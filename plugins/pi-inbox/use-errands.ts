@@ -17,6 +17,7 @@ export type ErrandsHere = {
 	/** The draft it left, once. */
 	readonly take: (id: string) => Promise<string>;
 	readonly cut: (id: string) => Promise<void>;
+	readonly work: (id: string) => Promise<void>;
 	readonly close: (id: string) => Promise<void>;
 	readonly see: (id: string, seen: boolean) => Promise<void>;
 };
@@ -38,6 +39,9 @@ export function useErrands(): ErrandsHere {
 				plain === undefined ? "" : (await host.root((ctx) => plain.take({ id }, ctx), BACKGROUND_CONTEXT)).text,
 			cut: async (id) => {
 				if (plain !== undefined) await host.root((ctx) => plain.cut({ id }, ctx), BACKGROUND_CONTEXT);
+			},
+			work: async (id) => {
+				if (plain !== undefined) await host.root((ctx) => plain.work({ id }, ctx), BACKGROUND_CONTEXT);
 			},
 			close: async (id) => {
 				if (plain !== undefined) await host.root((ctx) => plain.close({ id }, ctx), BACKGROUND_CONTEXT);

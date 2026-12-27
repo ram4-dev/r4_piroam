@@ -10,6 +10,7 @@ import {
 	deny,
 	type FacetHost,
 	forbidden,
+	idOf,
 	int,
 	invalid,
 	method,
@@ -19,12 +20,15 @@ import {
 	type SessionId,
 	sessionOf,
 	type ThingId,
+	ThingsList,
 	until,
 	Workspace,
 	type WorkspaceId,
 	withAbortSignal,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
+import { MessagesKind } from "@earendil-works/pi-roam/v1/agent-to-agent";
+import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import {
 	callerKey,
 	makeThing,
@@ -42,6 +46,7 @@ import {
 	ErrandPlacers,
 	Errands,
 	Heard,
+	LockKind,
 	PIECE,
 	ReadingKind,
 } from "./errand-contract.ts";
@@ -90,6 +95,12 @@ export function serveErrands(host: FacetHost<PiRoamPrincipal>): void {
 		};
 	});
 	let running: ErrandKeeper | undefined;
+	thingServer(host, LockKind, {
+		implement: ({ self }) => {
+			const here = self.writable(true);
+			return { here: () => self.derive([here], ([value]) => value) };
+		},
+	});
 	host.serve(ItemReaders, { compose: (table) => table.map(({ value }) => value) });
 	thingServer(host, ReadingKind, {
 		implement: ({ thing, caller, self }) => {
@@ -131,7 +142,11 @@ export function serveErrands(host: FacetHost<PiRoamPrincipal>): void {
 					const bytes = await readFile(found.path);
 					own();
 					if (bytes.length > FILE_MAX) throw invalid("args", "inbox: that file is too big");
-					return { data: bytes.toString("base64").slice(from, from + PIECE), size: bytes.length };
+					return {
+						data: bytes.toString("base64").slice(from, from + PIECE),
+						size: bytes.length,
+						locked: errand.locked,
+					};
 				},
 				draft: async ({ text }) => {
 					own();
@@ -172,7 +187,9 @@ export function serveErrands(host: FacetHost<PiRoamPrincipal>): void {
 				const { location: usual } = await nearestDefaults(home, root);
 				const placed = await placers.value?.place({ home, owner: by.person, usual }, at, root);
 				if (typeof placed === "string") throw refused(messages.message("askNoRoom", placed));
-				return { session: placed?.session ?? (await at(undefined)), name: "" };
+				const session = placed?.session ?? (await at(undefined));
+				await lock(session, by, root);
+				return { session, name: "" };
 			};
 			/** The collie's own session: Collies says which; without its word, the one that goes by its place's name. */
 			const collieAt = async (place: WorkspaceId, name: string, root: Root): Promise<SessionId> => {
@@ -268,6 +285,7 @@ export function serveErrands(host: FacetHost<PiRoamPrincipal>): void {
 						const of = { workspace: session as WorkspaceId, name: "Inbox", input: {}, by };
 						return (await makeThing(await root.get(Things, {}), ReadingKind, of, root)).thing as string;
 					}),
+				unlock: (session) => asServer((root) => unlock(session as SessionId, root)),
 				shut: (session, reading) =>
 					asServer(async (root) => {
 						const at = await root.get(Workspace, { workspace: session as WorkspaceId });
@@ -320,6 +338,10 @@ export function serveErrands(host: FacetHost<PiRoamPrincipal>): void {
 					await now().cut(person, id);
 					return null;
 				},
+				work: async ({ id }) => {
+					await now().work(person, id);
+					return null;
+				},
 				close: async ({ id }) => {
 					await now().cut(person, id, true);
 					return null;
@@ -332,4 +354,40 @@ export function serveErrands(host: FacetHost<PiRoamPrincipal>): void {
 		},
 		{ admit: (_params, principal) => (principal.kind === "person" ? PEOPLE : NOBODY), untraced: true },
 	);
+}
+
+const rowsOf = async (place: WorkspaceId, kind: typeof MessagesKind | typeof LockKind, root: Root) => {
+	const { list } = await root.get(ThingsList, { workspace: place, kind: kind.name, from: "" });
+	const watch = await list.watch(root);
+	await watch.stop();
+	return watch.value.rows.map((row) => idOf(kind, row)! as ThingId);
+};
+/**
+ * What it reads was written by somebody else, so it begins with nothing: of what a place gives its sessions, only the
+ * models. And what doesn't come from a place, the lock itself refuses (reading.worker.ts).
+ */
+async function lock(session: SessionId, { person }: By, root: Root): Promise<void> {
+	const place = session as WorkspaceId;
+	await makeThing(
+		await root.get(Things, {}),
+		LockKind,
+		{ workspace: place, name: "Inbox", input: {}, by: { kind: "person", person } },
+		root,
+	);
+	const models = await root.get(SessionModels, { workspace: place, agents: "new" });
+	const within = withAbortSignal(AbortSignal.timeout(HEAR_MS), root);
+	const providers = await until(models.providers!, (all) => all.length > 0, within);
+	const shows = withTicks(await root.get(Workspace, { workspace: place }), "hide");
+	if (shows === undefined) throw new Error("inbox: it can't be locked");
+	await shows.setShowsThings({ shown: false }, root);
+	for (const provider of providers) await shows.hideThing({ thing: provider as string as ThingId, shown: true }, root);
+	for (const thing of await rowsOf(place, MessagesKind, root)) await shows.hideThing({ thing, shown: false }, root);
+}
+async function unlock(session: SessionId, root: Root): Promise<void> {
+	const place = session as WorkspaceId;
+	const at = await root.get(Workspace, { workspace: place });
+	const shows = withTicks(at, "hide");
+	await shows?.setShowsThings({ shown: true }, root);
+	for (const thing of await rowsOf(place, MessagesKind, root)) await shows?.hideThing({ thing, shown: true }, root);
+	for (const thing of await rowsOf(place, LockKind, root)) await withTicks(at, "move")?.removeThing({ thing }, root);
 }

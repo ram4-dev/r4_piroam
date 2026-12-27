@@ -4,7 +4,7 @@ import { it } from "node:test";
 import type { PersonId } from "@earendil-works/pi-roam/v1";
 import type { Asked, Errand } from "../errand-contract.ts";
 import { ErrandKeeper, type Heard, type Parts } from "../errand-keeper.ts";
-import { besidesDraft, draftIn, errandText } from "../errand-text.ts";
+import { errandText } from "../errand-text.ts";
 import { sortedBy, withErrands } from "../sorted.ts";
 import type { SourceAnswer, SourceRow } from "../source.web.ts";
 import { HOSTILE } from "./hostile.ts";
@@ -19,7 +19,7 @@ const asked = (more: Partial<Asked> = {}): Asked => ({
 		who: "Lucía",
 		subject: "Contrato",
 		wants: "Resumilo",
-		draft: false,
+		reads: false,
 	},
 	...{ whom: { to: "new", id: "", name: "" }, given: { text: "¿Lo pudiste ver?" }, ...more },
 });
@@ -43,15 +43,9 @@ it("what somebody else wrote is apart from what the person wants, and can't get 
 	const files = errandText(asked({ given: { text: "x", files: ["contrato.pdf"], link: "https://a.example/1" } }));
 	assert.match(files, /<files-not-sent>contrato\.pdf<\/files-not-sent>/);
 	assert.match(files, /<link>https:\/\/a\.example\/1<\/link>/);
-	assert.match(errandText(asked({ draft: true })), /Don't send it, by any means/);
-	assert.doesNotMatch(errandText(asked()), /<draft>/);
-});
-
-it("a draft is what is between its marks, or all of it", () => {
-	assert.equal(draftIn("Listo.\n<draft>\nHola\n\nVa.\n</draft>\nFijate la fecha."), "Hola\n\nVa.");
-	assert.equal(besidesDraft("Listo.\n<draft>\nHola\n</draft>\nFijate la fecha."), "Listo.\n\n\nFijate la fecha.");
-	assert.deepEqual([draftIn("  Hola "), besidesDraft("Hola")], ["Hola", ""]);
-	assert.equal(draftIn("a <draft>cortado"), "cortado");
+	assert.match(errandText(asked({ reads: true })), /you can read it again/);
+	assert.match(errandText(asked()), /all you get of it/);
+	assert.match(errandText(asked()), /wait for their word/);
 });
 
 function start() {
@@ -59,6 +53,8 @@ function start() {
 	const kept = new Map<string, Errand>();
 	const made: string[] = [];
 	const sent: string[] = [];
+	const shut: string[] = [];
+	const unlocked: string[] = [];
 	const facts = new Map<string, "working" | "idle" | "failed">();
 	const heard = new Map<string, Heard>();
 	const fails: { session?: Error | undefined; send?: Error | undefined } = {};
@@ -84,11 +80,14 @@ function start() {
 		},
 		facts: async (sessions) =>
 			new Map(sessions.flatMap((each) => (facts.has(each) ? [[each, facts.get(each)!]] : []))),
-		hear: async (_session, id) => heard.get(id) ?? { state: "waiting", text: "" },
+		hear: async (_session, id) => heard.get(id) ?? { state: "waiting" },
+		unlock: async (session) => void unlocked.push(session),
+		open: async (_by, session) => `r-${session}`,
+		shut: async (_session, reading) => void shut.push(reading),
 		changed: () => undefined,
 		now: () => time.now,
 	};
-	return { time, kept, made, sent, facts, heard, fails, parts, keeper: new ErrandKeeper(parts) };
+	return { unlocked, shut, time, kept, made, sent, facts, heard, fails, parts, keeper: new ErrandKeeper(parts) };
 }
 const states = (w: ReturnType<typeof start>, by = RAMA) =>
 	w.keeper.view(by.person).errands.map(({ id, state }) => `${id} ${state}`);
@@ -122,7 +121,7 @@ it("it is answered, failed or stopped by what its session says of it, not by its
 	await w.keeper.look();
 	assert.ok(states(w).every((each) => each.endsWith("working")));
 	for (const session of w.made) w.facts.set(session, "idle");
-	w.heard.set("a", { state: "answered", text: "Listo" });
+	w.heard.set("a", { state: "answered" });
 	w.facts.set(w.made[1]!, "failed");
 	w.facts.delete(w.made[2]!);
 	await w.keeper.look();
@@ -135,7 +134,6 @@ it("it is answered, failed or stopped by what its session says of it, not by its
 	w.time.now += 20_000;
 	await w.keeper.look();
 	assert.deepEqual([how().get("b"), how().get("d")], ["failed", "stopped"]);
-	assert.equal(w.keeper.busy, false);
 });
 
 it("asked again of the same, the last one has it; and one seen is forgotten later", async () => {
@@ -147,14 +145,58 @@ it("asked again of the same, the last one has it; and one seen is forgotten late
 		{ source: "mail", whom: { to: "session", id: "puerta", name: "Puerta" } },
 	]);
 	w.facts.set("puerta", "idle");
-	w.heard.set("e2", { state: "answered", text: "Va" });
+	w.heard.set("e2", { state: "answered" });
 	await w.keeper.look();
 	await w.keeper.see(RAMA.person, "e2", true);
+	await w.keeper.cut(RAMA.person, "e2", true);
 	await w.keeper.see(OTRA.person, "e2", false);
 	assert.equal(w.keeper.one(RAMA.person, "e2")!.seen, true);
 	w.time.now += 8 * 86_400_000;
 	await w.keeper.look();
 	assert.deepEqual(states(w), []);
+});
+
+it("it reads what it was given while its person leaves it: not after they stop it, it is over, or its session is gone", async () => {
+	const w = start();
+	for (const id of ["a", "b", "c", "d"]) await w.keeper.give(RAMA, asked({ id, conversation: id, reads: true }));
+	assert.deepEqual(
+		[w.keeper.through("r-s1")?.errand.id, w.keeper.through("r-x"), w.keeper.through("")],
+		["a", undefined, undefined],
+	);
+	await w.keeper.cut(OTRA.person, "a");
+	assert.deepEqual(w.shut, []);
+	await w.keeper.cut(RAMA.person, "a");
+	await w.keeper.cut(RAMA.person, "b", true);
+	w.facts.delete("s3");
+	await w.keeper.look();
+	// Another one has it.
+	await w.keeper.give(RAMA, asked({ id: "e", conversation: "d", reads: true }));
+	assert.deepEqual(
+		[w.shut, ["r-s1", "r-s2", "r-s3", "r-s4"].map((each) => w.keeper.through(each))],
+		[
+			["r-s1", "r-s2", "r-s3", "r-s4"],
+			[undefined, undefined, undefined, undefined],
+		],
+	);
+});
+
+it("told more in its own session it works again; and the draft it leaves is taken once", async () => {
+	const w = start();
+	await w.keeper.give(RAMA, asked({ reads: true }));
+	w.facts.set("s1", "idle");
+	w.heard.set("e1", { state: "answered" });
+	await w.keeper.look();
+	await w.keeper.see(RAMA.person, "e1", true);
+	w.facts.set("s1", "working");
+	await w.keeper.look();
+	assert.deepEqual([states(w), w.keeper.one(RAMA.person, "e1")!.seen], [["e1 working"], false]);
+	await w.keeper.write("r-s1", "Hola");
+	await w.keeper.write("r-other", "No");
+	assert.equal(await w.keeper.take(OTRA.person, "e1"), "");
+	assert.deepEqual(await Promise.all([w.keeper.take(RAMA.person, "e1"), w.keeper.take(RAMA.person, "e1")]), [
+		"Hola",
+		"",
+	]);
 });
 
 const row = (more: Partial<SourceRow> = {}): SourceRow => ({
@@ -167,7 +209,18 @@ const answer = (rows: SourceRow[]): SourceAnswer => ({
 });
 const errand = (more: Partial<Errand> = {}): Errand => ({
 	...{ id: "e1", source: "mail", conversation: "c1", session: "s", name: "Puerta", who: "Lucía", subject: "Contrato" },
-	...{ draft: false, state: "working", at: 200, ended: 0, seen: false, ...more },
+	...{
+		over: false,
+		own: true,
+		locked: false,
+		reading: "",
+		written: "",
+		state: "working",
+		at: 200,
+		ended: 0,
+		seen: false,
+		...more,
+	},
 });
 const over = (rows: SourceRow[], errands: Errand[]) =>
 	sortedBy("mail", answer(rows), withErrands(undefined, errands)!, (said) => said, answer([]));
@@ -185,6 +238,8 @@ it("who has it asks for nothing, comes back when it ends, and what comes later a
 	assert.deepEqual([gone.waits, gone.rows[0]?.who, gone.rows[0]?.reason], [1, "Lucía", "failed Puerta"]);
 	const later = over([row({ at: 250 })], [errand()]);
 	assert.deepEqual([later.waits, later.rows[0]?.note], [1, "working Puerta"]);
-	// Seen, or not given yet: nothing is said of it.
-	assert.equal(withErrands(undefined, [errand({ seen: true }), errand({ state: "starting" })]), undefined);
+	// Seen, it is only said; over, or not given yet, not even that.
+	const seen = over([row()], [errand({ seen: true, state: "answered", ended: 300 })]);
+	assert.deepEqual([seen.waits, seen.rows[0]?.note], [1, "answered Puerta"]);
+	assert.equal(withErrands(undefined, [errand({ over: true }), errand({ state: "starting" })]), undefined);
 });

@@ -41,6 +41,8 @@ export const ERRAND = {
 	own: bool(),
 	/** The thing it reads the item through; `""`: it can't, or no more. */
 	reading: str(),
+	/** It was made for this and may do nothing but read it and leave a draft: its person hasn't let it work. */
+	locked: bool(),
 	/** An answer it wrote for the person to look at and send, until it is in the box they write in. */
 	written: str(),
 };
@@ -73,6 +75,8 @@ export const Errands = inboxPlugin.remote("errands", {
 		take: method(obj({ id: ERRAND.id }), obj({ text: str() })),
 		/** From now on it reads nothing more of it. */
 		cut: method(obj({ id: ERRAND.id })),
+		/** Lets it work as any other session does, on its machine and with its tools. */
+		work: method(obj({ id: ERRAND.id })),
 		/** What it was about is done with: it reads nothing more, and is told no more. */
 		close: method(obj({ id: ERRAND.id })),
 		/** The person saw how it ended, or wants it to ask again. */
@@ -113,7 +117,10 @@ export const ReadingKind = inboxPlugin.thing("reading", {
 	state: { here: bool() },
 	methods: {
 		read: method(obj({}), Page),
-		file: method(obj({ file: str({ max: 1_000 }), from: int({ min: 0 }) }), obj({ data: str(), size: int() })),
+		file: method(
+			obj({ file: str({ max: 1_000 }), from: int({ min: 0 }) }),
+			obj({ data: str(), size: int(), locked: bool() }),
+		),
 		draft: method(obj({ text: str({ min: 1, max: 20_000 }) })),
 	},
 	ticks: {
@@ -125,6 +132,15 @@ export const ReadingKind = inboxPlugin.thing("reading", {
 			atLeast: viewer,
 		},
 	},
+	input: obj({}),
+});
+
+/** In a session made for an errand, until its person lets it work: every tool but `ReadingKind`'s is refused. */
+export const LockKind = inboxPlugin.thing("lock", {
+	version: 1,
+	state: { here: bool() },
+	methods: {},
+	ticks: { look: { label: messages.message("tickRead"), for: "all", gives: ["here"], atLeast: viewer } },
 	input: obj({}),
 });
 

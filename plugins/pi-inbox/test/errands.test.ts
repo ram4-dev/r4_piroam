@@ -25,7 +25,7 @@ import { HOSTILE } from "./hostile.ts";
 const at = (name: string) => fileURLToPath(new URL(`../../${name}/`, import.meta.url));
 type Person = Extract<PiRoamPrincipal, { kind: "person" }>;
 
-async function start(beside: string[] = [], says = "Leído.\n<draft>Hola, lo miro hoy.</draft>") {
+async function start(beside: string[] = [], says = "Leído.") {
 	const ai = await deepseek(() => says, String);
 	const server = await testServer({ plugins: [at("pi-inbox"), ...beside.map(at)], idleMs: 5_000 }, context);
 	const me = await owner(server, context);
@@ -51,12 +51,9 @@ async function start(beside: string[] = [], says = "Leído.\n<draft>Hola, lo mir
 	type Held = {
 		mine: { value: { errands: { id: string; state: string; session: string; name: string }[] } };
 		give: (asked: Asked, ctx: object) => Promise<{ session: string; name: string }>;
-		answer: (of: { id: string }, ctx: object) => Promise<{ text: string }>;
 	};
 	const give = (asked: Asked, who: Person = me) => errands(who, (held: Held, ctx: object) => held.give(asked, ctx));
 	const mine = (who: Person = me) => errands(who, async (held: Held) => held.mine.value.errands);
-	const answer = (id: string, who: Person = me) =>
-		errands(who, async (held: Held, ctx: object) => (await held.answer({ id }, ctx)).text);
 	const ends = async (id: string, state: string) => {
 		for (const end = Date.now() + 40_000; Date.now() < end; await new Promise((resolve) => setTimeout(resolve, 200)))
 			if ((await mine()).find((each) => each.id === id)?.state === state) return;
@@ -89,7 +86,7 @@ async function start(beside: string[] = [], says = "Leído.\n<draft>Hola, lo mir
 			),
 		);
 	return {
-		...{ ai, server, me, pi, model, give, mine, answer, ends, inside, session, errands, asServer },
+		...{ ai, server, me, pi, model, give, mine, ends, inside, session, errands, asServer },
 		/** What the agent was sent of its person's, newest last. */
 		told: () =>
 			ai.got.map(({ raw }) => {
@@ -111,7 +108,7 @@ const asked = (id: string, more: Partial<Asked> = {}): Asked => ({
 		subject: "Contrato",
 		wants: "Preparame una respuesta",
 	},
-	...{ draft: true, whom: { to: "new", id: "", name: "" }, given: { text: "¿Lo pudiste ver?" }, ...more },
+	...{ reads: false, whom: { to: "new", id: "", name: "" }, given: { text: "¿Lo pudiste ver?" }, ...more },
 });
 
 it("a new session gets what its person wants and the copy, once, and what it says comes back", async () => {
@@ -134,7 +131,6 @@ it("a new session gets what its person wants and the copy, once, and what it say
 			return watch.value.rows.filter(({ presence }) => presence.kind === "present").map((each) => each.workspace);
 		}, context);
 		assert.ok(!seen.includes(one.session as WorkspaceId));
-		assert.match(await p.answer("e1"), /<draft>Hola, lo miro hoy\.<\/draft>/);
 		// After a restart it is as it was.
 		await p.server.restart(context).then(async (server) => {
 			await server.close(context);
@@ -148,7 +144,7 @@ it("whoever writes a message can't pass for its person: it goes as data, whateve
 	const p = await start();
 	try {
 		for (const [n, text] of HOSTILE.entries()) {
-			await p.give(asked(`h${n}`, { given: { text }, wants: "Resumilo", draft: false }));
+			await p.give(asked(`h${n}`, { given: { text }, wants: "Resumilo" }));
 			await p.ends(`h${n}`, "answered");
 			const told = JSON.parse(p.told().at(-1)!) as string | { text?: string }[];
 			const all = typeof told === "string" ? told : told.map((part) => part.text ?? "").join("\n");
@@ -174,7 +170,7 @@ it("only its person gives, sees and reads it: no agent, nobody else, and only to
 		// An agent, also that very one, has no way in.
 		await assert.rejects(p.errands({ kind: "worker", session: door } as never, async () => undefined));
 		const other = await person(p.server, { name: "Otra", in: [p.pi], role: "editor" }, context);
-		assert.deepEqual([await p.mine(other), await p.answer("mine", other)], [[], ""]);
+		assert.deepEqual(await p.mine(other), []);
 		// A session of somebody else's isn't theirs to ask.
 		await assert.rejects(p.give(asked("not", { whom: { to: "session", id: door, name: "Puerta" } }), other));
 		assert.deepEqual(await p.mine(other), []);
@@ -202,9 +198,7 @@ it("a collie gets it in its own session, asked for by its place", async () => {
 			own = (await p.inside(place as WorkspaceId)).find(({ kind }) => kind === SessionWorkspace.name)?.workspace;
 			await new Promise((resolve) => setTimeout(resolve, 100));
 		}
-		const errand = await p.give(
-			asked("collie", { whom: { to: "collie", id: place as string, name: "Web" }, draft: false }),
-		);
+		const errand = await p.give(asked("collie", { whom: { to: "collie", id: place as string, name: "Web" } }));
 		assert.deepEqual([errand.session, errand.name], [own, "Web"]);
 		await p.ends("collie", "answered");
 	} finally {

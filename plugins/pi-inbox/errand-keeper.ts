@@ -30,6 +30,8 @@ export type Parts = {
 	/** Lets that session read what the errand is about, and says through which thing. */
 	readonly open: (by: By, session: string) => Promise<string>;
 	readonly shut: (session: string, reading: string) => Promise<void>;
+	/** Gives a session made for an errand what any other has. */
+	readonly unlock: (session: string) => Promise<void>;
 	readonly hear: (session: string, id: string) => Promise<Heard>;
 	readonly changed: () => void;
 	readonly now?: () => number;
@@ -96,7 +98,7 @@ export class ErrandKeeper {
 		// Made already and not told yet: that one, and not another.
 		let at = before ?? {
 			...{ id, source, conversation, who, subject, seen: false, over: false, ended: 0, at: this.#now() },
-			...{ own: whom.to === "new", reading: "", written: "" },
+			...{ own: whom.to === "new", locked: whom.to === "new", reading: "", written: "" },
 			...{ state: "starting" as const, ...(await this.#parts.session(by, asked)) },
 		};
 		if (before === undefined) await this.#put(person, at);
@@ -141,6 +143,12 @@ export class ErrandKeeper {
 		if (errand === undefined || (errand.reading === "" && (!over || errand.over))) return;
 		await this.#put(person, { ...errand, reading: "", ...(over ? { over, seen: true } : {}) });
 		await this.#shut(errand);
+	}
+	async work(person: PersonId, id: string): Promise<void> {
+		const errand = this.one(person, id);
+		if (errand?.locked !== true) return;
+		await this.#parts.unlock(errand.session);
+		await this.#put(person, { ...this.one(person, id)!, locked: false });
 	}
 	async write(reading: string, text: string): Promise<void> {
 		const at = this.through(reading);
