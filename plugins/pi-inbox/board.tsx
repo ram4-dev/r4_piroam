@@ -218,8 +218,8 @@ function Section({ workspace, route }: ThingViewProps<typeof DeskKind, readonly 
 	const doOther = useDo(services, answers);
 	const doIt = async (row: Row, what: Exclude<Act, "ask">): Promise<() => Promise<void>> => {
 		const errand = errands.of(row.source, row.id);
-		// How it ended was seen; and what it was about is done with, if its service still has it.
-		if (what === "done" && errand !== undefined && errand.ended > 0 && !errand.seen) {
+		// Whoever was talked with about it reads it no more; and it is done with, if its service still has it.
+		if (what === "done" && errand !== undefined && !errand.over) {
 			await errands.close(errand.id);
 			const undo = await doOther(row, "done").catch(() => async () => undefined);
 			return async () => {
@@ -227,8 +227,6 @@ function Section({ workspace, route }: ThingViewProps<typeof DeskKind, readonly 
 				await errands.see(errand.id, false);
 			};
 		}
-		// Done with, whoever was talked with about it reads it no more.
-		if (what === "done" && errand !== undefined && !errand.over) await errands.close(errand.id);
 		if (what !== "important" && what !== "unimportant") return doOther(row, what).finally(sorting.again);
 		const say = (important: boolean) => sorting.correct({ source: row.source, conversation: row.id, important });
 		await say(what === "important");

@@ -36,7 +36,11 @@ export function sortedBy(
 ): SourceAnswer {
 	const over = (row: SourceRow): SourceRow => {
 		const verdict = verdicts.get(`${source} ${row.id}`);
-		if (verdict?.only === true) return { ...row, note: words(verdict.said) };
+		if (verdict?.only === true) {
+			// Done with is also how the person ends what an agent may read of it.
+			const acts = row.acts.includes("done") ? row.acts : (["done", ...row.acts] as const);
+			return { ...row, acts, note: words(verdict.said) };
+		}
 		if (verdict === undefined || (row.unread === 0 && verdict.firm !== true)) return row;
 		// With something later, only that it matters is still so.
 		if (row.at > verdict.at && !verdict.important)

@@ -165,7 +165,9 @@ export class ErrandKeeper {
 	}
 	async see(person: PersonId, id: string, seen: boolean): Promise<void> {
 		const errand = this.one(person, id);
-		if (errand !== undefined && errand.seen !== seen) await this.#put(person, { ...errand, seen });
+		if (errand !== undefined && errand.seen !== seen)
+			// Taken back, it is there to be told again; what it could read stays cut.
+			await this.#put(person, { ...errand, seen, ...(seen ? {} : { over: false }) });
 	}
 	/** Two at once are one. */
 	look(): Promise<void> {
