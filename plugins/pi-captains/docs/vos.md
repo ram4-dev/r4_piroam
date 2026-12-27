@@ -2,6 +2,10 @@
 
 Un collie tiene dos chats. En **Rebaño** habla con sus sesiones: informes, avisos, automatizaciones y sus propios pasos. En **Vos** ves solo lo que él decide mostrarte, de a una pieza por pantalla, y le contestás.
 
+![Una decisión, elegir un logo en oscuro y cómo va todo, en un celular; y las pantallas nuevas en una computadora](vos.webp)
+
+La app de las capturas es inventada.
+
 ## Cómo se usa
 
 - **Pasar y volver:** deslizá hacia los costados, sobre la imagen o sobre el vidrio. En la computadora, las flechas.
