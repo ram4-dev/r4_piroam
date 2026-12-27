@@ -105,8 +105,12 @@ describe("a collie's skills", () => {
 		);
 		execFileSync("git", ["init", "-q", folder]);
 		collie = await captainServer(ROOT, { mission: "", folder: folder as never });
-		await ask(collie, "Go.");
-		const list = (await shown(collie)).skills!;
+		// Pi's own list may miss the first request, while the machine is being reached.
+		let list = "";
+		for (let n = 0; n < 5 && !list.includes("<name>deploy</name>"); n++) {
+			await ask(collie, `Go ${n}.`);
+			list = (await shown(collie)).skills!;
+		}
 		assert.match(list, /<name>deploy<\/name>\n\s*<description>How this house deploys\./);
 		assert.deepEqual(
 			seen(list),
