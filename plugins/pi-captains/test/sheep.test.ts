@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { EpochMs, SessionId } from "@earendil-works/pi-roam/v1";
 import type { GithubIssue, Tracker } from "../github-contract.ts";
-import { pendingOf } from "../reviews.ts";
+import { isOver, pendingOf } from "../reviews.ts";
 import { issuesOf, SHEEP, type SheepFacts, seenAs, sheepOf } from "../sheep.ts";
 
 const QUIET: SheepFacts = {
@@ -141,7 +141,7 @@ it("says what a session waits for: its review first, then its newest report", ()
 	assert.equal(pendingOf(a, [{ ...row, after: "replaced" }], []), null, "one that only has to arrive");
 	assert.deepEqual(pendingOf(a, [row], []), { kind: "open", on: null, name: null, since: at, until: null });
 	assert.equal(pendingOf(a, [{ ...row, state: "session", on: b }], [])?.kind, "session");
-	const review = { session: a, by: b, name: "B", ticket: null, since: at };
+	const review = { session: a, by: b, name: "B", ticket: null, order: null, since: at };
 	assert.deepEqual(pendingOf(a, [{ ...row, state: "session", on: b }], [review]), {
 		...{ kind: "review", on: b, name: "B", since: at, until: null },
 	});
@@ -161,4 +161,17 @@ it("is the same sheep and words wherever it shows, also of a session the logbook
 		sheep: "esquilada",
 		says: "sheep_esquilada",
 	});
+});
+
+it("keeps no session in review for a request that got lost", () => {
+	const [author, minute] = ["a" as SessionId, 60_000];
+	const review = { session: author, by: null, name: "B", ticket: "t", order: null, since: 1_000_000 as EpochMs };
+	const over = (minutes: number, asked: boolean) =>
+		isOver(review, {
+			...{ here: new Set([author]), works: () => false, isAsked: () => asked },
+			...{ every: 10 * minute, now: review.since + minutes * minute },
+		});
+	// An older version of the plugin answered it, and said nothing of the review.
+	assert.deepEqual([over(9, false), over(10, false)], [false, true]);
+	assert.deepEqual([over(24 * 60, true), over(25 * 60, true)], [false, true]);
 });

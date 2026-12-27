@@ -50,7 +50,7 @@ import { sameRepo } from "./github-contract.ts";
 import { iconNamed, library } from "./library.ts";
 import { lines } from "./lines.ts";
 import { FROM_US, unlikeUs } from "./owed.ts";
-import { Oweds, owedOf, Reviews, shownOwed } from "./owed-desk.ts";
+import { Oweds, orderCarrier, owedOf, Reviews, shownOwed } from "./owed-desk.ts";
 import { ownerFor } from "./owner.ts";
 import { type Desk, inTime, locationFor, machineOf, machinesHere, usualPlace } from "./places.ts";
 import { captainsPlugin } from "./plugin.ts";
@@ -247,7 +247,9 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 			const owed = owedOf(self, thing);
 			const signs = signsOf(self, thing);
 			/** It has work from here on: signs of it are looked for. */
-			const gave = async (session: SessionId, ctx: Root) => {
+			const gave = async (session: SessionId, call: string, ctx: Root) => {
+				const { captain } = now();
+				if (captain !== null) await owed.ordered(session, orderCarrier(captain, call), ctx);
 				await signs.gave(session, ctx);
 				owed.poke();
 			};
@@ -414,7 +416,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 									note = ` Its issue was not put on it: ${error instanceof Error ? error.message : String(error)}`;
 								});
 						await send(captain, home, session, brief, call, "followUp", root);
-						await gave(session, root);
+						await gave(session, call, root);
 						await owed.reviewCame(id, session, root);
 						const machine = await machineOf(session, root);
 						const machines = await machinesHere(at, root);
@@ -553,7 +555,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					if (door === undefined)
 						await asServer(async (root) => {
 							await send(captain, home, session, brief, call, "followUp", root);
-							await gave(session, root);
+							await gave(session, call, root);
 						}, ctx);
 				} catch (error) {
 					await undo(session);
@@ -671,7 +673,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					return forgetPending(id, ctx);
 				},
 				owed: () => self.derive([owed.value.value, signs.value.value], ([all, kept]) => shownOwed(all, kept)),
-				reviews: () => self.derive([owed.reviews.value], ([all]) => all),
+				reviews: () => self.derive([owed.turns.value], ([all]) => all.reviews),
 				owedPast: async () => [...owed.value.value.value.past],
 				attend: async ({ reports }, ctx) => {
 					const { home, captain } = lead();
@@ -708,7 +710,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 								conversationsOf(session, root),
 							]);
 							const report = reports.find((each) => each.session === session);
-							const pending = pendingOf(session, owed.value.value.value.rows, owed.reviews.value.value);
+							const pending = pendingOf(session, owed.value.value.value.rows, owed.turns.value.value.reviews);
 							const named = (other: SessionId | null) =>
 								crew.find((each) => sessionOf(each.workspace) === other)?.name ?? null;
 							const attention = row.presence.kind === "present" ? row.presence.attention : "none";
@@ -745,9 +747,9 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 						await send(captain, home, session, message, call, steer === "now" ? "steer" : "followUp", root);
 						if (run !== undefined) await owed.told(run, root);
 						await owed.wentOn(session, root);
+						await gave(session, call, root);
 						if (reviews !== undefined)
 							await owed.reviewed(reviews, { by: session, name: "", ticket: null }, root);
-						await gave(session, root);
 					}, ctx);
 					return null;
 				},

@@ -10,6 +10,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	epochNow,
+	epochPlus,
 	type PiRoamPrincipal,
 	type Reference,
 	type SessionId,
@@ -199,4 +200,30 @@ it("shows a session in review while the one that reviews waits for a machine, an
 	assert.ok((await crew(one)).some(({ name }) => name === "Second"));
 	// It ends at once here, as its model has little to say; then its collie sees to both.
 	await is("open", "its review ended");
+});
+
+it("shows nobody in review for a request that is never answered", async () => {
+	placer.says = "off";
+	const author = await as(one, (book, ctx) => book.start({ name: "Author", brief: "Work.", call: "author" }, ctx));
+	const pending = async () => (await crew(one)).find((each) => each.session === author.session)?.pending?.kind;
+	for (let tries = 0; (await pending()) !== "open"; tries++) {
+		assert.ok(tries < 300);
+		await new Promise((resolve) => setTimeout(resolve, 100));
+	}
+	const look = (minutes: number) =>
+		asServer(async (ctx) =>
+			(await ctx.get(OwedDesk, { thing: one.logbook })).look(
+				{ home: one.home, now: epochPlus(epochNow(), minutes * 60_000) },
+				ctx,
+			),
+		);
+	placer.says = "queue";
+	await as(one, (book, ctx) =>
+		book.startOrWait({ name: "Reviewer", brief: "Review it.", call: "r", reviews: author.session }, ctx),
+	);
+	// The queue keeps it a day.
+	for (const hours of [1, 23, 24]) await look(hours * 60);
+	assert.equal(await pending(), "review");
+	await look(25 * 60 + 1);
+	assert.notEqual(await pending(), "review");
 });

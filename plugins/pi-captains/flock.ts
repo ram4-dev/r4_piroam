@@ -43,7 +43,7 @@ export function serveFlock(host: FacetHost<PiRoamPrincipal>): void {
 			return {
 				facts: self.derive(
 					[roles, values[0].value, values[1].value, values[2].value, owed.value, reviews.value],
-					([posts, book, { work }, { repos }, { rows }, reviewing]): FlockFact[] => {
+					([posts, book, { work }, { repos }, { rows }, { reviews: reviewing }]): FlockFact[] => {
 						const role = new Map(posts.map((each) => [each.session, each.role]));
 						const known = new Set<SessionId>([
 							...role.keys(),
