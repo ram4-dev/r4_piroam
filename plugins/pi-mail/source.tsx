@@ -9,6 +9,8 @@ import { type Account, DeskKind, Given, type Reason, type WaitRow } from "./cont
 import { useInstead } from "./elsewhere.ts";
 import styles from "./mail.module.css";
 import { messages } from "./messages.ts";
+import { useNeeds } from "./needs.ts";
+import type { AnswerWithNeeds } from "./needs.web.ts";
 import { Outbox } from "./outbox.tsx";
 import { MailIcon, REASON_WORDS, useSendTrouble, useTrouble } from "./parts.tsx";
 import { threadId, threadOf } from "./route.ts";
@@ -38,13 +40,15 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 	const say = useTrouble();
 	const sayWhy = useSendTrouble();
 	const host = useHost();
-	const hold = useThing(DeskKind, workspace, useDesk(workspace) as IdOf<typeof DeskKind>, LIST);
+	const desk = useDesk(workspace);
+	const hold = useThing(DeskKind, workspace, desk as IdOf<typeof DeskKind>, LIST);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const read = held?.can.read;
 	const write = held?.can.write;
 	const tongue = useTongue();
 	const giving = useHeld(Given, {}, NOTHING);
 	const words = giving.kind === "ready" ? giving.held.plain : undefined;
+	const needs = useNeeds(workspace, desk, held);
 	const { ready, beat, accounts } = held?.data.mine ?? { ready: false, beat: 0, accounts: [] };
 	const waits = held?.data.waiting ?? 0;
 	useLookAgain(ask.limit === 0 ? undefined : read?.refresh);
@@ -93,7 +97,8 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 	const unsent = held?.data.letters.some(asksPerson) === true;
 	const loaded = ask.limit === 0 || accounts.length === 0 || page !== undefined;
 	const [first] = accounts;
-	const answer: SourceAnswer = {
+	const answer: AnswerWithNeeds = {
+		...needs,
 		// One that didn't go needs its person as much as an account does.
 		state: !loaded ? "starting" : unsent ? "stopped" : stateOf(ready, accounts),
 		...{ rows: page?.rows.map(rowOf) ?? [], more: page?.more ?? false, waits },

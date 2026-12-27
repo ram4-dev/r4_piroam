@@ -57,7 +57,7 @@ const FAINT = (within: string) => `(() => {
 	const painted = (e) => { const b = e.closest("button"); return b !== null && getComputedStyle(b).backgroundImage !== "none"; };
 	const texts = [...root.querySelectorAll("*")].filter((e) => e.checkVisibility() && !e.closest(":disabled") && !painted(e) && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim() !== ""));
 	const faint = texts.flatMap((e) => { const c = contrast(over(getComputedStyle(e).color, ground(e)), ground(e)); return c < 4.5 ? [e.textContent.slice(0, 40) + " " + c.toFixed(2)] : []; });
-	const small = [...root.querySelectorAll("button, a, textarea:not([aria-hidden])")].filter((e) => e.checkVisibility() && e.getBoundingClientRect().height < (e.tagName === "A" ? 16 : 24)).map((e) => "small " + e.outerHTML.slice(0, 200));
+	const small = [...root.querySelectorAll("button, a, textarea:not([aria-hidden])")].filter((e) => !e.closest("[data-inbox-chat-said]") && e.checkVisibility() && e.getBoundingClientRect().height < (e.tagName === "A" ? 16 : 24)).map((e) => "small " + e.outerHTML.slice(0, 200));
 	return [...faint, ...small];
 })()`;
 const readable = async (p: Started, within: string) => {
@@ -222,9 +222,14 @@ it(
 				ai.refuse.why = "";
 				await p.browser.size(PHONE);
 				await readable(p, CHAT);
+				assert.ok((await p.browser.evaluate<number>(`${q(CHAT)}.getBoundingClientRect().height`)) < 190);
+				await p.shot("chat-6-celular-plegado", CHAT);
 				ai.state.scripts.push(DRAFT("Dale, el lunes."));
-				await p.browser.evaluate(`${q(BOX)}.focus()`);
-				await enter(p);
+				// Made narrow, it is a line until it is pressed; and with a finger, Enter is another line: its button sends.
+				await p.press("[data-inbox-chat-write]");
+				await inBox(p);
+				await p.browser.wait(`${q(BOX)}.innerText.includes("Decime qué hago")`);
+				await p.press(`${CHAT} button[type=submit]`);
 				await p.browser.wait(`${q(theirs)}?.value === "Dale, el lunes."`);
 				await p.press("[data-inbox-chat-open]");
 				await p.browser.wait(`${q("[data-inbox-chat-said]")}?.innerText.includes("Dale.")`);

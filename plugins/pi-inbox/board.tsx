@@ -26,7 +26,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web/layout";
 import { type ComponentProps, type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PiInboxLink } from "./agents.tsx";
-import { requestsBroke } from "./broken.ts";
+import { requestsBroke, sectionBroke } from "./broken.ts";
 import { AgentChat, Handed, ideasOf, rowGiven } from "./chat.tsx";
 import type { DeskKind } from "./contract.ts";
 import { type Service, useAnswers, useDo, useServices } from "./feeds.tsx";
@@ -113,7 +113,30 @@ function pressed(event: KeyboardEvent<HTMLElement>): void {
 	element.focus();
 }
 
-export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, readonly [], InboxRoute>) {
+/** The section; if it fails, what it shows has its own entries again (`sectionBroke`), and it says so. */
+export function Board(props: ComponentProps<typeof Section>) {
+	const { t } = useMessages(messages);
+	return (
+		<Guard
+			instead={
+				<p className={styles.pick} data-inbox-lost="" role="alert">
+					{t("lost")}
+				</p>
+			}
+			onFail={() => sectionBroke(true)}
+		>
+			<Section {...props} />
+			<Drawn />
+		</Guard>
+	);
+}
+/** Only there if the section is. */
+function Drawn() {
+	useEffect(() => sectionBroke(false), []);
+	return null;
+}
+
+function Section({ workspace, route }: ThingViewProps<typeof DeskKind, readonly [], InboxRoute>) {
 	const { t } = useMessages(messages);
 	const narrow = useNarrowViewport();
 	const [bar, room] = useRowRoom();

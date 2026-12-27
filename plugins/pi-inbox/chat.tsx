@@ -15,6 +15,7 @@ import {
 	useLinks,
 	useMessages,
 	useMessageText,
+	useNarrowViewport,
 	useSelection,
 } from "@earendil-works/pi-roam/v1/web";
 import { MainConversationOf, type MainConversationTold, NOT_TOLD } from "@earendil-works/pi-roam/v1/web/sessions";
@@ -214,6 +215,7 @@ function Start({
 	give,
 	whole: more = false,
 	reads = false,
+	call = 0,
 	errands,
 	onBack,
 	onTalk,
@@ -225,6 +227,11 @@ function Start({
 	const { t } = useMessages(messages);
 	const say = useMessageText();
 	const why = useErrorText();
+	/** On a phone it is a line until one writes in it. */
+	const narrow = useNarrowViewport();
+	const [writing, setWriting] = useState(call > 0);
+	const small = narrow && !writing;
+	const field = useRef<HTMLDivElement>(null);
 	const names = useId();
 	const whom = useWhom();
 	const last = errands.last(about.source) ?? NEW;
@@ -237,6 +244,9 @@ function Start({
 	const [given, setGiven] = useState<Given | "late">();
 	const [sending, setSending] = useState(false);
 	const [error, setError] = useState<string>();
+	useEffect(() => {
+		if (call > 0) setWriting(true);
+	}, [call]);
 	/** The same until it is sent: pressed twice, it is one. */
 	const [once] = useState(() => uuidv7());
 	const latest = useRef(give);
@@ -310,15 +320,32 @@ function Start({
 					</button>
 				)}
 			</div>
-			<Composer
-				draft={`${inboxPlugin.name}/${about.source}/${about.id}`}
-				placeholder={t(reads ? "chatAskThis" : "chatAsk")}
-				send={(parts: readonly SendPart[], _how: unknown, _context: Context) => send(textOf(parts))}
-				slots={NO_SLOTS}
-				where={{ workspace: PI_WORKSPACE }}
-			/>
+			{small ? (
+				<button
+					className={styles.write}
+					data-inbox-chat-write=""
+					onClick={() => {
+						// Now, and not after: a phone raises its keyboard only for what is done in the press itself.
+						if (field.current !== null) field.current.hidden = false;
+						field.current?.querySelector<HTMLElement>("[contenteditable]")?.focus();
+						setWriting(true);
+					}}
+					type="button"
+				>
+					{t(reads ? "chatAskThis" : "chatAsk")}
+				</button>
+			) : null}
+			<div className={styles.field} hidden={small} ref={field}>
+				<Composer
+					draft={`${inboxPlugin.name}/${about.source}/${about.id}`}
+					placeholder={t(reads ? "chatAskThis" : "chatAsk")}
+					send={(parts: readonly SendPart[], _how: unknown, _context: Context) => send(textOf(parts))}
+					slots={NO_SLOTS}
+					where={{ workspace: PI_WORKSPACE }}
+				/>
+			</div>
 			<ErrorLine text={error} />
-			{secret ? (
+			{secret && !small ? (
 				<output className={styles.warns} data-inbox-secret="">
 					{t("askSecret")}
 				</output>
@@ -328,7 +355,7 @@ function Start({
 					{t("chatAble", nameOf(who))}
 				</p>
 			)}
-			<div className={styles.line}>
+			<div className={styles.line} hidden={small}>
 				<button
 					aria-controls={names}
 					aria-expanded={shows === "who"}

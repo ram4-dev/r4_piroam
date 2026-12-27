@@ -366,16 +366,13 @@ export async function start(plugins: readonly string[], language: "es" | "en" = 
 	};
 }
 /** The plugin's files, as in a folder of a person's plugins. */
-export function copied(to: string): void {
-	cpSync(at("pi-inbox"), to, {
+export function copied(to: string, name = "pi-inbox"): void {
+	cpSync(at(name), to, {
 		recursive: true,
 		filter: (path) => !["node_modules", "test"].includes(basename(path)),
 	});
 	mkdirSync(join(to, "node_modules"));
-	symlinkSync(
-		realpathSync(join(at("pi-inbox"), "node_modules/@earendil-works")),
-		join(to, "node_modules/@earendil-works"),
-	);
+	symlinkSync(realpathSync(join(at(name), "node_modules/@earendil-works")), join(to, "node_modules/@earendil-works"));
 }
 export type Started = Awaited<ReturnType<typeof start>>;
 /** `fn`, with a picture of how it was if it fails. */

@@ -9,6 +9,7 @@ import { requestsBroke } from "./broken.ts";
 import { Guard } from "./guard.tsx";
 import type { Row } from "./merge.ts";
 import { messages } from "./messages.ts";
+import { needing } from "./needs.tsx";
 import { once, Patience, putOf, quieted, type Told } from "./notices.ts";
 import {
 	ACCESS,
@@ -237,5 +238,6 @@ const FAILED: SourceAnswer = {
 	act: async () => async () => undefined,
 };
 const NOTHING: SourceAnswer = { ...FAILED, state: "on" };
-/** One number: conversations that wait, each once, however many messages it has. */
-export const waiting = (answers: Answers): number => Object.values(answers).reduce((sum, { waits }) => sum + waits, 0);
+/** One number: conversations that wait, each once, however many messages it has; and what of an account needs the person. */
+export const waiting = (answers: Answers): number =>
+	Object.values(answers).reduce((sum, { waits }) => sum + waits, needing(answers));
