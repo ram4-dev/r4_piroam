@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.0]
+
+- One look for all of Pi, and this plugin has it whole: shapes, type, icons, controls, room and motion. RAM4 look, beside it, is the brand: palettes, logo and collie. Two looks no longer cross on a page.
+- Glass is only what floats: the rail, the panels, the field, menus and windows. Each has one line around it and one shadow, where it had seven inner ones, and the page behind is plain: no lights, so no brown corners in the dark theme and no bands in the light one.
+- No lens: only Chromium drew it. Safari, Chrome and the Mac app now show the same.
+- Three corners in all of Pi, for what is pressed, for a piece of the page and for what floats, where there were eight.
+- Every icon is Lucide's, of one line, in Pi and in the plugins. `npm run audit` says when one is missing.
+- The field is two lines, not three: what one writes, and one row with attach, the model, the machine, the figures and Send.
+- The rail is one list: every row starts at the same edge, is as tall and says its name in the same size, and groups are told by room.
+- What scrolls fades out under the tabs, instead of being cut in half by them. Code has no window frame around it, and follows the theme.
+- On a computer, controls are a size under what is read. On a phone they stay as they were.
+- Motion: springs with no bounce, shorter, and nothing for what is pressed all day.
+
 ## [0.1.6]
 
 - Preferences, Glass: a Transparency slider, from 0, solid, to 100. The page and a sample beside it wear it as it moves, and it reads at 4.5 or more all along. It takes the place of the three choices, which are kept: No transparency is 0. A switch says whether the glass may turn solid while scrolling is slow.

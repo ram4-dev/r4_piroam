@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
-// Such a rule makes the browser work out a whole session's style again at every row and key: `near-composer.tsx`.
+// Such a rule makes the browser work out a whole session's style again at every row and key.
 it("no rule asks a whole session what it has", () => {
 	for (const name of readdirSync(ROOT).filter((each) => each.endsWith(".css"))) {
 		const rules = readFileSync(`${ROOT}${name}`, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");

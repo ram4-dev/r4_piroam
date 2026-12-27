@@ -1,4 +1,4 @@
-// Says which icon of Pi or of a plugin has no RAM4 drawing yet: node scripts/audit.mjs [another plugin's folder…]
+// Says which icon of Pi or of a plugin has no drawing here yet: node scripts/audit.mjs [another plugin's folder…]
 // It reads code, not pages: the library's icons Pi offers to plugins or uses itself, every `<svg>` path written by hand,
 // and the plugins beside this one. Fails while one is missing.
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
@@ -11,6 +11,8 @@ const beside = dirname(pi);
 const library = join(beside, "elanor-icons-react/dist");
 const sheet = readFileSync(join(plugin, "icons.module.css"), "utf8");
 const starts = [...new Set([...sheet.matchAll(/path\[d\^="([^"]+)"\]/g)].map(([, start]) => start))];
+/** And those known by a mark of their own. */
+const MARKED = /data-lobby-icon|data-battle-icon/;
 
 /** What stays as it is, and why. */
 const KEPT = [
@@ -20,12 +22,18 @@ const KEPT = [
 	[/things\/qr-image/, "a QR code"],
 	[/elanor-markdown\/dist\/react\/diagram/, "a diagram of an answer"],
 	[/canvas\/(board-view|toolbar)/, "a board's paper, and the pencil's width"],
-	[/v1\/web\/pi-mark/, "Pi's mark, the logo's last stroke in look.module.css"],
+	[/v1\/web\/pi-mark/, "Pi's mark, RAM4 look draws it"],
 	[/coding\/share-glyph/, "drawn, known by its viewBox"],
-	[/pi-captains\/icon/, "drawn, or a captain's own icon with the recipe in look.module.css"],
+	[/pi-captains\/icon/, "drawn, or a captain's own icon, Lucide's already"],
 	[/pi-captains\/issue-status/, "the sign of an issue's state, in the color it has"],
 	[/pi-automations\/icon/, "drawn: play, pause and resume"],
-	[/elanor-react\/dist\/message/, "the clock of a message on its way, with the recipe in look.module.css"],
+	[/pi-captains\/(map-view|you-)/, "a scene's drawing, or a line of its own"],
+	[/pi-(battle|dino)\//, "a game's own drawings"],
+	[/pi-feed\/icons/, "a set of its own, of the same line"],
+	[/pi-(visuals\/chart-view|machine-usage\/(section|detail))/, "a chart"],
+	[/pi-antigravity\/picker\/model-card/, "the star of a favorite, full or not"],
+	[/pi-ram4-look\/palette-hold/, "the logo in the browser's tab"],
+	[/elanor-react\/dist\/message/, "the clock of a message on its way"],
 ];
 
 const files = (folder, found = []) => {
@@ -67,6 +75,7 @@ for (const folder of folders)
 		const paths = [...text.matchAll(/["'`]([Mm]\s?-?[\d.]+[ ,-]\s?-?[\d.][^"'`$]{10,})["'`]/g)].map(
 			([, path]) => path,
 		);
+		if (MARKED.test(text)) continue;
 		const byHand = paths.filter((path) => !isDrawn(path));
 		const drawsOne = /\.[tj]sx$/.test(file) ? /<svg[\s>]/.test(text) : /(jsxs?|createElement)\("svg"/.test(text);
 		if (byHand.length === 0 && !drawsOne) continue;
