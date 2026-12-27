@@ -7,7 +7,6 @@ import {
 	editor,
 	type IdOf,
 	int,
-	type KindName,
 	listOf,
 	lit,
 	MessageSchema,
@@ -23,7 +22,6 @@ import {
 	str,
 	union,
 	viewer,
-	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { AgentTools, ConversationKey, switchSchemas } from "@earendil-works/pi-roam/v1/harness";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
@@ -285,23 +283,12 @@ export const PrReview = githubPrsPlugin.remote("pr-review", {
 	},
 });
 
-/** The Inbox's own place, by name (this works without that plugin): what is in it sorts messages, and nobody asks it. */
-export const INBOX_ENGINE = "ram4.inbox.engine" as KindName;
-/** The sessions the owner may hand a review to, the newest activity first; and that place, to leave out what is in it. */
+/** The sessions the owner may hand a review to, the newest activity first. */
 export const PrSessions = githubPrsPlugin.selection("sessions", {
-	kinds: [SessionWorkspace, { name: INBOX_ENGINE }],
+	kinds: [SessionWorkspace],
 	depth: "below",
 	sort: [{ by: "touchedAt", dir: "desc" }],
 });
-/** Of those, the ones that can be asked. */
-export function askable<R extends { readonly row: string; readonly parent: string; readonly kind: string }>(
-	rows: readonly R[],
-): (R & { readonly row: WorkspaceId })[] {
-	const engines = new Set(rows.filter(({ kind }) => kind === INBOX_ENGINE).map(({ row }) => row));
-	return rows.filter(
-		(each): each is R & { readonly row: WorkspaceId } => !engines.has(each.row) && !engines.has(each.parent),
-	);
-}
 
 /** The review tools' switches, in the order Settings shows them: each the last part of its tool's name. */
 export const PR_SWITCHES = ["read", "drafts", "comment", "edit", "remove", "submit"] as const;

@@ -2,7 +2,7 @@
 
 ## [0.9.1]
 
-- The session with which the Inbox sorts messages is no longer offered to ask for the changes of a review.
+- A session that a plugin keeps to ask a model with, as the Inbox does to sort messages, is no longer offered to ask for the changes of a review.
 
 ## [0.9.0]
 

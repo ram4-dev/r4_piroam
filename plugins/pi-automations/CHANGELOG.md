@@ -2,7 +2,7 @@
 
 ## [0.3.2]
 
-- La sesión con la que Inbox ordena los mensajes ya no aparece al elegir a quién escribirle.
+- Las sesiones que un plugin usa para consultar un modelo, como la que ordena los mensajes de Inbox, ya no aparecen al elegir a quién escribirle.
 
 ## [0.3.1]
 

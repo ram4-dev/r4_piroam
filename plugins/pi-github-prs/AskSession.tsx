@@ -3,9 +3,12 @@ import { matchesWords, PI_WORKSPACE, type SessionId, uuidv7, type WorkspaceId } 
 import { ErrorLine, SearchField, useAction, useSelection } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import { useCall, useT } from "./calls.ts";
-import { askable, PrSessions } from "./contract.ts";
+import { PrSessions } from "./contract.ts";
 import styles from "./panel.module.css";
 import { Act } from "./parts.tsx";
+import { useOffered } from "./use-offered.ts";
+
+const NONE = [] as const;
 
 export function AskSession({
 	current,
@@ -17,6 +20,7 @@ export function AskSession({
 }) {
 	const t = useT();
 	const list = useSelection(PrSessions, { workspace: PI_WORKSPACE });
+	const offered = useOffered(list.kind === "ready" ? list.rows : NONE);
 	const more = useAction();
 	const { busy, error, run } = useCall();
 	// One id per opening: a press sent twice asks once.
@@ -26,9 +30,11 @@ export function AskSession({
 	if (list.kind === "loading") return <p>{t("askLoading")}</p>;
 	if (list.kind === "unavailable") return <ErrorLine text={list.why ?? t("askUnavailable")} />;
 	if (list.kind === "failed") return <ErrorLine text={list.error} />;
-	const all = askable(list.rows);
-	const first = all.filter(({ row }) => row === current);
-	const rows = [...first, ...all.filter(({ row }) => row !== current)].filter(({ name }) => matchesWords(name, query));
+	if (offered === undefined) return <p>{t("askLoading")}</p>;
+	const first = offered.filter(({ row }) => row === current);
+	const rows = [...first, ...offered.filter(({ row }) => row !== current)].filter(({ name }) =>
+		matchesWords(name, query),
+	);
 	const picked = rows.find(({ row }) => row === chosen);
 	return (
 		<form

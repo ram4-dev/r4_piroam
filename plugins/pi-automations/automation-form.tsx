@@ -25,11 +25,13 @@ import {
 import { type FormEvent, useState } from "react";
 import styles from "./automations.module.css";
 import { CaptainPlace } from "./captains.ts";
-import { AutomationKind, type Card, type Plan, reachable, Targets } from "./contract.ts";
+import { AutomationKind, type Card, type Plan, Targets } from "./contract.ts";
 import { type Draft, type Times, UNITS, type Unit } from "./draft.ts";
 import { messages } from "./messages.ts";
 import { nextRuns, parseCron, shortestGap, type When, wallOf } from "./schedule.ts";
+import { useOffered } from "./use-offered.ts";
 
+const NONE = [] as const;
 const KINDS = ["weekly", "every", "once", "cron"] as const;
 const ZONES = [...new Set(["America/Argentina/Buenos_Aires", "UTC", ...Intl.supportedValuesOf("timeZone")])];
 const two = (n: number) => String(n).padStart(2, "0");
@@ -133,7 +135,7 @@ export function AutomationForm({
 	const makeIn = useMakeIn();
 	const action = useAction(held?.can.edit);
 	const targets = useSelection(Targets, { workspace });
-	const rows = targets.kind === "ready" ? reachable(targets.rows) : [];
+	const rows = useOffered(targets.kind === "ready" ? targets.rows : NONE) ?? NONE;
 	const captains = new Map(rows.filter((row) => row.kind === CaptainPlace.name).map((row) => [row.row, row.name]));
 	const options = [...rows]
 		// A captain's own session goes by its place.
