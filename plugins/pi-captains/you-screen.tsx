@@ -676,7 +676,7 @@ function Chat({
 						)}
 						{outbox.going.length === 0 ? null : (
 							<output className={`${styles.glass} ${styles.outbox}`} data-glass-tint="field" data-you-outbox="">
-								{connected ? t("sendingIt", outbox.going.at(-1)!.text) : t("sendsLater")}
+								{connected ? t("sendingIt", outbox.going.at(-1)!.text || t("noNeed")) : t("sendsLater")}
 							</output>
 						)}
 						{held === undefined ? null : (

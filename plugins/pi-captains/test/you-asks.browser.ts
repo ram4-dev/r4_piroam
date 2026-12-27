@@ -54,7 +54,8 @@ it(
 					(await ctx.get(Request, { request })).read!({}, ctx),
 				);
 				if (outcome !== null) return [outcome.kind, (answers?.[0]?.answer as { text?: string } | null)?.text];
-				if (tries > 150) throw new Error("it waits still");
+				if (tries > 150)
+					throw new Error(`it waits still: ${await browser.text("[data-you]")} ${browser.errors.join()}`);
 				await pause(100);
 			}
 		};
@@ -85,6 +86,8 @@ it(
 			await inFront(browser, `ask:${currency}`);
 			await pane("For the shop.");
 			await browser.screenshot(join(SHOTS, "you-asked.png"));
+			// A press as it comes in front was meant for the one before.
+			await pause(500);
 			await browser.click('[data-you-choice="Dollars"]');
 			assert.deepEqual(await outcomeOf(currency), ["resolved", "Dollars"]);
 
@@ -101,6 +104,7 @@ it(
 			const go = await waits("Shall I go on?");
 			await page.visit();
 			await inFront(browser, `ask:${go}`);
+			await pause(500);
 			await browser.click("[data-you-dismiss]");
 			assert.equal((await outcomeOf(go))[0], "declined");
 
