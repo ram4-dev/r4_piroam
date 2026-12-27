@@ -160,6 +160,9 @@ it(
 			await browser.wait(`document.querySelector("[data-you-back-is=still]") !== null`);
 			await new Promise((done) => setTimeout(done, 900));
 			await shot("calm");
+			// Small to the eye, and with room for a finger.
+			const zone = `(() => { const b = document.querySelector("[data-you-back-is=still]"); const { x, y, width, height } = b.getBoundingClientRect(); return [y - 7, y + height + 7].every((at) => b.contains(document.elementFromPoint(x + width / 2, at))); })()`;
+			assert.ok(await browser.evaluate(zone));
 
 			// A press on a sheep that is seen tells of it; one on the grass, of nothing.
 			const pressed = await browser.evaluate<string | undefined>(`(async () => {

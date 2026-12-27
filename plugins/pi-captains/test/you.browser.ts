@@ -70,7 +70,7 @@ async function fits(browser: Browser, finger: boolean): Promise<void> {
 			const { left, right, bottom, width, height } = part.getBoundingClientRect();
 			if (width === 0) return [];
 			const out = left < screen.left - 1 || right > screen.right + 1 || bottom > screen.bottom + 1;
-			const small = ${finger} && part.matches("button:not([data-you-mark], [data-you-later], [data-you-back])") && Math.min(width, height) < 38;
+			const small = ${finger} && part.matches("button:not([data-you-mark], [data-you-later], [data-you-back], [data-you-back-is])") && Math.min(width, height) < 38;
 			return out || small ? [(out ? "out: " : "small: ") + part.outerHTML.slice(0, 120)] : [];
 		});
 	})()`);

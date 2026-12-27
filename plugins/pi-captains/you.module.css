@@ -1649,9 +1649,15 @@ button.pair > span {
 		min-block-size: 46px;
 	}
 
-	:root:root:root:root .screen .backs button {
-		min-block-size: 40px;
-		min-inline-size: 52px;
+	/* As it looks, and a finger's zone around it. */
+	.backs button {
+		position: relative;
+	}
+
+	.backs button::after {
+		content: "";
+		position: absolute;
+		inset: -9px 0;
 	}
 }
 
