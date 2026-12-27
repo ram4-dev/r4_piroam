@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.7.0]
+
+- **Ordenar con IA con cualquier proveedor de tu Pi,** también uno compatible, como nan. Usa el que ya cargaste: no hay que volver a poner la clave.
+- La clave ya no se pide desde Inbox. Pregunta una sesión propia, sin herramientas, donde no se escribe ningún mensaje. No aparece en la barra ni en Inbox, y se borra al apagarlo.
+- A un modelo que piensa antes de contestar se le pide que no lo haga: gasta menos y contesta enseguida.
+
+## [0.6.0]
+
+- **Ordenar con IA,** apagado hasta que lo prendas. Un modelo de tu Pi dice qué mensaje nuevo de Correo y WhatsApp te necesita: algo que se rompió, que vence hoy, o alguien que te pide algo. Lo que es charla o publicidad deja de sumar. Necesita Correo 0.6.4 y WhatsApp 0.3.2.
+- **Qué sale:** el remitente, el asunto y las primeras palabras (240 letras como mucho) de cada mensaje nuevo, una sola vez, con todo número, enlace y dirección tapado. Lo que habla de códigos o claves no se manda. Antes de prenderlo dice quién lo recibe.
+- **Tiene tope:** 300 mensajes y 3 centavos de dólar por día. Al llegar, o si la IA falla, siguen las reglas de siempre.
+- **Se corrige:** **Es importante** y **No es importante**, en el menú de cada fila, ganan y se recuerdan para ese remitente. **Siempre** y **Nunca** no se consultan con la IA.
+- Se apaga con un toque, desde la línea que avisa que está prendido.
+- Al abrir, la pregunta de una sesión ya no aparece un instante como «Te contestó» antes de mostrarse.
+
 ## [0.5.2]
 
 - **Una sola entrada en la barra, siempre.** Correo y WhatsApp ya no vuelven a la barra cuando una cuenta te necesita, no está conectada o está cargando, ni por un instante al abrir la página. Vuelven solo si apagás Inbox o si Inbox falla, su entrada o su página. Con Correo 0.6.3 y WhatsApp 0.3.1.
