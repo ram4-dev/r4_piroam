@@ -1,11 +1,16 @@
 # Changelog
 
-## [0.22.4]
+## [0.22.5]
 
 - What the collie asks you by itself, with Pi's own question, is a piece in **You** as any other: its words, its answers, or a field for yours. **No longer needed** closes it, and the collie is told. **You** no longer says that it asked you something without saying what.
 - What it asked for with Pi's own form, a permission for one, says what it is and takes you to answer it in **Flock**.
 - The collie finds what it asked and is still open in `list_reports` (`asked`), to take it away once it doesn't matter.
 - A session of the flock is said to wait for you only while it asks something there. What its collie left for you is said as that, with the collie's note.
+
+## [0.22.4]
+
+- In the owner's chat, what is pressed has the corner of Pi's other buttons: no circles nor pills. So does the button of a collie's avatar.
+- A collie's page, the owner's chat and the Lobby take a row of their own under the window's when what is there leaves them too little, whatever the window's width; before, by its width alone, and a name could be cut to a letter.
 
 ## [0.22.3]
 

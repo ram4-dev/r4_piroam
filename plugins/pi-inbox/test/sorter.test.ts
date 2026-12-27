@@ -529,6 +529,10 @@ it("only what says that the parameter isn't taken is asked again without it", ()
 		"reasoning_effort: Extra inputs are not permitted",
 		"Unsupported parameter: 'reasoning_effort' is not supported with this model.",
 		"This model does not support reasoning effort",
+		"Input should be 'low', 'medium' or 'high'",
+		"body.reasoning_effort: Input should be low, medium or high",
+		"Invalid value: 'none'. Supported values are: 'low', 'medium', and 'high'.",
+		"Invalid value for reasoning_effort",
 	])
 		assert.equal(refusesQuiet(400, failed, '{"from":"Ana","text":"te escribo por la obra"}'), true, failed);
 	for (const failed of [
@@ -538,6 +542,9 @@ it("only what says that the parameter isn't taken is asked again without it", ()
 		"Bad request, unsupported: Ana reasoning_effort is not supported por la obra",
 		"reasoning_effort=none was read",
 		"Invalid API key",
+		"Invalid request. reasoning_effort: none",
+		"Invalid request (reasoning_effort=none): the message was blocked",
+		"Rejected: risk must be low, medium or high",
 	])
 		assert.equal(refusesQuiet(400, failed, sent), false, failed);
 	assert.equal(refusesQuiet(500, "Unsupported parameter: reasoning_effort", sent), false);

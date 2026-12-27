@@ -7,11 +7,14 @@ import {
 	SearchIcon,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useRowRoom } from "./row-room.ts";
 import styles from "./you.module.css";
 import type { Tab } from "./you-book.tsx";
 import { youMessages } from "./you-messages.ts";
+
+/** Its face, the two chats and its two buttons, in pixels. */
+const HEADER_PX = 300;
 
 /** The top of the window: the collie, the two chats, what was said and the search. */
 export function Top({
@@ -33,10 +36,15 @@ export function Top({
 	readonly onBook: (tab: Tab) => void;
 }) {
 	const { t } = useMessages(youMessages);
-	const [bar, room] = useRowRoom();
+	const [bar, room] = useRowRoom(HEADER_PX);
 	const round = { className: `${styles.glass} ${styles.round}`, "data-glass-tint": "field" } as const;
 	return (
-		<header className={styles.top} ref={bar} style={{ paddingInlineStart: room.start, paddingInlineEnd: room.end }}>
+		<header
+			className={styles.top}
+			data-under={room.under ? "" : undefined}
+			ref={bar}
+			style={{ "--room-start": `${room.start}px`, "--room-end": `${room.end}px` } as CSSProperties}
+		>
 			<button aria-label={`${name}. ${t("going")}`} {...round} data-you-home="" onClick={onHome} type="button">
 				{face}
 			</button>

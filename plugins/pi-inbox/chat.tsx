@@ -32,7 +32,6 @@ import { createContext, type KeyboardEvent, useContext, useEffect, useId, useMem
 import type { AskerProps } from "./asker.web.ts";
 import styles from "./chat.module.css";
 import { Askable } from "./contract.ts";
-import { EnginePlace } from "./engine.ts";
 import type { Errand, ErrandData, Whom } from "./errand-contract.ts";
 import type { Row } from "./merge.ts";
 import { messages } from "./messages.ts";
@@ -40,6 +39,7 @@ import { inboxPlugin } from "./plugin.ts";
 import { isPrivate } from "./private.ts";
 import type { Given, Idea, Source } from "./source.web.ts";
 import { type ErrandsHere, useErrands } from "./use-errands.ts";
+import { useOffered } from "./use-offered.ts";
 
 const NEW: Whom = { to: "new", id: "", name: "" };
 const MOST_IDEAS = 3;
@@ -67,22 +67,20 @@ export const rowGiven = ({ who, subject = "", start, reason = "", href }: Row): 
 	...(href === undefined ? {} : { link: new URL(href, location.origin).href }),
 });
 
-/** The places where a plugin asks a model. */
-const OWN: ReadonlySet<string> = new Set([EnginePlace.name, "ram4.feed.engine"]);
+const NOBODY = [] as const;
 function useWhom(): readonly Whom[] {
 	const list = useSelection(Askable, { workspace: PI_WORKSPACE, screen: inboxPlugin.id("askable") });
+	const offered = useOffered(list.kind === "ready" ? list.rows : NOBODY) ?? NOBODY;
 	return useMemo(() => {
-		if (list.kind !== "ready") return [];
-		const places = new Map(list.rows.map((row) => [row.row as string, row]));
-		return list.rows.flatMap((row): Whom[] => {
-			if (OWN.has(row.kind)) return [];
+		const places = new Map(offered.map((row) => [row.row as string, row]));
+		return offered.flatMap((row): Whom[] => {
 			const place = places.get(row.parent);
 			if (row.kind === "ram4.captains.captain") return [{ to: "collie", id: row.row, name: row.name }];
-			// The Inbox's own and the Feed's are nobody's; a collie's goes by its place.
-			if (place !== undefined && (OWN.has(place.kind) || place.name === row.name)) return [];
+			// A collie's goes by its place.
+			if (place?.name === row.name) return [];
 			return [{ to: "session", id: row.row, name: row.name }];
 		});
-	}, [list]);
+	}, [offered]);
 }
 const textOf = (parts: readonly SendPart[]): string =>
 	parts

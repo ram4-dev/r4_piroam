@@ -25,14 +25,17 @@ export function quiet(payload: unknown, model: { readonly api: string; readonly 
 	return { ...payload, reasoning_effort: "none" };
 }
 const NOT_TAKEN =
-	"unrecogni[sz]ed|unknown|unsupported|unexpected|invalid|not (?:supported|allowed|permitted|recogni[sz]ed|valid)|(?:does not|doesn't|cannot|can't) (?:support|accept|take)|extra (?:input|field|parameter)s?";
+	"unrecogni[sz]ed|unknown|unsupported|unexpected|invalid (?:value|param|arg|option|type|field|input|enum)|(?:is|was) invalid|not (?:supported|allowed|permitted|recogni[sz]ed|valid)|(?:does not|doesn't|cannot|can't) (?:support|accept|take)|extra (?:input|field|parameter)s?";
 const REFUSES = new RegExp(
 	`(?:${NOT_TAKEN})[^\\n]{0,60}\\breasoning[_ .-]?effort|\\breasoning[_ .-]?effort\\b[^\\n]{0,60}(?:${NOT_TAKEN})`,
 	"i",
 );
+/** It says which there are, and `none` isn't one: with the parameter's name or without it, nothing else has these. */
+const OTHERS_ONLY =
+	/(?:should be|must be|expected|one of|allowed|supported|valid|options|values)\b[^\n]{0,80}\blow\b[^\p{L}\n]{1,6}\bmedium\b[^\p{L}\n]{0,4}(?:,|or|and|\s)[^\p{L}\n]{0,6}\bhigh\b/iu;
 /** It gives back what it was sent, or it is about what the message says. */
 const OF_THE_WORDS =
-	/\\?"(?:messages|content|role)\\?"\s*:|content|policy|risk|safety|moderat|filter|prohibited|sensitive/i;
+	/\\?"(?:messages|content|role)\\?"\s*:|content|block|den(?:y|ied)|reject|violat|flagged|policy|risk|safety|moderat|filter|prohibited|sensitive/i;
 const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 /** Three words in a row of `sent`, anywhere in `failed`. */
 function repeats(failed: string, sent: string): boolean {
@@ -45,4 +48,7 @@ function repeats(failed: string, sent: string): boolean {
  * message goes out once, and an answer that copies the request names that parameter too.
  */
 export const refusesQuiet = (status: number, failed: string, sent: string): boolean =>
-	(status === 400 || status === 422) && REFUSES.test(failed) && !OF_THE_WORDS.test(failed) && !repeats(failed, sent);
+	(status === 400 || status === 422) &&
+	(REFUSES.test(failed) || OTHERS_ONLY.test(failed)) &&
+	!OF_THE_WORDS.test(failed) &&
+	!repeats(failed, sent);

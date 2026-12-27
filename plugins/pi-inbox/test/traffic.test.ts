@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { appendFileSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -53,6 +53,13 @@ function copy(): string {
 	symlinkSync(join(PLUGINS, "pi-inbox/node_modules"), join(folder, "node_modules"));
 	return folder;
 }
+/** Another plugin with a place like the Inbox's, by itself: one never lies in another's folder. */
+function ownPlace(): string {
+	const folder = join(mkdtempSync(join(tmpdir(), "own-place-")), "own-place");
+	cpSync(join(PLUGINS, "pi-inbox/test/own-place"), folder, { recursive: true });
+	symlinkSync(join(PLUGINS, "pi-inbox/node_modules"), join(folder, "node_modules"));
+	return folder;
+}
 async function start(
 	answer: (said: { from: string; subject?: string; text: string }) => string = () => "news",
 	{ copied, beside = [] }: More = {},
@@ -61,7 +68,7 @@ async function start(
 	const out = phone.outside();
 	const letters = await post.outside();
 	const own = copied === true ? copy() : join(PLUGINS, "pi-inbox");
-	const plugins = [own, ...["pi-whatsapp", "pi-mail", ...beside].map((name) => join(PLUGINS, name))];
+	const plugins = [own, ...["pi-whatsapp", "pi-mail", ...beside].map((name) => resolve(PLUGINS, name))];
 	let server = await testServer({ plugins }, context);
 	const wa = await phone.inside(server);
 	const provider = await endpoint(server, wa.pi, wa.owner, ai.host);
@@ -491,16 +498,65 @@ run(
 		await p.until("out", () => p.ai.got.length === 1);
 		const { takenNow } = await import(join(PLUGINS, "pi-balancer/taken.ts"));
 		const owner = await server.client(p.wa.owner, context);
-		const listed = (selection: string) =>
+		const rowsOf = (selection: string) =>
 			owner.root(async (ctx) => {
 				const held = await ctx.get(SelectionList, { screen: "test.lists", selection, workspace: p.wa.pi });
 				const watch = await held.list.watch(ctx);
 				const { rows } = watch.value;
 				await watch.stop();
-				return rows.map(({ row }) => row as string);
+				return rows as readonly { row: string; parent: string; kind: string }[];
 			}, context);
+		const listed = async (selection: string) => (await rowsOf(selection)).map(({ row }) => row);
 		// What lists every session there is, to choose one by hand, has it: so these lists do answer.
 		assert.ok((await listed("ram4.github-prs.sessions")).includes(session));
+		// Whoever chooses from one is never offered it, nor another plugin's; and is, any that a person has, also in a
+		// project they made as closed as that.
+		const by = { kind: "person", person: p.wa.owner.person };
+		const { Hidden } = await import("./own-place/contract.ts");
+		const { Project } = await import("@earendil-works/pi-roam/v1/coding");
+		const [plain, theirs, closed] = await server.host.root(async (ctx) => {
+			const things = await ctx.get(Things, {});
+			const make = async (Kind: never, workspace: string, name: string, input: object) =>
+				(await makeWorkspace(things, Kind, { workspace, name, input, by } as never, ctx)).workspace as WorkspaceId;
+			const inside = (at: string, name: string) =>
+				make(SessionWorkspace as never, at, name, { shared: false, model: null });
+			const den = await make(Hidden as never, p.wa.pi, "Otro", {});
+			const project = await make(Project as never, p.wa.pi, "Mío", { folder: tmpdir(), private: true });
+			await withTicks(await ctx.get(Workspace, { workspace: project }), "hide")!.setShowsThings(
+				{ shown: false },
+				ctx,
+			);
+			return [await inside(p.wa.pi, "Suelta"), await inside(den, "Ajena"), await inside(project, "Mía")];
+		}, context);
+		for (const [selection, folder] of [
+			["ram4.github-prs.sessions", "pi-github-prs"],
+			["ram4.automations.targets", "pi-automations"],
+			["ram4.inbox.askable", "pi-inbox"],
+		] as const) {
+			const { internalOf } = await import(join(PLUGINS, folder, "internal.ts"));
+			const rows = await rowsOf(selection);
+			const internal: ReadonlySet<string> = await owner.root(
+				(ctx) =>
+					internalOf(
+						rows.map(({ parent }) => parent),
+						ctx,
+					),
+				context,
+			);
+			const all = rows.map(({ row }) => row);
+			const offered = rows.filter(({ parent }) => !internal.has(parent)).map(({ row }) => row);
+			const each = [session, theirs, plain, closed] as string[];
+			assert.deepEqual(
+				each.map((one) => all.includes(one)),
+				[true, true, true, true],
+				selection,
+			);
+			assert.deepEqual(
+				each.map((one) => offered.includes(one)),
+				[false, false, true, true],
+				selection,
+			);
+		}
 		const seen: string[] = [];
 		for (const [, names] of LISTS)
 			for (const name of names) {
@@ -542,7 +598,14 @@ run(
 		await assert.rejects(owner.root((ctx) => ctx.get(Asking, { session: session as never }), context));
 	},
 	undefined,
-	{ beside: ["pi-github-prs", ...LISTS.map(([name]) => name).filter((name) => name !== "pi-inbox")] },
+	{
+		beside: [
+			"pi-github-prs",
+			"pi-automations",
+			ownPlace(),
+			...LISTS.map(([name]) => name).filter((name) => name !== "pi-inbox"),
+		],
+	},
 );
 
 run("no agent of this Pi reaches its session, and what is written there asks no model", async (p) => {

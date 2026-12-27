@@ -16,6 +16,9 @@
 	/* How strong the lights behind the glass are, as the person chose for all of Pi. */
 	--soft: var(--glass-ambience, 1);
 	--round: var(--semantic-dimension-radius-large, 14px);
+	/* What is pressed has the corner of every other button of Pi's: nothing here is a circle but a dot and the moon. */
+	--press: var(--semantic-dimension-radius-small, 10px);
+	--inner: max(0px, var(--press) - 3px);
 	--out: cubic-bezier(0.23, 1, 0.32, 1);
 
 	position: relative;
@@ -61,14 +64,20 @@
 	-webkit-tap-highlight-color: transparent;
 }
 
-/* What Pi and other plugins keep in the window's title row stands over the color too: each gets a ground to read on. */
-:root:has([data-you]) [data-title-bar] :is([data-account], [data-limits-bar], [data-open-pr], [data-plugins-link]) {
-	border-radius: 99px;
-	background: var(--semantic-color-background-surface);
-}
+/*
+ * What Pi and other plugins keep in the window's title row stands over the color too: each gets a ground to read on. A
+ * phone's bar has a ground of its own.
+ */
+@media (width >= 48rem) {
+	:root:has([data-you])
+		[data-title-bar]
+		:is([data-account], [data-limits-bar], [data-machines-bar], [data-open-pr], [data-plugins-link]) {
+		background: var(--semantic-color-background-surface);
+	}
 
-:root:has([data-you]) [data-title-bar] :is([data-account], [data-limits-bar], [data-plugins-link]) {
-	padding-inline: 0.75rem;
+	:root:has([data-you]) [data-title-bar] :is([data-account], [data-limits-bar], [data-plugins-link]) {
+		padding-inline: 0.75rem;
+	}
 }
 
 /* ── Glass ── */
@@ -85,7 +94,7 @@
 
 /* With it: its face, what it does to what is behind, its rim and its shadow (`data-glass-tint` gives them). */
 :root[data-glass] .screen {
-	--round: 26px;
+	--round: var(--glass-round-float, 18px);
 }
 
 :root[data-glass] .screen .glass.glass {
@@ -111,6 +120,7 @@
 	gap: 8px;
 	margin: max(10px, env(safe-area-inset-top)) 12px 0;
 	min-block-size: 44px;
+	padding-inline: var(--room-start) var(--room-end);
 	pointer-events: none;
 }
 
@@ -126,7 +136,7 @@
 }
 
 .screen .round.round {
-	--round: 99px;
+	--round: var(--press);
 
 	position: relative;
 	display: grid;
@@ -134,13 +144,12 @@
 	place-items: center;
 	inline-size: 44px;
 	block-size: 44px;
-	border-radius: 99px;
+	border-radius: var(--press);
 }
 
 .round,
 .notice > span {
-	--face-round: 50%;
-	--face-fit: 82%;
+	--face-round: var(--inner);
 }
 
 .round [data-captain-icon] {
@@ -169,8 +178,8 @@
 	flex: none;
 	box-sizing: border-box;
 	block-size: 44px;
-	padding: 4px;
-	border-radius: 99px;
+	padding: 3px;
+	border-radius: var(--press);
 }
 
 .both [data-you-flock-unread] {
@@ -184,7 +193,7 @@
 
 .screen .both button {
 	padding-inline: 14px;
-	border-radius: 99px;
+	border-radius: var(--inner);
 	font-weight: 600;
 }
 
@@ -396,7 +405,7 @@ button.card.card {
 	overflow: hidden;
 	inline-size: min(66cqw, 82cqh, 300px);
 	aspect-ratio: 1;
-	border-radius: 26%;
+	border-radius: min(30px, calc(var(--round) * 1.2));
 	background: var(--veil);
 	box-shadow:
 		0 0 0 1px color-mix(in srgb, var(--on) 30%, transparent),
@@ -505,8 +514,6 @@ button.card.card {
 }
 
 .screen .play.play {
-	--round: 99px;
-
 	position: absolute;
 	inset: 0;
 	display: grid;
@@ -514,7 +521,7 @@ button.card.card {
 	inline-size: 92px;
 	block-size: 92px;
 	margin: auto;
-	border-radius: 99px;
+	border-radius: var(--round);
 	transition: opacity 200ms;
 }
 
@@ -604,7 +611,7 @@ button.card.card {
 }
 
 .screen .knob.knob {
-	--round: 99px;
+	--round: var(--press);
 
 	position: absolute;
 	inset-block-start: 44%;
@@ -614,7 +621,7 @@ button.card.card {
 	inline-size: 56px;
 	block-size: 56px;
 	margin: -28px;
-	border-radius: 99px;
+	border-radius: var(--press);
 	pointer-events: none;
 }
 
@@ -627,7 +634,7 @@ button.card.card {
 	inset-block-start: 12px;
 	inset-inline-start: 12px;
 	padding: 5px 11px;
-	border-radius: 99px;
+	border-radius: var(--inner);
 	background: var(--semantic-color-background-fill-inverse);
 	color: var(--semantic-color-text-on-inverse-fill);
 	font-weight: 600;
@@ -770,7 +777,7 @@ button.card.card {
 	justify-self: center;
 	max-inline-size: 100%;
 	padding: 8px 14px;
-	border-radius: 99px;
+	border-radius: var(--press);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -992,7 +999,7 @@ button.card.card {
 	inline-size: 26px;
 	block-size: 26px;
 	padding: 4px;
-	border-radius: 50%;
+	border-radius: var(--inner);
 	background: var(--ram4-block, var(--semantic-color-background-fill-primary));
 	color: var(--ram4-onBlock, var(--semantic-color-text-on-primary-fill));
 	stroke-width: 3;
@@ -1142,7 +1149,7 @@ button.pair > span {
 	overflow: hidden;
 	min-block-size: 38px;
 	padding-inline: 13px;
-	border-radius: 99px;
+	border-radius: var(--press);
 	font-weight: 600;
 	font-size: 0.9rem;
 	text-overflow: ellipsis;
@@ -1155,7 +1162,7 @@ button.pair > span {
 	inline-size: 44px;
 	block-size: 44px;
 	margin: 1px;
-	border-radius: min(99px, calc(var(--round) * 4));
+	border-radius: var(--press);
 	background: var(--semantic-color-background-fill-secondary);
 }
 
@@ -1188,7 +1195,7 @@ button.pair > span {
 	max-inline-size: min(100%, 460px);
 	min-block-size: 44px;
 	padding: 4px 16px 4px 6px;
-	border-radius: min(99px, calc(var(--round) * 2));
+	border-radius: var(--round);
 	text-align: start;
 	pointer-events: auto;
 }
@@ -1208,7 +1215,7 @@ button.pair > span {
 	flex: none;
 	inline-size: 34px;
 	block-size: 34px;
-	border-radius: 50%;
+	border-radius: var(--inner);
 }
 
 .notice > span + b {
@@ -1225,7 +1232,7 @@ button.pair > span {
 	max-inline-size: 100%;
 	min-block-size: 46px;
 	padding-inline: 18px 6px;
-	border-radius: min(99px, calc(var(--round) * 2));
+	border-radius: var(--round);
 	background: var(--semantic-color-background-fill-inverse);
 	box-shadow: var(--semantic-shadow-popup);
 	color: var(--semantic-color-text-on-inverse-fill);
@@ -1291,7 +1298,7 @@ button.pair > span {
 	display: flex;
 	gap: 4px;
 	padding: 4px;
-	border-radius: min(99px, calc(var(--semantic-dimension-radius-large) * 4));
+	border-radius: calc(var(--press, 10px) + 4px);
 	background: var(--semantic-color-background-fill-ghost-neutral-hover);
 }
 
@@ -1300,7 +1307,7 @@ button.pair > span {
 	min-block-size: 40px;
 	padding: 0 10px;
 	border: 0;
-	border-radius: inherit;
+	border-radius: var(--semantic-dimension-radius-small, 10px);
 	background: none;
 	color: inherit;
 	font: inherit;
@@ -1482,7 +1489,7 @@ button.pair > span {
 	.top {
 		margin: 0;
 		min-block-size: max(var(--title-row-block-size, 0px), 40px);
-		padding-inline: 18px;
+		padding-inline: max(12px, var(--room-start)) max(12px, var(--room-end));
 	}
 
 	.screen .top .round.round,
@@ -1585,17 +1592,13 @@ button.pair > span {
 	}
 }
 
-/* Where the limits leave that row no room for both, ours goes under it. */
-@media (48rem <= width < 75rem) {
-	:root:has([data-title-bar] [data-limits-bar]) .screen .top {
-		margin-block-start: var(--title-row-block-size, 0px);
-		/* biome-ignore lint/complexity/noImportantStyles: over the room it writes on itself. */
-		padding-inline: 18px !important;
-	}
+/* Where what the page keeps in that row leaves ours too little, ours goes under it. */
+.top[data-under] {
+	margin-block-start: var(--title-row-block-size, 0px);
+}
 
-	:root:has([data-title-bar] [data-limits-bar]) .screen .medium {
-		inset-block-start: calc(78px + var(--title-row-block-size, 0px));
-	}
+.screen:has(.top[data-under]) .medium {
+	inset-block-start: calc(78px + var(--title-row-block-size, 0px));
 }
 
 @media (width < 48rem) and (height < 700px) {

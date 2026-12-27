@@ -1,5 +1,11 @@
 # Cambios
 
+## [0.2.0]
+
+- Las máquinas pasan de la barra lateral a la de arriba: un par de columnas por cada una, su CPU y su memoria, y un signo rojo si a alguna le falta algo.
+- Al pasar el puntero o tocarlas se abre la lista de siempre, con los números y el gráfico de cada una.
+- En el celular está solo el botón, y se mide mientras la lista está abierta.
+
 ## [0.1.2]
 
 - La sección y el detalle de una máquina siguen las esquinas del tema; antes eran siempre rectas.
