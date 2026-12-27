@@ -1,0 +1,814 @@
+// The owner's own chat with their collie ("You"): one piece at a time, as large as the screen lets it, and over it, on
+// glass that stays where it is, what is said of it, its buttons and where to write. What waits for them goes first.
+// Nothing the flock does shows here but what the collie put in it (`show`), and nothing that comes takes the place of
+// what they look at.
+
+import { Button } from "@earendil-works/elanor-react";
+import { bool, type EpochMs, formatTime, type SessionId, uuidv7, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { ReadAt } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	ErrorLine,
+	NotAvailable,
+	PageConnection,
+	plugin,
+	useAction,
+	useErrorText,
+	useHeld,
+	useLinks,
+	useMessages,
+	useRegistry,
+	useSheet,
+} from "@earendil-works/pi-roam/v1/web";
+import { markOf, useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
+import { useMarkRead } from "@earendil-works/pi-roam/v1/web/transcript";
+import {
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
+import { collieIn, collieOf } from "./avatar.ts";
+import type { LogbookId } from "./contract.ts";
+import { CaptainOwnIcon } from "./icon.tsx";
+import { plainOrCode } from "./plain.ts";
+import { captainsPlugin } from "./plugin.ts";
+import { useLogbook, useLogbookId } from "./use-logbook.ts";
+import styles from "./you.module.css";
+import { Detail, Everything, KeysSheet, type Reads, type Tab } from "./you-book.tsx";
+import { type Exchange, type Piece, type PieceRow, You } from "./you-contract.ts";
+import { useCovers } from "./you-covers.tsx";
+import { type Deck, dealt, deckOf, END, placeOf, putBack, putOff } from "./you-deck.ts";
+import { Field } from "./you-field.tsx";
+import { Addresses, YouFiles } from "./you-file.ts";
+import { Doings, goesOn, MOST_WORKS, useDoings, type Work, worksOf } from "./you-flock.ts";
+import { useKeys, useMoves } from "./you-gestures.ts";
+import { useHeard } from "./you-heard.ts";
+import { useHold } from "./you-hold.ts";
+import { youMessages } from "./you-messages.ts";
+import { type Out, useOutbox } from "./you-outbox.ts";
+import { CHAT, groupOf } from "./you-pieces.ts";
+import { Picture, Stage } from "./you-stage.tsx";
+import { Top, Turn } from "./you-top.tsx";
+import { useViewer } from "./you-viewer.tsx";
+import { useVoice } from "./you-voice.ts";
+import { type Acts, Calm, Collie, Marks, Words } from "./you-words.tsx";
+import { useDrafts, Write } from "./you-write.tsx";
+
+const READ = ["pieces", "talk", "told"] as const;
+const PIECES = ["pieces"] as const;
+const BOOK = ["icon", "captain"] as const;
+const NO_TICKS = [] as const;
+/** Whether a collie shows its owner's chat, and not the one with its flock: as it was left on this device. */
+export const YouOpen = plugin(captainsPlugin.name).pageSlot<boolean>("you-open", {
+	initial: true,
+	stored: { version: 1, schema: bool() },
+});
+
+/** To take back an answer; one that spends or can't be undone waits longer. */
+const UNDO_MS = 3_500;
+const SPENDS_MS = 5_000;
+/** An answer is seen as given before the next piece comes. */
+const NEXT_MS = 900;
+const NOTICE_MS = 7_000;
+const STEADY_MS = 1_500;
+/** Away for so long, they come back: what waits is first again. */
+const AWAY_MS = 10 * 60_000;
+/** A press this soon after another piece came in front was meant for the one before. */
+const SETTLES_MS = 250;
+
+/** `name`: the collie's. `onFlock`: to the chat with its flock. */
+export function YouScreen({
+	workspace,
+	name,
+	onFlock,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly name: string;
+	readonly onFlock: () => void;
+}) {
+	const { t } = useMessages(youMessages);
+	const thing = useLogbookId(workspace);
+	const params = useMemo(() => (thing === undefined ? undefined : { workspace, thing }), [workspace, thing]);
+	const hold = useHeld(You, params, READ);
+	if (hold.kind === "unavailable") return <NotAvailable />;
+	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
+	const ready = hold.kind === "ready" && thing !== undefined;
+	return (
+		<div className={styles.screen} data-captain-screen={workspace}>
+			<section aria-label={t("view")} className={styles.whole} data-you={ready ? "ready" : "loading"}>
+				{ready ? (
+					<Chat
+						book={thing}
+						key={thing}
+						name={name}
+						onFlock={onFlock}
+						rows={hold.held.data.pieces}
+						talk={hold.held.data.talk}
+						told={hold.held.data.told}
+						workspace={workspace}
+						you={hold.held.plain}
+					/>
+				) : null}
+			</section>
+		</div>
+	);
+}
+
+/** From the chat with the flock to the owner's, and whether something waits there. */
+export function ToYou({ workspace, onPress }: { readonly workspace: WorkspaceId; readonly onPress: () => void }) {
+	const { t } = useMessages(youMessages);
+	const thing = useLogbookId(workspace);
+	const params = useMemo(() => (thing === undefined ? undefined : { workspace, thing }), [workspace, thing]);
+	const hold = useHeld(You, params, PIECES);
+	const rows = hold.kind === "ready" ? hold.held.data.pieces : [];
+	const waiting = rows.filter((row) => groupOf(row) === "waits").length;
+	return (
+		<Button
+			aria-label={waiting === 0 ? t("you") : `${t("you")}. ${t("left", waiting)}`}
+			className={styles.toYou}
+			data-captain-you={waiting}
+			hierarchy="tertiary"
+			onClick={onPress}
+		>
+			{t("you")}
+			{waiting === 0 ? null : <i aria-hidden="true" />}
+		</Button>
+	);
+}
+
+type Ready = Extract<ReturnType<typeof useHeld<typeof You, typeof READ>>, { kind: "ready" }>;
+type Plain = Ready["held"]["plain"];
+type Notice = {
+	readonly text: string;
+	readonly picture?: ReactNode;
+	/** What a press on it shows. */
+	readonly onPress?: (() => void) | undefined;
+};
+
+function Chat({
+	workspace,
+	book,
+	name,
+	rows: served,
+	talk: known,
+	told,
+	you,
+	onFlock,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly book: LogbookId;
+	readonly name: string;
+	readonly rows: readonly PieceRow[];
+	/** The newest first. */
+	readonly talk: readonly Exchange[];
+	/** What the collie said to its flock's chat that is here too. */
+	readonly told: Ready["held"]["data"]["told"];
+	readonly you: Plain;
+	readonly onFlock: () => void;
+}) {
+	const { t } = useMessages(youMessages);
+	const still = useStill();
+	const logbook = useLogbook(workspace, BOOK);
+	const kept = logbook.kind === "ready" ? logbook.held.data : undefined;
+	const { own: self, doings, asks } = useDoings(workspace);
+	const mark = self === undefined ? "idle" : markOf(self);
+	const collie = mark === "working" ? "busy" : mark === "failed" ? "failed" : "idle";
+	const answeredAt = Number(self?.summary?.answeredAt ?? 0);
+	const readAt = Number(self?.marks[ReadAt.name] ?? 0);
+	// Said there alone before something that is here: until they read it there.
+	const isAlone = told.alone > readAt;
+	const flockUnread = useSteady(isAlone || answeredAt > Math.max(told.at, readAt));
+	const links = useLinks();
+	const [may, setMay] = useState(false);
+	const addresses = useRequests(you);
+	const call = useAction();
+	const connection = useRegistry(PageConnection);
+	const connected = connection === undefined || connection === "connected";
+
+	// ── The pieces, with what was just said of them, before the server has it ──
+	const [given, setGiven] = useState<ReadonlyMap<string, string>>(new Map());
+	const giveBack = useDrafts();
+	const errorText = useErrorText();
+	const outbox = useOutbox({ workspace, thing: book }, (out, ended) => {
+		const again = () => {
+			const about = byId.get(out.piece);
+			if (about !== undefined) latest.current.see(about);
+		};
+		if (ended.kind === "refused") {
+			forget(out.piece);
+			tell({ text: t("notSent", errorText(ended.why)) });
+		} else if (ended.answered !== undefined && ended.answered.kind !== "taken") {
+			const { answered } = ended;
+			forget(out.piece);
+			tell({
+				text: answered.kind === "already" ? t("already", answered.answer.what) : t("changed"),
+				onPress: again,
+			});
+		} else if (out.piece === CHAT) tell({ text: t("sentGeneral"), picture: face });
+	});
+	const talk = useMemo(() => [...outbox.said, ...known], [outbox.said, known]);
+	const rows = useMemo(
+		() =>
+			served.map((row) => {
+				const { id } = row.piece;
+				const what = given.get(id) ?? outbox.going.find((out) => out.how === "answer" && out.piece === id)?.text;
+				return what === undefined || row.answer !== null ? row : { ...row, answer: asGiven(what) };
+			}),
+		[served, given, outbox.going],
+	);
+	const byId = useMemo(() => new Map(rows.map((row) => [row.piece.id, row])), [rows]);
+	const [deck, setDeck] = useState<Deck>(() => deckOf(served));
+	const [picked, setPicked] = useState<ReadonlyMap<string, number>>(new Map());
+	const [alone, setAlone] = useState<PieceRow>();
+	const [fresh, setFresh] = useState<string>();
+	const front = alone?.piece.id ?? deck.front;
+	const row = alone === undefined ? byId.get(front) : (byId.get(front) ?? alone);
+	const [notice, tell] = useNotice();
+	const { held, hold, undo } = useHold();
+	const sheet = useSheet();
+	const [tab, setTab] = useState<Tab>("pieces");
+	const [shown, setShown] = useState<PieceRow>();
+	// What waits for the window over the page to be gone: the page doesn't turn under one.
+	const next = useRef<() => void>(undefined);
+	const over = {
+		open: (id: "book" | "detail" | "keys") =>
+			sheet.open(id, {
+				ended: () => {
+					const run = next.current;
+					next.current = undefined;
+					run?.();
+				},
+			}),
+		isOpen: () => sheet.isOpen("book") || sheet.isOpen("detail") || sheet.isOpen("keys"),
+	};
+
+	const reel = useRef<HTMLDivElement>(null);
+	const glass = useRef<HTMLElement>(null);
+	const field = useRef<HTMLTextAreaElement>(null);
+	const turned = useRef(0);
+
+	// What came or went while they look.
+	const before = useRef(served);
+	useEffect(() => {
+		if (before.current === served) return;
+		const next = dealt(deck, before.current, served);
+		before.current = served;
+		if (next.deck.ids.join() !== deck.ids.join()) setDeck(next.deck);
+		const [first] = next.came;
+		const came = first === undefined ? undefined : served.find(({ piece }) => piece.id === first);
+		if (came === undefined) return;
+		setFresh(first);
+		tell({
+			text: t("came", came.piece.title ?? came.piece.text ?? ""),
+			picture: came.piece.files?.[0] === undefined ? undefined : <Picture file={came.piece.files[0]} name="" />,
+			onPress: () => latest.current.see(came),
+		});
+	});
+	// They come back after a while: it starts over.
+	useEffect(() => {
+		let left = 0;
+		const change = () => {
+			if (document.visibilityState === "hidden") left = Date.now();
+			else if (left > 0 && Date.now() - left > AWAY_MS) {
+				setAlone(undefined);
+				setDeck(deckOf(before.current));
+			}
+		};
+		document.addEventListener("visibilitychange", change);
+		return () => document.removeEventListener("visibilitychange", change);
+	}, []);
+
+	// ── Going through them ──
+	const place = placeOf(deck);
+	const strip = alone === undefined ? deck.ids : [front];
+	const order = strip.join("\n");
+	/** Puts the one in front there, at once: as others come and go around it, and when it was named and not scrolled to. */
+	const align = () => {
+		const at = reel.current;
+		const to = strip.indexOf(front);
+		if (at !== null && Math.round(at.scrollLeft / at.clientWidth) !== to)
+			at.scrollTo({ left: to * at.clientWidth, behavior: "instant" });
+	};
+	/** Goes up as one is named. As they are scrolled through, the reel is ahead of what is drawn, and nothing holds it. */
+	const [named, setNamed] = useState(0);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: only then may it be elsewhere.
+	useLayoutEffect(align, [order, named]);
+	const aligned = useRef(align);
+	aligned.current = align;
+	// The page puts every scroller back where it was as a window over it closes. Here the one in front says where.
+	useEffect(() => {
+		const at = reel.current;
+		if (at === null) return;
+		const watch = new MutationObserver(() => at.dataset.restoring === undefined && aligned.current());
+		watch.observe(at, { attributeFilter: ["data-restoring"] });
+		return () => watch.disconnect();
+	}, []);
+	const turnTo = (id: string) => {
+		const at = reel.current;
+		const to = deck.ids.indexOf(id);
+		if (at === null || to < 0 || alone !== undefined) return;
+		at.scrollTo({ left: to * at.clientWidth, behavior: still ? "instant" : "smooth" });
+	};
+	const turn = (by: number) => turnTo(deck.ids[Math.min(deck.ids.length - 1, Math.max(0, place + by))] ?? END);
+	const arrive = (id: string) => {
+		if (id === deck.front || alone !== undefined) return;
+		const last = byId.get(deck.front);
+		// Gone past, it was seen: it doesn't come again unless it changes.
+		if (last !== undefined && may && !last.seen && groupOf(last) !== "waits")
+			void call.overlap((ctx) => you.seen({ id: last.piece.id, rev: last.rev }, ctx));
+		if (id === fresh) setFresh(undefined);
+		turned.current = performance.now();
+		setElsewhere(false);
+		setDeck((now) => ({ ...now, front: id }));
+	};
+	const goTo = (id: string) => {
+		arrive(id);
+		setNamed((now) => now + 1);
+	};
+	/** `atOnce`: named and not scrolled to, as from a window that closes. */
+	const see = (one: PieceRow, atOnce = false) => {
+		const { id } = one.piece;
+		if (deck.ids.includes(id)) {
+			if (alone === undefined) return atOnce ? goTo(id) : turnTo(id);
+			setDeck((now) => ({ ...now, front: id }));
+			return setAlone(undefined);
+		}
+		setElsewhere(false);
+		setAlone(one);
+	};
+
+	// ── Answering ──
+	const forget = (id: string) =>
+		setGiven((now) => {
+			const next = new Map(now);
+			next.delete(id);
+			return next;
+		});
+	const choose = (one: PieceRow, choice: string) => {
+		if (performance.now() - turned.current < SETTLES_MS) return;
+		const { id, spends } = one.piece;
+		setGiven((now) => new Map(now).set(id, choice));
+		const again = () => {
+			forget(id);
+			latest.current.see(one);
+		};
+		hold({
+			says: t("saying", choice),
+			ms: spends === true ? SPENDS_MS : UNDO_MS,
+			undo: again,
+			done: () => {
+				const { rev, piece: about } = one;
+				outbox.send({
+					...{ requestId: uuidv7(), how: "answer", piece: id, title: about.title ?? "", text: choice, rev },
+				});
+			},
+		});
+		if (alone !== undefined) return;
+		const after = deck.ids[deck.ids.indexOf(id) + 1] ?? END;
+		const go = (atOnce: boolean) => {
+			const { front: now, given: all, goTo: jump, turnTo: turnOn } = latest.current;
+			if (now === id && all.has(id)) (atOnce ? jump : turnOn)(after);
+		};
+		setTimeout(() => {
+			if (over.isOpen()) next.current ??= () => go(true);
+			else go(false);
+		}, NEXT_MS);
+	};
+	const leave = () => {
+		if (row === undefined || alone !== undefined || !may || groupOf(row) !== "waits") return;
+		const { id } = row.piece;
+		const from = deck.ids.indexOf(id);
+		setDeck((now) => putOff(now, id));
+		const say = (later: boolean) => void call.overlap((ctx) => you.later({ id, later }, ctx));
+		say(true);
+		hold({
+			says: t("putOff"),
+			ms: UNDO_MS,
+			done: () => undefined,
+			undo: () => {
+				say(false);
+				setAlone(undefined);
+				setDeck((now) => putBack(now, id, from));
+			},
+		});
+	};
+	// For what is pressed or comes later than it was drawn.
+	const latest = useRef({ front, given, turnTo, goTo, see });
+	latest.current = { front, given, turnTo, goTo, see };
+
+	// ── Talking ──
+	const [elsewhere, setElsewhere] = useState(false);
+	const [writing, setWriting] = useState(false);
+	const say = (text: string, id: string | undefined) => {
+		setElsewhere(false);
+		const title = (id === undefined ? undefined : byId.get(id)?.piece.title) ?? "";
+		outbox.send({ requestId: uuidv7(), how: "say", piece: id ?? CHAT, title, text, rev: "" });
+	};
+	/** One that was not taken is theirs again: about its piece while that is there, else about nothing in particular. */
+	const [refused] = outbox.refused;
+	const rewrite = (out: Out) => {
+		const about = byId.get(out.piece);
+		if (out.how === "say") {
+			giveBack(book, about === undefined ? CHAT : out.piece, out.text);
+			setElsewhere(about === undefined);
+			field.current?.focus();
+		}
+		if (about !== undefined) see(about);
+		outbox.drop(out.requestId);
+	};
+	const open = !over.isOpen();
+	const [heard, unread] = useHeard(book, talk, open ? front : undefined, (said) => {
+		const { reply } = said;
+		tell({
+			text:
+				said.how === "also"
+					? `${t("also")} ${plainOrCode(said.text, 120)}`
+					: [reply?.piece.title, reply?.piece.text].filter(Boolean).join(". "),
+			picture: face,
+			onPress: () => {
+				const about = byId.get(said.piece);
+				if (about === undefined) openBook("talk");
+				else latest.current.see(about);
+			},
+		});
+	});
+	const openBook = (first: Tab) => {
+		setTab(first);
+		over.open("book");
+		if (first === "talk") heard();
+	};
+	const detail = (one: PieceRow) => {
+		setShown(one);
+		over.open("detail");
+	};
+
+	// ── What it draws ──
+	const face = <CaptainOwnIcon workspace={workspace} />;
+	const piece = row?.piece;
+	const voice = useVoice(piece?.kind === "audio" ? piece.text : undefined, languageOf());
+	const at = (one: Piece) => picked.get(one.id) ?? (one.pick ?? 1) - 1;
+	const pick = (id: string, nth: number) => setPicked((now) => new Map(now).set(id, nth));
+	const waiting = rows.filter((each) => groupOf(each) === "waits");
+	const works = worksOf(rows, doings, Date.now());
+	const seeWork = ({ row: one, doing }: Work) => {
+		if (one !== undefined) detail(one);
+		else if (doing !== undefined) links.open({ kind: "workspace", workspace: doing.place });
+	};
+	const acts: Acts = {
+		turnTo,
+		choose,
+		pick,
+		later: leave,
+		detail,
+		back: () => setAlone(undefined),
+	};
+	const seeWaiting = () => {
+		const first = deck.ids.find((id) => waiting.some(({ piece: { id: each } }) => each === id));
+		if (first !== undefined) turnTo(first);
+		else setDeck(deckOf(rows));
+	};
+	const wordsOf = (id: string): ReactNode => {
+		const one = id === front ? row : byId.get(id);
+		if (one === undefined)
+			return (
+				<Calm
+					asks={asks}
+					ever={rows.length > 0}
+					flockUnread={flockUnread}
+					onFlock={onFlock}
+					onSee={seeWaiting}
+					onWork={seeWork}
+					waiting={waiting.length}
+					works={works}
+				/>
+			);
+		return (
+			<Words
+				acts={acts}
+				alone={alone === undefined ? undefined : dayOf(alone.changedAt)}
+				at={at(one.piece)}
+				collie={collie}
+				deck={deck}
+				may={may}
+				row={one}
+				rows={byId}
+				talk={talk.find((said) => said.piece === one.piece.id && said.how === "say")}
+				voice={voice}
+			/>
+		);
+	};
+	const [covers, copies] = useCovers(strip, place, wordsOf);
+	const viewer = useViewer(addresses);
+
+	useMoves(
+		{ glass, reel },
+		{
+			turn: (by) => {
+				turn(by);
+				// Its own snapping comes back once it is there.
+				setTimeout(() => reel.current?.style.removeProperty("scroll-snap-type"), still ? 0 : 420);
+			},
+			up: () => row !== undefined && detail(row),
+			down: leave,
+		},
+		still,
+	);
+	useKeys(
+		{
+			turn,
+			detail: () => row !== undefined && detail(row),
+			later: leave,
+			play: () => pressIn(reel.current, `[data-you-slide="${CSS.escape(front)}"] [data-you-play]`),
+			write: () => field.current?.focus(),
+			find: () => openBook("pieces"),
+			help: () => over.open("keys"),
+			leave: () => setAlone(undefined),
+			choose: (nth) => pressIn(glass.current, "[data-you-choice]", nth - 1),
+		},
+		open,
+	);
+
+	const reads: Reads = {
+		pieces: (past, ctx) => you.pastPieces(past, ctx),
+		talk: (past, ctx) => you.pastTalk(past, ctx),
+	};
+	return (
+		<Collie value={collie}>
+			<Doings value={doings}>
+				<YouFiles value={addresses}>
+					{kept?.captain == null ? null : (
+						<May captain={kept.captain} onMay={setMay} shown={isAlone ? 0 : Math.min(answeredAt, told.at)} />
+					)}
+					<div
+						className={styles.reel}
+						data-writing={writing ? "" : undefined}
+						onScroll={({ currentTarget: { scrollLeft, clientWidth, dataset } }) => {
+							if (clientWidth > 0 && dataset.restoring === undefined)
+								arrive(strip[Math.round(scrollLeft / clientWidth)] ?? front);
+						}}
+						ref={reel}
+					>
+						{strip.map((id, nth) => {
+							const one = id === front ? row : byId.get(id);
+							const near = Math.abs(nth - Math.max(0, strip.indexOf(front))) <= 1;
+							return (
+								<article
+									aria-label={id === END ? t("going") : (one?.piece.title ?? one?.piece.text)}
+									className={styles.slide}
+									data-you-slide={id}
+									inert={id !== front}
+									key={id}
+									style={covers.get(id)}
+								>
+									{one === undefined ? (
+										<Field
+											awake={waiting.length > 0 || works.some(goesOn)}
+											collie={(collieIn(kept?.icon?.name ?? "") ?? collieOf(workspace)).collie}
+											works={works.slice(0, MOST_WORKS)}
+										/>
+									) : near ? (
+										<Stage
+											at={at(one.piece)}
+											face={face}
+											front={id === front && open}
+											onEnlarge={(nthFile) => viewer.show(one.piece, nthFile)}
+											piece={one.piece}
+											voice={voice}
+										/>
+									) : null}
+								</article>
+							);
+						})}
+					</div>
+					<Top
+						onBook={openBook}
+						onFlock={onFlock}
+						onHome={() => {
+							setAlone(undefined);
+							turnTo(END);
+						}}
+						face={face}
+						name={name}
+						flockUnread={flockUnread || asks}
+						unread={unread}
+					/>
+					<output className={styles.notices}>
+						{notice === undefined ? null : (
+							<button
+								className={`${styles.glass} ${styles.notice}`}
+								data-glass-tint="field"
+								data-you-notice=""
+								key={notice.text}
+								onClick={() => {
+									tell(undefined);
+									notice.onPress?.();
+								}}
+								type="button"
+							>
+								{notice.picture === undefined ? null : <span aria-hidden="true">{notice.picture}</span>}
+								<b>{notice.text}</b>
+							</button>
+						)}
+					</output>
+					{alone === undefined ? (
+						<>
+							<Turn at="start" disabled={place === 0} name={t("previous")} onPress={() => turn(-1)} />
+							<Turn at="end" disabled={place === deck.ids.length - 1} name={t("next")} onPress={() => turn(1)} />
+						</>
+					) : null}
+					<div className={styles.foot} data-writing={writing ? "" : undefined}>
+						{refused === undefined ? null : (
+							<div
+								className={`${styles.glass} ${styles.refused}`}
+								data-glass-tint="field"
+								data-you-refused=""
+								role="alert"
+							>
+								<b>{refused.how === "say" ? t("refused") : t("answerRefused", refused.title)}</b>
+								<p>{refused.text}</p>
+								<div className={styles.buttons}>
+									<Button data-you-rewrite="" hierarchy="primary" onClick={() => rewrite(refused)}>
+										{refused.how === "say" ? t("writeAgain") : t("seeIt")}
+									</Button>
+									<Button
+										data-you-discard=""
+										hierarchy="secondary"
+										onClick={() => outbox.drop(refused.requestId)}
+									>
+										{t("discard")}
+									</Button>
+								</div>
+							</div>
+						)}
+						{outbox.going.length === 0 ? null : (
+							<output className={`${styles.glass} ${styles.outbox}`} data-glass-tint="field" data-you-outbox="">
+								{connected ? t("sendingIt", outbox.going.at(-1)!.text) : t("sendsLater")}
+							</output>
+						)}
+						{held === undefined ? null : (
+							<output className={styles.held} data-you-held="" key={held.says}>
+								<i aria-hidden="true" style={{ animationDuration: `${held.ms}ms` }} />
+								{held.says}
+								<button data-you-undo="" onClick={undo} type="button">
+									{t("undo")}
+								</button>
+							</output>
+						)}
+						<section
+							aria-label={piece?.title ?? piece?.text ?? t("going")}
+							className={`${styles.glass} ${styles.pane}`}
+							data-glass-tint="field"
+							data-you-pane={front}
+							ref={glass}
+						>
+							{alone === undefined ? <Marks deck={deck} fresh={fresh} onTurn={turnTo} rows={byId} /> : null}
+							<div className={styles.words} key={front}>
+								{wordsOf(front)}
+							</div>
+						</section>
+						{may ? (
+							<Write
+								about={
+									piece === undefined ? undefined : { id: piece.id, called: calledOf(piece, t("thisOne")) }
+								}
+								book={book}
+								elsewhere={elsewhere}
+								field={field}
+								name={name}
+								onElsewhere={setElsewhere}
+								onSay={say}
+								onWriting={setWriting}
+							/>
+						) : kept === undefined ? null : (
+							<p className={`${styles.glass} ${styles.only}`} data-glass-tint="field">
+								{t("readOnly")}
+							</p>
+						)}
+					</div>
+					{copies}
+					{viewer.element}
+					{sheet.isOpen("book") ? (
+						<Everything
+							face={face}
+							onClose={sheet.close}
+							onSee={(one) => {
+								next.current = () => latest.current.see(one, true);
+								sheet.close();
+							}}
+							reads={reads}
+							tab={tab}
+						/>
+					) : null}
+					{sheet.isOpen("detail") && shown !== undefined ? (
+						<Detail
+							collie={collie}
+							onClose={sheet.close}
+							onFlock={() => {
+								next.current = onFlock;
+								sheet.close();
+							}}
+							workspace={workspace}
+							row={byId.get(shown.piece.id) ?? shown}
+							talk={talk}
+						/>
+					) : null}
+					{sheet.isOpen("keys") ? <KeysSheet onClose={sheet.close} /> : null}
+				</YouFiles>
+			</Doings>
+		</Collie>
+	);
+}
+
+/** An answer as it shows until the server has it. */
+const asGiven = (what: string) => ({ what, person: "" as never, name: "", at: Date.now() as never });
+const calledOf = ({ short, title }: Piece, otherwise: string) =>
+	short ?? (title !== undefined && title.length <= 24 ? title : otherwise);
+const languageOf = () => document.documentElement.lang || navigator.language;
+const dayOf = (at: number) => formatTime(at, { weekday: "long", day: "numeric", month: "long" });
+
+/** Presses the `nth` of `selector` in `root`, as a finger would; whether there is one. */
+function pressIn(root: HTMLElement | null, selector: string, nth = 0): boolean {
+	const found = root?.querySelectorAll<HTMLElement>(selector)[nth];
+	found?.click();
+	return found !== undefined;
+}
+
+/**
+ * A part of its own, as the collie's session is known later: whether whoever looks may write to it. And what it said in
+ * the chat with its flock up to `shown` is here too: it is no news to who looks at this one.
+ */
+function May({
+	captain,
+	shown,
+	onMay,
+}: {
+	readonly captain: SessionId;
+	readonly shown: number;
+	readonly onMay: (may: boolean) => void;
+}) {
+	const agent = useSessionAgent(captain, NO_TICKS);
+	const may = agent.kind === "ready" && agent.held.can.send !== undefined;
+	useEffect(() => onMay(may), [may, onMay]);
+	const { onShown } = useMarkRead(captain);
+	useEffect(() => {
+		const mark = () => {
+			if (shown > 0 && document.visibilityState === "visible") onShown(shown as EpochMs);
+		};
+		mark();
+		document.addEventListener("visibilitychange", mark);
+		return () => document.removeEventListener("visibilitychange", mark);
+	}, [shown, onShown]);
+	return null;
+}
+
+/** `is` once it has been so for a moment: what the collie said comes a little before whether it is here. */
+function useSteady(is: boolean): boolean {
+	const [steady, setSteady] = useState(false);
+	useEffect(() => {
+		if (!is) return setSteady(false);
+		const timer = setTimeout(() => setSteady(true), STEADY_MS);
+		return () => clearTimeout(timer);
+	}, [is]);
+	return is && steady;
+}
+
+/** What just happened, in one line that goes away by itself. */
+function useNotice() {
+	const [notice, setNotice] = useState<Notice>();
+	const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+	const tell = useCallback((next: Notice | undefined) => {
+		clearTimeout(timer.current);
+		setNotice(next);
+		if (next !== undefined) timer.current = setTimeout(() => setNotice(undefined), NOTICE_MS);
+	}, []);
+	useEffect(() => () => clearTimeout(timer.current), []);
+	return [notice, tell] as const;
+}
+
+/** The addresses of the files, asked of the chat as it is held now. */
+function useRequests(you: Plain): Addresses {
+	const call = useAction();
+	const now = useRef({ you, call });
+	now.current = { you, call };
+	return useMemo(
+		() =>
+			new Addresses(async (kept) => {
+				const got = await now.current.call.overlap((ctx) => now.current.you.address({ kept }, ctx));
+				if (got.kind === "failed") throw new Error(got.error);
+				return got.value.url;
+			}),
+		[],
+	);
+}
+
+const LESS_MOTION = "(prefers-reduced-motion: reduce)";
+function watchMotion(changed: () => void): () => void {
+	const asked = matchMedia(LESS_MOTION);
+	asked.addEventListener("change", changed);
+	return () => asked.removeEventListener("change", changed);
+}
+const useStill = (): boolean => useSyncExternalStore(watchMotion, () => matchMedia(LESS_MOTION).matches);

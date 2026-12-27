@@ -1,10 +1,15 @@
 import { contribute, defineFacet, forbidden, plugin } from "@earendil-works/pi-roam/v1";
 
 /** What the test says: a folder of this device's to work in, `full`, or `off` (not set up). */
-type Says = { folder: string; machine: string } | "full" | "off";
+type Says = { folder: string; machine: string } | "full" | "off" | "queue";
 const shared = globalThis as { captainsTestPlacer?: { says: Says; asked: unknown[] } };
 type Placer = {
 	place(asked: unknown, make: (location: unknown) => Promise<unknown>): Promise<unknown>;
+};
+
+type Queue = {
+	place(asked: unknown, make: (location: unknown) => Promise<unknown>): Promise<unknown>;
+	cancel(ticket: string): Promise<void>;
 };
 
 export default defineFacet((host) => {
@@ -18,6 +23,16 @@ export default defineFacet((host) => {
 				await make({ kind: "folder", location: says });
 				return { machine: "Chosen", why: "it was free", discarded: [{ machine: "Other", why: "excluded" }] };
 			},
+		});
+		self.contribute(plugin("ram4.captains").registry<Queue, Queue | undefined>("crew-queue", { version: 1 }), {
+			place: async (_asked, make) => {
+				const { says } = shared.captainsTestPlacer!;
+				if (says === "queue") return { queued: { place: 1, why: "no room" } };
+				if (typeof says === "string") return null;
+				await make({ kind: "folder", location: says });
+				return { machine: "Chosen", why: "its turn came", discarded: [] };
+			},
+			cancel: async () => {},
 		});
 	});
 });

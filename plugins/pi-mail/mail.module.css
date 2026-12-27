@@ -74,7 +74,7 @@
 	min-inline-size: 1.125rem;
 	border-radius: var(--semantic-dimension-radius-small);
 	font-size: 0.75rem;
-	font-weight: 700;
+	font-weight: 600;
 	line-height: 1;
 }
 
@@ -94,8 +94,8 @@
 	font-variant-numeric: tabular-nums;
 }
 
-/* The Inbox shows the mail: only a draft of an agent that waits, or an account that needs its person, brings it back. */
-.ceded:not(:has([data-mail-signs] > *)) {
+/* The Inbox shows the mail, and what of it needs its person. */
+.ceded {
 	display: none;
 }
 
@@ -239,7 +239,7 @@
 	border-radius: var(--semantic-dimension-radius-small);
 	color: var(--account);
 	font-size: 0.6875rem;
-	font-weight: 700;
+	font-weight: 600;
 	line-height: 1;
 }
 
@@ -458,38 +458,34 @@
 	min-inline-size: 0;
 }
 
-/* Not read yet: the whole row says it, not only its dot. */
+/* Not read yet: the whole row says it, not only its dot. In the same tone as in the Inbox. */
 .row[data-unread] {
 	--unread: var(--semantic-color-text-information);
+	--light: 9%;
+	--dark: 13%;
 
 	background: light-dark(
-		color-mix(in oklab, var(--unread) 24%, transparent),
-		color-mix(in oklab, var(--unread) 17%, transparent)
+		color-mix(in srgb, var(--unread) var(--light), transparent),
+		color-mix(in srgb, var(--unread) var(--dark), transparent)
 	);
 }
 
 .row[data-unread]:hover,
 .item:hover > .row[data-unread] {
-	background: light-dark(
-		color-mix(in oklab, var(--unread) 32%, transparent),
-		color-mix(in oklab, var(--unread) 24%, transparent)
-	);
+	--light: 13%;
+	--dark: 18%;
 }
 
-/* What needs the person's attention: the same, one step up. As in the Inbox. */
+/* What needs the person's attention: the same, one step up. */
 .row[data-waits] {
-	background: light-dark(
-		color-mix(in oklab, var(--unread) 36%, transparent),
-		color-mix(in oklab, var(--unread) 34%, transparent)
-	);
+	--light: 20%;
+	--dark: 28%;
 }
 
 .row[data-waits]:hover,
 .item:hover > .row[data-waits] {
-	background: light-dark(
-		color-mix(in oklab, var(--unread) 42%, transparent),
-		color-mix(in oklab, var(--unread) 40%, transparent)
-	);
+	--light: 25%;
+	--dark: 34%;
 }
 
 .item + .item {
@@ -497,14 +493,14 @@
 }
 
 .row[data-unread] :is(.whoName, .subject) {
-	font-weight: 700;
+	font-weight: 600;
 }
 
 .dot {
 	flex: none;
 	block-size: 0.5rem;
 	inline-size: 0.5rem;
-	border-radius: var(--semantic-dimension-radius-small);
+	border-radius: 50%;
 	background: var(--semantic-color-text-information);
 }
 
@@ -528,7 +524,8 @@
 	padding-inline: 0.4375rem;
 	border-radius: var(--semantic-dimension-radius-small);
 	background: color-mix(in oklab, var(--semantic-color-text-secondary) 17%, transparent);
-	color: var(--semantic-color-text-secondary);
+	/* On a ground of its own, over the one of its row under the pointer: a step more than a quiet text. */
+	color: color-mix(in oklab, var(--semantic-color-text-primary) 45%, var(--semantic-color-text-secondary));
 	font-size: 0.75rem;
 	line-height: 1.25rem;
 }
@@ -558,9 +555,9 @@
 .press {
 	min-block-size: 1.5rem;
 	padding-inline: 0.5rem;
-	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border: 0;
 	border-radius: var(--semantic-dimension-radius-small);
-	background: none;
+	background: var(--semantic-color-background-fill-secondary);
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 	font-size: 0.75rem;
@@ -572,7 +569,6 @@
 }
 
 .press[aria-pressed="true"] {
-	border-color: var(--semantic-color-text-information);
 	background: var(--semantic-color-background-fill-ghost-neutral-active);
 	color: var(--semantic-color-text-primary);
 }
@@ -636,7 +632,7 @@
 .name {
 	margin: 0;
 	font: var(--semantic-typography-ui-primary);
-	font-weight: 700;
+	font-weight: 600;
 }
 
 .address,
@@ -825,7 +821,7 @@
 
 .steps > li::marker {
 	color: var(--semantic-color-text-secondary);
-	font-weight: 700;
+	font-weight: 600;
 }
 
 .steps > li > * + * {

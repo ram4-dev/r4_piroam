@@ -16,6 +16,7 @@ import {
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import {
+	type Browser,
 	ids,
 	openPage,
 	owner,
@@ -27,6 +28,14 @@ import {
 import { type Book, Captain, type CaptainInput, LogbookKind } from "../contract.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
+
+/** From the owner's chat to the one with the flock, where that is what opened. */
+export async function toFlock(browser: Browser): Promise<void> {
+	const there = '[...document.querySelectorAll("[data-captain-screen] > header, [data-you-flock]")].length > 0';
+	await browser.wait(there);
+	await browser.evaluate('document.querySelector("[data-you-flock]")?.click()');
+	await browser.wait('document.querySelector("[data-captain-screen] > header") !== null');
+}
 
 /**
  * Opens a captain named Mobile at `viewport`, once it is on board; `script`: the answers of its sessions' model;
@@ -66,6 +75,7 @@ export async function captainPage(
 		return {
 			...page,
 			home,
+			logbook,
 			captain,
 			bookWhen,
 			/** Acts on the logbook as the captain. */
@@ -76,7 +86,11 @@ export async function captainPage(
 			/** Lets the captain lead `limit` sessions at once. */
 			limit: (limit: number) =>
 				asServer(async (ctx) => withTicks(await held(home, ctx), "edit")!.setLimit({ limit }, ctx)),
-			show: () => page.open(`/at/w/${home}?app=${CodingApp}`),
+			/** The collie's screen with its flock: its owner's chat is the one that opens first. */
+			show: async () => {
+				await page.open(`/at/w/${home}?app=${CodingApp}`);
+				await toFlock(page.browser);
+			},
 			shot: (name: string) => page.browser.screenshot(join(SHOTS, `issues-${name}.png`)),
 		};
 	} catch (error) {

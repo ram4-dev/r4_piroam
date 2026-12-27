@@ -572,6 +572,9 @@ it("leads a captain inside a workspace: made from its sidebar, its panel, its cr
 		await p.openAt(made.plot.home);
 		await p.isAt(made.trabajo);
 		await has(`[data-captain-screen="${made.plot.home}"]`);
+		// A collie opens on its owner's chat: to the one with its flock.
+		await browser.wait(`document.querySelector("[data-you-flock], [data-captain-screen] > header") !== null`);
+		await browser.evaluate(`document.querySelector("[data-you-flock]")?.click()`);
 		await says("Pantalla de login");
 		// Once in the sidebar: in its own section, not in the tree too.
 		assert.equal((await p.rail()).split("Plot Manager").length - 1, 1);
@@ -595,6 +598,8 @@ it("leads a captain inside a workspace: made from its sidebar, its panel, its cr
 			await shot("31-escritorio-pantalla-completa");
 			await browser.escape();
 			await has('[data-side-full-button="off"]');
+			// The step back is still on its way, and would cut off a page opened now.
+			await new Promise((done) => setTimeout(done, 500));
 			await p.openAt(made.plot.home);
 			await p.isAt(made.trabajo);
 		}

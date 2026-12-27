@@ -1,7 +1,7 @@
 // Which sheep a crew session is drawn as: what it is doing, and how far it got. Plain data, decided in one place.
 
 import type { SessionStatus } from "@earendil-works/pi-roam/v1/web/sessions";
-import type { Book, CrewRole, FlockFact, Outcome } from "./contract.ts";
+import type { Book, CrewRole, FlockFact, FlockPending, Outcome } from "./contract.ts";
 import { type GithubStatus, type RepoCopy, refOf, statusOf, type Tracker } from "./github-contract.ts";
 
 /** The drawings, by their file's name (`sheep/`), the first that holds first. */
@@ -13,6 +13,9 @@ export const SHEEP = [
 	"soporte",
 	"minera",
 	"clasica",
+	"lupa",
+	"reloj",
+	"carta",
 	"esquilada",
 	"dormida",
 	"pastando",
@@ -38,14 +41,26 @@ export type SheepFacts = {
 	readonly report: Outcome | null;
 	/** The issues it is on; `null`: one whose state isn't known. */
 	readonly issues: readonly (GithubStatus | null)[];
+	/** What keeps it from being free. */
+	readonly pending: FlockPending["kind"] | null;
 };
 
-export function sheepOf({ asks, status, stopped, role, report, issues }: SheepFacts): Sheep {
+/** Quiet, and not free: by what it waits for. */
+const WAITS = {
+	review: "lupa",
+	session: "reloj",
+	date: "reloj",
+	owner: "campana",
+	open: "carta",
+} as const satisfies Record<FlockPending["kind"], Sheep>;
+
+export function sheepOf({ asks, status, stopped, role, report, issues, pending }: SheepFacts): Sheep {
 	const working = status === "working";
 	// An issue left with a question waits for a person, as the map says it; at work again, it was answered.
-	if (asks || (!working && issues.includes("blocked"))) return "campana";
+	if (asks || (!working && (issues.includes("blocked") || pending === "owner"))) return "campana";
 	if (status === "failed" || (!working && !stopped && report === "failed")) return "negra";
 	if (working) return role === null ? "clasica" : AT_WORK[role];
+	if (pending !== null) return WAITS[pending];
 	if (issues.length > 0 && issues.every((each) => each === "done")) return "esquilada";
 	return stopped || report === null || report === "stopped" ? "dormida" : "pastando";
 }
@@ -84,21 +99,29 @@ export function factOf(
 	book: Pick<Book, "issues" | "reports">,
 	tracker: Tracked,
 	role: CrewRole | null,
+	pending: FlockPending | null,
 ): FlockFact {
 	const report = book.reports.findLast((each) => each.session === session)?.outcome ?? null;
-	return { session, role, report, issues: [...issuesOf(session, book, tracker)] };
+	return { session, role, report, issues: [...issuesOf(session, book, tracker)], pending };
 }
 
 /** A session's sheep and the name of the words for it (`messages.ts`). */
-export type Seen = { readonly sheep: Sheep; readonly says: `sheep_${Sheep}` | "neverReported" };
+export type Seen = {
+	readonly sheep: Sheep;
+	readonly says: `sheep_${Sheep}` | "neverReported" | "sheep_fecha";
+	/** What it waits for, where that is what its sheep says. */
+	readonly pending?: FlockPending | undefined;
+};
 
 /** `fact`: `undefined` where the logbook says nothing of the session. */
 export function seenAs(
 	fact: Omit<FlockFact, "session"> | undefined,
 	now: Pick<SheepFacts, "asks" | "status" | "stopped">,
 ): Seen {
-	const { role = null, report = null, issues = [] } = fact ?? {};
-	const sheep = sheepOf({ ...now, role, report, issues });
+	const { role = null, report = null, issues = [], pending = null } = fact ?? {};
+	const sheep = sheepOf({ ...now, role, report, issues, pending: pending?.kind ?? null });
 	const never = sheep === "dormida" && report === null && !now.stopped;
+	if (pending !== null && sheep === WAITS[pending.kind] && !now.asks)
+		return { sheep, says: pending.kind === "date" ? "sheep_fecha" : `sheep_${sheep}`, pending };
 	return { sheep, says: never ? "neverReported" : `sheep_${sheep}` };
 }

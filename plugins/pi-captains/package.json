@@ -1,6 +1,6 @@
 {
 	"name": "ram4-captains",
-	"version": "0.18.0",
+	"version": "0.23.0",
 	"type": "module",
 	"exports": {
 		"./contract": "./contract.ts",
@@ -39,6 +39,7 @@
 		"test:browser": "PI_ROAM_BROWSER_TESTS=1 node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.browser.ts\"",
 		"icons": "node scripts/icons.mjs",
 		"vendor": "node scripts/vendor.mjs",
-		"emojis": "node scripts/emojis.mjs"
+		"emojis": "node scripts/emojis.mjs",
+		"skills": "node scripts/skills.mjs"
 	}
 }

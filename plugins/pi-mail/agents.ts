@@ -1,10 +1,23 @@
 // Mail as agents may read it: through the Agent access plugin alone, which knows whom its person let in. A scope is a
 // conversation (`thread:`) or a whole folder or label (`place:`) of one account.
 
-import { contribute, type FacetHost, type PersonId, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
+import {
+	allow,
+	constant,
+	contribute,
+	deny,
+	type FacetHost,
+	forbidden,
+	type PersonId,
+	type PiRoamPrincipal,
+} from "@earendil-works/pi-roam/v1";
 import { Sources } from "./agent-access.contract.ts";
+import { Given } from "./contract.ts";
 import type { Hub } from "./hub.ts";
+import { IncomingSources } from "./inbox.contract.ts";
+import { type ItemMessage, ItemReaders } from "./inbox-reader.contract.ts";
 import { mailPlugin } from "./plugin.ts";
+import { threadOf } from "./route.ts";
 import { parsed, SOURCE } from "./scope.ts";
 
 /** `running`: the hub, once it is there; it throws before. */
@@ -19,6 +32,61 @@ export function serveForAgents(host: FacetHost<PiRoamPrincipal>, running: () => 
 				return at === undefined ? undefined : running().described(person, at, scope);
 			},
 			read: async (person, scope, asked) => running().said(person, parsed(scope)!, asked),
+		});
+	});
+}
+
+/** What a person gives an agent of a conversation of theirs, by their own hand. */
+export function serveGiven(host: FacetHost<PiRoamPrincipal>, running: () => Hub): void {
+	host.serve(
+		Given,
+		(_params, principal) => {
+			if (principal.kind !== "person") throw forbidden("mail: a person's own");
+			return { of: ({ account, thread, whole }) => running().given(principal.person, account, thread, whole) };
+		},
+		{
+			admit: (_params, principal) =>
+				constant(principal.kind === "person" ? allow({}) : deny("mail: a person's own")),
+			untraced: true,
+		},
+	);
+}
+
+/** One conversation, for an agent its person is talking with about it in the Inbox: its files too, and nothing else. */
+export function serveReader(host: FacetHost<PiRoamPrincipal>, running: () => Hub): void {
+	contribute(host, mailPlugin.id("reader"), (self) => {
+		self.contribute(ItemReaders, {
+			id: "mail",
+			read: async (person, conversation, limit) => {
+				const at = threadOf(conversation);
+				if (at === undefined) return undefined;
+				const said = await running().item(person, at.account, at.thread, limit);
+				if (said === undefined) return undefined;
+				const messages = said.messages.map(
+					({ files, ...rest }): ItemMessage => ({ ...rest, files: files.map((each) => ({ ...each, type: "" })) }),
+				);
+				return { messages, more: said.more };
+			},
+			file: async (person, conversation, file, most) => {
+				const at = threadOf(conversation);
+				return at === undefined ? undefined : running().fileIn(person, at.account, at.thread, file, most);
+			},
+			away: async (person, conversation) => {
+				const at = threadOf(conversation);
+				return at === undefined || running().isAway(person, at.account, at.thread);
+			},
+		});
+	});
+}
+
+/** What isn't read, for the Inbox to say what needs the person: only while they have it sort (`inbox.contract.ts`). */
+export function serveForInbox(host: FacetHost<PiRoamPrincipal>, running: () => Hub): void {
+	contribute(host, mailPlugin.id("incoming"), (self) => {
+		self.contribute(IncomingSources, {
+			id: "mail",
+			unread: async (person, since) => running().unreadSince(person, since),
+			one: async (person, { message }) => running().unreadOne(person, message),
+			known: async (person, who) => running().knows(person, who),
 		});
 	});
 }

@@ -1,5 +1,60 @@
 # Changelog
 
+## [0.8.4]
+
+- Ordenar con IA tapa también los números romanos.
+- Un proveedor que no acepta apagar el razonamiento se entiende aunque lo diga de otra forma. Uno que bloquea un mensaje no lo recibe dos veces.
+- Al pedirle algo a un agente, la lista no muestra las sesiones internas de ningún plugin.
+
+## [0.8.3]
+
+- El resaltado de lo que falta leer y de lo que te espera es del mismo tono que lo elegido en la barra, también en claro.
+- **Listo** es verde: ya no se confunde con el resaltado de su fila.
+- **Cuentas y carpetas** tiene su propio ícono: había dos engranajes iguales.
+- La caja **Al agente** tiene una línea simple en lugar del borde punteado.
+
+## [0.8.2]
+
+- Al pedirle algo a un agente, la lista no muestra la sesión con la que Feed le pregunta a su modelo.
+
+## [0.8.0]
+
+- **Hablar con un agente sobre lo que estás viendo,** sin salir de ahí: al pie de cada mail, chat, pull request o falla hay una caja **Al agente**. Lo que escribís ahí no le llega a nadie más. Tecla `a`, o **Pedir a un agente** en la fila.
+- Las sugerencias se mandan con un toque. La charla crece sobre el aviso, se achica con Escape y sigue ahí cuando volvés.
+- **Lee solo eso:** la conversación entera, sus archivos y lo que llegue en ella. Antes de mandar ves cuánto, y podés achicarlo. Se corta con un toque, con **Listo**, o al archivar el mail, el chat o la sesión.
+- **Empieza sin poder tocar nada:** ni terminal, ni archivos de la máquina, ni otras sesiones. **Dejarlo trabajar en la máquina** abre eso para esa charla.
+- Una respuesta que prepara queda en la caja de siempre: la mandás vos. Necesita Correo 0.7.0 y WhatsApp 0.4.0.
+- El aviso dice quién lo tiene y sale de **Necesitan tu atención**. Vuelve cuando el agente contesta o falla.
+- Una falla se abre acá, con el enlace a su lugar.
+
+## [0.7.1]
+
+- **¿Acertó?** Al tocar **Listo** en un mail o chat marcado como importante, pregunta en el mismo aviso si lo era. Un toque alcanza; si no contestás, se va sola y no guarda nada. **Deshacer** borra también la respuesta.
+- **Esto era importante,** en la fila y al pie del mensaje: para lo que no se marcó y debía marcarse. Lo sube a **Necesitan tu atención** hasta que toques **Listo**, con la IA prendida o apagada. Reemplaza a **Es importante**.
+- **Ajustes del Inbox,** con la rueda junto a los filtros: cuántas veces acertó, ver, corregir, borrar y exportar tus respuestas, cuánto se guardan, y dejar de preguntar.
+- Guarda lo mismo que se le mandaría a la IA, ya tapado, también con la IA apagada: queda en tu Pi, solo para vos. Con un Correo o un WhatsApp anterior a esta versión, guarda la respuesta sin palabras.
+
+## [0.7.0]
+
+- **Ordenar con IA con cualquier proveedor de tu Pi,** también uno compatible, como nan. Usa el que ya cargaste: no hay que volver a poner la clave.
+- La clave ya no se pide desde Inbox. Pregunta una sesión propia, sin herramientas, donde no se escribe ningún mensaje. No aparece en la barra ni en Inbox, y se borra al apagarlo.
+- A un modelo que piensa antes de contestar se le pide que no lo haga: gasta menos y contesta enseguida.
+
+## [0.6.0]
+
+- **Ordenar con IA,** apagado hasta que lo prendas. Un modelo de tu Pi dice qué mensaje nuevo de Correo y WhatsApp te necesita: algo que se rompió, que vence hoy, o alguien que te pide algo. Lo que es charla o publicidad deja de sumar. Necesita Correo 0.6.4 y WhatsApp 0.3.2.
+- **Qué sale:** el remitente, el asunto y las primeras palabras (240 letras como mucho) de cada mensaje nuevo, una sola vez, con todo número, enlace y dirección tapado. Lo que habla de códigos o claves no se manda. Antes de prenderlo dice quién lo recibe.
+- **Tiene tope:** 300 mensajes y 3 centavos de dólar por día. Al llegar, o si la IA falla, siguen las reglas de siempre.
+- **Se corrige:** **Es importante** y **No es importante**, en el menú de cada fila, ganan y se recuerdan para ese remitente. **Siempre** y **Nunca** no se consultan con la IA.
+- Se apaga con un toque, desde la línea que avisa que está prendido.
+- Al abrir, la pregunta de una sesión ya no aparece un instante como «Te contestó» antes de mostrarse.
+
+## [0.5.2]
+
+- **Una sola entrada en la barra, siempre.** Correo y WhatsApp ya no vuelven a la barra cuando una cuenta te necesita, no está conectada o está cargando, ni por un instante al abrir la página. Vuelven solo si apagás Inbox o si Inbox falla, su entrada o su página. Con Correo 0.6.3 y WhatsApp 0.3.1.
+- **Lo que necesita una cuenta se ve arriba de la lista** y suma al número: qué cuenta, qué pasó y un botón que lo arregla.
+- **Cuentas y carpetas:** un botón nuevo junto a la búsqueda lleva a Enviados y las otras carpetas, a tus cuentas, a todos tus chats y al teléfono vinculado.
+
 ## [0.5.1]
 
 - Un aviso de un plugin, como el de una máquina sin lugar, dice «Te avisa», y qué le falta en tu idioma: no frenó a nadie.

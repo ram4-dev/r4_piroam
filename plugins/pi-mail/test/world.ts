@@ -145,6 +145,7 @@ export async function outside() {
 	const web_ = local((web.address() as { port: number }).port);
 	const heard: string[] = [];
 	const world = {
+		lost: 0,
 		pace: { undo: 300, copy: [200, 400], kept: [100, 300], look: [300, 600], grace: 500 },
 		...{ ca: certs.ca, heard: (error: unknown) => heard.push(String((error as Error)?.stack ?? error)) },
 		route: {

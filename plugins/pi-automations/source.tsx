@@ -92,7 +92,7 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 		if (rows.has(automation)) continue;
 		rows.set(automation, {
 			...{ ...plain, id: automation, who: name, at: raisedAt, subject: t(WHAT[what]), start: text },
-			...{ reason: t(WHAT[what]), acts: ["done"], ...hrefOf(place, automation) },
+			...{ reason: t(WHAT[what]), acts: ["done"], inside: true, ...hrefOf(place, automation) },
 			// Its session answered too: that is the same.
 			...(session === null ? {} : { about: `session:${session}` }),
 		});
@@ -104,7 +104,7 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 		);
 		rows.set(row.row, {
 			...{ ...plain, id: row.row, who: row.name, at: row.touchedAt, subject: words, start: "", reason: words },
-			...{ acts: ["done"], ...hrefOf(row.parent, row.row) },
+			...{ acts: ["done"], inside: true, ...hrefOf(row.parent, row.row) },
 		});
 	}
 	const sought = ask.words.trim().toLowerCase();

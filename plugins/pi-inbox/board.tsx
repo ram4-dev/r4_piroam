@@ -1,11 +1,12 @@
 // The section: the list at one side and what is open at the other, in Pi's own tabs. On a phone, one or the other.
 
 import { Button, IconButton } from "@earendil-works/elanor-react";
-import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	ArrowBackIcon,
 	plugin,
 	type ThingViewProps,
+	useHost,
 	useMessages,
 	useNarrowViewport,
 	usePageSlot,
@@ -23,10 +24,23 @@ import {
 	panesOf,
 	paneTree,
 } from "@earendil-works/pi-roam/v1/web/layout";
-import { type ComponentProps, type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+	type ComponentProps,
+	type KeyboardEvent,
+	type ReactNode,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { PiInboxLink } from "./agents.tsx";
-import { requestsBroke } from "./broken.ts";
+import { requestsBroke, sectionBroke } from "./broken.ts";
+import { AgentChat, Handed, ideasOf, rowGiven } from "./chat.tsx";
 import type { DeskKind } from "./contract.ts";
+import { feedbackMessages } from "./feedback.messages.ts";
+import { Missed, WasIt } from "./feedback-ask.tsx";
+import { FeedbackScreen } from "./feedback-screen.tsx";
 import { type Service, useAnswers, useDo, useServices } from "./feeds.tsx";
 import { Guard } from "./guard.tsx";
 import styles from "./inbox.module.css";
@@ -37,7 +51,11 @@ import { inboxPlugin } from "./plugin.ts";
 import { type InboxRoute, ofPane, paneName } from "./route.ts";
 import { useRowRoom } from "./row-room.ts";
 import { AGENTS, MAIL } from "./services.ts";
-import type { SourceAccount, SourceAsk } from "./source.web.ts";
+import type { SourceAccount, SourceAnswer, SourceAsk } from "./source.web.ts";
+import { useErrands } from "./use-errands.ts";
+import { useFeedback } from "./use-feedback.ts";
+import { useRaised } from "./use-raised.ts";
+import { useSorting } from "./use-sorting.ts";
 
 type Stored = { readonly [key: string]: never } & { readonly tree: PaneNode };
 const Tabs = plugin(inboxPlugin.name).pageSlot<Stored>("tabs", { initial: { tree: paneTree([]) } as Stored });
@@ -51,7 +69,9 @@ const DID = {
 	always: "didAlways",
 	read: "didRead",
 	unread: "didUnread",
-} as const;
+	important: "didImportant",
+	unimportant: "didUnimportant",
+} as const satisfies Record<Exclude<Act, "ask">, string>;
 
 const ATTENTION: SourceAsk = { view: "waits", words: "", limit: 500, people: [] };
 
@@ -64,6 +84,7 @@ function scrollerOf(element: Element | null): Element | null {
 
 /** The keys of Mail, by what they press: in the row one is at, or in the conversation that is open. */
 const KEYS: Readonly<Record<string, readonly [inRow: string, inOpen: string]>> = {
+	a: ["[data-inbox-act=ask]", "[data-inbox-chat-open]:not([hidden]), [data-inbox-chat=new] [contenteditable]"],
 	e: ["[data-inbox-act=archive]", "[data-mail-act=archive]"],
 	"#": ["[data-inbox-act=trash]", "[data-mail-act=trash]"],
 	u: ["[data-inbox-act=read], [data-inbox-act=unread]", "[data-mail-act=unread]"],
@@ -103,10 +124,35 @@ function pressed(event: KeyboardEvent<HTMLElement>): void {
 	if (element == null) return;
 	event.preventDefault();
 	element.click();
+	element.focus();
 }
 
-export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, readonly [], InboxRoute>) {
+/** The section; if it fails, what it shows has its own entries again (`sectionBroke`), and it says so. */
+export function Board(props: ComponentProps<typeof Section>) {
 	const { t } = useMessages(messages);
+	return (
+		<Guard
+			instead={
+				<p className={styles.pick} data-inbox-lost="" role="alert">
+					{t("lost")}
+				</p>
+			}
+			onFail={() => sectionBroke(true)}
+		>
+			<Section {...props} />
+			<Drawn />
+		</Guard>
+	);
+}
+/** Only there if the section is. */
+function Drawn() {
+	useEffect(() => sectionBroke(false), []);
+	return null;
+}
+
+function Section({ workspace, route }: ThingViewProps<typeof DeskKind, readonly [], InboxRoute>) {
+	const { t } = useMessages(messages);
+	const { t: tf } = useMessages(feedbackMessages);
 	const narrow = useNarrowViewport();
 	const [bar, room] = useRowRoom();
 	const { services, apart } = useServices(workspace);
@@ -115,9 +161,14 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 	const narrowTo = (part: Partial<Filter>) => setFilter((before) => ({ ...before, limit: PAGE, ...part }));
 	const { view, words, limit } = filter;
 	const ask = useMemo<SourceAsk>(() => ({ view, words, limit, people: [] }), [view, words, limit]);
-	const { answers, feeds } = useAnswers(workspace, services, () => ({ ask }));
+	const sorting = useSorting();
+	const errands = useErrands();
+	const { verdicts, raised } = useRaised(sorting.verdicts);
+	const { answers, feeds } = useAnswers(workspace, services, () => ({ ask }), verdicts);
 	/** Asked for apart: however old, all of it is on top. */
-	const { answers: attention, feeds: more } = useAnswers(workspace, services, () => ({ ask: ATTENTION }));
+	const [settings, setSettings] = useState(false);
+	const { answers: attention, feeds: more } = useAnswers(workspace, services, () => ({ ask: ATTENTION }), verdicts);
+	const feedback = useFeedback(answers, attention, raised);
 	/** Each row that was seen: what a tab is called and where its answer goes out, also once it left the list. */
 	const [known, setKnown] = useState<Readonly<Record<string, Row>>>({});
 	useEffect(() => {
@@ -131,10 +182,12 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 	}, [answers, attention]);
 	const [did, setDid] = useState<{
 		readonly says: string;
-		readonly act: Act | "closed";
+		readonly act: Act | "closed" | "answered";
 		readonly undo?: () => Promise<void>;
 		/** Put aside: what the person wants of all that its sender writes. */
 		readonly more?: readonly { readonly act: "always" | "quiet"; readonly run: () => void }[];
+		/** Done with, and marked as important: whether that was right. */
+		readonly asks?: Row;
 	}>();
 	useEffect(() => {
 		if (did === undefined) return;
@@ -177,24 +230,86 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 	useEffect(() => {
 		if (shown !== undefined && !whole.current?.contains(document.activeElement)) whole.current?.focus();
 	}, [shown]);
-	const doIt = useDo(services, answers);
-	const failed = (act: Act | "closed") => (error: unknown) =>
+	const doOther = useDo(services, answers);
+	/** Whether the last one said to be important was raised: a muted chat isn't. */
+	const lifted = useRef(false);
+	const doIt = async (row: Row, what: Exclude<Act, "ask">): Promise<() => Promise<void>> => {
+		if (what !== "important" && what !== "unimportant") {
+			if (what === "done") feedback.leaves(row);
+			const errand = errands.of(row.source, row.id);
+			// Whoever was talked with about it reads it no more; and it is done with, if its service still has it.
+			const talked = ["done", "archive", "trash"].includes(what) && errand !== undefined && !errand.over;
+			if (talked) await errands.close(errand.id);
+			const other = await (talked && what === "done"
+				? doOther(row, what).catch(() => async () => undefined)
+				: doOther(row, what)
+			).finally(sorting.again);
+			const undo = talked
+				? async () => {
+						await other();
+						await errands.see(errand.id, false);
+					}
+				: other;
+			// Done with, or put away: it needs them no more, though they had said so.
+			const lift = ["done", "archive", "trash"].includes(what) ? await feedback.lower(row) : undefined;
+			return lift === undefined ? undo : async () => void (await Promise.all([undo(), lift()]));
+		}
+		const important = what === "important";
+		// While it sorts, it learns it of that sender too.
+		const say = async (is: boolean) => {
+			if (sorting.verdicts !== undefined)
+				await sorting.correct({ source: row.source, conversation: row.id, important: is });
+		};
+		const { undo: forget, raised: up } = await feedback.answer(row, important);
+		lifted.current = up;
+		await say(important);
+		return async () => void (await Promise.all([forget(), say(!important)]));
+	};
+	const failed = (act: Act | "closed" | "answered") => (error: unknown) =>
 		setDid({ act, says: error instanceof Error ? error.message : String(error) });
-	const act = (row: Row, what: Act) =>
-		void doIt(row, what).then(
-			(undo) =>
+	/** Goes up as one is asked about from its row: it opens with the box ready to write in. */
+	const [call, setCall] = useState({ of: "", times: 0 });
+	const askFor = (row: Row) => {
+		place.current = scrollerOf(whole.current)?.scrollTop ?? 0;
+		setCall(({ times }) => ({ of: paneName(row.source, row.id), times: times + 1 }));
+		setLook((before) => before + 1);
+		route.go({ kind: "open", source: row.source, id: row.id });
+	};
+	/** That it was important or not. `over`: what is said now, done with it: taken back, both are. */
+	const answer = (row: Row, important: boolean, says: string, over?: typeof did) =>
+		void feedback.answer(row, important).then(
+			({ undo: forget }) =>
 				setDid({
-					...{ act: what, says: t(DID[what]), undo },
-					...(what === "done"
-						? {
-								more: (["always", "quiet"] as const)
-									.filter((each) => (each === "quiet" ? row.acts : (row.also ?? [])).includes(each as never))
-									.map((each) => ({ act: each, run: () => act(row, each) })),
-							}
-						: {}),
+					...{ act: "answered", says, more: over?.more ?? [] },
+					undo: async () => void (await Promise.all([forget(), over?.undo?.()])),
 				}),
-			failed(what),
+			failed("answered"),
 		);
+	const act = (row: Row, what: Act) => {
+		if (what === "ask") return askFor(row);
+		// It was there for what an agent said: that says nothing of whether it was important.
+		const talked = errands.of(row.source, row.id);
+		const asks = what === "done" && (talked === undefined || talked.over) ? feedback.asks(row) : undefined;
+		void doIt(row, what).then((undo) => {
+			const mine: NonNullable<typeof did> = {
+				...{
+					act: what,
+					says: what === "important" ? tf(lifted.current ? "didMissed" : "noted") : t(DID[what]),
+					undo,
+				},
+				...(what === "done"
+					? {
+							more: (["always", "quiet"] as const)
+								.filter((each) => (each === "quiet" ? row.acts : (row.also ?? [])).includes(each as never))
+								.map((each) => ({ act: each, run: () => act(row, each) })),
+						}
+					: {}),
+			};
+			setDid(mine);
+			// Once it is known, if that is still what is said.
+			void asks?.then((yes) => yes && setDid((now) => (now === mine ? { ...mine, asks: row } : now)));
+		}, failed(what));
+	};
 	/** Each is one of its own: what one refuses is said, and the others go. */
 	const all = async (rows: readonly Row[]) => {
 		const undos = await Promise.allSettled(rows.map((row) => doIt(row, "done")));
@@ -219,34 +334,52 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 				look={shown === pane ? look : 0}
 				reach={at.kind === "open" && shown === pane ? at.reach : undefined}
 				row={known[pane]}
+				answer={answers[source]}
+				call={call.of === pane ? call.times : 0}
+				onThere={() => {
+					const row = known[pane];
+					// Gone to, it was seen.
+					if (row !== undefined) void doIt(row, "done").catch(() => undefined);
+				}}
+				foot={feedback.misses(known[pane]) ? <Missed onPress={() => act(known[pane]!, "important")} /> : null}
 				onClose={(done) => {
 					close([pane], true);
-					if (done !== undefined) setDid({ act: "closed", ...done });
+					if (done === undefined) return;
+					setDid({ act: "closed", ...done });
+					// Put away from inside, as from its row.
+					const errand = errands.of(source, id);
+					if (errand !== undefined && !errand.over) void errands.close(errand.id).catch(() => undefined);
 				}}
 				service={service}
 				workspace={workspace}
 			/>
 		);
 	};
-	const list = (
+	const list = settings ? (
+		<FeedbackScreen feedback={feedback} onBack={() => setSettings(false)} />
+	) : (
 		<List
 			answers={answers}
 			attention={attention}
 			filter={filter}
 			apart={apart}
+			misses={feedback.misses}
 			onAct={act}
 			onAll={(rows) => void all(rows)}
 			onFilter={narrowTo}
+			onSettings={() => setSettings(true)}
 			onOpen={(row) => {
-				const { source, id, reach, href } = row;
+				const { source, id, reach, href, inside } = row;
 				// Gone to, it was seen: the link itself takes one there.
-				if (href !== undefined) return void doIt(row, "done").catch(() => undefined);
+				if (href !== undefined && inside !== true) return void doIt(row, "done").catch(() => undefined);
 				place.current = scrollerOf(whole.current)?.scrollTop ?? 0;
+				setCall((before) => ({ ...before, of: "" }));
 				setLook((before) => before + 1);
 				route.go({ kind: "open", source, id, ...(reach === undefined ? {} : { reach }) });
 			}}
 			open={at.kind === "open" ? `${at.source} ${at.id}` : ""}
 			services={services}
+			sorting={sorting}
 			workspace={workspace}
 		/>
 	);
@@ -270,6 +403,9 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 					>
 						{t("undo")}
 					</Button>
+				)}
+				{did.asks === undefined ? null : (
+					<WasIt onAnswer={(important) => answer(did.asks!, important, tf("noted"), did)} />
 				)}
 			</output>
 		);
@@ -373,20 +509,30 @@ function Conversation({
 	reach,
 	row,
 	account,
+	foot,
 	workspace,
+	answer,
+	call,
+	onThere,
 	onClose,
 }: {
+	readonly answer: SourceAnswer | undefined;
+	readonly call: number;
+	readonly onThere: () => void;
 	readonly service: Service;
 	readonly id: string;
 	readonly look: number;
 	readonly reach: string | undefined;
 	readonly row: Row | undefined;
 	readonly account: SourceAccount | undefined;
+	readonly foot: ReactNode;
 	readonly workspace: WorkspaceId;
 	readonly onClose: ComponentProps<Service["source"]["View"]>["onClose"];
 }) {
 	const { t } = useMessages(messages);
 	const from = row?.account ?? account;
+	const [handed, setHanded] = useState<ComponentProps<typeof AgentChat>>();
+	const host = useHost();
 	const failed = (
 		<p className={styles.pick} data-inbox-failed={name}>
 			{t("failed")} {name === AGENTS ? <PiInboxLink request={id} workspace={workspace} /> : null}
@@ -395,16 +541,20 @@ function Conversation({
 	return (
 		<div className={styles.conversation} data-inbox-conversation={name}>
 			<div className={styles.filled}>
-				<Guard instead={failed} key={id} {...(name === AGENTS ? { onFail: requestsBroke } : {})}>
-					<source.View
-						id={id}
-						look={look}
-						{...(onClose === undefined ? {} : { onClose })}
-						{...(reach === undefined ? {} : { reach })}
-						workspace={workspace}
-					/>
-				</Guard>
+				{row?.href === undefined ? null : <Told onThere={onThere} row={row} />}
+				<Handed value={setHanded}>
+					<Guard instead={failed} key={id} {...(name === AGENTS ? { onFail: requestsBroke } : {})}>
+						<source.View
+							id={id}
+							look={look}
+							{...(onClose === undefined ? {} : { onClose })}
+							{...(reach === undefined ? {} : { reach })}
+							workspace={workspace}
+						/>
+					</Guard>
+				</Handed>
 			</div>
+			{foot}
 			{/* A mail says from whom and to whom in its own editor: they may be others than those of its row. */}
 			{source.answers === false ? (
 				<p className={styles.from} data-inbox-via={name}>
@@ -420,6 +570,44 @@ function Conversation({
 					</span>
 				</p>
 			)}
+			{name === AGENTS || row === undefined ? null : (
+				<AgentChat
+					about={{ source: name, id, who: row.who, subject: row.subject ?? "" }}
+					call={call}
+					give={async (whole) =>
+						(await host.root(async () => answer?.give?.(id, whole), BACKGROUND_CONTEXT)) ?? rowGiven(row)
+					}
+					ideas={ideasOf(source, row)}
+					onDraft={answer?.draft === undefined ? undefined : (text) => answer.draft!(id, text)}
+					reads={source.reads === true}
+					whole={source.whole === true}
+					{...handed}
+				/>
+			)}
 		</div>
+	);
+}
+
+/** What only tells: what it says, and the way to where it is. */
+function Told({
+	row: { who, subject = "", start, reason = "", href },
+	onThere,
+}: {
+	readonly row: Row;
+	readonly onThere: () => void;
+}) {
+	const { t } = useMessages(messages);
+	return (
+		<article className={styles.tells} data-inbox-told="">
+			<h3>{who}</h3>
+			{[...new Set([subject, start, reason])]
+				.filter((each) => each !== "" && each !== who)
+				.map((each) => (
+					<p key={each}>{each}</p>
+				))}
+			<a className={styles.link} data-inbox-there="" href={href} onClick={onThere}>
+				{t("there")}
+			</a>
+		</article>
 	);
 }

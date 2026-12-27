@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ram4.feed",
+	"version": "0.2.1",
+	"title": "Feed",
+	"description": "A timeline of posts that help each person's projects, picked, translated and explained by a model they choose. Free sources only, no keys.",
+	"default": "off",
+	"requires": ["pi.coding", "pi.sessions", "pi.providers", "pi.sign-in"]
+}

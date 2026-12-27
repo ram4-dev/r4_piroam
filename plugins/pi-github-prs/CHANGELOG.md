@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.9.1]
+
+- A session that a plugin keeps to ask a model with, as the Inbox does to sort messages, is no longer offered to ask for the changes of a review.
+
+## [0.9.0]
+
+- With Inbox 0.8.0, **Ask a session for changes** uses the Inbox's own chat, at the foot of the pull request, with the review in sight before it goes. Without the Inbox it is as before.
+- Each pull request in the Inbox suggests what to ask of an agent by why it is there: fix the checks, make the changes, solve the conflicts or review it.
+
 ## [0.8.0]
 
 - With the Inbox on (0.5.0), the open pull requests that need you show there: a review asked of you, changes requested, conflicts or failed checks. One opened by a collie's flock only once it is stuck for a day.

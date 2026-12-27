@@ -2,14 +2,15 @@
 
 import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { useMessages, useRegistry, useThings } from "@earendil-works/pi-roam/v1/web";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AGENTS_SOURCE } from "./agents.tsx";
 import { useAside } from "./aside.ts";
 import { requestsBroke } from "./broken.ts";
 import { Guard } from "./guard.tsx";
 import type { Row } from "./merge.ts";
 import { messages } from "./messages.ts";
-import { once, putOf, quieted, type Told } from "./notices.ts";
+import { needing } from "./needs.tsx";
+import { once, Patience, putOf, quieted, type Told } from "./notices.ts";
 import {
 	ACCESS,
 	AGENTS,
@@ -24,7 +25,9 @@ import {
 	WHATSAPP,
 } from "./services.ts";
 import { SESSIONS_SOURCE } from "./sessions.tsx";
-import type { LaterAct, Source, SourceAct, SourceAnswer, SourceAsk } from "./source.web.ts";
+import { SORTED, sortedBy, type Verdicts, withErrands } from "./sorted.ts";
+import type { LaterAct, Source, SourceAct, SourceAnswer, SourceAsk, SourceRow } from "./source.web.ts";
+import { useErrands } from "./use-errands.ts";
 
 /** `desk`: its own section, if the person has it. */
 export type Service = { readonly source: Source; readonly id: string; readonly title: string; readonly desk?: ThingId };
@@ -86,10 +89,23 @@ export function useAnswers(
 		id: string,
 		state: SourceAnswer["state"] | undefined,
 	) => { readonly ask: SourceAsk; readonly instead?: boolean },
+	/** What sorting says, while it is on. */
+	sorting?: Verdicts,
 ) {
 	const { t } = useMessages(messages);
 	const { aside } = useAside();
+	const { errands } = useErrands();
+	const verdicts = useMemo(() => withErrands(sorting, errands), [sorting, errands]);
+	/** Whether something is said of what that one gives. */
+	const told = useCallback(
+		(id: string) =>
+			(sorting !== undefined && SORTED.has(id)) ||
+			(verdicts !== undefined && errands.some(({ source }) => source === id)),
+		[sorting, verdicts, errands],
+	);
 	const [answers, setAnswers] = useState<Answers>({});
+	/** What isn't read of those that are sorted, where only what waits was asked for. */
+	const [unread, setUnread] = useState<Answers>({});
 	const heard = useCallback(
 		(id: string, answer: SourceAnswer) => setAnswers((before) => ({ ...before, [id]: answer })),
 		[],
@@ -98,26 +114,94 @@ export function useAnswers(
 		if (id === AGENTS) requestsBroke();
 		heard(id, { ...FAILED });
 	};
-	const feeds = services.map(({ id, source: { Feed } }) => (
-		<Guard instead={null} key={id} onFail={() => fail(id)}>
-			<Feed {...ask(id, answers[id]?.state)} onAnswer={(answer) => heard(id, answer)} workspace={workspace} />
-		</Guard>
-	));
-	const whole = ask(AGENTS, undefined).ask.view === "all";
+	const feeds = services.flatMap(({ id, source }) => {
+		const { Feed } = source;
+		const given = ask(id, answers[id]?.state);
+		const raises = source.asides !== true && told(id) && given.ask.view === "waits";
+		// What it takes out of the number is known by its rows.
+		const asked = raises ? { ...given, ask: { ...given.ask, limit: Math.max(given.ask.limit, SORT_WAITS) } } : given;
+		return [
+			<Guard instead={null} key={id} onFail={() => fail(id)}>
+				<Feed {...asked} onAnswer={(answer) => heard(id, answer)} workspace={workspace} />
+			</Guard>,
+			...(raises
+				? [
+						<Guard instead={null} key={`${id} unread`} onFail={() => undefined}>
+							<Feed
+								ask={{ ...given.ask, view: "unread", limit: SORT_UNREAD }}
+								onAnswer={(answer) => setUnread((before) => ({ ...before, [id]: answer }))}
+								workspace={workspace}
+							/>
+						</Guard>,
+					]
+				: []),
+		];
+	});
+	const starting = services
+		.filter(({ id }) => answers[id] === undefined || answers[id].state === "starting")
+		.map(({ id }) => id)
+		.join(" ");
+	const [, setLate] = useState(0);
+	useEffect(() => {
+		const left = patience.heard(
+			services.map(({ id }) => id),
+			starting.split(" "),
+			Date.now(),
+		);
+		if (left === undefined) return;
+		const timer = setTimeout(() => setLate((before) => before + 1), left);
+		return () => clearTimeout(timer);
+	}, [services, starting]);
+	const waited = patience.waited(starting.split(" "), Date.now()).join(" ");
+	const { view } = ask(AGENTS, undefined).ask;
+	const whole = view === "all";
 	/** Of those that are still here, with what the person put aside, and one of what several say. */
 	const here = useMemo(() => {
-		const said = services.flatMap(({ id, source }) => {
+		const said = services.flatMap(({ id, source }): (readonly [string, SourceAnswer])[] => {
 			const answer = answers[id];
 			if (answer === undefined) return [];
+			const words = (said: string) => {
+				const [, state, name = ""] = /^(working|answered|failed|stopped) (.*)$/s.exec(said) ?? [];
+				return state === undefined ? t(`said_${said}` as "said_") : t(`errand_${state as "working"}`, name);
+			};
+			if (verdicts !== undefined && told(id) && source.asides !== true) {
+				return [
+					[id, sortedBy(id, answer, verdicts, words, view === "waits" ? (unread[id] ?? NOTHING) : undefined)],
+				];
+			}
 			if (source.asides !== true) return [[id, answer] as const];
-			const now = quieted(id, answer, aside, id === AGENTS ? t("notAnswered") : undefined);
+			const rest = quieted(id, answer, aside, id === AGENTS ? t("notAnswered") : undefined);
+			const now = verdicts !== undefined && told(id) ? sortedBy(id, rest, verdicts, words, NOTHING) : rest;
+			// What a session says of an errand is told where it was asked of, and not twice.
+			if (id === SESSIONS) {
+				const twice = (row: SourceRow) =>
+					errands.some(
+						({ session, conversation, ended }) =>
+							session === row.id && conversation !== row.id && (ended === 0 || row.at <= ended + SAME_MS),
+					);
+				const rows = now.rows.filter((row) => !twice(row));
+				const out = now.rows.filter((row) => row.waits && twice(row)).length;
+				return [
+					[
+						id,
+						{ ...now, rows: whole ? rows : rows.filter(({ waits }) => waits), waits: now.waits - out },
+					] as const,
+				];
+			}
 			// It gives all there is: what was put aside isn't what is asked for, but in the whole list.
 			return [[id, whole ? now : { ...now, rows: now.rows.filter(({ waits }) => waits) }] as const];
 		});
-		return once(Object.fromEntries(said), FIRST);
-	}, [services, answers, aside, whole, t]);
+		return once(Object.fromEntries(said), FIRST, waited.split(" "));
+	}, [waited, services, answers, unread, verdicts, told, errands, aside, view, whole, t]);
 	return { answers: here, feeds };
 }
+/** Of the page, not of a list: opened again, one that says nothing isn't waited for again. */
+const patience = new Patience();
+/** As many that wait, and that aren't read, as sorting looks through in a page. */
+const SORT_WAITS = 500;
+const SORT_UNREAD = 200;
+/** An errand is told to be over a little after its session said its last word. */
+const SAME_MS = 30_000;
 /** Takes back `done` for as long as the page offers to, and a little more. */
 const SURE_MS = 9_000;
 /**
@@ -153,5 +237,7 @@ const FAILED: SourceAnswer = {
 	...{ state: "late", rows: [], more: false, waits: 0, account: { name: "", address: "" } },
 	act: async () => async () => undefined,
 };
-/** One number: conversations that wait, each once, however many messages it has. */
-export const waiting = (answers: Answers): number => Object.values(answers).reduce((sum, { waits }) => sum + waits, 0);
+const NOTHING: SourceAnswer = { ...FAILED, state: "on" };
+/** One number: conversations that wait, each once, however many messages it has; and what of an account needs the person. */
+export const waiting = (answers: Answers): number =>
+	Object.values(answers).reduce((sum, { waits }) => sum + waits, needing(answers));

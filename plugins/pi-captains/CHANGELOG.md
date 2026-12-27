@@ -1,11 +1,81 @@
 # Changelog
 
-## [0.18.0]
+## [0.23.0]
 
 - A collie finds words in the text of all its pages at once (`find_text`): the lines that have them, with their page and line. Case, accents and a word's ending don't matter. Before it answers something that may have changed, or says it has no note, it looks.
 - When it changes a page, the answer shows it the lines of other pages about the same, so that what no longer holds is put right there too.
 - The index has room for 13,000 characters, not 4,000: with 27 pages or more it had been down to their names. Where there is still no room for all, the pages in use and those changed last are described whole, and it says what it lacks. Pinned pages have the room they had.
 - Nothing of what is kept changes.
+
+## [0.22.3]
+
+- In the sidebar a collie's face is a little larger: 64 px, where it was 56.
+- The map takes the page's own corners, lines and type: no heavy frames, no code type, round marks. What waits for you says it with one red dot, and where agents work the frame does.
+- The memory's pieces and a session's row in **Flock** follow the theme's corners.
+
+## [0.22.2]
+
+- Feed can tell a person's collie from any other session, so that it may set their feed up.
+
+## [0.22.1]
+
+- A collie's face in a round frame is round: the square of its color no longer stands out of the circle. At the top of **You**, in the line that tells what the collie said, and at the top of **Flock**, whose button some looks make round.
+- In what you talked about and in all it showed, the face's color fills its frame, with no square in another.
+
+## [0.22.0]
+
+- What waits for your answer in **You** is in Pi's Inbox too, once. Answer it in either: it closes in the other, and the collie hears it once. Turned down in the Inbox, it stops waiting in **You**, and the collie is told. What went wrong and what is there to look at stay in **You** alone.
+- If what a question asks changes, the one in the Inbox is closed and the new one takes its place: nobody says yes to the words from before.
+- Told that something waits for you, the collie ends its turn with that question: the mobile app tells you of a turn that ended, by its last words, and not of what is in the Inbox.
+- What the collie says besides, as it ends a turn that showed something, is on the piece it showed last ("It also said: …"), whole in its detail and in what you talked about. A piece you had seen comes again. Only a plain goodbye ("Done.") and the very words of a piece of that turn don't count.
+- What it said in **Flock** alone stays unread until you open it there, whatever it shows later.
+- What you wrote and could not be taken is told to you with its words, also if you had left the chat, to write it again or discard it.
+- What you wrote just as Pi restarted no longer stays in the collie's queue until somebody writes again: after a minute at rest the collie is told to read it. Your message goes once.
+
+## [0.21.0]
+
+- **A chat of your own with each collie.** It opens on **You**, where you see only what the collie shows you, one piece at a time: a decision with its buttons, images to choose from, a video, a job that moves on, something that went wrong. Your answer reaches the collie as your message. **Flock**, one tap away, is the chat there was, with the reports, the notices and the steps. This device remembers which of the two you left.
+- The collie shows with `show`, only what you asked for, have to decide, or should know went wrong. It shows data, never code. Images and videos are copied to the Pi and stay private.
+- With nothing pending you see how everything goes: the flock on its hill, each session with the sheep and the words the **Flock** tab has for it. One that waits for you is there though the collie showed nothing of it.
+- If the collie answers you and shows nothing, its last words come to your chat. What it says to its flock's chat alone stays unread there, and **You** says so.
+- What you write or answer is kept on your device until the server has it, over a cut or a reload too, and goes once.
+- What waits for you, and what went wrong and you didn't see, stays however much comes after.
+- A collie made before finds its chat empty, and nothing is sent to it.
+- See [docs/vos.md](docs/vos.md).
+
+## [0.20.1]
+
+- Tells Inbox 0.8.0 which session is each collie's, to ask it for something from there.
+
+## [0.20.0]
+
+- A quiet session looks free only when nothing of it is left. Else its sheep says what: a magnifier while another session reviews its work, and which one; an hourglass while it waits for another session or a date; the bell while it waits for you; a letter while the collie has not seen to its report, and since when.
+- The same in the **Flock** tab, the sidebar and the Lobby, in words too, and in `list_crew` as `pending`.
+- The collie says who reviews whom with `reviews` in `start` and `tell`, or with `review` as it attends a report. When the one that reviews ends, or the other is given more work, it changes by itself.
+- A review ends with the report of the turn that was given it, not of what the reviewer was at before; with several reviewers, when the last of them ends; and a request for a machine that got lost keeps nobody in review.
+- A report that comes after the owner's notice and waits an hour too gets a notice of its own, though an older one is still there.
+- A session that is slow to answer keeps only its own collie waiting, not the reports of all the others.
+- A report that Pi left in the queue of a collie at rest, as a restart may, is no longer taken for read: it is sent again, which gets the queue going.
+
+## [0.19.0]
+
+- **Skills from the start.** Every collie, also one made before, knows how to lead a project (`captain`), split work into issues (`plan-issues`), hand them out and have them verified (`issue-dispatch`), publish (`deploy`), take work up again (`recall`) and sharpen a brief (`sharpen`). They come with the plugin: nothing to install, on any machine.
+- They are adapted from [rstack](https://github.com/ram4-dev/rstack). What you say and the collie's own instructions go before them.
+- The collie sees a line for each and reads one when it needs it. Its flock doesn't get them. A skill of the same name on its machine takes the place of ours.
+- **Skills**, in its setup, turns them off, all or one by one.
+
+## [0.17.0]
+
+- A report of the flock is kept as pending from the moment its run ends until the collie attends to it. Reading it is not that: the collie says so with `attend` (done, or it waits for its owner, for a session or for a date), or does it by telling or releasing that session once it had the report.
+- What is pending goes to the collie again after 10 minutes, then less and less often, all in one short message, four times at most; then the panel and its owner's notice have it. A new report doesn't bring the others again sooner. Never while it works, nor while a message with it waits in its queue. With nothing pending nothing is sent.
+- One that never reached the collie is not lost when its session reports again, is archived or goes to another collie: all go to it, in order, also with sending again turned off.
+- A Stop of the collie loses no report. While it is stopped its flock's reports, new ones too, are kept until somebody writes to it; then all it never had goes to it in one message, whole. What Collies tells it of merged pull requests and of the queue for a machine waits too. If its process went down, it is started again when a report is due.
+- If a report has waited for an hour, the collie's owner gets one notice in Pi's Inbox, which says what the collie is doing.
+- The **Flock** tab says which reports wait, for whom and since when, and an editor can mark them as attended. What waits for the owner shows in the Inbox plugin too.
+- A session that has work and shows no signs of it no longer goes unnoticed: the collie gets one message when its process went down, when it is at work with nothing new for an hour, or when it stopped without a report. A fallen one is started again once, one each minute where several fell together and not while the server itself just froze, and the message says what came of it; if it falls again within the hour, or gives no answer for 15 minutes, it is left so and told; if it answers after all, the collie is told that too. A command that runs, however long, is not that. Looking starts no process and asks the session nothing.
+- `list_crew` and the **Flock** tab say when anything new last came of a session at work.
+- The three times are in the collie's setup, and can be turned off, as starting fallen sessions again can.
+- Reports from before the update are not sent again.
 
 ## [0.16.0]
 

@@ -39,9 +39,12 @@ import { ASK_MS, answer, asking } from "./ai.ts";
 import { ChatId, DeskKind } from "./contract.ts";
 import { isGroup, phoneOf } from "./copy.ts";
 import { Hub, type Keep } from "./hub.ts";
+import { IncomingSources } from "./inbox.contract.ts";
+import { ItemReaders } from "./inbox-reader.contract.ts";
 import { world } from "./line.ts";
 import { messages } from "./messages.ts";
 import { whatsappPlugin } from "./plugin.ts";
+import { serveRecall } from "./recall.ts";
 import { Store, serveStore } from "./store.ts";
 import { WhatsappError } from "./trouble.ts";
 import { shows } from "./words.ts";
@@ -72,6 +75,7 @@ export default defineFacet((host) => {
 		if (hub === undefined) throw new WhatsappError("network");
 		return hub;
 	};
+	const recalled = serveRecall(host, running);
 	contribute(host, whatsappPlugin.id("hub"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		self.onLive(async (ctx) => {
@@ -81,6 +85,7 @@ export default defineFacet((host) => {
 			const changed = () => {
 				timer ??= setTimeout(() => {
 					timer = undefined;
+					recalled();
 					asServer(async (root) => (await root.get(Pulse, {})).up({}, root)).catch(() => undefined);
 				}, BEAT_MS);
 			};
@@ -229,6 +234,43 @@ export default defineFacet((host) => {
 		},
 	});
 	serveRoutes(host, running);
+	// Only while the person has the Inbox sort.
+	contribute(host, whatsappPlugin.id("incoming"), (self) => {
+		self.contribute(IncomingSources, {
+			id: "whatsapp",
+			unread: async (person, since) => running().unreadSince(person, since),
+			one: async (person, { conversation, message }) => running().unreadOne(person, conversation, message),
+			known: async (person, who) => running().saved(person, who),
+		});
+		// One chat, for an agent its person is talking with about it in the Inbox.
+		self.contribute(ItemReaders, {
+			id: "whatsapp",
+			read: async (person, chat, limit) => {
+				const { copy } = running().line(person);
+				const about = copy.about(chat);
+				if (about === undefined) return undefined;
+				const { items, more } = copy.items(chat, limit);
+				return {
+					more,
+					messages: items.map(({ id, mine, who, at, kind, text, file }) => ({
+						...{ id, mine, at, who: mine ? "" : who || about.name },
+						text: kind === "text" ? text : [`[${kind}]`, text].filter(Boolean).join(" "),
+						files: file === undefined ? [] : [{ id, name: file.name || kind, type: file.type, size: file.size }],
+					})),
+				};
+			},
+			file: async (person, chat, id, most) => {
+				const line = running().line(person);
+				const about = line.copy.about(chat) === undefined ? undefined : line.copy.fileOf(chat, id);
+				if (about === undefined) return undefined;
+				if (about.size > most) return { size: about.size };
+				await line.file(chat, id);
+				const found = line.copy.file(chat, id);
+				return found === undefined ? undefined : { path: found.path };
+			},
+			away: async (person, chat) => running().line(person).copy.about(chat)?.archived !== false,
+		});
+	});
 });
 
 /** A name with any letter, as a piece of an address. */

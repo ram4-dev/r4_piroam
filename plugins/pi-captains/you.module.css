@@ -1,0 +1,1651 @@
+/*
+ * The owner's chat with their collie. Three layers: the pieces, that go by; over them, on glass that stays, what is said
+ * of the one in front; and for a moment, what just happened. Every color is the theme's. The glass is the glass look's
+ * (`pi-glass-look`), all of it from its tokens; without that look the same pieces are firm.
+ */
+/* It fills the main area as the collie's other screen does, its header in the window's title row. */
+[data-coding-hosted]:has([data-you]) {
+	--hosted-gutter: 0px;
+
+	margin: calc(-1 * var(--semantic-dimension-space-padding-x-large));
+	margin-block-start: calc(-1 * (var(--semantic-dimension-space-padding-x-large) + var(--title-row-block-size, 0px)));
+	padding: 0;
+}
+
+.screen {
+	/* How strong the lights behind the glass are, as the person chose for all of Pi. */
+	--soft: var(--glass-ambience, 1);
+	--round: var(--semantic-dimension-radius-large, 14px);
+	--out: cubic-bezier(0.23, 1, 0.32, 1);
+
+	position: relative;
+	isolation: isolate;
+	flex: 1;
+	block-size: 100%;
+	min-block-size: 0;
+	overflow: hidden;
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	font-size: 1rem;
+}
+
+/* The window's area, for all that is placed in it. */
+.whole {
+	position: absolute;
+	inset: 0;
+}
+
+.toYou i {
+	inline-size: 9px;
+	block-size: 9px;
+	margin-inline-start: 6px;
+	border-radius: 50%;
+	background: var(--ram4-accent, var(--semantic-color-text-negative));
+}
+
+.screen :is(h2, h3, p, ul, ol, dl, dd) {
+	margin: 0;
+	padding: 0;
+}
+
+/* Pi's own buttons keep their look; ours start from nothing, and any rule below wins. */
+.screen :where(.top, .foot, .notices, .slide) :where(button:not([data-hierarchy])) {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+	touch-action: manipulation;
+	-webkit-tap-highlight-color: transparent;
+}
+
+/* What Pi and other plugins keep in the window's title row stands over the color too: each gets a ground to read on. */
+:root:has([data-you]) [data-title-bar] :is([data-account], [data-limits-bar], [data-open-pr], [data-plugins-link]) {
+	border-radius: 99px;
+	background: var(--semantic-color-background-surface);
+}
+
+:root:has([data-you]) [data-title-bar] :is([data-account], [data-limits-bar], [data-plugins-link]) {
+	padding-inline: 0.75rem;
+}
+
+/* ── Glass ── */
+
+/* Without the glass look: a firm piece of the theme's own. */
+.screen .glass.glass {
+	border: 0;
+	border-radius: var(--round);
+	background: var(--semantic-color-background-surface);
+	box-shadow:
+		inset 0 0 0 1px var(--semantic-color-border-secondary),
+		var(--semantic-shadow-popup);
+}
+
+/* With it: its face, what it does to what is behind, its rim and its shadow (`data-glass-tint` gives them). */
+:root[data-glass] .screen {
+	--round: 26px;
+}
+
+:root[data-glass] .screen .glass.glass {
+	background: var(--glass-face);
+	-webkit-backdrop-filter: var(--glass-behind);
+	backdrop-filter: var(--glass-behind);
+	box-shadow: var(--glass-rim), var(--glass-shadow);
+}
+
+:root:is([data-glass="solid"], [data-glass="still"]) .screen .glass.glass {
+	--glass-lets: 0%;
+	--glass-behind: none;
+}
+
+/* ── The top ── */
+
+.top {
+	position: absolute;
+	z-index: 4;
+	inset: 0 0 auto;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: max(10px, env(safe-area-inset-top)) 12px 0;
+	min-block-size: 44px;
+	pointer-events: none;
+}
+
+.top > * {
+	--app-region: no-drag;
+
+	pointer-events: auto;
+}
+
+.top .gap {
+	flex: 1;
+	pointer-events: none;
+}
+
+.screen .round.round {
+	--round: 99px;
+
+	position: relative;
+	display: grid;
+	flex: none;
+	place-items: center;
+	inline-size: 44px;
+	block-size: 44px;
+	border-radius: 99px;
+}
+
+.round,
+.notice > span {
+	--face-round: 50%;
+	--face-fit: 82%;
+}
+
+.round [data-captain-icon] {
+	inline-size: 36px;
+	block-size: 36px;
+}
+
+.round [data-you-unread] {
+	position: absolute;
+	inset-block-start: 1px;
+	inset-inline-end: 1px;
+	box-sizing: border-box;
+	inline-size: 12px;
+	block-size: 12px;
+	border: 2px solid var(--semantic-color-background-surface);
+	border-radius: 50%;
+	background: var(--waits);
+}
+
+.screen {
+	--waits: var(--ram4-accent, var(--semantic-color-text-negative));
+}
+
+.screen .both.both {
+	display: flex;
+	flex: none;
+	box-sizing: border-box;
+	block-size: 44px;
+	padding: 4px;
+	border-radius: 99px;
+}
+
+.both [data-you-flock-unread] {
+	display: inline-block;
+	inline-size: 8px;
+	block-size: 8px;
+	margin-inline-start: 6px;
+	border-radius: 50%;
+	background: var(--waits);
+}
+
+.screen .both button {
+	padding-inline: 14px;
+	border-radius: 99px;
+	font-weight: 600;
+}
+
+/* Where one is: the theme's full block. */
+.screen :is(.both [aria-selected="true"], .write fieldset [aria-pressed="true"]) {
+	background: var(--ram4-block, var(--semantic-color-background-fill-primary));
+	color: var(--ram4-onBlock, var(--semantic-color-text-on-primary-fill));
+}
+
+/* ── The pieces, going by ── */
+
+.reel {
+	position: absolute;
+	inset: 0;
+	z-index: 0;
+	isolation: isolate;
+	display: flex;
+	overflow-x: auto;
+	overflow-y: hidden;
+	overscroll-behavior: none;
+	scroll-snap-type: x mandatory;
+	scrollbar-width: none;
+	touch-action: pan-x;
+}
+
+.reel::-webkit-scrollbar {
+	display: none;
+}
+
+.slide:has([data-tone="ember"]) {
+	--on: var(--ram4-on-accent, var(--semantic-color-text-on-primary-fill));
+}
+
+.slide {
+	/* What is drawn on a full color, and what is a little of it. */
+	--on: var(--ram4-onBlock, var(--semantic-color-text-on-primary-fill));
+	--veil: color-mix(in srgb, var(--on) 12%, transparent);
+	/* The glass over a slide: its words (`--covered`), what is around them, and the field below. */
+	--cover: calc(var(--covered, 190px) + 125px + env(safe-area-inset-bottom));
+
+	position: relative;
+	flex: 0 0 100%;
+	block-size: 100%;
+	overflow: hidden;
+	scroll-snap-align: center;
+	scroll-snap-stop: always;
+}
+
+/*
+ * The color behind a piece is the theme's full block, the one it writes on, or that one with its hue turned: as light
+ * and as strong, so its words read on it in any palette, and another palette changes them all. What went wrong has the
+ * theme's own color for what waits. Over it, two lights of the same color, as strong as the page's own light.
+ */
+.ground,
+.mini {
+	--base: var(--ram4-block, var(--semantic-color-background-fill-primary));
+	--words: var(--ram4-onBlock, var(--semantic-color-text-on-primary-fill));
+	--turn: 0;
+	--full: oklch(from var(--base) l min(c, 0.19) calc(h + var(--turn)));
+	--at-1: 12% 8%;
+	--at-2: 98% 88%;
+
+	background:
+		radial-gradient(
+			75% 45% at var(--at-1),
+			oklch(from var(--full) calc(l + 0.08) c calc(h - 18) / calc(0.8 * var(--soft, 1))),
+			transparent
+		),
+		radial-gradient(
+			85% 58% at var(--at-2),
+			oklch(from var(--full) calc(l + 0.03) c calc(h + 34) / calc(0.8 * var(--soft, 1))),
+			transparent
+		), linear-gradient(165deg, var(--full), oklch(from var(--full) calc(l * 0.82) c h));
+	color: var(--words);
+}
+
+.ground {
+	position: absolute;
+	inset: 0;
+}
+
+:is(.ground, .mini)[data-tone="blue"] {
+	--full: var(--base);
+}
+
+:is(.ground, .mini)[data-tone="ember"] {
+	--base: var(--ram4-accent, var(--semantic-color-background-fill-primary-negative));
+	--words: var(--ram4-on-accent, var(--semantic-color-text-on-primary-fill));
+	--full: var(--base);
+}
+
+:is(.ground, .mini)[data-tone="sky"] {
+	--turn: -36;
+}
+
+:is(.ground, .mini)[data-tone="leaf"] {
+	--turn: -106;
+	--at-1: 90% 10%;
+	--at-2: 0% 80%;
+}
+
+:is(.ground, .mini)[data-tone="plum"] {
+	--turn: 42;
+}
+
+:is(.ground, .mini)[data-tone="berry"] {
+	--turn: 82;
+	--at-1: 88% 6%;
+	--at-2: 0% 70%;
+}
+
+:is(.ground, .mini)[data-tone="dusk"] {
+	--turn: 122;
+	--at-1: 88% 10%;
+	--at-2: 0% 82%;
+}
+
+:is(.ground, .mini)[data-tone="lilac"] {
+	--turn: 18;
+}
+
+:is(.ground, .mini)[data-tone="night"] {
+	--full: oklch(from var(--base) calc(l * 0.8) c h);
+	--at-1: 82% 14%;
+	--at-2: 4% 78%;
+}
+
+/* It goes on under the glass a little: its colors show through. */
+.medium {
+	position: absolute;
+	inset: calc(66px + env(safe-area-inset-top)) 0 calc(var(--cover) - 40px);
+	display: grid;
+	justify-items: center;
+	align-items: start;
+	container-type: size;
+}
+
+/* Of what is short, all stays clear of the glass. */
+.medium > * {
+	align-self: center;
+	max-block-size: 100cqh;
+}
+
+.reel[data-writing] .medium {
+	inset-block-end: calc(200px + env(safe-area-inset-bottom));
+}
+
+/* As large as its picture allows (`--ratio`): what doesn't fit goes on under the glass, from the bottom. */
+.screen :is(.card, .compare) {
+	--wide: min(78cqw, 330px);
+
+	position: relative;
+	display: block;
+	overflow: hidden;
+	box-sizing: border-box;
+	inline-size: var(--wide);
+	block-size: min(100cqh, var(--wide) / var(--ratio, 0.5625));
+	align-self: start;
+	border-radius: min(30px, calc(var(--round) * 1.2));
+	background: var(--veil);
+	box-shadow:
+		0 0 0 1px color-mix(in srgb, var(--on) 35%, transparent),
+		var(--semantic-shadow-popup);
+}
+
+.screen :is(.card[data-wide], .compare) {
+	--wide: min(100cqw - 28px, 640px);
+}
+
+.screen .card[data-wide] {
+	align-self: center;
+	margin-block-end: 40px;
+}
+
+button.card.card {
+	cursor: zoom-in;
+}
+
+.image {
+	position: absolute;
+	inset: 0;
+	display: block;
+	inline-size: 100%;
+	block-size: 100%;
+	object-fit: cover;
+	object-position: top;
+	user-select: none;
+	-webkit-user-drag: none;
+}
+
+.coming {
+	position: absolute;
+	inset: 0;
+	background: var(--veil);
+}
+
+.missing {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	padding: 16px;
+	color: var(--on, var(--words));
+	text-align: center;
+}
+
+.emblem {
+	position: relative;
+	overflow: hidden;
+	inline-size: min(66cqw, 82cqh, 300px);
+	aspect-ratio: 1;
+	border-radius: 26%;
+	background: var(--veil);
+	box-shadow:
+		0 0 0 1px color-mix(in srgb, var(--on) 30%, transparent),
+		var(--semantic-shadow-popup);
+}
+
+.emblem .image,
+.thumb .image,
+.mini .image {
+	object-position: center;
+}
+
+.figure {
+	color: var(--on, var(--words));
+	font-weight: 800;
+	font-size: clamp(3.5rem, 21vw, 7rem);
+	line-height: 0.95;
+	letter-spacing: -0.06em;
+	overflow-wrap: anywhere;
+}
+
+.chart {
+	align-self: stretch;
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	box-sizing: border-box;
+	inline-size: min(100%, 460px);
+	block-size: 100cqh;
+	padding-inline: 24px;
+	color: var(--on, var(--words));
+}
+
+.bars {
+	display: flex;
+	align-items: flex-end;
+	gap: 10px;
+	block-size: min(56%, 230px);
+	list-style: none;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+}
+
+.bars li {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	justify-content: flex-end;
+	min-inline-size: 0;
+	block-size: 100%;
+}
+
+.bars i {
+	min-block-size: 6px;
+	margin-block: 4px;
+	border-radius: 10px;
+	background: color-mix(in srgb, var(--on) 34%, transparent);
+}
+
+.bars li:last-child i {
+	background: var(--on);
+}
+
+/* The names of the days stand clear of the glass. */
+.bars small {
+	overflow: hidden;
+	font-size: 0.8125rem;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.chart {
+	padding-block-end: 48px;
+}
+
+.told {
+	align-self: center;
+	display: grid;
+	justify-items: center;
+	color: var(--on, var(--words));
+	text-align: center;
+}
+
+.screen .sheep {
+	inline-size: 40px;
+	block-size: 40px;
+	image-rendering: pixelated;
+}
+
+.told .sheep.sheep {
+	inline-size: 168px;
+	block-size: 168px;
+	margin-block-end: 8px;
+	filter: drop-shadow(0 14px 18px rgb(20 0 20 / 0.4));
+}
+
+.speaker {
+	align-self: center;
+}
+
+.speaker [data-captain-icon] {
+	inline-size: min(56vw, 220px);
+	block-size: min(56vw, 220px);
+	filter: drop-shadow(0 24px 40px rgb(20 0 60 / 0.4));
+}
+
+.screen .play.play {
+	--round: 99px;
+
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	inline-size: 92px;
+	block-size: 92px;
+	margin: auto;
+	border-radius: 99px;
+	transition: opacity 200ms;
+}
+
+.card[data-plays] > .play.play {
+	opacity: 0;
+}
+
+.card[data-plays] > .play.play:is(:hover, :focus-visible) {
+	opacity: 1;
+}
+
+.done {
+	position: absolute;
+	inset: 0 auto auto 0;
+	block-size: 5px;
+	background: var(--on);
+	box-shadow: 0 0 6px rgb(0 0 0 / 0.5);
+}
+
+.said {
+	align-self: center;
+	display: grid;
+	justify-items: center;
+	gap: 34px;
+	box-sizing: border-box;
+	inline-size: min(100%, 460px);
+	padding-inline: 26px;
+	color: var(--on, var(--words));
+}
+
+.said .play.play {
+	position: static;
+	inline-size: 116px;
+	block-size: 116px;
+	margin: 0;
+	color: var(--semantic-color-text-primary);
+}
+
+.wave {
+	display: flex;
+	align-items: center;
+	gap: 3px;
+	inline-size: 100%;
+	block-size: 92px;
+}
+
+.wave i {
+	flex: 1;
+	border-radius: 99px;
+	background: color-mix(in srgb, var(--on) 42%, transparent);
+}
+
+.wave i[data-said] {
+	background: var(--on);
+}
+
+.compare {
+	user-select: none;
+}
+
+.after {
+	position: absolute;
+	inset: 0;
+	clip-path: inset(0 0 0 var(--share));
+}
+
+.compare input {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	margin: 0;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.line {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-start: var(--share);
+	inline-size: 72px;
+	margin-inline-start: -36px;
+	background: linear-gradient(var(--on), var(--on)) center / 3px 100% no-repeat;
+	filter: drop-shadow(0 0 5px rgb(0 0 0 / 0.4));
+	cursor: ew-resize;
+	touch-action: none;
+}
+
+.screen .knob.knob {
+	--round: 99px;
+
+	position: absolute;
+	inset-block-start: 44%;
+	inset-inline-start: var(--share);
+	display: grid;
+	place-items: center;
+	inline-size: 56px;
+	block-size: 56px;
+	margin: -28px;
+	border-radius: 99px;
+	pointer-events: none;
+}
+
+.compare input:focus-visible ~ .knob {
+	outline: 3px solid var(--semantic-color-focus-ring);
+}
+
+.tag {
+	position: absolute;
+	inset-block-start: 12px;
+	inset-inline-start: 12px;
+	padding: 5px 11px;
+	border-radius: 99px;
+	background: var(--semantic-color-background-fill-inverse);
+	color: var(--semantic-color-text-on-inverse-fill);
+	font-weight: 600;
+	font-size: 0.8125rem;
+	pointer-events: none;
+}
+
+.tag[data-end] {
+	inset-inline: auto 12px;
+}
+
+/* ── Nothing left: the flock on its hill ── */
+
+.field {
+	--hill: var(--ram4-block, var(--semantic-color-background-fill-primary));
+	--sky: var(--semantic-color-background-canvas);
+
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	background: linear-gradient(
+		color-mix(in oklab, var(--hill) 52%, var(--sky)),
+		color-mix(in oklab, var(--hill) 26%, var(--sky)) 40%,
+		color-mix(in oklab, var(--ram4-mark-3, var(--semantic-color-background-fill-primary-negative)) 34%, var(--sky))
+			68%
+	);
+}
+
+.field svg {
+	position: absolute;
+	inset: auto 0 calc(var(--cover) - 60px);
+	inline-size: 100%;
+	block-size: calc((100% - var(--cover) + 60px) * 0.78);
+}
+
+.field path:nth-child(1) {
+	fill: color-mix(in oklab, var(--hill) 48%, var(--sky));
+}
+
+.field path:nth-child(2) {
+	fill: color-mix(in oklab, var(--hill) 70%, var(--sky));
+}
+
+.field path:nth-child(3) {
+	fill: var(--ground-near);
+}
+
+.field,
+.field::after {
+	--ground-near: light-dark(var(--hill), color-mix(in oklab, var(--hill) 46%, var(--sky)));
+}
+
+.field::after {
+	content: "";
+	position: absolute;
+	inset: auto 0 0;
+	block-size: calc(var(--cover) - 59px);
+	background: var(--ground-near);
+}
+
+.light {
+	position: absolute;
+	inset-block-start: 14%;
+	inset-inline-end: 16%;
+	inline-size: 74px;
+	block-size: 74px;
+	border-radius: 50%;
+	background: color-mix(in oklab, var(--ram4-onBlock, var(--semantic-color-text-on-primary-fill)) 92%, var(--hill));
+	box-shadow: 0 0 60px 16px
+		color-mix(in oklab, var(--ram4-onBlock, var(--semantic-color-text-on-primary-fill)) 45%, transparent);
+}
+
+/* What stands on it is placed in the part the glass leaves free. */
+.flock {
+	position: absolute;
+	inset: 0;
+}
+
+.stands,
+.dog {
+	position: absolute;
+	translate: 0 calc(-1 * (var(--cover) - 60px) * var(--down, 0.8));
+}
+
+.stands .sheep.sheep {
+	display: block;
+	inline-size: 84px;
+	block-size: 84px;
+	margin: -84px 0 0 -42px;
+}
+
+.dog {
+	inset-block-start: 85%;
+	z-index: 5;
+	inline-size: 128px;
+	block-size: 128px;
+	margin: -108px 0 0 -64px;
+	background: url("./lobby/collies.webp") 0 0 / 4096px 2560px no-repeat;
+	/* The row that looks aside; the last column lies. */
+	background-position: calc(var(--cell-x) * -1024px - 896px) calc(var(--cell-y) * -640px - 256px);
+	image-rendering: pixelated;
+}
+
+.dog[data-does="walks"] {
+	background-position-x: calc(var(--cell-x) * -1024px);
+}
+
+/* ── The glass over them ── */
+
+.foot {
+	position: absolute;
+	z-index: 3;
+	inset: auto 0 0;
+	display: grid;
+	gap: 8px;
+	padding: 0 10px max(10px, env(safe-area-inset-bottom));
+	pointer-events: none;
+}
+
+.foot > * {
+	pointer-events: auto;
+}
+
+.screen .refused.refused {
+	display: grid;
+	gap: 8px;
+	padding: 12px 16px;
+	border-radius: var(--round);
+}
+
+.refused p {
+	max-block-size: 8em;
+	overflow-y: auto;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+/* Said only of what takes longer than a moment. */
+.screen .outbox.outbox {
+	justify-self: center;
+	max-inline-size: 100%;
+	padding: 8px 14px;
+	border-radius: 99px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	animation: outbox 200ms 700ms both;
+}
+
+@keyframes outbox {
+	from {
+		opacity: 0;
+	}
+}
+
+.screen .pane.pane {
+	padding: 6px 16px 14px;
+	border-radius: calc(var(--round) + 2px);
+	touch-action: none;
+}
+
+.words {
+	display: grid;
+	gap: 9px;
+	min-inline-size: 0;
+	padding-block-start: 9px;
+}
+
+.words p {
+	font-size: 1.03rem;
+	line-height: 1.38;
+	overflow-wrap: anywhere;
+}
+
+.marks {
+	display: flex;
+	gap: 4px;
+	margin-inline: -2px;
+}
+
+.screen .marks button {
+	display: grid;
+	flex: 1;
+	min-inline-size: 0;
+	align-items: center;
+	block-size: 22px;
+}
+
+.marks i {
+	block-size: 4px;
+	border-radius: 9px;
+	background: currentcolor;
+	opacity: 0.22;
+}
+
+.marks [data-past] i {
+	opacity: 0.55;
+}
+
+.marks [data-asks] i {
+	background: var(--waits);
+	opacity: 1;
+}
+
+.screen .marks [aria-current="true"] {
+	flex: 2.2;
+}
+
+.marks [aria-current="true"] i {
+	block-size: 6px;
+	opacity: 1;
+}
+
+.kind {
+	/* Its key is a word on glass, not a link. */
+	--key: var(--semantic-color-text-primary);
+
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	min-block-size: 30px;
+	margin-block: -7px;
+	font-weight: 600;
+	font-size: 0.9rem;
+}
+
+.kind > span {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+}
+
+.kind > span::before {
+	content: "";
+	inline-size: 9px;
+	block-size: 9px;
+	border-radius: 50%;
+	background: currentcolor;
+	opacity: 0.5;
+}
+
+.kind > span[data-asks]::before {
+	background: var(--waits);
+	opacity: 1;
+}
+
+.screen .kind button {
+	margin-inline-end: -10px;
+}
+
+.screen .title.title {
+	display: block;
+	inline-size: 100%;
+	padding-block: 9px;
+	margin-block: -9px;
+	text-align: start;
+}
+
+.title h2 {
+	display: inline;
+	font-weight: 600;
+	font-size: 1.62rem;
+	line-height: 1.14;
+	letter-spacing: -0.024em;
+	overflow-wrap: anywhere;
+}
+
+.title h2 > span {
+	white-space: nowrap;
+}
+
+.title[data-long] h2 {
+	font-size: 1.2rem;
+	line-height: 1.3;
+	letter-spacing: -0.012em;
+}
+
+.title svg {
+	inline-size: 20px;
+	block-size: 20px;
+	margin-inline-start: 2px;
+	vertical-align: -2px;
+	opacity: 0.6;
+}
+
+.words .sentence {
+	min-block-size: 2.76em;
+}
+
+.buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-block-start: 3px;
+}
+
+.screen .buttons > button {
+	flex: 1 1 auto;
+	min-block-size: 50px;
+	font-weight: 650;
+	font-size: 1.05rem;
+}
+
+.thumbs {
+	display: flex;
+	gap: 8px;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.screen .thumbs button {
+	display: grid;
+	flex: 1 1 0;
+	justify-items: center;
+	gap: 4px;
+	min-inline-size: 60px;
+	padding: 6px 2px;
+	border-radius: min(18px, var(--round));
+	font-weight: 600;
+	font-size: 0.85rem;
+}
+
+.screen .thumbs [aria-pressed="true"] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+	box-shadow: 0 1px 3px rgb(0 0 0 / 0.14);
+}
+
+.thumb {
+	position: relative;
+	overflow: hidden;
+	inline-size: 52px;
+	block-size: 52px;
+	border-radius: min(14px, var(--round));
+}
+
+.stamp {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-block-size: 44px;
+	font-weight: 600;
+}
+
+.stamp svg {
+	box-sizing: border-box;
+	inline-size: 26px;
+	block-size: 26px;
+	padding: 4px;
+	border-radius: 50%;
+	background: var(--ram4-block, var(--semantic-color-background-fill-primary));
+	color: var(--ram4-onBlock, var(--semantic-color-text-on-primary-fill));
+	stroke-width: 3;
+}
+
+.screen .pair.pair {
+	display: grid;
+	gap: 3px;
+	inline-size: 100%;
+	font-size: 0.95rem;
+	text-align: start;
+}
+
+.screen button.pair.pair {
+	padding-block-start: 9px;
+	border-block-start: 1px solid var(--semantic-color-border-secondary);
+}
+
+.pair > span {
+	overflow-wrap: anywhere;
+}
+
+button.pair > span {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+.pair svg {
+	inline-size: 16px;
+	block-size: 16px;
+	vertical-align: -3px;
+	opacity: 0.7;
+}
+
+.works {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px 12px;
+}
+
+.screen .works button {
+	display: grid;
+	grid-template-columns: 40px minmax(0, 1fr);
+	gap: 0 8px;
+	align-items: center;
+	min-block-size: 44px;
+	font-size: 0.875rem;
+	line-height: 1.25;
+	text-align: start;
+}
+
+.works .sheep.sheep {
+	grid-row: 1 / 4;
+}
+
+.works b {
+	overflow: hidden;
+	font-weight: 650;
+	font-size: 0.94rem;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.steps {
+	display: grid;
+	grid-template-columns: repeat(5, 1fr);
+	gap: 2px;
+	margin-block-start: 3px;
+}
+
+.steps i {
+	block-size: 4px;
+	border-radius: 9px;
+	background: currentcolor;
+	opacity: 0.18;
+}
+
+.steps [data-on] {
+	background: var(--semantic-color-text-link);
+	opacity: 1;
+}
+
+.steps[data-stuck] [data-on] {
+	background: var(--waits);
+}
+
+/* While they write, it is out of the way but for what it is about. */
+.foot[data-writing] .words > :not(.kind, .title) {
+	display: none;
+}
+
+/* ── Where they write ── */
+
+.screen .write.write {
+	position: relative;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: end;
+	padding: 5px;
+}
+
+.write:focus-within {
+	outline: 2.5px solid var(--semantic-color-focus-ring);
+	outline-offset: 1px;
+}
+
+.write textarea {
+	box-sizing: border-box;
+	block-size: 46px;
+	max-block-size: 120px;
+	padding: 11px 6px 11px 15px;
+	border: 0;
+	outline: none;
+	background: none;
+	color: inherit;
+	font: inherit;
+	font-size: 1.06rem;
+	line-height: 24px;
+	resize: none;
+}
+
+.write textarea::placeholder {
+	overflow: hidden;
+	color: inherit;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	opacity: 0.78;
+}
+
+.write fieldset {
+	display: none;
+	grid-column: 1 / -1;
+	gap: 4px;
+	min-inline-size: 0;
+	margin: 0;
+	padding: 2px 2px 4px;
+	border: 0;
+}
+
+.write:is(:focus-within, [data-full]) fieldset {
+	display: flex;
+}
+
+.screen .write fieldset button {
+	overflow: hidden;
+	min-block-size: 38px;
+	padding-inline: 13px;
+	border-radius: 99px;
+	font-weight: 600;
+	font-size: 0.9rem;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.screen .send {
+	display: grid;
+	place-items: center;
+	inline-size: 44px;
+	block-size: 44px;
+	margin: 1px;
+	border-radius: min(99px, calc(var(--round) * 4));
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+.screen .write[data-full] .send {
+	background: var(--semantic-color-background-fill-primary);
+	color: var(--semantic-color-text-on-primary-fill);
+}
+
+.screen .only.only {
+	padding: 14px 16px;
+	font-size: 0.95rem;
+}
+
+/* ── For a moment ── */
+
+.notices {
+	position: absolute;
+	z-index: 5;
+	inset: calc(62px + env(safe-area-inset-top)) 12px auto;
+	display: grid;
+	justify-items: center;
+	pointer-events: none;
+}
+
+.screen .notice.notice {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	box-sizing: border-box;
+	max-inline-size: min(100%, 460px);
+	min-block-size: 44px;
+	padding: 4px 16px 4px 6px;
+	border-radius: min(99px, calc(var(--round) * 2));
+	text-align: start;
+	pointer-events: auto;
+}
+
+.notice > b {
+	overflow: hidden;
+	padding-inline-start: 8px;
+	font-weight: 600;
+	font-size: 0.95rem;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.notice > span {
+	position: relative;
+	overflow: hidden;
+	flex: none;
+	inline-size: 34px;
+	block-size: 34px;
+	border-radius: 50%;
+}
+
+.notice > span + b {
+	padding-inline-start: 0;
+}
+
+.held {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-self: center;
+	gap: 6px;
+	overflow: hidden;
+	max-inline-size: 100%;
+	min-block-size: 46px;
+	padding-inline: 18px 6px;
+	border-radius: min(99px, calc(var(--round) * 2));
+	background: var(--semantic-color-background-fill-inverse);
+	box-shadow: var(--semantic-shadow-popup);
+	color: var(--semantic-color-text-on-inverse-fill);
+	font-weight: 600;
+	font-size: 0.97rem;
+}
+
+.held i {
+	position: absolute;
+	inset: auto 0 0;
+	block-size: 3px;
+	background: currentcolor;
+	transform-origin: left;
+	animation: spends linear forwards;
+}
+
+@keyframes spends {
+	to {
+		transform: scaleX(0);
+	}
+}
+
+.screen .held button {
+	min-block-size: 44px;
+	padding-inline: 12px;
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+
+/* The words of the pieces beside, only to be measured: as wide as the pane's. */
+.copies {
+	position: absolute;
+	z-index: -1;
+	inset: 0 10px auto;
+	padding-inline: 16px;
+	visibility: hidden;
+	pointer-events: none;
+}
+
+.screen .turn.turn.turn {
+	display: none;
+}
+
+.key {
+	display: none;
+}
+
+/* ── Windows ── */
+
+.book {
+	display: grid;
+	gap: 14px;
+	align-content: start;
+	font-size: 1rem;
+}
+
+.book :is(h3, p, ul) {
+	margin: 0;
+	padding: 0;
+}
+
+.tabs {
+	display: flex;
+	gap: 4px;
+	padding: 4px;
+	border-radius: min(99px, calc(var(--semantic-dimension-radius-large) * 4));
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.book .tabs button {
+	flex: 1;
+	min-block-size: 40px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: inherit;
+	background: none;
+	color: inherit;
+	font: inherit;
+	font-weight: 600;
+	font-size: 0.95rem;
+	cursor: pointer;
+}
+
+.book .tabs button[aria-selected="true"] {
+	background: var(--ram4-block, var(--semantic-color-background-fill-primary));
+	color: var(--ram4-onBlock, var(--semantic-color-text-on-primary-fill));
+}
+
+.day {
+	padding-block: 6px;
+	font-weight: 650;
+	font-size: 0.875rem;
+}
+
+.day::first-letter {
+	text-transform: uppercase;
+}
+
+.list {
+	display: grid;
+	list-style: none;
+}
+
+.book .list button {
+	display: grid;
+	grid-template-columns: 52px minmax(0, 1fr) auto;
+	gap: 2px 12px;
+	align-content: center;
+	inline-size: 100%;
+	min-block-size: 66px;
+	padding: 7px;
+	border: 0;
+	border-radius: min(16px, var(--semantic-dimension-radius-large));
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.book .list button:disabled {
+	cursor: default;
+}
+
+.book .list button:not(:disabled):hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.list :is(b, span, small):not(.mini, .mini *) {
+	grid-column: 2;
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.list b {
+	font-weight: 650;
+}
+
+.list small,
+.list time {
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.8125rem;
+}
+
+.list time {
+	grid-area: 1 / 3;
+	font-variant-numeric: tabular-nums;
+}
+
+.mini {
+	position: relative;
+	display: grid;
+	grid-area: 1 / 1 / span 4;
+	align-self: start;
+	place-items: center;
+	overflow: hidden;
+	inline-size: 52px;
+	block-size: 52px;
+	border-radius: min(14px, var(--semantic-dimension-radius-large));
+	color: var(--words);
+	font-weight: 750;
+	font-size: 0.875rem;
+	letter-spacing: -0.03em;
+	text-align: center;
+}
+
+.mini [data-captain-icon] {
+	inline-size: 40px;
+	block-size: 40px;
+}
+
+/* Its ground is the frame's own: no square in another. */
+.mini [data-collie] {
+	--face-round: 0;
+
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.notice > span > [data-collie] {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.mini [data-sheep] {
+	inline-size: 40px;
+	block-size: 40px;
+}
+
+.none {
+	padding-block: 24px;
+	color: var(--semantic-color-text-secondary);
+	text-align: center;
+}
+
+.sheet {
+	display: grid;
+	gap: 8px;
+	padding: 14px;
+	border-radius: min(18px, var(--semantic-dimension-radius-large));
+	background: var(--semantic-color-background-surface);
+	overflow-wrap: anywhere;
+}
+
+.stage {
+	display: grid;
+	gap: 6px;
+	max-inline-size: 260px;
+}
+
+.keys {
+	display: grid;
+	gap: 10px;
+	margin: 0;
+}
+
+.keys > div {
+	display: grid;
+	grid-template-columns: 72px 1fr;
+	align-items: center;
+	gap: 14px;
+}
+
+.keys dd {
+	margin: 0;
+}
+
+.keys kbd,
+.key {
+	color: var(--key, inherit);
+	padding: 2px 8px;
+	border-radius: 7px;
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, currentcolor 38%, transparent);
+	font: 600 0.8rem var(--semantic-font-family-ui);
+	text-align: center;
+}
+
+@media (width >= 48rem) {
+	/* What is said stands beside the piece, not under it. */
+	.screen {
+		--side: 408px;
+		--edge: max(28px, calc(50% - 560px));
+	}
+
+	.slide {
+		--cover: 60px;
+	}
+
+	.flock {
+		inset-inline-end: calc(var(--edge) + var(--side));
+	}
+
+	/* On the window's own row, and as tall as what Pi and the others keep there. */
+	.top {
+		margin: 0;
+		min-block-size: max(var(--title-row-block-size, 0px), 40px);
+		padding-inline: 18px;
+	}
+
+	.screen .top .round.round,
+	.screen .top .both.both {
+		block-size: 32px;
+	}
+
+	.screen .top .round.round {
+		inline-size: 32px;
+	}
+
+	.screen .top .both.both {
+		padding: 2px;
+	}
+
+	.top .round [data-captain-icon] {
+		inline-size: 26px;
+		block-size: 26px;
+	}
+
+	.foot {
+		inset: auto var(--edge) 0 auto;
+		inline-size: var(--side);
+		padding: 0 0 26px;
+		gap: 10px;
+	}
+
+	.copies {
+		inset: 0 auto auto 0;
+		inline-size: calc(var(--side) - 40px);
+		padding: 0;
+	}
+
+	.screen .pane.pane {
+		padding: 8px 20px 18px;
+	}
+
+	.title h2 {
+		font-size: 1.85rem;
+	}
+
+	.medium,
+	.reel[data-writing] .medium {
+		inset: 78px calc(var(--edge) + var(--side) + 90px) 30px max(90px, calc(50% - 500px));
+	}
+
+	/* All of it is seen: nothing is under the glass. */
+	.screen :is(.card, .compare) {
+		--wide: min(100cqw, 100cqh * var(--ratio, 0.5625));
+
+		align-self: center;
+		margin: 0;
+	}
+
+	.emblem {
+		inline-size: min(78cqh, 100cqw, 420px);
+	}
+
+	.figure {
+		font-size: clamp(5rem, 11vw, 11rem);
+	}
+
+	.chart {
+		padding-block-end: 0;
+	}
+
+	.screen .turn.turn.turn {
+		position: absolute;
+		z-index: 3;
+		inset-block-start: calc(50% - 26px);
+		display: grid;
+		inline-size: 52px;
+		block-size: 52px;
+	}
+
+	.turn[data-at="start"] {
+		inset-inline-start: max(24px, calc(50% - 590px));
+	}
+
+	.turn[data-at="end"] {
+		inset-inline-end: calc(var(--edge) + var(--side) + 22px);
+	}
+
+	.turn[disabled] {
+		opacity: 0.35;
+	}
+
+	.foot[data-writing] .words > :not(.kind, .title) {
+		display: revert-layer;
+	}
+
+	.key {
+		display: inline;
+	}
+
+	.stands,
+	.dog {
+		scale: 1.3;
+		transform-origin: bottom;
+	}
+}
+
+/* Where the limits leave that row no room for both, ours goes under it. */
+@media (48rem <= width < 75rem) {
+	:root:has([data-title-bar] [data-limits-bar]) .screen .top {
+		margin-block-start: var(--title-row-block-size, 0px);
+		/* biome-ignore lint/complexity/noImportantStyles: over the room it writes on itself. */
+		padding-inline: 18px !important;
+	}
+
+	:root:has([data-title-bar] [data-limits-bar]) .screen .medium {
+		inset-block-start: calc(78px + var(--title-row-block-size, 0px));
+	}
+}
+
+@media (width < 48rem) and (height < 700px) {
+	.title h2 {
+		font-size: 1.4rem;
+	}
+
+	.screen .pane.pane {
+		padding-block-end: 10px;
+	}
+
+	.thumb {
+		inline-size: 42px;
+		block-size: 42px;
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.pane > .words > * {
+		animation: comes 300ms var(--out);
+	}
+
+	.screen .notice.notice {
+		animation: drops 380ms var(--out);
+	}
+
+	.marks [data-fresh] i {
+		animation: beats 1s 3;
+	}
+
+	.stands .sheep.sheep:not([data-sheep="dormida"]) {
+		animation: grazes 5s steps(2) infinite;
+	}
+
+	.dog[data-does="walks"] {
+		animation: walks 0.9s steps(4) infinite;
+	}
+}
+
+@keyframes comes {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+}
+
+@keyframes drops {
+	from {
+		transform: translateY(-70px);
+	}
+}
+
+@keyframes beats {
+	50% {
+		scale: 1 2.6;
+	}
+}
+
+@keyframes grazes {
+	50% {
+		translate: 0 4px;
+	}
+}
+
+@keyframes walks {
+	to {
+		background-position-x: calc(var(--cell-x) * -1024px - 512px);
+	}
+}

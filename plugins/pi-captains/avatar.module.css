@@ -9,8 +9,13 @@
 	border-radius: 12%;
 }
 
+/*
+ * Its ground is a square with soft corners. Where it stands in a round frame, that frame says so (`--face-round`) and its
+ * ground is as round: a square one shows its corners over the circle. The collie is smaller there, for its ears to fit.
+ */
 .collie {
-	background: var(--ground) center bottom / 94% no-repeat;
+	border-radius: var(--face-round, 12%);
+	background: var(--ground) center bottom / var(--face-fit, 94%) no-repeat;
 }
 
 .emoji {

@@ -9,7 +9,18 @@ import type { Original } from "./answer.ts";
 import type { ACTIONS, Account, Message, Reason, Row, RowsAsk, Sender, Thread, WaitRow } from "./contract.ts";
 import { cidOf } from "./decode.ts";
 import * as google from "./google.ts";
-import { Index, LIMITS, type Row as Mail, type Person, type Said, type Shape, type Waits } from "./index-db.ts";
+import type { Incoming, Unread } from "./inbox.contract.ts";
+import { type Kept as Answered, markOf, type Recalled } from "./inbox-recall.contract.ts";
+import {
+	type Fresh,
+	Index,
+	LIMITS,
+	type Row as Mail,
+	type Person,
+	type Said,
+	type Shape,
+	type Waits,
+} from "./index-db.ts";
 import { Letters, type LettersKeep, type Post } from "./letters.ts";
 import { connect, type Login, Mailbox } from "./mailbox.ts";
 import { nameOf, type Someone, someoneOf } from "./people.ts";
@@ -17,6 +28,7 @@ import { picturesOf } from "./pictures.ts";
 import { plainOf, tidy } from "./plain-text.ts";
 import type { Kind } from "./provider-kinds.ts";
 import { HOSTS, KEEPS, usersOf, WAYS } from "./providers.ts";
+import { threadId } from "./route.ts";
 import { bodyPage, cleaned } from "./safe-html.ts";
 import { type MailScope, scopeOf } from "./scope.ts";
 import type { Kept } from "./store.ts";
@@ -58,6 +70,9 @@ type Attempt = Asked & {
 /** How long an act can be taken back: until then the mail server is told nothing. */
 const UNDO_MS = 8_000;
 const REFRESH_MS = 10_000;
+/** The most of a conversation that goes to an agent. */
+const GIVEN = { messages: 40, letters: 30_000 };
+const KNOWN_MS = 7 * 86_400_000;
 const ATTEMPT_MS = 15 * 60_000;
 const SHOWN_MS = 2 * 60_000;
 /** Opened by a program of the person's own, these may run what is in them. */
@@ -274,6 +289,80 @@ export class Hub {
 			.slice(0, limit)
 			.map(({ open, row }) => ({ ...this.#row(row, open), waits: false, address: row.addr }));
 	}
+	// For the Inbox to say what needs the person (`inbox.contract.ts`).
+
+	#unreadOf(open: Open, { thread, at, msgid, id, addr, who, said, older }: Fresh): Unread {
+		return {
+			...{ conversation: threadId(open.row.id, thread), at, said, older },
+			// Its own name when it has one: the copy, or the account, can be made again, and it is the same mail.
+			message: `${plain(open.row.address)} ${msgid || id}`,
+			// Who an answer would go to can be anybody: that says nothing of who sends it.
+			who: plain(addr) === who ? who : `${plain(addr)} ${who}`,
+		};
+	}
+	/** All that isn't read since `since`. */
+	unreadSince(owner: PersonId, since: number): Unread[] {
+		return this.#mine(owner, this.#root).flatMap((open) =>
+			this.#index.fresh(open.acc, this.#places(open, "inbox"), since).map((each) => this.#unreadOf(open, each)),
+		);
+	}
+	/** One of those as it is now; `undefined`: read, put aside, or gone. */
+	unreadOne(owner: PersonId, message: string): Incoming | undefined {
+		const cut = message.indexOf(" ");
+		const open = this.#mine(owner, this.#root).find(({ row }) => plain(row.address) === message.slice(0, cut));
+		if (open === undefined) return undefined;
+		const [found] = this.#index.fresh(open.acc, this.#places(open, "inbox"), 0, message.slice(cut + 1));
+		const row = found === undefined ? undefined : this.#index.row(found.id);
+		if (found === undefined || row === undefined) return undefined;
+		return this.#incoming(open, found, row);
+	}
+	#incoming(open: Open, found: Fresh, row: Mail): Incoming {
+		const { proved, ...own } = this.#index.ownOf(found.id);
+		return {
+			...this.#unreadOf(open, found),
+			...own,
+			...{ from: row.who, site: row.addr.split("@").at(-1) ?? "", subject: row.subject, mail: true, group: false },
+			proved: proved && open.row.kind === "gmail" && plain(row.addr) === found.who,
+		};
+	}
+	/** What others wrote in a conversation, read or not (`inbox-recall.contract.ts`). */
+	recall(owner: PersonId, account: string, thread: string, until: number): Recalled {
+		const open = this.#one(owner, account);
+		const all = this.#index.last(open.acc, this.#places(open, "inbox"), thread, until);
+		const last = all.flatMap((found) => {
+			const row = this.#index.row(found.id);
+			return row === undefined ? [] : [this.#incoming(open, found, row)];
+		});
+		const { from, quiet } = this.standing(owner, account, thread);
+		return { account, who: from, name: last[0]?.from ?? "", out: quiet, last };
+	}
+	/** Of what the Inbox keeps, what was deleted and what is left out (`inbox-recall.contract.ts`). */
+	async keptOf(owner: PersonId, kept: readonly Answered[]): Promise<{ gone: string[]; out: string[] }> {
+		const mark = (what: string) => markOf("mail", what);
+		// Those they have, by what Pi keeps of them and not by what is open now.
+		const accounts = new Set(
+			(await this.#keep.accounts()).filter((row) => row.owner === owner).map(({ id }) => mark(id)),
+		);
+		const messages = new Set(kept.map(({ message }) => message));
+		const deleted = new Set<string>();
+		for (const open of this.#mine(owner, this.#root)) {
+			const nameOf = (name: string) => mark(`${plain(open.row.address)} ${name}`);
+			const { gone, seek } = this.#index.deleted(open.acc, (name) => messages.has(nameOf(name)));
+			for (const name of gone) deleted.add(nameOf(name));
+			if (seek.length > 0) open.box.seek(seek);
+		}
+		const quiet = new Set(this.silenced(owner).map(mark));
+		return {
+			gone: kept
+				.filter(({ account, message }) => !accounts.has(account) || deleted.has(message))
+				.map(({ id }) => id),
+			out: kept.filter(({ who }) => quiet.has(who)).map(({ id }) => id),
+		};
+	}
+	/** Whether the person wrote to `who` from any account, or `who` has written to one for long. */
+	knows(owner: PersonId, who: string): boolean {
+		return this.#mine(owner, this.#root).some(({ acc }) => this.#index.known(acc, who, Date.now() - KNOWN_MS));
+	}
 	/** Why each one needs attention. */
 	reasons(owner: PersonId, from: WorkspaceId): { account: string; thread: string; why: Reason }[] {
 		return this.#mine(owner, from).flatMap((open) => {
@@ -309,6 +398,10 @@ export class Hub {
 	}
 	quiet(owner: PersonId, account: string, from: string, on: boolean): void {
 		this.tell(owner, account, from, on ? "never" : "");
+	}
+	/** All that the person never wants to hear of, in any account. */
+	silenced(owner: PersonId): string[] {
+		return this.#mine(owner, this.#root).flatMap(({ acc }) => this.#index.silenced(acc));
 	}
 	settle(owner: PersonId, account: string, thread: string, done: boolean): void {
 		const open = this.#one(owner, account);
@@ -639,6 +732,83 @@ export class Hub {
 			});
 		}
 		return { messages, left: Math.max(0, all.length - limit) };
+	}
+
+	/** For the person to give to an agent: the last of a conversation, or as much of it as fits, newest first to stay. */
+	async given(
+		owner: PersonId,
+		account: string,
+		thread: string,
+		whole: boolean,
+	): Promise<{ messages: { who: string; at: number; text: string }[]; cut: boolean; files: string[] }> {
+		const scope = { kind: "thread", account, id: thread } as const;
+		const { messages, left } = await this.said(owner, scope, { unread: false, limit: whole ? GIVEN.messages : 1 });
+		const kept: typeof messages = [];
+		let room = GIVEN.letters;
+		for (const each of messages.toReversed()) {
+			const text = each.text.slice(0, room);
+			kept.unshift({ ...each, text });
+			room -= text.length;
+			if (room <= 0) break;
+		}
+		const long = kept.length < messages.length || room <= 0;
+		const all = this.thread(owner, account, thread)?.messages ?? [];
+		return {
+			messages: kept.map(({ who, at, text }) => ({ who, at, text })),
+			cut: long || (whole && left > 0),
+			files: all.slice(-kept.length).flatMap(({ files }) => files.map(({ name }) => name)),
+		};
+	}
+
+	/** The newest of a conversation with their files, for one agent its person is talking with. */
+	async item(owner: PersonId, account: string, thread: string, limit: number) {
+		const all = this.#threadOf(owner, account, thread);
+		if (all.length === 0) return undefined;
+		const { messages: said } = await this.said(
+			owner,
+			{ kind: "thread", account, id: thread },
+			{ unread: false, limit },
+		);
+		const own = [this.#one(owner, account).row].flatMap(({ address, others }) => [address, ...others]).map(plain);
+		const last = all.slice(-said.length);
+		return {
+			messages: last.map(({ id, from, at, files }, n) => ({
+				...{ id: String(id), who: said[n]!.who, at, mine: own.includes(plain(from.address)), text: said[n]!.text },
+				files: files.map(({ part, name, size }) => ({ id: `${id}:${part}`, name, size })),
+			})),
+			more: all.length > last.length,
+		};
+	}
+	/** Only of that conversation, whatever is asked for. */
+	async fileIn(
+		owner: PersonId,
+		account: string,
+		thread: string,
+		file: string,
+		most: number,
+	): Promise<{ path: string } | { size: number } | undefined> {
+		const at = file.indexOf(":");
+		const [id, part] = [Number(file.slice(0, at)), file.slice(at + 1)];
+		const message = this.#threadOf(owner, account, thread).find((each) => each.id === id);
+		const wanted = message?.files.find((each) => each.part === part);
+		if (wanted === undefined) return undefined;
+		// Its size is known from the mail server's word: a big one isn't asked for.
+		return wanted.size > most ? { size: wanted.size } : { path: (await this.file(owner, id, part)).path };
+	}
+	/** In no inbox: archived or thrown away, here or by another program. */
+	isAway(owner: PersonId, account: string, thread: string): boolean {
+		const open = this.#open.get(account);
+		if (open === undefined || open.row.owner !== owner) return true;
+		const inbox = new Set(this.#places(open, "inbox"));
+		const { rows, twins } = this.#messages(open, thread);
+		return ![...rows, ...twins].some(({ place }) => inbox.has(place));
+	}
+	#threadOf(owner: PersonId, account: string, thread: string): Message[] {
+		try {
+			return this.thread(owner, account, thread)?.messages ?? [];
+		} catch {
+			return [];
+		}
 	}
 
 	// Acting.

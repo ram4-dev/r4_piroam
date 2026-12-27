@@ -306,7 +306,9 @@ it("says what failed and tries again; a slow one can be stopped", { skip: BROWSE
 		// Everything the plugin draws is in one language; GitHub's own words aside.
 		const drawn = await browser.evaluate<string>(`document.querySelector(${JSON.stringify(PANEL)}).innerText`);
 		assert.doesNotMatch(drawn, /\b(Refresh|Overview|Files|Comments|Updated|Open|pending|Add note|Resolved|by)\b/);
-		assert.deepEqual(browser.errors, []);
+		// Pi's page says once that the Inbox isn't there to give its chat.
+		const others = browser.errors.filter((each) => each !== "chord page: Object { kind: host, error: Object }");
+		assert.deepEqual(others, []);
 	} finally {
 		await page.close();
 	}
@@ -367,6 +369,9 @@ for (const [name, viewport] of [
 			try {
 				const home = await makeCaptain(page, [ANSWER]);
 				await page.open(`/at/w/${home}?app=${CodingApp}`);
+				// A collie opens on its owner's chat: to the one with its flock.
+				await browser.wait(`document.querySelector("[data-you-flock], [data-captain-screen] > header") !== null`);
+				await browser.evaluate(`document.querySelector("[data-you-flock]")?.click()`);
 				await shows("Al final:");
 				await browser.type("[data-composer-field] [contenteditable]", "Un borrador");
 				await browser.click(LINK);

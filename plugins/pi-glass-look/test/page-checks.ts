@@ -2,7 +2,7 @@
 
 /**
  * Every text in view whose contrast with what is painted behind it is under 4.5 (3 where it is large). A piece of glass
- * counts by its tint over the page's ground: over any other color, `tokens.test.ts` has it.
+ * counts by its own color over the page's ground: over any other color, and over the page's lights, `tokens.test.ts` has it.
  */
 export const DIM_TEXTS = `(() => {
 	const paint = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
@@ -29,7 +29,7 @@ export const DIM_TEXTS = `(() => {
 		const layers = [];
 		for (let at = element; at !== null; at = at.parentElement) {
 			const { backgroundColor, backgroundImage, clipPath } = getComputedStyle(at);
-			const own = rgba(getComputedStyle(at).getPropertyValue("--glass-face") !== "" && at.style.getPropertyValue("--glass-lens") !== "" ? getComputedStyle(document.querySelector("[data-glass-tint]") ?? at).floodColor : backgroundColor);
+			const own = rgba(backgroundColor);
 			const stops = backgroundImage.startsWith("linear-gradient") ? (backgroundImage.match(/(?:rgba?|oklab|oklch|color)\\([^()]*\\)/g) ?? []).map(rgba) : [];
 			if (own[3] > 0) layers.push([own]);
 			if (stops.length > 0) layers.push(stops);
@@ -101,7 +101,7 @@ export const LOOK_OF_PAGE = `(() => {
 	return {
 		root: [...root.attributes].map(({ name, value }) => name + "=" + value).sort(),
 		body: document.body.children.length,
-		glass: document.querySelectorAll("[style*='--glass'], [data-glass], [data-glass-filters]").length,
+		glass: document.querySelectorAll("[style*='--glass'], [data-glass]").length,
 		pieces: Object.fromEntries(kinds.map((kind) => {
 			const each = document.querySelector(kind);
 			if (each === null) return [kind, "none"];
@@ -184,6 +184,8 @@ export const crowded = (least: {
 	for (const [n, [a, A]] of controls.entries())
 		for (const [b, B] of controls.slice(n + 1)) {
 			if (a.contains(b) || b.contains(a)) continue;
+			// What scrolls goes by under its tabs, and is as near them as the reader left it.
+			if ((a.closest("[data-transcript-scroller]") === null) !== (b.closest("[data-transcript-scroller]") === null)) continue;
 			const across = Math.min(A.right, B.right) - Math.max(A.left, B.left);
 			const down = Math.min(A.bottom, B.bottom) - Math.max(A.top, B.top);
 			if (across > 1 && down > 1) {

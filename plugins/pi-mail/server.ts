@@ -37,7 +37,7 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
-import { serveForAgents } from "./agents.ts";
+import { serveForAgents, serveForInbox, serveGiven, serveReader } from "./agents.ts";
 import { cleanAddress, cleanPassword } from "./app-password.ts";
 import { DeskKind, MOST_BYTES } from "./contract.ts";
 import { Hub, type Keep, type Secret, why } from "./hub.ts";
@@ -45,6 +45,7 @@ import { LettersStore, serveLetters } from "./letters-store.ts";
 import { messages } from "./messages.ts";
 import { mailPlugin } from "./plugin.ts";
 import { APPLE } from "./provider-kinds.ts";
+import { serveRecall } from "./recall.ts";
 import { bodyHeaders } from "./safe-html.ts";
 import { SEND_TROUBLES, type SendTrouble } from "./send-troubles.ts";
 import { SendError } from "./smtp.ts";
@@ -80,6 +81,7 @@ export default defineFacet((host) => {
 		if (hub === undefined) throw new MailError("network");
 		return hub;
 	};
+	const recalled = serveRecall(host, running);
 	contribute(host, mailPlugin.id("hub"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		self.onLive(async (ctx) => {
@@ -89,6 +91,7 @@ export default defineFacet((host) => {
 			const changed = () => {
 				timer ??= setTimeout(() => {
 					timer = undefined;
+					recalled();
 					asServer(async (root) => (await root.get(Pulse, {})).up({}, root)).catch(() => undefined);
 				}, BEAT_MS);
 			};
@@ -293,6 +296,9 @@ export default defineFacet((host) => {
 	});
 	serveRoutes(host, running);
 	serveForAgents(host, running);
+	serveForInbox(host, running);
+	serveGiven(host, running);
+	serveReader(host, running);
 });
 
 function personOf(caller: Caller): PersonId {

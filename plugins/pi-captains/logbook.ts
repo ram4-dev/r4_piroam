@@ -49,9 +49,14 @@ import {
 import { sameRepo } from "./github-contract.ts";
 import { iconNamed, library } from "./library.ts";
 import { lines } from "./lines.ts";
+import { FROM_US, unlikeUs } from "./owed.ts";
+import { Oweds, orderCarrier, owedOf, Reviews, shownOwed } from "./owed-desk.ts";
 import { ownerFor } from "./owner.ts";
 import { type Desk, inTime, locationFor, machineOf, machinesHere, usualPlace } from "./places.ts";
 import { captainsPlugin } from "./plugin.ts";
+import { pendingOf } from "./reviews.ts";
+import { conversationsOf, Signs, signsOf, stoppedNow } from "./signs-desk.ts";
+import { SkillsOff } from "./skills-desk.ts";
 import { Copies, Links, trackerOf } from "./tracker.ts";
 import { trackerMembers } from "./tracker-members.ts";
 import {
@@ -113,6 +118,28 @@ type Root = Ctx<PiRoamPrincipal>;
 type StartAsked = Parameters<NonNullable<Reference<typeof LogbookKind.contract>["startOrWait"]>>[0];
 
 const sameArgs = <T>(args: T): T => args;
+/** Holders built before what a session waits for was listed. */
+const SAME_TELL = { tell: { args: sameArgs } };
+const SAME_START = { start: { args: sameArgs } };
+const SAME_QUEUE = { startOrWait: { args: sameArgs } };
+const BEFORE_REVIEWS = {
+	...SAME_TELL,
+	...SAME_START,
+	...SAME_QUEUE,
+	attend: { args: sameArgs },
+	listCrew: {
+		result: (rows: readonly Static<typeof CrewRow>[]) => rows.map(({ pending: _pending, ...row }) => row),
+	},
+};
+/** Holders built before a session's newest entry was listed. */
+const BEFORE_ENTRIES = {
+	...SAME_TELL,
+	...SAME_START,
+	listCrew: {
+		result: (rows: readonly Static<typeof CrewRow>[]) =>
+			rows.map(({ lastEntryAt: _lastEntryAt, pending: _pending, ...row }) => row),
+	},
+};
 /** Holders built before `write` told what it replaced. */
 const BEFORE_PAGES = { write: { args: sameArgs, result: () => null } };
 const onlySession = ({ session }: Started) => ({ session });
@@ -120,6 +147,7 @@ const onlySession = ({ session }: Started) => ({ session });
 const BEFORE_PLACES = {
 	methods: {
 		...BEFORE_PAGES,
+		...SAME_TELL,
 		start: { args: sameArgs, result: onlySession },
 		listCrew: {
 			result: (rows: readonly Static<typeof CrewRow>[]) =>
@@ -132,10 +160,14 @@ const BEFORE_PLACES = {
 const BEFORE_BALANCER = {
 	methods: {
 		...BEFORE_PAGES,
+		...SAME_TELL,
 		start: { args: sameArgs, result: onlySession },
 		listCrew: {
 			result: (rows: readonly Static<typeof CrewRow>[]) =>
-				rows.map(({ role, ...row }) => ({ ...row, role: role === "architect" ? null : role })),
+				rows.map(({ role, lastEntryAt: _lastEntryAt, pending: _pending, ...row }) => ({
+					...row,
+					role: role === "architect" ? null : role,
+				})),
 		},
 	},
 };
@@ -145,7 +177,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 	// last place.
 	const crewLine = lines<WorkspaceId>();
 	thingServer(host, LogbookKind, {
-		values: [Books, Looks, Links, Copies, Wikis, Boards, Pendings, Standings],
+		values: [SkillsOff, Books, Looks, Links, Copies, Wikis, Boards, Pendings, Standings, Oweds, Signs, Reviews],
 		// Sessions still on an older version's code while an update is applied go on leading and reporting.
 		accepts: {
 			1: BEFORE_PLACES,
@@ -153,12 +185,14 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 			3: BEFORE_PLACES,
 			4: BEFORE_PLACES,
 			5: BEFORE_BALANCER,
-			6: { methods: BEFORE_PAGES },
-			7: { methods: BEFORE_PAGES },
+			6: { methods: { ...BEFORE_PAGES, ...BEFORE_ENTRIES } },
+			7: { methods: { ...BEFORE_PAGES, ...BEFORE_ENTRIES } },
 			// Only added to since.
-			8: {},
-			9: {},
-			10: {},
+			8: { methods: BEFORE_ENTRIES },
+			9: { methods: BEFORE_ENTRIES },
+			10: { methods: { ...BEFORE_ENTRIES, ...SAME_QUEUE } },
+			11: { methods: BEFORE_REVIEWS },
+			12: {},
 		},
 		making: async ({ thing, workspace, input, by }, ctx) => {
 			const icon = input.icon === undefined ? undefined : iconNamed(input.icon);
@@ -211,6 +245,15 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 			};
 			const tracking = trackerOf(self, thing);
 			const board = boardOf(self, thing);
+			const owed = owedOf(self, thing);
+			const signs = signsOf(self, thing);
+			/** It has work from here on: signs of it are looked for. */
+			const gave = async (session: SessionId, call: string, ctx: Root) => {
+				const { captain } = now();
+				if (captain !== null) await owed.ordered(session, orderCarrier(captain, call), ctx);
+				await signs.gave(session, ctx);
+				owed.poke();
+			};
 			/** Adds or changes an issue of the logbook's own. */
 			const localIssue = async (
 				{ id, title, status, session }: Partial<Book["issues"][number]>,
@@ -305,13 +348,16 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 				}, BACKGROUND_CONTEXT);
 			const forgetPending = async (id: string, ctx: Root) => {
 				await standing.update((now) => without(now, id), ctx);
+				// Opened, that was said already: else nobody comes to review.
+				await asServer((root) => owed.reviewCame(id, null, root), ctx);
 				return pendings.update((all) => all.filter((each) => each.id !== id), ctx);
 			};
 			/** Told once whatever is repeated; a collie that takes no message any more holds up nothing. */
 			const tellCollie = (id: string, what: string, text: string, ctx: Root) =>
 				asServer(async (root) => {
-					const { captain } = now();
-					if (captain === null) return;
+					const { home, captain } = now();
+					if (captain === null || home === null) return;
+					if (await isStopped(home, captain, root)) return owed.holdNote(`waiting:${id}:${what}`, text, root);
 					const author = { kind: "plugin", plugin: captainsPlugin.name, name: "Collies" } as const;
 					await (await root.get(SessionControl, { session: captain }))
 						.send({ text, author, requestId: `waiting:${id}:${what}`, whenBusy: "followUp" }, root)
@@ -371,6 +417,8 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 									note = ` Its issue was not put on it: ${error instanceof Error ? error.message : String(error)}`;
 								});
 						await send(captain, home, session, brief, call, "followUp", root);
+						await gave(session, call, root);
+						await owed.reviewCame(id, session, root);
 						const machine = await machineOf(session, root);
 						const machines = await machinesHere(at, root);
 						const where = machines.find((each) => each.machine === machine)?.name ?? "its machine";
@@ -389,7 +437,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 			};
 			/** Starts one as the captain asks; `waits`: where there is no machine for it now, it waits for one. */
 			const begin = async (
-				{ name, brief, model, issue, call, ramGb, priority, ...asked }: StartAsked,
+				{ name, brief, model, issue, call, ramGb, priority, reviews, ...asked }: StartAsked,
 				waits: boolean,
 				ctx: Root,
 			): Promise<StartedOrWaits> => {
@@ -406,6 +454,8 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					throw forbidden(`collies: it waits no more: ${over.why}`);
 				}
 				const work = issue === undefined ? undefined : workOn(issue);
+				// Checked before anything is made.
+				if (reviews !== undefined) await asServer((root) => crewMember(home, captain, reviews, root), ctx);
 				const make = (location: LocationChoiceInput | undefined) => makeOne(at, { name, model }, location);
 				/** Undoes a start that failed, each step whatever becomes of the others, also when the caller is gone. */
 				const undo = (session: SessionId) =>
@@ -489,6 +539,8 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					};
 					await pendings.update((all) => (all.some((each) => each.id === id) ? all : [...all, row]), ctx);
 					await standing.update((now) => withPlace(now, { id, place, why }), ctx);
+					if (reviews !== undefined)
+						await asServer((root) => owed.reviewed(reviews, { by: null, name, ticket: id }, root), ctx);
 					if (door === undefined) return { queued: { id, place, why } };
 					askedAgain(id);
 					door.full = `it waits in the queue, place ${place}: ${why}`;
@@ -502,11 +554,16 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 						await asServer(async (root) => (await root.get(CrewPosts, {})).put({ session, role }, root), ctx);
 					await work?.take(session, ctx);
 					if (door === undefined)
-						await asServer((root) => send(captain, home, session, brief, call, "followUp", root), ctx);
+						await asServer(async (root) => {
+							await send(captain, home, session, brief, call, "followUp", root);
+							await gave(session, call, root);
+						}, ctx);
 				} catch (error) {
 					await undo(session);
 					throw error;
 				}
+				if (reviews !== undefined)
+					await asServer((root) => owed.reviewed(reviews, { by: session, name, ticket: null }, root), ctx);
 				if (pendings.value.value.some((each) => each.id === id)) await forgetPending(id, ctx);
 				return placed === undefined ? { session } : { session, placed };
 			};
@@ -616,6 +673,27 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					else if (one !== undefined) await tellCollie(id, news.how, endedText(one.name, news.how, news.why), ctx);
 					return forgetPending(id, ctx);
 				},
+				owed: () => self.derive([owed.value.value, signs.value.value], ([all, kept]) => shownOwed(all, kept)),
+				reviews: () => self.derive([owed.turns.value], ([all]) => all.reviews),
+				owedPast: async () => [...owed.value.value.value.past],
+				attend: async ({ reports }, ctx) => {
+					const { home, captain } = lead();
+					return asServer(async (root) => {
+						const crew = new Set((await crewOf(home, captain, root)).map((row) => sessionOf(row.workspace)));
+						const said = [];
+						for (const each of reports) said.push(await owed.attend(each, crew, root));
+						return said;
+					}, ctx);
+				},
+				markAttended: async ({ run }, ctx) => {
+					await owed.mark(run, ctx);
+					return null;
+				},
+				setOwed: async ({ silent, lift, ...times }, ctx) => {
+					await signs.set({ silent, lift }, ctx);
+					await owed.times(times, ctx);
+					return null;
+				},
 				listCrew: (_args, ctx) => {
 					const { home, captain } = lead();
 					const { reports } = now();
@@ -628,8 +706,14 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 						]);
 						const listed = async (row: ChildRow) => {
 							const session = sessionOf(row.workspace);
-							const machine = await machineOf(session, root);
+							const [machine, { lastEntryAt }] = await Promise.all([
+								machineOf(session, root),
+								conversationsOf(session, root),
+							]);
 							const report = reports.find((each) => each.session === session);
+							const pending = pendingOf(session, owed.value.value.value.rows, owed.turns.value.value.reviews);
+							const named = (other: SessionId | null) =>
+								crew.find((each) => sessionOf(each.workspace) === other)?.name ?? null;
 							const attention = row.presence.kind === "present" ? row.presence.attention : "none";
 							return {
 								session,
@@ -638,16 +722,35 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 								report: report === undefined ? null : { outcome: report.outcome, text: report.text },
 								role: posts.find((each) => each.session === session)?.role ?? null,
 								machine: machines.find((each) => each.machine === machine)?.name ?? machine,
+								lastEntryAt,
+								pending:
+									pending === null
+										? null
+										: { kind: pending.kind, on: named(pending.on) ?? pending.name, since: pending.since },
 							};
 						};
 						return Promise.all(crew.map(listed));
 					}, ctx);
 				},
-				tell: async ({ session, message, steer, call }, ctx) => {
+				tell: async ({ session, message, steer, reviews, call }, ctx) => {
 					const { home, captain } = lead();
 					await asServer(async (root) => {
 						await crewMember(home, captain, session, root);
+						if (reviews !== undefined) {
+							if (reviews === session) throw invalid("args", "collies: a session doesn't review itself");
+							await crewMember(home, captain, reviews, root);
+						}
+						// Before it is sent: only a report the collie had by then is answered by this.
+						const run = await owed.received(session, root).catch((error: unknown) => {
+							reportError("collies: it is not known whether a report was received", error, root);
+							return undefined;
+						});
 						await send(captain, home, session, message, call, steer === "now" ? "steer" : "followUp", root);
+						if (run !== undefined) await owed.told(run, root);
+						await owed.wentOn(session, root);
+						await gave(session, call, root);
+						if (reviews !== undefined)
+							await owed.reviewed(reviews, { by: session, name: "", ticket: null }, root);
 					}, ctx);
 					return null;
 				},
@@ -675,6 +778,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					await asServer(async (root) => {
 						await crewMember(home, captain, session, root);
 						await archive(home, session, root);
+						await owed.released(session, root);
 					}, ctx);
 					return null;
 				},
@@ -686,27 +790,44 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					const { name } = await asServer((root) => crewMember(home, captain, session, root), ctx);
 					// Kept first. Then told in a context of the server's own: the session's worker may stop as its run ends,
 					// while the captain's is still starting, and a call cut off with it would lose the report.
-					const kept: Report = { session, outcome, text: cut(text, KEPT_REPORT), at: epochNow() };
+					const whole = unlikeUs(reportText(outcome, text));
+					const first = await owed.keep({ run, session, name, outcome, text, full: whole }, ctx);
+					const kept: Report = { session, outcome, text: cut(text, KEPT_REPORT), at: first.at };
 					await value.update((book) => {
+						if (book.reports.some((each) => each.session === session && each.at > kept.at)) return book;
 						book.reports = [...book.reports.filter((each) => each.session !== session), kept].slice(-200);
 						return book;
 					}, ctx);
+					// Asked again, and a newer one took its place or it is seen to.
+					if (first.closed) return null;
 					await runtime.value.host.root(async (root) => {
-						const heard = outcome === "answered" ? await told({ run, session, text }, root) : "";
-						// It wakes the captain anyway: what waited for that goes with it. The report goes whatever becomes of that.
-						const news =
-							outcome !== "answered"
-								? ""
-								: await board
-										.reported(session, text, root)
-										.then(() => board.withReport(run, session, root))
-										.catch((error: unknown) => {
-											reportError("collies: the board's news did not go with a report", error, root);
-											return "";
-										});
-						return (await root.get(SessionControl, { session: captain })).send(
+						const compose = async () => {
+							const heard = outcome === "answered" ? await told({ run, session, text }, root) : "";
+							// It wakes the captain anyway: what waited for that goes with it. The report goes whatever becomes of that.
+							const news =
+								outcome !== "answered"
+									? ""
+									: await board
+											.reported(session, text, root)
+											.then(() => board.withReport(run, session, root))
+											.catch((error: unknown) => {
+												reportError("collies: the board's news did not go with a report", error, root);
+												return "";
+											});
+							const added = first.added === "" ? "" : `\n\n---\n${FROM_US} ${first.added}`;
+							const all = `${whole}${added}${heard}${news}`;
+							await owed.ready(run, all, root);
+							return all;
+						};
+						const all = first.ready ?? (await compose());
+						// Stopped, the collie isn't set to work by its flock either.
+						if (await isStopped(home, captain, root)) return owed.hold(run, root);
+						// One before it never arrived: they go together, in order.
+						const lost = first.behind && (await owed.lostBefore(captain, session, run, root).catch(() => false));
+						if (lost) return owed.hold(run, root);
+						await (await root.get(SessionControl, { session: captain })).send(
 							{
-								text: `${reportText(outcome, text)}${heard}${news}`,
+								text: all,
 								author: { kind: "agent", session, name },
 								// The run's: one asked again after a lost answer is placed once.
 								requestId: `report:${run}`,
@@ -714,6 +835,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 							},
 							root,
 						);
+						await owed.sent(session, run, root);
 					}, BACKGROUND_CONTEXT);
 					return null;
 				},
@@ -815,6 +937,12 @@ export async function sessionsIn(home: WorkspaceId, root: Root): Promise<readonl
 	const watch = await place.children.watch(root);
 	await watch.stop();
 	return watch.value.rows.filter((row) => row.kind === SessionWorkspace.name);
+}
+
+/** Whether collie `captain` was stopped, and nobody wrote to it since. */
+async function isStopped(home: WorkspaceId, captain: SessionId, root: Root): Promise<boolean> {
+	const own = (await sessionsIn(home, root)).find(({ workspace }) => sessionOf(workspace) === captain);
+	return own?.presence.kind === "present" && stoppedNow(own.presence);
 }
 
 export async function crewOf(home: WorkspaceId, captain: SessionId, root: Root): Promise<readonly ChildRow[]> {

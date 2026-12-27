@@ -12,7 +12,7 @@ export const OpenBattle: Command = { id: battlePlugin.id("open"), title: message
 
 /** Two that face each other. */
 export const BattleIcon = () => (
-	<svg aria-hidden="true" data-battle-icon="" fill="currentColor" height="1em" viewBox="0 0 24 24" width="1em">
+	<svg aria-hidden="true" data-battle-icon="" fill="currentColor" height={20} viewBox="0 0 24 24" width={20}>
 		<path d="M4 3h3l9.5 9.5 1.8-1.8 1.4 1.4-2.8 2.8L20 18l-2 2-3.100-3.100-2.800 2.800-1.400-1.400 1.800-1.800L4 6zM20 3h-3l-3.800 3.800 3 3L20 6zM8.400 11.600l-2.700 2.700-1.400-1.400-1.400 1.400 2.800 2.800L4 18.800 6 20.800l2.300-2.300 2 2 1.400-1.400-1.400-1.400 1.800-1.800z" />
 	</svg>
 );

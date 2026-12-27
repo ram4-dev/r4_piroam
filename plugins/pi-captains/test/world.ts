@@ -103,8 +103,8 @@ export const locationOf = (session: SessionId) =>
 		return (await ctx.get(AgentKind.contract, { workspace: session, thing })).location.value;
 	});
 
-/** Starts the world, its captain `one` aboard; for a `beforeEach`. */
-export async function open(beside: readonly string[] = []): Promise<void> {
+/** Starts the world, its captain `one` aboard and answering by `script`; for a `beforeEach`. */
+export async function open(beside: readonly string[] = [], script?: string[]): Promise<void> {
 	machines.clear();
 	folder = await realpath(await mkdtemp(join(tmpdir(), "captains-places-")));
 	shared.captainsTestMachines = { home: folder, how: new Map() };
@@ -113,8 +113,15 @@ export async function open(beside: readonly string[] = []): Promise<void> {
 	await cp(MACHINES, machinesPlugin, { recursive: true });
 	t = await testServer({ plugins: [ROOT, machinesPlugin, ...beside, TEST_MODEL_PROVIDER] }, context);
 	owner = await machineOwner(t, context);
-	one = await captain("One");
+	one = await captain("One", "", script);
 }
+
+/**
+ * A command that lasts until `file` is there. A killed worker leaves its commands running: this one ends with the
+ * world's folder, and in five minutes in any case, so that none is left on the machine.
+ */
+export const lastsUntil = (file: string): string =>
+	`for n in $(seq 1500); do if [ -e "${file}" ] || [ ! -d "${folder}" ]; then break; fi; sleep 0.2; done`;
 
 /** Ends it; for an `afterEach`. */
 export async function close(): Promise<void> {

@@ -122,7 +122,6 @@ it("a desktop: one line that leaves the page alone, and what it opens", { skip: 
 		await page.open(`/at/w/${session}?app=${CodingApp}`);
 		await browser.wait(`${text(BAR)}.includes("42%")`);
 		await browser.wait(`${text(BAR)}.includes("88%")`);
-		await browser.wait(`document.querySelector("${BAR}").ariaLabel.includes("OpenAI: no limit told")`);
 		assert.equal(await browser.evaluate(`document.querySelector("${BAR}").dataset.limitsBar`), "near");
 		const box = await browser.evaluate<{ top: number; height: number; width: number; lines: boolean }>(`(() => {
 			const bar = document.querySelector("${BAR}");
@@ -131,6 +130,7 @@ it("a desktop: one line that leaves the page alone, and what it opens", { skip: 
 		})()`);
 		assert.ok(box.height <= 40 && box.top >= 0 && box.width < 640 && !box.lines, JSON.stringify(box));
 		const label = await browser.evaluate<string>(`document.querySelector("${BAR}").ariaLabel`);
+		assert.doesNotMatch(label, /OpenAI|OpenCode/, "what tells no limit is only in the panel");
 		assert.match(label, /Anthropic: 5 h: 42% used, weekly: 18% used/);
 		await settle();
 		await shot("escritorio-plegado");
@@ -139,12 +139,21 @@ it("a desktop: one line that leaves the page alone, and what it opens", { skip: 
 		await browser.wait(`${count(`${PANEL} [data-limits-total]`)} === 4`);
 		assert.match(await browser.evaluate<string>(text(PANEL)), /API key has limits by the minute/);
 		assert.equal(await browser.evaluate(count(`${PANEL} [role=progressbar]`)), 5);
+		// Its corners are the theme's: with every one of the theme's square, none here is round but what is so by what it is.
 		assert.equal(
-			await browser.evaluate(
-				`[...document.querySelectorAll("${PANEL} *")].filter((each) => getComputedStyle(each).borderTopLeftRadius !== "0px").map((each) => each.outerHTML.slice(0, 80)).join()`,
-			),
+			await browser.evaluate(`(() => {
+				const root = document.documentElement.style;
+				const sizes = [100, 200, 300].map((size) => "--primitive-dimension-radius-" + size);
+				for (const size of sizes) root.setProperty(size, "0px", "important");
+				const round = [...document.querySelectorAll("${PANEL} *")].filter((each) => {
+					const radius = Number.parseFloat(getComputedStyle(each).borderTopLeftRadius);
+					return radius > 0 && radius < Math.min(each.offsetWidth, each.offsetHeight) / 2;
+				});
+				for (const size of sizes) root.removeProperty(size);
+				return round.map((each) => each.outerHTML.slice(0, 80)).join();
+			})()`),
 			"",
-			"every corner is square",
+			"every corner is the theme's",
 		);
 		await settle();
 		await shot("escritorio-desplegado");
@@ -159,9 +168,9 @@ it("a desktop: one line that leaves the page alone, and what it opens", { skip: 
 		await shot("escritorio-consumo");
 		// Hiding one takes it from the bar, and only from it.
 		await browser.evaluate(
-			`document.querySelector("${PANEL} [data-limits-provider='pi.providers.openai'] [role=switch]").click()`,
+			`document.querySelector("${PANEL} [data-limits-provider='pi.providers.anthropic'] [role=switch]").click()`,
 		);
-		await browser.wait(`!document.querySelector("${BAR}").ariaLabel.includes("OpenAI:")`);
+		await browser.wait(`!document.querySelector("${BAR}").ariaLabel.includes("Anthropic:")`);
 		await browser.back();
 		await browser.wait(`${count(PANEL)} === 0`);
 		assert.equal(await browser.evaluate(count(BAR)), 1);
@@ -184,7 +193,7 @@ it("in Spanish, light and dark, with little room for it", { skip: BROWSER_SKIP }
 	try {
 		await page.open(`/at/w/${session}?app=${CodingApp}`);
 		await browser.wait(`${text(BAR)}.includes("42%")`);
-		await browser.wait(`document.querySelector("${BAR}").ariaLabel.includes("OpenAI: no informa límite")`);
+		await browser.wait(`document.querySelector("${BAR}").ariaLabel.includes("Codex: 5 h")`);
 		assert.match(await browser.evaluate<string>(`document.querySelector("${BAR}").ariaLabel`), /semanal: 64% usado/);
 		await settle();
 		await shot("es-1024-plegado");

@@ -28,6 +28,7 @@ import { type Peek, usePeek } from "./peek.ts";
 import { captainsPlugin } from "./plugin.ts";
 import { endSign, movedBy, slide } from "./slide.ts";
 import { useLogbook } from "./use-logbook.ts";
+import { ToYou, YouOpen, YouScreen } from "./you-screen.tsx";
 
 const INFO = ["info"] as const;
 const ACTIVITY = ["activity"] as const;
@@ -103,6 +104,7 @@ export function CaptainScreen({ workspace, route }: WorkspaceViewProps<readonly 
 	const narrow = useNarrowViewport();
 	const [picking, setPicking] = useState(false);
 	const [hidden, setHidden] = usePageSlot(Hidden);
+	const [you, setYou] = usePageSlot(YouOpen, workspace);
 	// On a phone: the plan's tab in the place of the chat's.
 	const [plan, setPlan] = useState(route.value.issue !== null);
 	const thing = useLogbook(workspace, LOGBOOK_READ);
@@ -131,6 +133,9 @@ export function CaptainScreen({ workspace, route }: WorkspaceViewProps<readonly 
 	if (thing.kind === "loading") return null;
 	const { captain } = thing.held.data.book;
 	const { issue, full, map } = route.value;
+	// An address of an issue or of the map names something of the other screen.
+	if (you && issue === null && !map)
+		return <YouScreen name={name} onFlock={() => setYou(false)} workspace={workspace} />;
 	// On a phone the panel is as wide as the screen already.
 	const whole = full && issue !== null && !narrow;
 	// Full screen is a step of its own: Back, Escape and the button all return to where it was asked for.
@@ -197,6 +202,13 @@ export function CaptainScreen({ workspace, route }: WorkspaceViewProps<readonly 
 				</IconButton>
 				{narrow ? null : <h2 className={styles.name}>{name}</h2>}
 				{captain === null ? null : <Status session={captain} />}
+				<ToYou
+					onPress={() => {
+						setYou(true);
+						if (issue !== null || map) route.go(LIST);
+					}}
+					workspace={workspace}
+				/>
 				<div className={styles.end}>
 					{narrow ? (
 						<>

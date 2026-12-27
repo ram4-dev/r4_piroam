@@ -1,5 +1,9 @@
 # Cambios
 
+## [0.1.2]
+
+- La sección y el detalle de una máquina siguen las esquinas del tema; antes eran siempre rectas.
+
 ## [0.1.1]
 
 - Las Mac se miden: antes decían «no se puede medir».

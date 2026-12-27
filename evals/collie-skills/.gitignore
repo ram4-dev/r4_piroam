@@ -1,0 +1,3 @@
+node_modules
+# What the models wrote, word by word: never published.
+*.jsonl

@@ -1,54 +1,8 @@
 /*
- * What RAM4's look does beyond the tokens: titles, buttons, the mini collie and motion. Elanor's parts are named by the
- * stable start of their classes (`button-module_root__`), Pi's by their `data-` marks: where a version of Pi changes
- * one, that detail goes back to Pi's own and nothing else breaks.
+ * RAM4's brand on Pi: the logo, and the collie in the places where Pi has a sign of its own. Shapes, type, controls and
+ * motion are not here: they are Glass look's, or Pi's own without it. Pi's parts are named by their `data-` marks and
+ * Elanor's by the stable start of their classes: where a version of Pi changes one, that detail goes back to Pi's own.
  */
-
-/* Titles lean, as the logo's letters do. */
-[class*="heading-module_heading__"],
-[class*="modal-module_title__"],
-[class*="drawer-module_title__"],
-[class*="popover-module_title__"],
-[class*="empty-state-module_title__"],
-[data-things-confirm] :is(h1, h2, h3),
-[class*="prose-module_root__"] :is(h1, h2, h3, h4) {
-	font-family: var(--semantic-font-family-ui);
-	font-style: italic;
-	font-weight: 600;
-	letter-spacing: -0.015em;
-}
-
-[class*="button-module_root__"]:not([class*="copy-button"], [class*="icon-button"]) {
-	border-radius: var(--ram4-corner);
-}
-
-[class*="message-module_bubble__"] {
-	border-radius: var(--ram4-corner);
-}
-
-/* The composer is a panel; its edge takes the action's color while it is written in. */
-[class*="composer-module_inputGroup__"] {
-	--composer-radius: var(--semantic-dimension-radius-large);
-	background: var(--semantic-color-background-surface);
-	transition:
-		border-color 160ms,
-		box-shadow 160ms,
-		scale var(--semantic-transition-movement-release);
-}
-
-[class*="composer-module_inputGroup__"]:is(:hover, [data-pressed]):not([data-disabled]) {
-	background: var(--semantic-color-background-surface);
-	border-color: var(--semantic-color-border-primary);
-}
-
-[class*="composer-module_inputGroup__"]:focus-within:not([data-disabled]) {
-	border-color: var(--semantic-color-border-information);
-	box-shadow: 0 0 0 3px color-mix(in oklab, var(--semantic-color-border-information) 14%, transparent);
-}
-
-:is(input, textarea, [contenteditable="true"]) {
-	caret-color: var(--ram4-detail);
-}
 
 /* Pi's own mark: the logo's last stroke, the one it is known by when there is room for no other. */
 svg[viewBox="0 0 4 4"] {
@@ -60,25 +14,40 @@ svg[viewBox="0 0 4 4"] > rect {
 	display: none;
 }
 
-/* A label is data: small, bold and in the code's type. */
-[class*="groupLabel__"],
-[class*="_captains_label"],
-[class*="_rail_sectionTitle"] {
-	font: 700 0.6875rem / 1.45 var(--semantic-font-family-code);
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
+/* The start: the logo over the question. In the palettes that are not its blue, in one ink. */
+[data-coding-start-composer] svg[viewBox="0 0 4 4"][width="52"] {
+	inline-size: 207px;
+	block-size: 56px;
+	margin-block-end: 14px;
+	background: var(--ram4-text);
+	mask: url("./assets/wordmark-ink.png") center / contain no-repeat;
 }
 
-:root :is(time, kbd, [data-coding-session-time], [data-composer-figures]) {
-	font-family: var(--semantic-font-family-code);
-	letter-spacing: -0.02em;
+:root:is([data-ram4-palette="ram4"], [data-ram4-palette="medianoche"])
+	[data-coding-start-composer]
+	svg[viewBox="0 0 4 4"][width="52"] {
+	background: url("./assets/wordmark-light.webp") center / contain no-repeat;
+	mask: none;
+}
+
+:root[data-color-scheme="dark"]:is([data-ram4-palette="ram4"], [data-ram4-palette="medianoche"])
+	[data-coding-start-composer]
+	svg[viewBox="0 0 4 4"][width="52"] {
+	background-image: url("./assets/wordmark-dark.webp");
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:not([data-color-scheme]):is([data-ram4-palette="ram4"], [data-ram4-palette="medianoche"])
+		[data-coding-start-composer]
+		svg[viewBox="0 0 4 4"][width="52"] {
+		background-image: url("./assets/wordmark-dark.webp");
+	}
 }
 
 /*
  * Beside the main view (the rail, a session's panes, a captain's panel, a pull request) the ground is a shade off it, so
- * what is read and what only goes with it are told apart without a word. Everything in them that asks for the canvas,
- * as a bar that stays, takes theirs. A pane is beside something only while a chat shows in the same split: one that fills
- * the main view (an app's page, a pane made big) is the main view.
+ * what is read and what only goes with it are told apart without a line. A pane is beside something only while a chat
+ * shows in the same split: one that fills the main view is the main view.
  */
 [data-coding-sidebar],
 [data-coding-app] [class*="drawer-module_popup__"],
@@ -90,119 +59,15 @@ svg[viewBox="0 0 4 4"] > rect {
 	background-color: var(--ram4-side);
 }
 
-/* The one full block of the palette's color: where the reader is. */
-:root [data-coding-rail] :is(:has(> a[data-active]), [data-current]) {
-	--semantic-color-text-primary: var(--ram4-onBlock);
-	--semantic-color-text-secondary: color-mix(in oklab, var(--ram4-onBlock) 84%, var(--ram4-block));
-	--semantic-color-text-link: var(--ram4-onBlock);
-	--semantic-color-icon-primary: var(--ram4-onBlock);
-	--semantic-color-icon-secondary: color-mix(in oklab, var(--ram4-onBlock) 84%, var(--ram4-block));
-	--semantic-color-background-fill-secondary: color-mix(in oklab, var(--ram4-onBlock) 16%, transparent);
-	--semantic-color-background-fill-ghost-neutral-hover: color-mix(in oklab, var(--ram4-onBlock) 18%, transparent);
-	--semantic-color-background-fill-ghost-neutral-active: color-mix(in oklab, var(--ram4-onBlock) 28%, transparent);
-
-	background: linear-gradient(var(--ram4-block), var(--ram4-block)) no-repeat;
-	color: var(--ram4-onBlock);
-}
-
-/*
- * The accent, where a palette has one: what waits for the reader. On the block, dark in both themes, always its bright
- * one. "Waiting for you" and "Failed" keep their own colors: each says its word.
- */
-:root[data-ram4-palette="ram4"] [data-coding-rail] [data-current] [data-mail-unread] {
-	color-scheme: dark;
-}
-
+/* The accent, where a palette has one: what waits for the reader, and only that. */
 :root [class*="_coding_inboxDot"] {
 	background: var(--ram4-accent, var(--semantic-color-icon-information));
 }
 
-/* Code in the identity's terminal: a frame, its bar with three dots, dark in both themes. */
-:root [data-code-snippet][data-variant="block"] {
-	--semantic-color-background-fill-secondary: var(--ram4-panel);
-	--semantic-color-text-code: var(--ram4-text);
-	--semantic-color-text-code-comment: var(--ram4-quiet);
-	--semantic-color-text-code-punctuation: var(--ram4-quiet);
-	--semantic-color-text-code-variable: var(--ram4-text);
-	--semantic-color-text-code-keyword: var(--ram4-action);
-	--semantic-color-text-code-function: color-mix(in oklab, var(--ram4-action) 55%, var(--ram4-text));
-	--semantic-color-text-code-string: var(--ram4-string);
-	--semantic-color-text-code-number: var(--ram4-number);
-	--semantic-color-text-code-type: var(--ram4-type);
-	/* Its Copy, too: Pi's own colors have no dark side to turn to here. */
-	--semantic-color-text-primary: var(--ram4-text);
-	--semantic-color-text-secondary: var(--ram4-quiet);
-	--semantic-color-icon-primary: var(--ram4-text);
-	--semantic-color-icon-secondary: var(--ram4-quiet);
-
-	color-scheme: dark;
-	padding-block-start: 28px;
-	border: 2px solid var(--ram4-raised);
-	border-radius: var(--ram4-corner);
-	background: var(--ram4-panel);
-}
-
-[data-code-snippet][data-variant="block"]::before {
-	content: "";
-	position: absolute;
-	inset-block-start: 0;
-	inset-inline: 0;
-	block-size: 28px;
-	border-radius: var(--ram4-corner);
-	background:
-		radial-gradient(circle at 18px 50%, var(--ram4-mark-3) 4px, transparent 4.5px),
-		radial-gradient(circle at 34px 50%, var(--ram4-mark-2) 4px, transparent 4.5px),
-		radial-gradient(circle at 50px 50%, var(--ram4-mark-1) 4px, transparent 4.5px), var(--ram4-raised);
-}
-
-[data-code-snippet][data-variant="block"] > [class*="code-snippet-module_actions__"] {
-	inset-block-start: 28px;
-}
-
-/* What acts leans as the titles do. */
-[class*="button-module_root__"][data-hierarchy="primary"],
-[class*="button-module_root__"][data-hierarchy="secondary"] {
-	font-style: italic;
-	font-weight: 600;
-}
-
-[class*="button-module_root__"][data-density="compact"]:is([data-hierarchy="primary"], [data-hierarchy="secondary"]) {
-	padding-inline: 10px;
-}
-
-/* Send is the action: full while there is something to send. */
-[data-composer-send]:not([disabled], [data-disabled]) {
-	border-radius: var(--ram4-corner);
-	background: var(--semantic-color-background-fill-primary);
-	color: var(--semantic-color-text-on-primary-fill);
-}
-
 /*
- * Icons out of the sheet's reach, with its recipe over their own lines: a captain's, picked among more than a thousand,
- * and the clock of a message on its way. The first line is the shape, the rest the detail.
- */
-svg[data-captain-icon] > * {
-	stroke-width: 2;
-}
-
-svg[data-captain-icon] > :first-child:not(:only-child) {
-	stroke-width: 2.7;
-	opacity: 0.62;
-}
-
-svg[data-captain-icon] > :only-child {
-	stroke-width: 2.4;
-}
-
-[class*="message-module_status__"] circle {
-	stroke-width: 1.7;
-	opacity: 0.62;
-}
-
-/*
- * The mini: 28 × 24 art pixels a frame, only ever drawn at whole multiples, with nothing behind it: in the dark
- * theme a light edge follows its shape. It stands for Pi's comet wherever that runs: `data-working` is the comet's own mark (the transcript's
- * running line draws it without its token).
+ * The mini: 28 × 24 art pixels a frame, only ever drawn at whole multiples, with nothing behind it: in the dark theme a
+ * light edge follows its shape. It stands for Pi's comet wherever that runs: `data-working` is the comet's own mark (the
+ * transcript's running line draws it without its token).
  */
 span[aria-hidden="true"]:is([data-working], [data-ram4-mini]),
 :root [data-session-mark="failed"] {
@@ -253,89 +118,21 @@ span[aria-hidden="true"]:is([data-working], [data-ram4-mini]),
 	box-sizing: content-box;
 }
 
-/* The start: the logo, the question and the field. In the palettes that are not its blue, the logo in one ink. */
-[data-coding-start] {
-	position: relative;
-	isolation: isolate;
-}
+@media (prefers-reduced-motion: no-preference) {
+	/* Asleep: the Z comes and goes. */
+	span[aria-hidden="true"][data-ram4-mini]:not([data-working]) {
+		animation: sleep 2400ms steps(2) infinite;
+	}
 
-[data-coding-start-composer] svg[viewBox="0 0 4 4"][width="52"] {
-	inline-size: 207px;
-	block-size: 56px;
-	margin-block-end: 14px;
-	background: var(--ram4-text);
-	mask: url("./assets/wordmark-ink.png") center / contain no-repeat;
-}
-
-:root:is([data-ram4-palette="ram4"], [data-ram4-palette="medianoche"])
-	[data-coding-start-composer]
-	svg[viewBox="0 0 4 4"][width="52"] {
-	background: url("./assets/wordmark-light.webp") center / contain no-repeat;
-	mask: none;
-}
-
-:root[data-color-scheme="dark"]:is([data-ram4-palette="ram4"], [data-ram4-palette="medianoche"])
-	[data-coding-start-composer]
-	svg[viewBox="0 0 4 4"][width="52"] {
-	background-image: url("./assets/wordmark-dark.webp");
-}
-
-@media (prefers-color-scheme: dark) {
-	:root:not([data-color-scheme]):is([data-ram4-palette="ram4"], [data-ram4-palette="medianoche"])
-		[data-coding-start-composer]
-		svg[viewBox="0 0 4 4"][width="52"] {
-		background-image: url("./assets/wordmark-dark.webp");
+	@keyframes sleep {
+		to {
+			background-position: -84px 0;
+		}
 	}
 }
 
-/*
- * A chat is to read and to write in. What is only looked up (the figures, Share, an older answer's buttons) waits for
- * the pointer or the keyboard to come near, in its own place, so nothing moves; a finger has it always, dimmer. The
- * figures come by themselves once the context is close to full.
- */
-[data-transcript-edge="start"] {
-	opacity: 0;
-}
-
-:is([data-composer-figures], [data-coding-here-share]) {
-	opacity: 0.55;
-	transition: opacity 150ms ease-out;
-}
-
-@media (hover: hover) and (pointer: fine) {
-	[data-composer-figures]:not(:has([data-semantic="warning"], [data-semantic="negative"])),
-	[data-coding-here-share],
-	[data-row-key]:not(:last-child) [data-transcript-answer-foot] {
-		opacity: 0;
-		transition: opacity 150ms ease-out;
+@media (prefers-reduced-motion: reduce) {
+	:root:root:root span[aria-hidden="true"][data-working] {
+		animation: none;
 	}
-
-	[data-composer]:is(:hover, :focus-within:has(:focus-visible:not([contenteditable]))) [data-composer-figures],
-	[data-composer-figures]:is(:hover, :focus-within),
-	[data-ram4-near-composer] [data-coding-here-share],
-	[data-coding-here-share]:is(:hover, :focus-visible, [aria-expanded="true"]),
-	[data-row-key]:is(:hover, :focus-within) [data-transcript-answer-foot] {
-		opacity: 1;
-	}
-}
-
-/* The stroke: a line by hand, drawn under the tab in use. */
-[data-pane-tabs][data-focused] [data-active] {
-	position: relative;
-}
-
-[data-pane-tabs][data-focused] [data-active]::after {
-	content: "";
-	position: absolute;
-	inset-block-end: 2px;
-	inset-inline: 12px;
-	block-size: 7px;
-	background: var(--ram4-detail);
-	mask: url("./assets/stroke.svg") center / 100% 100% no-repeat;
-	pointer-events: none;
-}
-
-/* The stroke says which tab is in use, in place of Pi's line over it. */
-[data-pane-tabs][data-focused] [data-active]::before {
-	border-block-start-color: var(--semantic-color-border-secondary);
 }

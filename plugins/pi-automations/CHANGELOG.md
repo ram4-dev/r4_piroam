@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.3]
+
+- Las sesiones que un plugin usa para consultar un modelo, como la que ordena los mensajes de Inbox, ya no aparecen al elegir a quién escribirle.
+
+## [0.3.2]
+
+- Un solo peso para lo que se destaca, el mismo que en el resto de Pi.
+
+## [0.3.1]
+
+- Una falla se abre en Inbox 0.8.0, con el enlace a la automatización.
+
 ## [0.3.0]
 
 - With Balancer 0.3.0, a run that opens a session and finds no room waits in the balancer's queue, in order with those of collies and agents. The run says its number there and why.

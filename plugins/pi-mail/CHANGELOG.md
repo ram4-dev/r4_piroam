@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.7.2]
+
+- Con Gmail, si «Todos los mensajes» está oculto para otros programas, un mail archivado ya no se toma por borrado.
+
+## [0.7.1]
+
+- El resaltado de lo que falta leer es del mismo tono que en Inbox y en la barra.
+
+## [0.7.0]
+
+- Desde Inbox 0.8.0 podés hablar con un agente sobre un mail: lee esa conversación y sus archivos, nada más de tu cuenta, y te deja la respuesta acá como borrador.
+
+## [0.6.4]
+
+- Con **Ordenar con IA** prendido en Inbox 0.6.0, le pasa lo que no leíste desde ese momento, sin lo que cada mail cita ni su firma. Apagado, nada cambia.
+- Guarda aparte, en su copia local, las palabras propias de cada mail nuevo y si Gmail comprobó quién lo manda.
+
+## [0.6.3]
+
+- Con Inbox encendido, Correo no aparece en la barra en ningún caso. Inbox dice qué cuenta te necesita, qué acción se rechazó o qué mail no salió, y lleva directo a volver a ingresar, a verlo o a darlo por visto. Con Inbox 0.5.2.
+
 ## [0.6.2]
 
 - **Listo** también marca el mail como leído, acá y en el servidor. **Deshacer** lo vuelve a no leído.
