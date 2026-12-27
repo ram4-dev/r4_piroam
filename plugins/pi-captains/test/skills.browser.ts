@@ -31,8 +31,10 @@ for (const [name, viewport] of [
 			await browser.click("[data-captain-tab=setup]");
 			await browser.wait(`document.querySelector(${JSON.stringify(row("all"))}) !== null`);
 			await onAre(["all", ...SKILLS]);
-			await browser.settled("[data-captain-skills]");
+			// The setup's other rows come above it as they are read, and it starts out of sight.
+			await browser.wait(`document.querySelector("[data-captain-lift]") !== null`);
 			await browser.evaluate(`document.querySelector("[data-captain-skills]").scrollIntoView()`);
+			await browser.settled("[data-captain-skills]");
 			await browser.screenshot(join(SHOTS, `skills-${name}.png`));
 			await browser.click(row("deploy"));
 			await onAre(["all", ...SKILLS.filter((each) => each !== "deploy")]);
