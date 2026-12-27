@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: Solo si trae un cambio incompatible, la versión que confirmás (ej. v2.0.0)
+        description: Solo si trae un cambio incompatible, o para pasar a v1.0.0, la versión que confirmás
 
 permissions:
   contents: write

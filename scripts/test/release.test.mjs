@@ -61,7 +61,7 @@ function repo(t) {
 		remote: (...args) => run(remote, ...args),
 	};
 }
-/** One with v1.0.0 out: `a` at 0.1.0 and `b` at 0.4.2. */
+/** One with v0.0.1 out: `a` at 0.1.0 and `b` at 0.4.2. */
 function released(t) {
 	const r = repo(t);
 	r.plugin("a", "0.1.0");
@@ -70,30 +70,30 @@ function released(t) {
 	return r;
 }
 
-test("the first release is v1.0.0, and tells what there is", (t) => {
+test("the first release is v0.0.1, and tells what there is", (t) => {
 	const r = repo(t);
 	r.plugin("a", "0.1.0", null);
 	const shown = r.release();
-	assert.match(shown.stdout, /Saldría \*\*v1\.0\.0\*\*[\s\S]*- Plugin a 0\.1\.0/);
+	assert.match(shown.stdout, /Saldría \*\*v0\.0\.1\*\*[\s\S]*- Plugin a 0\.1\.0/);
 	assert.deepEqual(r.published(), { tags: [], stable: false }, "only shown: nothing is out");
-	assert.equal(r.release("--publish").output, "version=v1.0.0\n");
-	assert.deepEqual(r.published(), { tags: ["v1.0.0"], stable: r.git("rev-parse", "HEAD") });
+	assert.equal(r.release("--publish").output, "version=v0.0.1\n");
+	assert.deepEqual(r.published(), { tags: ["v0.0.1"], stable: r.git("rev-parse", "HEAD") });
 });
 
 test("the largest step of any plugin is the release's, with all their entries since the last one", (t) => {
 	const r = released(t);
 	r.plugin("a", "0.1.1", "Uno.");
-	assert.match(r.release().stdout, /Saldría \*\*v1\.0\.1\*\*/);
+	assert.match(r.release().stdout, /Saldría \*\*v0\.0\.2\*\*/);
 	r.plugin("a", "0.1.2", "Dos.");
 	r.plugin("b", "0.5.0", "Tres.");
 	const { stdout } = r.release("--publish");
-	assert.match(stdout, /Publicada \*\*v1\.1\.0\*\*/);
+	assert.match(stdout, /Publicada \*\*v0\.1\.0\*\*/);
 	assert.match(
 		stdout,
 		/## Plugin a 0\.1\.0 → 0\.1\.2\n\n- Dos\.\n- Uno\.\n\n## Plugin b 0\.4\.2 → 0\.5\.0\n\n- Tres\.\n/,
 	);
 	assert.doesNotMatch(stdout, /Cambio 0/, "what was out already isn't told again");
-	assert.match(r.remote("tag", "-l", "--format=%(contents:body)", "v1.1.0"), /^## Plugin a/, "the tag has the notes");
+	assert.match(r.remote("tag", "-l", "--format=%(contents:body)", "v0.1.0"), /^## Plugin a/, "the tag has the notes");
 	assert.equal(r.published().stable, r.git("rev-parse", "HEAD"));
 });
 
@@ -105,11 +105,11 @@ test("a new plugin is a minor; one that asks for a newer Pi Roam says so", (t) =
 	);
 	r.plugin("c", "0.1.0");
 	const { stdout } = r.release();
-	assert.match(stdout, /v1\.1\.0/);
+	assert.match(stdout, /v0\.1\.0/);
 	assert.match(stdout, /Pide Pi Roam \^1\.12\.0/);
 	assert.match(
 		stdout,
-		/\[Plugin c\]\(https:\/\/github\.com\/acme\/plugins\/blob\/v1\.1\.0\/plugins\/c\/README\.md\) 0\.1\.0/,
+		/\[Plugin c\]\(https:\/\/github\.com\/acme\/plugins\/blob\/v0\.1\.0\/plugins\/c\/README\.md\) 0\.1\.0/,
 	);
 });
 
@@ -119,27 +119,39 @@ test("nothing is out while no plugin has a new version, and one changed without 
 	r.push("tests");
 	const quiet = r.release("--publish");
 	assert.match(quiet.stdout, /Nada para publicar/);
-	assert.equal(quiet.output, "version=v1.0.0\n");
+	assert.equal(quiet.output, "version=v0.0.1\n");
 	assert.doesNotMatch(quiet.stdout, /Aviso/);
 	r.put("plugins/a/web.ts", "1");
 	r.push("code");
-	assert.match(r.release().stdout, /Aviso: Plugin a cambió desde v1\.0\.0 y sigue en 0\.1\.0/);
-	assert.deepEqual(r.published().tags, ["v1.0.0"]);
+	assert.match(r.release().stdout, /Aviso: Plugin a cambió desde v0\.0\.1 y sigue en 0\.1\.0/);
+	assert.deepEqual(r.published().tags, ["v0.0.1"]);
 });
 
 test("what breaks something waits to be confirmed, by its own number", (t) => {
 	const r = released(t);
 	r.plugin("a", "1.0.0");
-	assert.match(r.release().stdout, /v1\.1\.0/, "a plugin's 1.0.0 breaks nothing");
+	assert.match(r.release("--publish").stdout, /Publicada \*\*v0\.1\.0\*\*/, "a plugin's 1.0.0 breaks nothing");
 	r.git("rm", "-rq", "plugins/b");
 	r.push("no b");
 	const refused = r.release("--publish");
 	assert.equal(refused.status, 1);
-	assert.match(refused.stdout, /v2\.0\.0 trae un cambio incompatible[\s\S]*Ya no están\n\n- Plugin b/);
+	assert.match(refused.stdout, /v0\.2\.0 trae un cambio incompatible[\s\S]*Ya no están\n\n- Plugin b/);
 	assert.equal(r.release("--publish", "--confirm", "v3.0.0").status, 1);
-	assert.deepEqual(r.published().tags, ["v1.0.0"]);
-	assert.equal(r.release("--publish", "--confirm", "v2.0.0").status, 0);
-	assert.deepEqual(r.published().tags, ["v1.0.0", "v2.0.0"]);
+	assert.deepEqual(r.published().tags, ["v0.0.1", "v0.1.0"]);
+	assert.equal(r.release("--publish", "--confirm", "v0.2.0").status, 0);
+	assert.deepEqual(r.published().tags, ["v0.0.1", "v0.1.0", "v0.2.0"]);
+});
+
+test("v1.0.0 comes out only when it is asked for; from there on, what breaks something is a major", (t) => {
+	const r = released(t);
+	r.plugin("a", "0.1.1");
+	assert.equal(r.release("--publish", "--confirm", "v1.0.0").status, 0);
+	r.plugin("a", "1.0.0");
+	r.plugin("a", "2.0.0");
+	assert.match(r.release().stdout, /Saldría \*\*v1\.1\.0\*\*/, "from 0.1.1 it is no more than settled");
+	r.release("--publish");
+	r.plugin("a", "3.0.0");
+	assert.match(r.release().stdout, /Saldría \*\*v2\.0\.0\*\*, con un cambio incompatible/);
 });
 
 test("a version without its entry, or older than the one out, is refused", (t) => {
@@ -161,7 +173,7 @@ test("nothing is half out: not what isn't in main, nor over a channel somebody m
 	r.git("reset", "-q", "--hard", "origin/main");
 	const refused = r.release("--publish");
 	assert.equal(refused.status, 1);
-	assert.match(refused.stdout, /No se publicó v1\.0\.1/);
-	assert.deepEqual(r.published().tags, ["v1.0.0"]);
-	assert.equal(r.git("tag"), "v1.0.0", "nor is its tag left behind here");
+	assert.match(refused.stdout, /No se publicó v0\.0\.2/);
+	assert.deepEqual(r.published().tags, ["v0.0.1"]);
+	assert.equal(r.git("tag"), "v0.0.1", "nor is its tag left behind here");
 });

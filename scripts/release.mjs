@@ -11,7 +11,8 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 
 const CHANNEL = "stable";
-const FIRST = "v1.0.0";
+const FIRST = "v0.0.1";
+const SETTLED = "v1.0.0";
 const VERSION = /^v?(\d+)\.(\d+)\.(\d+)$/;
 /** What of a plugin's folder changes nothing for who uses it. */
 const QUIET = /^(test|docs)\/|^(README|CHANGELOG)\.md$|^package-lock\.json$|^tsconfig\.json$|^biome\.json$/;
@@ -60,8 +61,9 @@ const stepOf = (from, to) => {
 };
 const after = (version, level) => {
 	const [major, minor, patch] = numbers(version);
-	if (level === "major") return `v${major + 1}.0.0`;
-	return level === "minor" ? `v${major}.${minor + 1}.0` : `v${major}.${minor}.${patch + 1}`;
+	// Until 1.0.0 what breaks something takes the middle number, as in every 0.x.
+	if (level === "major" && major > 0) return `v${major + 1}.0.0`;
+	return level !== "patch" ? `v${major}.${minor + 1}.0` : `v${major}.${minor}.${patch + 1}`;
 };
 
 /** Every plugin at `ref`, by folder: its version and the name its README gives it. */
@@ -131,7 +133,9 @@ if (level === undefined) {
 	say(`Nada para publicar: ningún plugin cambió de versión desde ${last}.`);
 	process.exit(0);
 }
-const next = last === undefined ? FIRST : after(last, level);
+// Nobody but the owner can say that it is settled: 1.0.0 comes out when it is asked for.
+const settles = confirmed === SETTLED && last?.startsWith("v0.");
+const next = last === undefined ? FIRST : settles ? SETTLED : after(last, level);
 
 const { repository } = JSON.parse(fileAt("HEAD", "package.json") ?? "{}");
 const page = `https://github.com/${String(repository).replace(/^github:/, "")}`;

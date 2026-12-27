@@ -64,7 +64,7 @@ pi-roam plugin install ./plugins/pi-balancer
 | Instalado con | Qué recibe |
 | --- | --- |
 | `@stable` | La última [versión publicada](https://github.com/ram4-dev/rstack-pi-roam-plugins/releases). Cuando sale otra, Plugins te ofrece actualizar |
-| `@v1.0.0` | Esa, fija |
+| `@v0.0.1` | Esa, fija |
 | nada | `main`: cada cambio apenas se mergea |
 
 - **Para pasar de una a otra**, quitá la fuente y volvé a instalarla. Tus datos quedan:
