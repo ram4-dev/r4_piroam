@@ -334,6 +334,7 @@ for (const [look, language, extra] of [
 						await p.browser.size(PHONE);
 						await readable(p, CHAT);
 						await p.browser.size(WIDE);
+						await p.has("[data-inbox-board=desktop]");
 					}
 					await p.press("[data-inbox-idea=why]");
 					await p.browser.wait(`${q("[data-inbox-chat-said]")}?.innerText.includes("Te lo dejé")`);
