@@ -75,6 +75,7 @@ it("brings posts with their words said and explained, in one place each person h
 		const picture = await fetch(`${address}${name}`, as(w().owner));
 		assert.deepEqual([picture.status, picture.headers.get("content-type")], [200, "image/png"]);
 		assert.match(picture.headers.get("content-security-policy") ?? "", /sandbox/);
+		assert.match(picture.headers.get("cache-control") ?? "", /max-age=604800, immutable/);
 		assert.equal((await picture.arrayBuffer()).byteLength > 50, true);
 		const part = await fetch(`${address}${name}`, as(w().owner, { range: "bytes=0-3" }));
 		assert.deepEqual([part.status, (await part.arrayBuffer()).byteLength], [206, 4]);

@@ -2,18 +2,21 @@
 // look at a time in all of Pi, and none for who hasn't opened their feed in days.
 
 import { createHash } from "node:crypto";
+import { statfs } from "node:fs/promises";
 import { join } from "node:path";
 import type { PersonId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { type Asked, listIn, toSuggest } from "./ask.ts";
 import type { Author, Mark, Post, Settings, Tab, Trouble } from "./contract.ts";
-import { filesOf, MOST } from "./contract.ts";
+import { MOST } from "./contract.ts";
 import { lastHour, nextHour, wall, zoneKnown } from "./hours.ts";
 import { handleOf, keyOf, type Line, lineOf, linesOf } from "./lines.ts";
 import { look } from "./look.ts";
 import { Media } from "./media.ts";
 import { guess, type Said } from "./model.ts";
+import { rememberWaits } from "./network.ts";
 import { line, start } from "./plain.ts";
-import { type Kept, Shelf } from "./shelf.ts";
+import { Room } from "./room.ts";
+import { FIRST as FIRST_STATE, type Kept, Shelf, type State } from "./shelf.ts";
 import { read } from "./sources.ts";
 import type { KeptMark, KeptSettings } from "./store.ts";
 import { aboutOf, ordered, tasteOf } from "./taste.ts";
@@ -27,6 +30,11 @@ export const RESTS_MS = 3 * DAY;
 const STAYS_MS = 30 * DAY;
 /** That the person looks is written at most this often. */
 const SEEN_MS = 30 * 60_000;
+/** A disk that let it down is tried again after this. */
+const STUCK_MS = 10 * 60_000;
+/** With less than this free, in bytes, nothing is looked for: Pi itself needs it. */
+const FREE_MIN = 200 * 1024 * 1024;
+type Suggested = { words: string[]; trouble: Trouble | null };
 const LONGEST_MS = 15 * 60_000;
 
 export const FIRST: Settings = {
@@ -53,6 +61,7 @@ export type Mine = {
 	readonly last: number;
 	readonly next: number;
 	readonly trouble: Trouble | null;
+	readonly failed: string[];
 	readonly fresh: number;
 	readonly theme: Settings["theme"];
 };
@@ -67,6 +76,10 @@ export class Desk {
 	readonly #media = new Map<PersonId, Media>();
 	readonly #queue: PersonId[] = [];
 	readonly #stop = new AbortController();
+	/** Whom the disk let down, and until when it isn't tried by itself. */
+	readonly #stuck = new Map<PersonId, number>();
+	readonly #suggesting = new Map<PersonId, Promise<Suggested>>();
+	#waiting = false;
 	#working: PersonId | undefined;
 	#running: Promise<void> = Promise.resolve();
 
@@ -92,10 +105,10 @@ export class Desk {
 	due(): void {
 		const at = now();
 		for (const [owner, { value }] of this.#rows) {
-			if (!isSet(value) || !value.on) continue;
-			const { last, seen } = this.#shelf.state(owner);
+			if (!isSet(value) || !value.on || (this.#stuck.get(owner) ?? 0) > at) continue;
+			const { tried, seen } = this.#state(owner);
 			const hour = lastHour(value.times, value.zone, at);
-			if (hour !== undefined && last < hour && at - seen < RESTS_MS) this.#line(owner);
+			if (hour !== undefined && tried < hour && at - seen < RESTS_MS) this.#line(owner);
 		}
 	}
 	/** `false`: it was looking, or about to, already. */
@@ -109,72 +122,163 @@ export class Desk {
 		if (this.#working === undefined) this.#running = this.#work();
 		return true;
 	}
+	/** Never fails: nobody waits for it, and what nobody hears would take Pi's server down. */
 	async #work(): Promise<void> {
 		for (let owner = this.#queue.shift(); owner !== undefined; owner = this.#queue.shift()) {
 			this.#working = owner;
-			this.#parts.changed();
+			this.#changed();
 			try {
 				await this.#look(owner);
+				this.#stuck.delete(owner);
 			} catch (error) {
-				world().heard?.(error);
-				if (this.#stop.signal.aborted) break;
-				this.#shelf.setState(owner, {
-					last: now(),
-					trouble: error instanceof FeedError ? error.trouble : "sources",
-				});
-			} finally {
-				this.#working = undefined;
-				this.#parts.changed();
+				this.#heard(error);
+				if (!this.#stop.signal.aborted) this.#failed(owner, error instanceof FeedError ? error.trouble : "sources");
 			}
+			this.#working = undefined;
+			this.#changed();
+			if (this.#stop.signal.aborted) return;
 		}
+	}
+	#failed(owner: PersonId, trouble: Trouble): void {
+		try {
+			this.#shelf.setState(owner, { trouble });
+			if (trouble !== "disk") return;
+		} catch (error) {
+			this.#heard(error);
+		}
+		// Told from memory, and not tried by itself again for a while.
+		this.#stuck.set(owner, now() + STUCK_MS);
+	}
+	#changed(): void {
+		try {
+			this.#parts.changed();
+		} catch (error) {
+			this.#heard(error);
+		}
+	}
+	#heard(error: unknown): void {
+		try {
+			world().heard?.(error);
+		} catch {}
+	}
+	/** As it is written; when it can't be read, as if nothing were. */
+	#state(owner: PersonId): State {
+		try {
+			return this.#shelf.state(owner);
+		} catch (error) {
+			this.#heard(error);
+			this.#stuck.set(owner, Math.max(this.#stuck.get(owner) ?? 0, now() + STUCK_MS));
+			return FIRST_STATE;
+		}
+	}
+	/** Something that must be written before going on. */
+	#written<T>(write: () => T): T {
+		try {
+			return write();
+		} catch (error) {
+			if (error instanceof FeedError) throw error;
+			this.#heard(error);
+			throw new FeedError("disk");
+		}
+	}
+	/** The sites that asked to wait before Pi started again: known before the first request, and not when Pi starts. */
+	#waits(): void {
+		if (this.#waiting) return;
+		this.#waiting = true;
+		const keep = (host: string, until: number) => {
+			try {
+				this.#shelf.wait(host, until);
+			} catch (error) {
+				this.#heard(error);
+			}
+		};
+		let kept: [string, number][] = [];
+		try {
+			kept = this.#shelf.waits(now());
+		} catch (error) {
+			this.#heard(error);
+		}
+		rememberWaits(kept, keep);
+	}
+	async #hasDisk(): Promise<boolean> {
+		const free = world().free;
+		if (free !== undefined) return free() > FREE_MIN;
+		const disk = await statfs(this.#parts.cacheDir).catch(() => undefined);
+		return disk === undefined || disk.bavail * disk.bsize > FREE_MIN;
+	}
+	/**
+	 * One question to the model. What it may take is written down as taken before it is asked, so that neither several
+	 * at once, nor a Pi that dies meanwhile, nor a model that fails after answering pass the day's limit.
+	 */
+	async #ask(row: KeptSettings, asked: Asked, answer: number, signal: AbortSignal): Promise<Said> {
+		const { owner, value } = row;
+		const takes = guess(asked.system + asked.text) + answer;
+		const { day } = wall(now(), value.zone);
+		this.#written(() => {
+			const used = this.#used(owner, value);
+			if (used + takes > value.tokens) throw new FeedError("tokens");
+			this.#shelf.setState(owner, { day, tokens: used + takes });
+		});
+		/** What it took after all; of another day by now, that one is closed. */
+		const settle = (tokens: number) =>
+			this.#written(() => {
+				const state = this.#shelf.state(owner);
+				if (state.day === day) this.#shelf.setState(owner, { tokens: Math.max(0, state.tokens - takes + tokens) });
+			});
+		let said: Said;
+		try {
+			said = await this.#parts.ask(row, asked, signal);
+		} catch (error) {
+			// It never got to be asked. Any other failure may have been charged, and stays as taken.
+			if (error instanceof FeedError && (error.trouble === "noModel" || error.trouble === "provider")) settle(0);
+			throw error;
+		}
+		settle(said.tokens);
+		return said;
 	}
 	async #look(owner: PersonId): Promise<void> {
 		const row = this.#rows.get(owner);
 		if (row === undefined) return;
 		const { value } = row;
-		const marks = [...(await this.#marksOf(owner)).values()];
+		if (!(await this.#hasDisk())) throw new FeedError("disk");
+		this.#written(() => this.#shelf.setState(owner, { tried: now() }));
+		this.#waits();
+		const kept = await this.#marksOf(owner);
 		const media = this.#mediaOf(owner);
 		const signal = AbortSignal.any([this.#stop.signal, AbortSignal.timeout(LONGEST_MS)]);
-		const { model } = value;
-		const brought = await look({
-			...{ settings: value, marks, media, signal, left: value.tokens - this.#used(owner, value) },
-			known: (keys) => this.#shelf.known(owner, keys),
-			ask: model === null ? undefined : (asked) => this.#parts.ask(row, asked, signal),
-		}).finally(() => media.done());
-		const at = now();
 		const had = this.#all(owner);
-		for (const each of brought.posts) had.set(each.id, each);
-		const gone = await this.#room(owner, had, value, at);
-		for (const id of gone) had.delete(id);
-		const { day } = wall(at, value.zone);
-		this.#shelf.keep(
-			owner,
-			{ posts: brought.posts.filter(({ id }) => had.has(id)), offered: brought.offered, gone, at },
-			{ last: at, trouble: brought.trouble ?? "", day, tokens: this.#used(owner, value) + brought.tokens },
-		);
-	}
-	/** What goes: the old that nobody kept, and then the oldest until the pictures fit; their files go with them. */
-	async #room(owner: PersonId, all: ReadonlyMap<string, Kept>, { disk }: Settings, at: number): Promise<string[]> {
-		const media = this.#mediaOf(owner);
-		const kept = await this.#marksOf(owner);
 		const mine = ({ id }: Kept) => ["save", "like", "sent"].some((mark) => kept.has(`${mark} ${id}`));
-		const sizes = await media.files();
-		const uses = new Map<string, number>();
-		for (const { post } of all.values()) for (const name of filesOf(post)) uses.set(name, (uses.get(name) ?? 0) + 1);
-		const gone: string[] = [];
-		let size = [...sizes].reduce((sum, [name, one]) => sum + (uses.has(name) ? one : 0), 0);
-		for (const one of [...all.values()].sort((a, b) => a.added - b.added || b.place - a.place)) {
-			const old = at - one.added > STAYS_MS && !mine(one);
-			if (!old && size <= disk * 1024 * 1024) continue;
-			gone.push(one.id);
-			for (const name of filesOf(one.post)) {
-				const left = uses.get(name)! - 1;
-				uses.set(name, left);
-				if (left === 0) size -= sizes.get(name) ?? 0;
-			}
+		const old = [...had.values()]
+			.map((one) => ({ one, mine: mine(one) }))
+			.sort((a, b) => Number(a.mine) - Number(b.mine) || a.one.added - b.one.added || b.one.place - a.one.place);
+		const past = now() - STAYS_MS;
+		const stale = new Set(old.filter((each) => !each.mine && each.one.added < past).map(({ one }) => one.id));
+		const staying = old.map(({ one }) => one).filter(({ id }) => !stale.has(id));
+		try {
+			const room = await media.open(
+				(sizes) => new Room(value.disk * 1024 * 1024, sizes, staying, (name) => media.drop(name)),
+			);
+			room.fit();
+			const brought = await look({
+				...{ settings: value, marks: [...kept.values()], media, signal },
+				known: (keys) => this.#shelf.known(owner, keys),
+				ask: value.model === null ? undefined : (asked, answer) => this.#ask(row, asked, answer, signal),
+			});
+			const at = now();
+			const gone = [...stale, ...room.gone].filter((id) => !brought.posts.some((post) => post.id === id));
+			const { posts, offered, trouble, failed } = brought;
+			this.#written(() =>
+				this.#shelf.keep(...([owner, { posts, offered, gone, at }] as const), {
+					last: at,
+					trouble: trouble ?? "",
+					failed: failed.join("\n").slice(0, 2_000),
+				}),
+			);
+			for (const each of posts) had.set(each.id, each);
+			for (const id of gone) had.delete(id);
+		} finally {
+			media.close();
 		}
-		await media.remove([...sizes.keys()].filter((name) => (uses.get(name) ?? 0) === 0));
-		return gone;
 	}
 
 	// What a person sees
@@ -213,22 +317,28 @@ export class Desk {
 		const first = !isSet(this.settings(owner));
 		await this.#parts.keep.change(row);
 		this.#rows.set(owner, row);
-		if (first && isSet(row.value)) this.refresh(owner);
+		if (first && row.value.on && isSet(row.value)) this.refresh(owner);
 		this.#parts.changed();
 	}
 	mine(owner: PersonId): Mine {
 		const { on, times, zone, theme, ...value } = this.settings(owner);
-		const { last, seen, trouble } = this.#shelf.state(owner);
+		const { last, seen, trouble, failed } = this.#state(owner);
+		const at = now();
 		const set = isSet(value);
 		const working = this.#working === owner || this.#queue.includes(owner);
-		const fresh = set ? [...this.#all(owner).values()].filter(({ added }) => added > seen).length : 0;
-		const next = set && on ? (nextHour(times, zone, now()) ?? 0) : 0;
-		return { set, working, last, next, trouble: (trouble || null) as Trouble | null, fresh, theme };
+		const stuck = (this.#stuck.get(owner) ?? 0) > at;
+		return {
+			...{ set, working, last, theme },
+			next: set && on ? (nextHour(times, zone, at) ?? 0) : 0,
+			trouble: stuck ? "disk" : ((trouble || null) as Trouble | null),
+			failed: failed === "" ? [] : failed.split("\n"),
+			fresh: set && !stuck ? [...this.#all(owner).values()].filter(({ added }) => added > seen).length : 0,
+		};
 	}
 	/** The person is looking; if it rested meanwhile, it wakes up. */
 	looked(owner: PersonId): void {
 		const at = now();
-		const { seen } = this.#shelf.state(owner);
+		const { seen } = this.#state(owner);
 		const news = [...this.#all(owner).values()].some(({ added }) => added > seen);
 		if (!news && at - seen < SEEN_MS) return;
 		this.#shelf.setState(owner, { seen: at });
@@ -334,25 +444,27 @@ export class Desk {
 	/** Reads a line now, to say whether it can be. */
 	async check(text: string) {
 		const one = lineOf(text);
+		this.#waits();
 		if (one === undefined || one === "refused") return { kind: one ?? ("unknown" as const), name: "", found: 0 };
 		const found = await read(one, AbortSignal.any([this.#stop.signal, AbortSignal.timeout(25_000)])).catch(
 			() => undefined,
 		);
 		return { kind: one.kind, name: one.name, found: found === undefined ? -1 : found.length };
 	}
-	async suggest(owner: PersonId): Promise<{ words: string[]; trouble: Trouble | null }> {
+	/** One at a time: asked again meanwhile, it is the same one. */
+	suggest(owner: PersonId): Promise<Suggested> {
+		const going = this.#suggesting.get(owner);
+		if (going !== undefined) return going;
+		const asked = this.#suggest(owner).finally(() => this.#suggesting.delete(owner));
+		this.#suggesting.set(owner, asked);
+		return asked;
+	}
+	async #suggest(owner: PersonId): Promise<Suggested> {
 		const row = this.#rows.get(owner);
 		if (row === undefined || row.value.model === null) return { words: [], trouble: "noModel" };
-		const asked = toSuggest(row.value.projects);
-		const used = this.#used(owner, row.value);
-		if (used + guess(asked.system + asked.text) + 1_000 > row.value.tokens) return { words: [], trouble: "tokens" };
 		try {
-			const said = await this.#parts.ask(
-				row,
-				asked,
-				AbortSignal.any([this.#stop.signal, AbortSignal.timeout(60_000)]),
-			);
-			this.#shelf.setState(owner, { day: wall(now(), row.value.zone).day, tokens: used + said.tokens });
+			const signal = AbortSignal.any([this.#stop.signal, AbortSignal.timeout(60_000)]);
+			const said = await this.#ask(row, toSuggest(row.value.projects), 1_000, signal);
 			const had = new Set(linesOf(row.value.sources).map(keyOf));
 			const words = listIn(said.text)
 				.filter((each) => typeof each === "string" && each.length <= 60)
@@ -363,7 +475,7 @@ export class Desk {
 				});
 			return { words: [...new Set(words)].slice(0, 24), trouble: null };
 		} catch (error) {
-			world().heard?.(error);
+			this.#heard(error);
 			return { words: [], trouble: error instanceof FeedError ? error.trouble : "model" };
 		}
 	}
@@ -373,7 +485,7 @@ export class Desk {
 	}
 
 	#used(owner: PersonId, { zone }: Settings): number {
-		const { day, tokens } = this.#shelf.state(owner);
+		const { day, tokens } = this.#state(owner);
 		return day === wall(now(), zone).day ? tokens : 0;
 	}
 	#all(owner: PersonId): Map<string, Kept> {

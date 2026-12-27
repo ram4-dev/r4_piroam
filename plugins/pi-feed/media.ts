@@ -2,9 +2,11 @@
 // browser goes nowhere. A file is kept only for what its first bytes say it is, under a name of its own bytes'.
 
 import { createHash } from "node:crypto";
+import { rmSync } from "node:fs";
 import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { get } from "./network.ts";
+import type { Room } from "./room.ts";
 
 export const MIMES = {
 	...{ png: "image/png", jpg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif" },
@@ -31,6 +33,7 @@ export function kindOf(bytes: Buffer): Kind | undefined {
 
 export class Media {
 	readonly #folder: string;
+	#room: Room | undefined;
 	/** What was asked for in this run: the same picture isn't brought twice. */
 	readonly #asked = new Map<string, Promise<string>>();
 	constructor(folder: string) {
@@ -55,25 +58,42 @@ export class Media {
 		if (kind === undefined || MIMES[kind].startsWith("video/") !== (what === "video")) return "";
 		const name = `${createHash("sha256").update(body).digest("hex").slice(0, 24)}.${kind}`;
 		const at = join(this.#folder, name);
-		if ((await stat(at).catch(() => undefined)) !== undefined) return name;
-		await mkdir(this.#folder, { recursive: true, mode: 0o700 });
-		await writeFile(`${at}.new`, body, { mode: 0o600 });
-		await rename(`${at}.new`, at);
-		return name;
+		const room = this.#room;
+		if (room === undefined || room.has(name)) return room === undefined ? "" : name;
+		if (!room.take(name, body.length)) return "";
+		try {
+			await mkdir(this.#folder, { recursive: true, mode: 0o700 });
+			await writeFile(`${at}.new`, body, { mode: 0o600 });
+			await rename(`${at}.new`, at);
+			return name;
+		} catch (error) {
+			await rm(`${at}.new`, { force: true }).catch(() => undefined);
+			room.give(name);
+			throw error;
+		}
 	}
-	done(): void {
+	/** Files come only between these two, into the room there is. What a look that was cut left half written goes. */
+	async open(room: (sizes: ReadonlyMap<string, number>) => Room): Promise<Room> {
+		for (const name of await readdir(this.#folder).catch(() => []))
+			if (!NAME.test(name)) await rm(join(this.#folder, name), { force: true });
+		this.#room = room(await this.files());
+		return this.#room;
+	}
+	close(): void {
 		this.#asked.clear();
+		this.#room = undefined;
 	}
-	/** Every file and its size, those half written left out and thrown away. */
+	/** At once, so that nothing of the same name is written meanwhile. */
+	drop(name: string): void {
+		if (NAME.test(name)) rmSync(join(this.#folder, name), { force: true });
+	}
+	/** Every whole file and its size; it touches none: one may be coming. */
 	async files(): Promise<Map<string, number>> {
 		const all = new Map<string, number>();
 		for (const name of await readdir(this.#folder).catch(() => [])) {
-			if (!NAME.test(name)) await rm(join(this.#folder, name), { force: true });
-			else all.set(name, (await stat(join(this.#folder, name))).size);
+			const size = NAME.test(name) ? (await stat(join(this.#folder, name)).catch(() => undefined))?.size : undefined;
+			if (size !== undefined) all.set(name, size);
 		}
 		return all;
-	}
-	async remove(names: Iterable<string>): Promise<void> {
-		for (const name of names) if (NAME.test(name)) await rm(join(this.#folder, name), { force: true });
 	}
 }

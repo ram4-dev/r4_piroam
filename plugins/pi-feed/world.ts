@@ -6,7 +6,11 @@ import type { Limits, Step } from "./network.ts";
 export type World = {
 	/** Answers in place of the network, once an address was found public. */
 	readonly ask?: (url: URL, limits: Limits, signal: AbortSignal) => Promise<Step>;
+	/** In place of the DNS, for the real way out. */
+	readonly lookup?: (name: string, options: { readonly all: true }) => Promise<{ address: string; family: number }[]>;
 	readonly provider?: Provider;
+	/** How much of the disk is free, in bytes. */
+	readonly free?: () => number;
 	readonly now?: () => number;
 	/** How often it looks at the clock, and how long after starting. */
 	readonly pace?: { readonly first: number; readonly every: number };

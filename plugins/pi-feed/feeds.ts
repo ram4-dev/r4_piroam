@@ -21,11 +21,12 @@ const raw = (block: string, name: string): string => {
 	return end < 0 ? "" : block.slice(from, from + end).trim();
 };
 function* blocksIn(text: string): Generator<string> {
-	const low = text.toLowerCase();
-	const open = /<(item|entry)[\s>]/g;
-	for (let found = open.exec(low); found !== null; found = open.exec(low)) {
-		const end = low.indexOf(`</${found[1]}`, found.index);
-		if (end < 0) return;
+	const open = /<(item|entry)[\s>]/gi;
+	for (let found = open.exec(text); found !== null; found = open.exec(text)) {
+		const close = /^item$/i.test(found[1]!) ? /<\/item/gi : /<\/entry/gi;
+		close.lastIndex = found.index;
+		const end = close.exec(text)?.index;
+		if (end === undefined) return;
 		yield text.slice(found.index, end);
 		open.lastIndex = end;
 	}

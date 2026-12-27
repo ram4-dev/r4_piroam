@@ -277,7 +277,7 @@ export function SettingsPage({
 					<input {...numbers("each", 5, 40)} />
 				</label>
 				<label>
-					<span>{t("disk")}</span>
+					<span>{t("diskMost")}</span>
 					<input {...numbers("disk", 20, 2_000)} />
 				</label>
 				<p>{t("diskUsed", kept.disk)}</p>

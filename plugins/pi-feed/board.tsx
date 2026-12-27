@@ -4,6 +4,7 @@
 import { type ThingViewProps, useMessages } from "@earendil-works/pi-roam/v1/web";
 import {
 	type CSSProperties,
+	type KeyboardEvent,
 	type ReactNode,
 	type UIEvent,
 	useCallback,
@@ -268,6 +269,15 @@ function Timeline({ desk, go, wide, onAnswered }: TimelineProps) {
 				behavior: wide || Math.abs(at - active) > 1 ? "instant" : "smooth",
 			});
 	};
+	/** The arrows go from tab to tab, as in any list of them. */
+	const keyed = (event: KeyboardEvent<HTMLElement>) => {
+		const to = { ArrowRight: active + 1, ArrowLeft: active - 1, Home: 0, End: tabs.length - 1 }[event.key];
+		if (to === undefined) return;
+		event.preventDefault();
+		const at = (to + tabs.length) % tabs.length;
+		pager.current!.scrollTo({ left: at * pager.current!.clientWidth, behavior: "instant" });
+		(tabsRef.current?.children[at] as HTMLElement | undefined)?.focus({ preventScroll: true });
+	};
 	const bars = (hidden: number, away: boolean) => {
 		last.current.hidden = hidden;
 		if (head.current !== null) head.current.style.transform = hidden === 0 ? "" : `translateY(${-hidden}px)`;
@@ -324,7 +334,7 @@ function Timeline({ desk, go, wide, onAnswered }: TimelineProps) {
 						<DogIcon />
 					</button>
 				)}
-				<div className={styles.tabs} ref={tabsRef} role="tablist">
+				<div className={styles.tabs} onKeyDown={keyed} ref={tabsRef} role="tablist">
 					{tabs.map(({ text }, at) => (
 						<button
 							aria-selected={at === active}
@@ -332,6 +342,7 @@ function Timeline({ desk, go, wide, onAnswered }: TimelineProps) {
 							key={text}
 							onClick={() => show(at)}
 							role="tab"
+							tabIndex={at === active ? 0 : -1}
 							type="button"
 						>
 							<span>{text}</span>
@@ -387,7 +398,8 @@ function Status({
 	readonly onSettings: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const { working, trouble, last, next } = desk;
+	const { working, trouble, failed, last, next } = desk;
+	const again = trouble === null || trouble === "sources" || trouble === "disk";
 	return (
 		<div className={styles.status} data-feed-status={working ? "working" : (trouble ?? "quiet")}>
 			<span>
@@ -398,14 +410,19 @@ function Status({
 						: last === 0
 							? t("neverLooked")
 							: t("lookedAt", last, next)}
+				{working || failed.length === 0 || trouble === "sources" ? null : (
+					<small data-feed-failed={failed.length} title={failed.join(", ")}>
+						{t("noAnswerOf", failed)}
+					</small>
+				)}
 			</span>
-			{trouble === null || working ? (
+			{again || working ? (
 				<button data-feed-refresh="" disabled={working} onClick={onRefresh} type="button">
 					{t("lookNow")}
 				</button>
 			) : (
-				<button onClick={trouble === "sources" ? onRefresh : onSettings} type="button">
-					{t(trouble === "sources" ? "lookNow" : "settings")}
+				<button onClick={onSettings} type="button">
+					{t("settings")}
 				</button>
 			)}
 		</div>
@@ -482,7 +499,7 @@ function Sheet({
 				)
 			) : more ? (
 				<div ref={end}>
-					<Turning />
+					<Turning more />
 				</div>
 			) : ids === undefined ? null : (
 				<p className={styles.end}>{t("theEnd")}</p>

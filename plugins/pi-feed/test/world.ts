@@ -196,6 +196,8 @@ export async function inside(server: TestServer) {
 	const set = async (part: Partial<Settings>, who = owner) => {
 		const before = (await as(who, (own, ctx) => own.settings({}, ctx))).settings;
 		await as(who, (own, ctx) => own.change({ ...before, ...part }, ctx));
+		// The first time, with nothing that looks by itself: asked for, as the person would.
+		if (before.sources.length === 0 && part.on !== true) await as(who, (own, ctx) => own.refresh({}, ctx));
 	};
 	const looked = (after = 0, who = owner) => mine(({ working, last }) => !working && last > after, "a look", who);
 	return { ...{ pi, desk, owner, as, read, mine, set, looked, asServer }, model };

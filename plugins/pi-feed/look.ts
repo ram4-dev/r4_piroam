@@ -24,7 +24,7 @@ import { guess, type Said } from "./model.ts";
 import { getText, publicUrl } from "./network.ts";
 import { line, start } from "./plain.ts";
 import type { Kept } from "./shelf.ts";
-import { type Answer, blueskyReplies, blueskyVideo, type Found, read, type Somebody } from "./sources.ts";
+import { type Answer, blueskyReplies, blueskyVideo, type Found, read, type Somebody, siteOf } from "./sources.ts";
 import type { KeptMark } from "./store.ts";
 import { type Taste, tasteOf } from "./taste.ts";
 import { FeedError } from "./trouble.ts";
@@ -43,17 +43,16 @@ export type Parts = {
 	readonly marks: readonly KeptMark[];
 	readonly media: Media;
 	readonly known: (keys: readonly string[]) => ReadonlySet<string>;
-	/** Left out: no model was chosen, and what comes is shown as it came. */
-	readonly ask?: ((asked: Asked) => Promise<Said>) | undefined;
-	/** What is left of the day's tokens. */
-	readonly left: number;
+	/** `answer`: about how many tokens it may say. Left out: no model was chosen, and what comes is shown as it came. */
+	readonly ask?: ((asked: Asked, answer: number) => Promise<Said>) | undefined;
 	readonly signal: AbortSignal;
 };
 export type Brought = {
 	readonly posts: readonly Kept[];
 	readonly offered: readonly string[];
-	readonly tokens: number;
 	readonly trouble: Trouble | undefined;
+	/** The sources that didn't answer, by the name the person knows them by. */
+	readonly failed: readonly string[];
 };
 
 export async function each<T, R>(
@@ -75,8 +74,8 @@ export async function look(parts: Parts): Promise<Brought> {
 	const { settings, marks, signal } = parts;
 	const at = now();
 	const lines = linesOf(settings.sources);
-	const { found, failed } = await gather(lines, signal);
-	if (lines.length > 0 && failed === lines.length) throw new FeedError("sources");
+	const { found, failed, dead } = await gather(lines, signal);
+	if (lines.length > 0 && found.length === 0 && dead === lines.length) throw new FeedError("sources");
 	const taste = tasteOf(marks, at);
 	const known = parts.known(found.map(({ key }) => key));
 	const offered = shuffled(
@@ -84,26 +83,18 @@ export async function look(parts: Parts): Promise<Brought> {
 		taste,
 		at,
 	).slice(0, OFFERED);
-	if (offered.length === 0) return { posts: [], offered: [], tokens: 0, trouble: undefined };
+	if (offered.length === 0) return { posts: [], offered: [], trouble: undefined, failed };
 
 	let trouble: Trouble | undefined;
-	let tokens = 0;
-	/** One request, if what it may take fits in what is left of the day; `spare`: nothing is missed without it. */
+	/** One request; `spare`: nothing is missed without it. */
 	const ask = async (asked: Asked, answer: number, spare = false): Promise<string | undefined> => {
 		if (parts.ask === undefined) return undefined;
-		const takes = guess(asked.system + asked.text) + answer;
-		if (tokens + takes > parts.left) {
-			if (!spare) trouble ??= "tokens";
-			return undefined;
-		}
-		// Taken before it is known, so that several at once don't pass the limit together.
-		tokens += takes;
 		try {
-			const said = await parts.ask(asked);
-			tokens += said.tokens - takes;
-			return said.text;
+			return (await parts.ask(asked, answer)).text;
 		} catch (error) {
 			signal.throwIfAborted();
+			// What it takes can't be written down: nothing more is asked.
+			if (error instanceof FeedError && error.trouble === "disk") throw error;
 			world().heard?.(error);
 			if (!spare) trouble ??= error instanceof FeedError ? error.trouble : "model";
 			return undefined;
@@ -168,7 +159,7 @@ export async function look(parts: Parts): Promise<Brought> {
 		const post = await postOf(one, answers, about, project, parts);
 		return { id: post.id, added: at, place: index / full.length, via: one.via, post };
 	});
-	return { posts, offered: offered.map(({ key }) => key), tokens, trouble };
+	return { posts, offered: offered.map(({ key }) => key), trouble, failed };
 }
 
 const shortOf = ({ text, card, quote }: Found): string =>
@@ -186,13 +177,15 @@ function tasteWords(marks: readonly KeptMark[]) {
 	return { liked: of("sent", "save", "like"), disliked: of("hide") };
 }
 
-export async function gather(lines: readonly Line[], signal: AbortSignal): Promise<{ found: Found[]; failed: number }> {
-	let failed = 0;
+export async function gather(lines: readonly Line[], signal: AbortSignal) {
+	const failed = new Set<string>();
+	let dead = 0;
 	const all = await each(lines, AT_ONCE, (one) =>
-		read(one, signal).catch((error: unknown) => {
+		read(one, signal, (name) => failed.add(name)).catch((error: unknown) => {
 			signal.throwIfAborted();
 			world().heard?.(error);
-			failed += 1;
+			dead += 1;
+			if (one.kind !== "words") failed.add(one.kind === "blog" ? siteOf(one.name) : one.name);
 			return [];
 		}),
 	);
@@ -201,7 +194,7 @@ export async function gather(lines: readonly Line[], signal: AbortSignal): Promi
 		// An account the person follows says more of why it is here than some words.
 		if (!found.has(one.key) || found.get(one.key)!.via.startsWith("words:")) found.set(one.key, one);
 	}
-	return { found: [...found.values()], failed };
+	return { found: [...found.values()], failed: [...failed], dead };
 }
 /** The best of each source, in turns, so that one that talks much doesn't leave out the rest. */
 function shuffled(all: readonly Found[], taste: Taste, at: number): Found[] {
@@ -235,7 +228,7 @@ async function more(one: Found, signal: AbortSignal): Promise<{ one: Found; answ
 async function preview(one: Found, signal: AbortSignal): Promise<Found["card"]> {
 	const { card } = one;
 	if (card === undefined || card.picture !== "" || one.kind === "arxiv") return card;
-	const { text, url } = await getText(card.url, signal, 1_500_000);
+	const { text, url } = await getText(card.url, signal, { max: 1_500_000, robots: true });
 	const { title, picture } = previewIn(text);
 	return { ...card, title: card.title || title, picture: publicUrl(picture, url.href)?.href ?? "" };
 }

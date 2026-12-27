@@ -37,13 +37,14 @@ Busca a las 8, 13 y 19, 15 posts cada vez. Todo eso se cambia en **Ajustes**.
 ## Cuánto gasta
 
 - **Tokens:** hasta 200.000 por día, y se cambia en Ajustes. Al llegar, los posts llegan sin traducir hasta el otro día.
-- **Disco:** hasta 200 MB de imágenes y videos en la carpeta de caché de Pi. Los posts viejos se van primero, y a los 30 días los que no guardaste. Escribe una vez por búsqueda.
+- **Disco:** hasta 200 MB de imágenes y videos en la carpeta de caché de Pi, también mientras busca. Con menos de 200 MB libres en el disco, no busca. Los posts viejos se van primero, y a los 30 días los que no guardaste. Escribe una vez por búsqueda.
 - **Si nadie abre el feed en tres días, no hace nada** hasta que lo abras.
 
 ## Privacidad y seguridad
 
 - **Al modelo** van los posts y lo que escribiste de tus proyectos. A los sitios, solo lo que buscás.
 - Las imágenes las trae Pi: tu navegador no se conecta a ningún sitio de los posts.
+- Si un sitio pide esperar, Feed espera, aunque toques **Buscar ahora**. Tampoco abre páginas que su `robots.txt` no permite.
 - Pi pide solo a direcciones públicas, por HTTPS, con límite de tamaño y de tiempo.
 - Todo post se muestra como texto. El modelo no tiene herramientas, y de su respuesta se descarta lo que no corresponde: enlaces nuevos, proyectos que no existen, posts que no pidió nadie.
 - **Agentes:** no tienen ninguna herramienta de Feed.

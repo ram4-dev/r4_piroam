@@ -165,24 +165,28 @@ export function chosen(
 	return [...all].map(([id, project]) => ({ id, project }));
 }
 
-const ADDRESS = /\b(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s<>"')\]]*)?/gi;
-const addresses = (text: string) =>
-	new Set((text.match(ADDRESS) ?? []).map((each) => each.toLowerCase().replace(/[.,;:…]+$/, "")));
+const ADDRESS = /(?<![\p{L}\p{N}])(?:https?:\/\/)?(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}(?:\/[^\s<>"')\]]*)?/giu;
+type Address = { readonly host: string; readonly path: string; readonly link: boolean; readonly cut: boolean };
+const addresses = (text: string): Address[] =>
+	(text.match(ADDRESS) ?? []).map((each) => {
+		const said = each.toLowerCase().replace(/[.,;:…]+$/, "");
+		const [, host = "", path = ""] = /^(?:https?:\/\/)?(?:www\.)?([^/]+)(.*)$/.exec(said) ?? [];
+		// “etc.Y” is no address: only what has a path, or a scheme, or ends as one.
+		const link =
+			said.includes("/") || said.startsWith("www.") || /\.(com|net|org|io|dev|app|ai|co|xyz|ly)$/.test(host);
+		return { host, path, link, cut: /(\.\.\.|…)$/.test(each) };
+	});
 /** A translation, if it can be one: as long as such a thing is, and leading nowhere the post didn't. */
 export function translated(value: unknown, of: string): string {
 	if (typeof value !== "string") return "";
 	const said = clean(value);
 	if (said === "" || said === of || said.length > of.length * 2.5 + 80) return "";
-	const known = [...addresses(of)];
-	for (const each of addresses(said)) {
-		// “etc.Y” is no address: only what has a path, or a scheme, or ends as one the post doesn't name.
-		if (
-			!known.some((one) => one.startsWith(each) || each.startsWith(one)) &&
-			/\/|^www\.|\.(com|net|org|io|dev|app|ai|co|xyz|ly)$/.test(each)
-		)
-			return "";
-	}
-	return said;
+	const known = addresses(of);
+	// The very same site: `github.com.evil.io` starts as a good one. Of the path, a cut one will do.
+	const same = (one: Address, each: Address) =>
+		one.host === each.host &&
+		(one.path.startsWith(each.path) || (one.cut && one.path !== "" && each.path.startsWith(one.path)));
+	return addresses(said).some((each) => each.link && !known.some((one) => same(one, each))) ? "" : said;
 }
 /** The marks Spanish opens with, which models forget: put where the sentence starts. Links and code are left alone. */
 export const opened = (text: string): string =>

@@ -195,6 +195,12 @@ for (const [size, scheme] of [
 			await browser.evaluate(`[...document.querySelectorAll("[data-feed-original]")][0].click()`);
 
 			// The other tabs, the search and the lists.
+			const chosen = `document.querySelector("[data-feed-tab][aria-selected=true]").dataset.feedTab === document.activeElement.dataset.feedTab`;
+			await browser.evaluate(`${q("[data-feed-tab]")}.focus()`);
+			await key("ArrowLeft", 37);
+			await browser.wait(`document.activeElement.dataset.feedTab === "Karaoke" && ${chosen}`);
+			await key("Home", 36);
+			await browser.wait(`document.activeElement === ${q("[data-feed-tab]")} && ${chosen}`);
 			await browser.evaluate(`${q('[data-feed-tab="Karaoke"]')}.click()`);
 			await browser.wait(`${q('[data-feed-tab="Karaoke"]')}.getAttribute("aria-selected") === "true"`);
 			await browser.wait(`${q('[data-feed-sheet="Karaoke"] [data-feed-post]')} !== null`);

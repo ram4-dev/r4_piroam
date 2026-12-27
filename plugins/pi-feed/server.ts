@@ -188,7 +188,7 @@ export default defineFacet((host) => {
 });
 
 const NOTHING = {
-	...{ set: false, working: false, last: 0, next: 0, trouble: null, fresh: 0, theme: "auto" as const },
+	...{ set: false, working: false, last: 0, next: 0, trouble: null, failed: [], fresh: 0, theme: "auto" as const },
 };
 const storeOf = (root: Root) => root.get(Store, {});
 function personOf(caller: Caller): PersonId {
@@ -241,9 +241,9 @@ function serveMedia(host: FacetHost<PiRoamPrincipal>, running: () => Desk | unde
 		if (path === undefined) return { kind: "error", status: 404 };
 		const mime = MIMES[name.split(".")[1] as keyof typeof MIMES];
 		const answer = await fileResponse(path, { inline: true, ranges: true, mime });
-		return "headers" in answer
-			? { ...answer, headers: { ...answer.headers, "Cache-Control": "private, max-age=604800, immutable" } }
-			: answer;
+		if (answer.kind !== "bytes") return answer;
+		// Pi's own word is `no-store`; a file here never changes under its name.
+		return { ...answer, headers: { ...answer.headers, "Cache-Control": "private, max-age=604800, immutable" } };
 	};
 	contribute(host, feedPlugin.id("routes"), (self) => {
 		self.contribute(Http, { routes: { [`GET ${MEDIA}/:name`]: { handler: file } } });

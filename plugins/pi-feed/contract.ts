@@ -33,7 +33,7 @@ export const THEMES = ["auto", "light", "dim", "dark"] as const;
 export const MARKS = ["like", "save", "hide"] as const;
 export type Mark = (typeof MARKS)[number];
 /** Why there is nothing new, or not all of it. */
-export const TROUBLES = ["noModel", "provider", "model", "tokens", "sources"] as const;
+export const TROUBLES = ["noModel", "provider", "model", "tokens", "sources", "disk"] as const;
 export type Trouble = (typeof TROUBLES)[number];
 
 /** `media`: a file of `media.ts`, by its name; `""`: none. */
@@ -132,6 +132,8 @@ export const DeskKind = feedPlugin.thing("desk", {
 			last: int(),
 			next: int(),
 			trouble: union([oneOf(...TROUBLES), nul()]),
+			/** The sources that didn't answer the last time. */
+			failed: arr(str()),
 			/** What came since the person last looked. */
 			fresh: int(),
 			theme: oneOf(...THEMES),

@@ -25,19 +25,18 @@ export const clean = (text: string): string =>
 export const line = (text: string): string => clean(text).replace(/\s+/g, " ");
 
 /** `text` without what stands between each `open` and its `close`, in one pass: a page made to be slow isn't. */
-function without(text: string, open: RegExp, close: (found: string) => string): string {
-	const low = text.toLowerCase();
+function without(text: string, open: RegExp, close: (found: string) => RegExp): string {
 	let kept = "";
 	let from = 0;
-	for (const found of low.matchAll(open)) {
+	for (const found of text.matchAll(open)) {
 		if (found.index < from) continue;
 		kept += `${text.slice(from, found.index)} `;
+		// Looked for in the text itself: in small letters some take more room, and nothing would be where it was.
 		const mark = close(found[0]);
-		const end = low.indexOf(mark, found.index);
-		if (end < 0) return kept;
-		from = end + mark.length;
-		// What is left of the closing tag.
-		if (mark.startsWith("</")) from += /^\s*>/.exec(text.slice(from, from + 40))?.[0].length ?? 0;
+		mark.lastIndex = found.index;
+		const end = mark.exec(text);
+		if (end === null) return kept;
+		from = end.index + end[0].length;
 	}
 	return kept + text.slice(from);
 }
@@ -46,9 +45,9 @@ export const fromHtml = (html: string): string =>
 	clean(
 		decoded(
 			without(
-				without(html, /<!--/g, () => "-->"),
-				/<(script|style|svg|noscript|template)\b/g,
-				(found) => `</${found.slice(1)}`,
+				without(html, /<!--/g, () => /-->/g),
+				/<(script|style|svg|noscript|template)\b/gi,
+				(found) => new RegExp(`</${found.slice(1)}\\s{0,40}>?`, "gi"),
 			)
 				.replace(/\s+/g, " ")
 				.replace(/<br\s*\/?>/gi, "\n")

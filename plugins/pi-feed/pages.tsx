@@ -147,11 +147,33 @@ export function Detail({ id, onBack }: { readonly id: string; readonly onBack: (
 	);
 }
 
-export const Turning = () => (
-	<div className={styles.turning}>
-		<i />
-	</div>
-);
+/** While it comes; a page without its Pi waits for good, so after a while it says so. `more`: below what is read, where
+ * it may turn unseen for long. */
+export function Turning({ more = false }: { readonly more?: boolean }) {
+	const { t } = useMessages(messages);
+	const [long, setLong] = useState(false);
+	useEffect(() => {
+		const say = () => setLong(true);
+		const back = () => setLong(false);
+		const timer = navigator.onLine ? (more ? undefined : setTimeout(say, 8_000)) : setTimeout(say, 0);
+		window.addEventListener("offline", say);
+		window.addEventListener("online", back);
+		return () => {
+			clearTimeout(timer);
+			window.removeEventListener("offline", say);
+			window.removeEventListener("online", back);
+		};
+	}, [more]);
+	return long ? (
+		<output className={styles.end} data-feed-offline="">
+			{t("noPi")}
+		</output>
+	) : (
+		<div className={styles.turning}>
+			<i />
+		</div>
+	);
+}
 export const Nothing = ({
 	title,
 	text,
@@ -190,7 +212,7 @@ export function Posts({ tab, empty, only }: { readonly tab: Tab; readonly empty:
 				: shown.map((id) => (only === "why" ? <News id={id} key={id} /> : <PostRow id={id} key={id} />))}
 			{more ? (
 				<div ref={end}>
-					<Turning />
+					<Turning more />
 				</div>
 			) : null}
 		</>

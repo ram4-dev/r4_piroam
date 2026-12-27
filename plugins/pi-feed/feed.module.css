@@ -264,6 +264,12 @@
 	line-height: 16px;
 }
 
+.status small {
+	display: block;
+	font-size: inherit;
+	overflow-wrap: anywhere;
+}
+
 .status button {
 	flex: none;
 	min-block-size: 24px;
@@ -844,6 +850,7 @@ article.post[data-feed-post] {
 }
 
 .end {
+	display: block;
 	padding: 32px var(--gutter);
 	color: var(--quiet);
 	text-align: center;

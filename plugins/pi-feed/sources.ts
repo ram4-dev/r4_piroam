@@ -336,11 +336,14 @@ async function news(words: string, via: string, signal?: AbortSignal): Promise<F
 /** What some blogs add to every post of their feed. */
 const withoutFooter = (said: string) => said.replace(/\s*The post [^\n]{1,300} appeared first on [^\n]{1,120}$/, "");
 async function blog(address: string, via: string, signal?: AbortSignal): Promise<Found[]> {
-	let { text: read, url } = await getText(address, signal, FEED_MAX);
+	let { text: read, url } = await getText(address, signal, {
+		max: FEED_MAX,
+		robots: !/feed|rss|atom|\.xml/i.test(address),
+	});
 	if (!isFeed(read)) {
 		const at = feedIn(read);
 		if (at === undefined) throw new Error("feed: no feed there");
-		({ text: read, url } = await getText(new URL(at, url).href, signal, FEED_MAX));
+		({ text: read, url } = await getText(new URL(at, url).href, signal, { max: FEED_MAX }));
 	}
 	const { title, entries } = readFeed(read, MANY.blog);
 	const home = siteOf(entries[0]?.url ?? "") || siteOf(url.href);
@@ -381,8 +384,9 @@ async function blog(address: string, via: string, signal?: AbortSignal): Promise
 		});
 }
 
-/** What a line has now; fails when none of the places it names answered. */
-export async function read(from: Line, signal?: AbortSignal): Promise<Found[]> {
+const PLACES = ["Bluesky", "Hacker News", "arXiv"] as const;
+/** What a line has now; fails when none of the places it names answered. `missed` hears of those that didn't. */
+export async function read(from: Line, signal?: AbortSignal, missed?: (name: string) => void): Promise<Found[]> {
 	const via = keyOf(from);
 	const { kind, name } = from;
 	if (kind === "bluesky") return blueskyAccount(name, via, signal);
@@ -395,6 +399,7 @@ export async function read(from: Line, signal?: AbortSignal): Promise<Found[]> {
 		news(name, via, signal),
 		arxiv(name, via, signal),
 	]);
+	for (const [at, { status }] of all.entries()) if (status === "rejected") missed?.(PLACES[at]!);
 	const good = all.flatMap((each) => (each.status === "fulfilled" ? [each.value] : []));
 	if (good.length === 0) throw new Error("feed: nobody answered");
 	return good.flat();

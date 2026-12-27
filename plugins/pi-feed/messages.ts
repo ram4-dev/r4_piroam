@@ -144,6 +144,12 @@ export const messages = feedPlugin.messages({
 		model: "The model didn't answer, and some posts came as they were written.",
 		tokens: "Today's tokens ran out. It goes on tomorrow.",
 		sources: "None of your sources answered.",
+		disk: "Pi's disk is full or can't be written, so nothing is looked for. It tries again in a while.",
+		noAnswerOf: (names: readonly string[]): string =>
+			names.length <= 3
+				? `No answer from ${names.join(", ")}`
+				: `No answer from ${names.slice(0, 2).join(", ")} and ${names.length - 2} more`,
+		noPi: "Your Pi isn't answering yet. This will show when it does.",
 		// Settings.
 		settingsSaved: "Saved",
 		keep: "Save",
@@ -173,7 +179,7 @@ export const messages = feedPlugin.messages({
 			`By the clock of ${zone}. If nobody opens the feed in three days, it rests until you do.`,
 		wrongHours: (what: string) => `Not an hour: ${what}`,
 		each: "Posts each time",
-		disk: "Most disk, in MB",
+		diskMost: "Most disk, in MB",
 		diskUsed: (n: number) => `Pictures and videos take ${n} MB now. The oldest go first.`,
 		language: "Translate to",
 		modelTitle: "Model",
@@ -323,6 +329,12 @@ export const messages = feedPlugin.messages({
 		model: "El modelo no contestó, y algunos posts llegaron como fueron escritos.",
 		tokens: "Se acabaron los tokens de hoy. Sigue mañana.",
 		sources: "Ninguna de tus fuentes contestó.",
+		disk: "El disco de Pi está lleno o no deja escribir, así que no busca. Prueba de nuevo en un rato.",
+		noAnswerOf: (names: readonly string[]): string =>
+			names.length <= 3
+				? `No contestó: ${names.join(", ")}`
+				: `No contestaron: ${names.slice(0, 2).join(", ")} y ${names.length - 2} más`,
+		noPi: "Tu Pi no contesta todavía. Esto aparece cuando vuelva.",
 		settingsSaved: "Guardado",
 		keep: "Guardar",
 		saving: "Guardando…",
@@ -352,7 +364,7 @@ export const messages = feedPlugin.messages({
 			`Con la hora de ${zone}. Si nadie abre el feed en tres días, descansa hasta que vuelvas.`,
 		wrongHours: (what: string) => `No es una hora: ${what}`,
 		each: "Posts cada vez",
-		disk: "Tope de disco, en MB",
+		diskMost: "Tope de disco, en MB",
 		diskUsed: (n: number) => `Las imágenes y los videos ocupan ${n} MB. Los más viejos se van primero.`,
 		language: "Traducir a",
 		modelTitle: "Modelo",
