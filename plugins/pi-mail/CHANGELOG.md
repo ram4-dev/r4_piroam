@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.6.3]
+
+- Con Inbox encendido, Correo no aparece en la barra en ningún caso. Inbox dice qué cuenta te necesita, qué acción se rechazó o qué mail no salió, y lleva directo a volver a ingresar, a verlo o a darlo por visto. Con Inbox 0.5.2.
+
 ## [0.6.2]
 
 - **Listo** también marca el mail como leído, acá y en el servidor. **Deshacer** lo vuelve a no leído.
