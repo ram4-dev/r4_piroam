@@ -1,6 +1,6 @@
 ---
 name: issue-dispatch
-description: "Hand an issue to a worker, have its pull request verified, deal with failures and usage limits. For before you start an issue, or when one reports."
+description: "Hand an issue to a worker, have its pull request verified and its UI audited, deal with failures and usage limits. For before you start an issue, or when one reports."
 ---
 
 # Handing out issues
@@ -39,7 +39,7 @@ If its machine has a skill for this, such as `issue-worker`, name it. Then set t
 
 ## 3. The verifier
 
-When the worker reports, check that the pull request is there, a draft, and at that commit (`gh pr view PR --json headRefOid,isDraft,baseRefName`). Then `start` a **new** session, `role: "verifier"`, with `repo` and `workerMachine`. Never the worker's session, and never one that verified before.
+When the worker reports, check that the pull request is there, a draft, and at that commit (`gh pr view PR --json headRefOid,isDraft,baseRefName`). Run the script of the UI audit (4). Then `start` a **new** session, `role: "verifier"`, with `repo`, `workerMachine`, and `reviews` with the worker's session. Never the worker's session, and never one that verified before.
 
 Its brief has only the issue, the pull request and its commit, the main branch, the commands that verify and those never to run. Not the worker's report, not your opinion, not an earlier verdict. It says:
 
@@ -56,19 +56,54 @@ HEAD: <the full commit>
 
 or `VEREDICTO: FAIL`. (These words are read by other tools: keep them.) A verdict counts only for the commit it names, while that is still the pull request's.
 
-## 4. After the verdict
+## 4. The UI audit
 
-**Back to the same worker**, with `tell` and the findings as they are: a `FAIL`, a check that failed because of the change, a conflict, or a change your owner asked for. If the pull request was ready, make it a draft again and take it out of the merge queue first. Its new commit gets a new verifier. If one finding outlives three fixes, have the worker question the premise of the change; if it is still there after that, the issue failed. A check that failed for another reason is run again once; then ask your owner.
+Only for a pull request that touches web UI, once. A script says whether it does, not you: run it before each verifier, until the pull request has had its audit. It needs `git`, `gh` and Node:
 
-**Ready**: `PASS` on the newest commit and green checks, except those that only run once it is ready. Leave the verdict, commit and model in a comment, run `gh pr ready PR`, and set the issue to `review`.
+```sh
+T=$(mktemp -d) && echo "$T" &&
+git clone -q --depth 1 https://github.com/ram4-dev/rstack "$T/rstack" &&
+gh repo clone OWNER/REPO "$T/repo" -- -q --no-checkout &&
+git -C "$T/repo" fetch -q origin pull/PR/head &&
+node "$T/rstack/scripts/ui-audit.mjs" --repo "$T/repo" --base origin/MAIN --head COMMIT --modo aviso
+```
+
+`--modo` is the first word of `auditoría de UI` in the repository's `Perfil rstack` (`docs/issue-workflow.md`, as the main branch has it): `aviso`, the default, tells and holds nothing back; `frena` lets a serious finding fail the pull request; `no` is no audit. What follows a `·` goes in `--rutas "src/ui/**, *.mdx"`. Delete the folder afterwards.
+
+- **It ends with 0 and `"tocaUI": false`:** no audit, and no session for it. With `no`, your comment on the pull request says that the repository has it turned off.
+- **It ends with 0 and `"tocaUI": true`:** `start` the audit together with the verifier.
+- **Anything else is an error, not a no.** Put its cause right and run it again. If it still fails, ask your owner; the verifier may go on, but the pull request stays a draft.
+
+**Its session** is a new one, on the same commit as the verifier's. `start` the verifier first, so that with room for one it is the verifier's; if the audit is refused because the flock is full, leave the verifier's report waiting for a date (`attend`), try again then, and tell your owner if it is full still. Give it the verifier's model and fields, `role: "verifier"` too (there is no role of its own), and a name that tells them apart. Its brief says only:
+
+- to clone `https://github.com/ram4-dev/rstack` into a temporary folder and follow `agents/ui-auditor.md` there, with that folder as the root of rstack;
+- the repository, the pull request, the full commit, the base `origin/MAIN`, and the profile's `UI`, if it has one;
+- to stand in a clean checkout of that commit, of its own; to change nothing in the repository, comment nothing and open no issue;
+- to report as that file says, ending with `HEAD:` and the full commit.
+
+Not the worker's report, not your opinion, not the verifier's verdict. The verifier isn't told of the audit either.
+
+**Wait for both**, whatever the first one says: `attend` its report as waiting for the other session (for a date, while that one is still queued), and don't release the verifier. The audit gives no verdict: if a message says that its `VEREDICTO` is missing, leave it at that. As its report comes, note in your page for this work the commit audited and its `grave` findings, and later which of them the verifier confirmed.
+
+**It failed** if it ended with no report, says `SIN AUDITORÍA:`, or doesn't end with `HEAD:` and the pull request's commit. Try once more, in a new session. If that fails too, the verifier's verdict stands, and your comment on the pull request says there was no UI audit, and why.
+
+**Findings marked `grave`** go to the same verifier, only once it gave its verdict, with `tell` and `reviews`: as claims to refute, along with `aviso` or `frena`. It confirms each in the code of that commit, lowers it to `menor` or drops it, and adds no others of the audit. Confirmed, one blocks with `frena`; with `aviso` it is reported as `grave` and the verdict stays. It gives its whole report again, with the same two last lines: that verdict is the one that counts. With no `grave`, its first one does.
+
+**A new commit** is audited again only if it adds a screen or a component that wasn't there. If not, the `grave` ones confirmed before go to the new verifier in the same way, once it gave its own verdict.
+
+## 5. After the verdict
+
+**Back to the same worker**, with `tell` and the findings as they are, those of the UI audit with them, less what the verifier dropped: a `FAIL`, a check that failed because of the change, a conflict, or a change your owner asked for. If the pull request was ready, make it a draft again and take it out of the merge queue first. Its new commit gets a new verifier. If one finding outlives three fixes, have the worker question the premise of the change; if it is still there after that, the issue failed. A check that failed for another reason is run again once; then ask your owner.
+
+**Ready**: `PASS` on the newest commit, the UI audit done or a reason why there is none, and green checks, except those that only run once it is ready. Leave one comment with the verdict, commit and model; if it touches web UI or the profile says `no`, also how the audit came out, or why there was none; and the findings that don't block. Then run `gh pr ready PR`, and set the issue to `review`.
 
 **Merged**: the same commit, every required check green (one that hasn't appeared yet is not green), and your owner's word or a rule of theirs. Merge the way the repository does. With `gh pr merge`, add `--match-head-commit COMMIT`, so nothing nobody checked goes in.
 
 ## When something fails
 
-- **A session ended without doing its work:** `tell` it to go on from its branch and its pull request. Up to three times; then set the issue to `failed`, or `blocked` in your logbook, and tell your owner the last error.
+- **A session ended without doing its work** (a UI audit has its own rule, in 4)**:** `tell` it to go on from its branch and its pull request. Up to three times; then set the issue to `failed`, or `blocked` in your logbook, and tell your owner the last error.
 - **It reports something that stops it:** don't send it again as it was. Settle what is missing, or ask your owner.
-- **A usage limit:** make sure it is one and not a passing error. Start nothing with that provider until it resets, and don't change model, provider or credit unless your owner says so. Then `tell` the same session to go on; for a verifier, check first that its commit is still the newest. If you have `save_automation`, have it wake you at that hour. Waiting is no failure.
+- **A usage limit:** make sure it is one and not a passing error. Start nothing with that provider until it resets, and don't change model, provider or credit unless your owner says so. Then `tell` the same session to go on; for a verifier or a UI audit, check first that its commit is still the newest. If you have `save_automation`, have it wake you at that hour. Waiting is no failure.
 
 ## When it is over
 
