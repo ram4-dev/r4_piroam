@@ -1,8 +1,28 @@
 # Changelog
 
-## [0.16.1]
+## [0.19.1]
 
 - Tells Inbox 0.8.0 which session is each collie's, to ask it for something from there.
+
+## [0.19.0]
+
+- **Skills from the start.** Every collie, also one made before, knows how to lead a project (`captain`), split work into issues (`plan-issues`), hand them out and have them verified (`issue-dispatch`), publish (`deploy`), take work up again (`recall`) and sharpen a brief (`sharpen`). They come with the plugin: nothing to install, on any machine.
+- They are adapted from [rstack](https://github.com/ram4-dev/rstack). What you say and the collie's own instructions go before them.
+- The collie sees a line for each and reads one when it needs it. Its flock doesn't get them. A skill of the same name on its machine takes the place of ours.
+- **Skills**, in its setup, turns them off, all or one by one.
+
+## [0.17.0]
+
+- A report of the flock is kept as pending from the moment its run ends until the collie attends to it. Reading it is not that: the collie says so with `attend` (done, or it waits for its owner, for a session or for a date), or does it by telling or releasing that session once it had the report.
+- What is pending goes to the collie again after 10 minutes, then less and less often, all in one short message, four times at most; then the panel and its owner's notice have it. A new report doesn't bring the others again sooner. Never while it works, nor while a message with it waits in its queue. With nothing pending nothing is sent.
+- One that never reached the collie is not lost when its session reports again, is archived or goes to another collie: all go to it, in order, also with sending again turned off.
+- A Stop of the collie loses no report. While it is stopped its flock's reports, new ones too, are kept until somebody writes to it; then all it never had goes to it in one message, whole. What Collies tells it of merged pull requests and of the queue for a machine waits too. If its process went down, it is started again when a report is due.
+- If a report has waited for an hour, the collie's owner gets one notice in Pi's Inbox, which says what the collie is doing.
+- The **Flock** tab says which reports wait, for whom and since when, and an editor can mark them as attended. What waits for the owner shows in the Inbox plugin too.
+- A session that has work and shows no signs of it no longer goes unnoticed: the collie gets one message when its process went down, when it is at work with nothing new for an hour, or when it stopped without a report. A fallen one is started again once, one each minute where several fell together and not while the server itself just froze, and the message says what came of it; if it falls again within the hour, or gives no answer for 15 minutes, it is left so and told; if it answers after all, the collie is told that too. A command that runs, however long, is not that. Looking starts no process and asks the session nothing.
+- `list_crew` and the **Flock** tab say when anything new last came of a session at work.
+- The three times are in the collie's setup, and can be turned off, as starting fallen sessions again can.
+- Reports from before the update are not sent again.
 
 ## [0.16.0]
 

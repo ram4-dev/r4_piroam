@@ -41,20 +41,29 @@ const BOXES = `(() => Object.fromEntries(Object.entries(${JSON.stringify(PIECES)
 	return [[name, [left, top, w < 0 ? box.width - x + w : w, h]]];
 })))()`;
 
-/** Every element of the page keeps its colors; the glass itself is told by its pixels. */
-const REMEMBER = `void (window.was = new Map([...document.querySelectorAll("body *")].map((each) => { const { color, fill, backgroundColor, borderTopColor } = getComputedStyle(each); return [each, { color, fill, backgroundColor, borderTopColor }]; })))`;
-const GLASS_PIECES = `[data-base-ui-portal] :is([data-side], [role=dialog], [role=alertdialog]), [data-composer], [data-composer-field], [data-pane-tabs], [data-coding-strip], [data-coding-sidebar], [data-captain-side], [data-captain-side] [data-captain-logbook], [data-captain-logbook] > :first-child, [data-pr-dock], [data-area=main], [data-coding-splitter]`;
-const CHANGED = `(() => {
-	const said = (each) => each.localName + [...each.attributes].filter(({ name }) => name.startsWith("data-") || name === "role").slice(0, 3).map(({ name }) => "[" + name + "]").join("") + " '" + each.textContent.trim().slice(0, 24) + "'";
-	const out = new Set();
-	for (const [each, was] of window.was) {
-		if (!each.isConnected || !each.checkVisibility({ visibilityProperty: true })) continue;
-		const is = getComputedStyle(each);
-		for (const part of ["color", "fill"]) if (is[part] !== was[part]) out.add(part + " of " + said(each) + ": " + was[part] + " -> " + is[part]);
-		if (is.backgroundColor !== was.backgroundColor && !each.matches(${JSON.stringify(GLASS_PIECES)})) out.add("ground of " + said(each) + ": " + was.backgroundColor + " -> " + is.backgroundColor);
-	}
-	return [...out].slice(0, 12);
+/**
+ * Every element of the page keeps its colors; the glass itself is told by its pixels. Turning a plugin on or off, Pi
+ * draws the page anew, so an element is known by where it is: its place in each parent, from the body down, and its kind.
+ */
+const PLACED = `(() => {
+	const GLASS = ${JSON.stringify(
+		"[data-base-ui-portal] :is([data-side], [role=dialog], [role=alertdialog]), [data-composer], [data-composer-field], [data-main-foot] > *, [data-pane-tabs], [data-coding-strip], [data-coding-sidebar], [data-captain-side], [data-captain-side] [data-captain-logbook], [data-captain-logbook] > :first-child, [data-pr-dock], [data-area=main], [data-coding-splitter]",
+	)};
+	const out = {};
+	const walk = (each, path) => {
+		if (each.matches("script, style, link, [data-glass-filters]")) return;
+		const { color, fill, backgroundColor } = getComputedStyle(each);
+		if (each.checkVisibility({ visibilityProperty: true })) out[path] = { color, fill, ground: each.matches(GLASS) ? "" : backgroundColor, said: each.localName + [...each.attributes].filter(({ name }) => name.startsWith("data-") || name === "role").slice(0, 3).map(({ name }) => "[" + name + "]").join("") + " '" + each.textContent.trim().slice(0, 24) + "'" };
+		[...each.children].forEach((child, n) => walk(child, path + "/" + n + child.localName));
+	};
+	walk(document.body, "body");
+	return out;
 })()`;
+type Placed = Readonly<
+	Record<string, { readonly color: string; readonly fill: string; readonly ground: string; readonly said: string }>
+>;
+/** Fewer than this in common, and the page wasn't compared at all. */
+const COMPARED = 150;
 
 for (const [name, beside, palettes] of [
 	["RAM4's look", [LOOK], ["ram4", "brasa"]],
@@ -82,7 +91,7 @@ for (const [name, beside, palettes] of [
 			return Object.fromEntries(boxes.map(([piece, box]) => [piece, mostly(shot, box, shot.width / WIDE.width)]));
 		};
 		/** The screen as it is, without glass and with it, on each palette and theme. */
-		const compares = async (screen: string, open = async () => {}, close = async () => {}) => {
+		const compares = async (screen: string, open?: () => Promise<void>, close = async () => {}) => {
 			const variants = palettes.flatMap((palette) =>
 				(["dark", "light"] as const).map((scheme) => ({ palette, scheme })),
 			);
@@ -96,22 +105,36 @@ for (const [name, beside, palettes] of [
 				const label = `${screen}, ${variant.palette} ${variant.scheme}`;
 				await worn(false);
 				await wear(variant);
-				await open();
+				if (open !== undefined) await open();
 				await rest(700);
-				await browser.evaluate(REMEMBER);
+				const was = await browser.evaluate<Placed>(PLACED);
 				const before = await seen(`look-${label}-off`);
+				await close();
 				await worn(true);
 				await wear(variant);
-				faults.push(...(await browser.evaluate<string[]>(CHANGED)).map((each) => `${label}: ${each}`));
+				if (open !== undefined) await open();
+				await rest(700);
+				const is = await browser.evaluate<Placed>(PLACED);
+				const common = Object.keys(was).filter((path) => is[path] !== undefined);
+				assert.ok(
+					common.length >= COMPARED,
+					`${label}: only ${common.length} elements of ${Object.keys(was).length} compared`,
+				);
+				for (const path of common)
+					for (const part of ["color", "fill", "ground"] as const)
+						if (was[path]?.[part] !== is[path]?.[part])
+							faults.push(
+								`${label}: ${part} of ${was[path]?.said}: ${was[path]?.[part]} -> ${is[path]?.[part]}`,
+							);
 				const after = await seen(`look-${label}-on`);
 				await close();
-				for (const [piece, was] of Object.entries(before)) {
-					const is = after[piece];
+				for (const [piece, off] of Object.entries(before)) {
+					const on = after[piece];
 					// A menu lies over the rail's rows.
-					if (is === undefined || (screen === "menu" && piece !== "a menu")) continue;
-					const { tone, light } = apart(was, is);
+					if (on === undefined || (screen === "menu" && piece !== "a menu")) continue;
+					const { tone, light } = apart(off, on);
 					if (tone > TONE || Math.abs(light) > LIGHT)
-						faults.push(`${label}: ${piece} ${was} -> ${is}, tone ${tone.toFixed(1)}, light ${light.toFixed(1)}`);
+						faults.push(`${label}: ${piece} ${off} -> ${on}, tone ${tone.toFixed(1)}, light ${light.toFixed(1)}`);
 				}
 				assert.ok(Object.keys(before).length > 3, `${label}: ${Object.keys(before)}`);
 			}

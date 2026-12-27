@@ -1,8 +1,11 @@
 // Whose limits a person sees, how each is asked, and what the sessions they may read consumed.
+import { createHash } from "node:crypto";
 import {
 	type Admission,
 	type AdmitSelf,
 	allow,
+	BACKGROUND_CONTEXT,
+	type Context,
 	type Ctx,
 	callerKeyOf,
 	constant,
@@ -12,14 +15,16 @@ import {
 	type Host,
 	invalid,
 	type PiRoamPrincipal,
+	reportError,
 	type SessionId,
-	type ThingId,
+	type Static,
 	ThingsList,
 	type Watchable,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { type MachineId, Machines } from "@earendil-works/pi-roam/v1/environments";
+import { Machines } from "@earendil-works/pi-roam/v1/environments";
+import { MyPreferences, type PreferenceKey, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
 import { ModelProvider, type ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import {
 	callerOfPrincipal,
@@ -33,14 +38,17 @@ import { MachineConnections, type MachineKeep, reachMachine } from "@earendil-wo
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import { RadiusAccess, type RadiusAccessValue } from "@earendil-works/pi-roam/v1/server/radius";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
-import { askMachine, machineTells, type Runs } from "./ask-machine.ts";
-import { askChatgpt, askClaude, askRadius, tokenOf } from "./ask-provider.ts";
-import { KINDS, Limits, type LimitWindow, type ProviderLimits, Shown, typeOf } from "./contract.ts";
+import { type Account, accountOf, formerKey, type Person } from "./account.ts";
+import { askMachine, type Runs, whoOnMachine } from "./ask-machine.ts";
+import { askChatgpt, askClaude, askRadius, tokenOf, whoOnChatgpt, whoOnClaude, whoOnRadius } from "./ask-provider.ts";
+import { type Answer, Asker } from "./asker.ts";
+import { KINDS, Limits, Shown, typeOf } from "./contract.ts";
+import { entriesOf, type Source, sourcesOf } from "./entries.ts";
 import { Ledger } from "./own.ts";
 import { limitsPlugin } from "./plugin.ts";
-import { type Ask, Poller } from "./poller.ts";
 import { NoLimits } from "./read.ts";
 import { reportOf } from "./report.ts";
+import { Secret, serveSecret } from "./secret.ts";
 import { Store, serveStore } from "./store.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
@@ -50,19 +58,12 @@ type Server = {
 	readonly radius: RadiusAccessValue | undefined;
 	readonly provider: ReturnType<typeof thingAs<typeof ModelProvider>>;
 };
-type Provider = { readonly thing: ThingId; readonly kind: string; readonly name: string };
-/** A machine as far as a line says it; `ready`: it can be asked now. */
-type Machine = { readonly machine: MachineId; readonly name: string; readonly ready: boolean };
-
-/** A percentage moves slowly, and the addresses that are not documented refuse who asks often. */
-const PROVIDER_MS = 10 * 60_000;
-/** A CLI starts for this one. */
-const MACHINE_MS = 20 * 60_000;
 
 export default defineFacet((host, facet) => {
 	serveStore(host);
+	serveSecret(host);
 	facet.contribute(Preferences, [Shown]);
-	const poller = new Poller((line) => console.info(`${new Date().toISOString()} limits: ${line}`));
+	const say = (line: string) => console.info(`${new Date().toISOString()} limits: ${line}`);
 	let server: (() => Server) | undefined;
 	const now = () => {
 		if (server === undefined) throw invalid("args", "limits: still starting");
@@ -76,7 +77,9 @@ export default defineFacet((host, facet) => {
 		server = () => ({ host: runtime.value.host, keep: connections.value, radius: radius.value, provider });
 		self.open(
 			async () => undefined,
-			() => poller.close(),
+			() => {
+				asker.close();
+			},
 		);
 		self.onLive((ctx) =>
 			runtime.value.host.root(async (root) => {
@@ -88,43 +91,115 @@ export default defineFacet((host, facet) => {
 		});
 	});
 
-	/** Asks a provider for its limits as Pi's server, once Pi says how it signed in. */
-	const askProvider =
-		(workspace: WorkspaceId, { thing, kind }: Provider): Ask["read"] =>
-		async (context) => {
-			const { host, provider, radius } = now();
-			if (kind === KINDS.radius) return askRadius(radius, context);
-			const token = await host.root(async (root: Root) => {
-				const held = await provider({ workspace, thing: thing as ProviderId }, root).catch(() => {
-					throw new NoLimits("network");
-				});
+	let secret: Promise<string> | undefined;
+	/** The keys accounts had before this Pi's own secret, and the ones they have. */
+	const former = new Map<string, string>();
+	const accountFor = async (person: Person | undefined): Promise<Account | undefined> => {
+		if (person === undefined) return undefined;
+		secret ??= now().host.root(async (root: Root) => (await root.get(Secret, {})).read({}, root), BACKGROUND_CONTEXT);
+		const account = accountOf(
+			person,
+			await secret.catch((error) => {
+				secret = undefined;
+				throw error;
+			}),
+		);
+		former.set(formerKey(person), account.key);
+		return account;
+	};
+	/** What `principal` hid by an account's former key is hidden by the one it has: the page is told neither. */
+	const keepHidden = (principal: PiRoamPrincipal, context: Context) =>
+		now().host.root(
+			async (ctx: Root) => {
+				const mine = await ctx.get(MyPreferences, { key: Shown.name as Static<typeof PreferenceKey> });
 				try {
-					const { method, status } = held.info.value;
-					if (method !== "oauth") throw new NoLimits("apiKey");
-					if (kind === KINDS.openai) throw new NoLimits("chatgpt");
-					if (status !== "signedIn") throw new NoLimits("signIn");
-					const use = withTicks(held, "use");
-					if (use === undefined) throw new NoLimits("signIn");
-					return await tokenOf(() => use.authorize({}, root));
+					const shown = readPreferenceValue(Shown, mine.current.value);
+					if (!shown.hidden.some((id) => former.has(id))) return;
+					const hidden = [...new Set(shown.hidden.map((id) => former.get(id) ?? id))];
+					await mine.set({ version: Shown.version, value: { ...shown, hidden } }, ctx);
 				} finally {
-					held.release();
+					mine.release();
 				}
-			}, context);
-			return kind === KINDS.anthropic ? askClaude(token, context) : askChatgpt(token, context);
-		};
-	const askThere =
-		(workspace: WorkspaceId, kind: string, { machine }: Machine): Ask["read"] =>
-		async (context) => {
-			const { host, keep } = now();
-			const reached = await host
-				.root(
-					async (root: Root) => reachMachine(await root.get(Things, {}), keep, workspace, machine, root),
-					context,
-				)
-				.catch(() => undefined);
-			if (reached === undefined || reached.platform !== "posix") throw new NoLimits("offline");
-			return askMachine(kind, reached.env as unknown as Runs, context);
-		};
+			},
+			context,
+			{ principal },
+		);
+
+	/** The token of one of Pi's own providers, as Pi's server, once Pi says how it signed in. */
+	const authorized = ({ workspace, provider: { provider: thing, kind } }: Source, context: Context) => {
+		const { host, provider } = now();
+		return host.root(async (root: Root) => {
+			const held = await provider({ workspace, thing }, root).catch(() => {
+				throw new NoLimits("network");
+			});
+			try {
+				const { method } = held.info.value;
+				if (method !== "oauth") throw new NoLimits("apiKey");
+				if (kind === KINDS.openai) throw new NoLimits("chatgpt");
+				// Not by its status: one refresh that failed marks it until another goes well, and this may be the one.
+				const use = withTicks(held, "use");
+				if (use === undefined) throw new NoLimits("signIn");
+				return await tokenOf(() => use.authorize({}, root));
+			} finally {
+				held.release();
+			}
+		}, context);
+	};
+	/** Whose the last token of each was: only a new one is asked about. */
+	const tokens = new Map<string, { readonly digest: string; readonly account: Account }>();
+	const whoseIs = async ({ id, provider: { kind } }: Source, token: string, context: Context) => {
+		if (kind !== KINDS.anthropic) return accountFor(whoOnChatgpt(token));
+		const digest = createHash("sha256").update(token).digest("hex");
+		const before = tokens.get(id);
+		if (before?.digest === digest) return before.account;
+		const account = await accountFor(await whoOnClaude(token, context));
+		if (account !== undefined) tokens.set(id, { digest, account });
+		return account;
+	};
+	const machineOf = async ({ workspace, machine }: Source, context: Context): Promise<Runs> => {
+		const { host, keep } = now();
+		const there = await host
+			.root(
+				async (root: Root) => reachMachine(await root.get(Things, {}), keep, workspace, machine!.machine, root),
+				context,
+			)
+			.catch(() => undefined);
+		if (there === undefined || there.platform !== "posix") throw new NoLimits("offline");
+		return there.env as unknown as Runs;
+	};
+	const askWho = async (source: Source, context: Context): Promise<Account> => {
+		const { kind } = source.provider;
+		let account: Account | undefined;
+		if (source.machine !== null)
+			account = await accountFor(await whoOnMachine(kind, await machineOf(source, context), context));
+		else if (kind === KINDS.radius) account = await accountFor(whoOnRadius(now().radius));
+		else account = await whoseIs(source, await authorized(source, context), context);
+		if (account === undefined) throw new NoLimits("noAccount");
+		return account;
+	};
+	const askLimits = async (source: Source, context: Context): Promise<Answer> => {
+		const { kind } = source.provider;
+		const documented = DOCUMENTED.has(kind);
+		if (source.machine !== null) {
+			const { person, windows } = await askMachine(kind, await machineOf(source, context), context);
+			return { account: await accountFor(person), windows, documented };
+		}
+		if (kind === KINDS.radius) {
+			const { radius } = now();
+			return {
+				account: await accountFor(whoOnRadius(radius)),
+				windows: await askRadius(radius, context),
+				documented,
+			};
+		}
+		const token = await authorized(source, context);
+		// Whose it is can fail to be told where its limits are.
+		const account = await whoseIs(source, token, context).catch(() => undefined);
+		const windows = await (kind === KINDS.anthropic ? askClaude(token, context) : askChatgpt(token, context));
+		return { account, windows, documented };
+	};
+
+	const asker = new Asker({ who: askWho, limits: askLimits }, say);
 
 	host.serve(
 		Limits,
@@ -132,47 +207,61 @@ export default defineFacet((host, facet) => {
 			const list = self.get(ThingsList, { workspace, kind: ModelProvider.name, from: "" });
 			const machines = self.get(Machines, { workspace });
 			const changed = self.writable(0);
-			const lines = self.derive([list.list, machines.machines], ([things, there]) =>
-				linesOf(
-					things.rows.flatMap(({ thing, kind, name, hidden }) => (hidden ? [] : [{ thing, kind, name }])),
+			const providers = self.derive([list.list], ([things]) =>
+				things.rows.flatMap(({ thing, kind, name, hidden }) =>
+					hidden ? [] : [{ provider: thing as ProviderId, kind, type: typeOf(kind), name }],
+				),
+			);
+			const sources = self.derive([providers, machines.machines], ([all, there]) =>
+				sourcesOf(
+					workspace,
+					all,
 					there.rows.flatMap(({ machine, name, access, status }) =>
 						access === "use" ? [{ machine, name, ready: status === "ready" }] : [],
 					),
 				),
 			);
-			const asksOf = (all: readonly Line[]): Ask[] =>
-				all.flatMap(({ row: { id }, provider, machine }) => {
-					if (machine !== null && !machine.ready) return [];
-					if (machine !== null)
-						return [{ key: id, everyMs: MACHINE_MS, read: askThere(workspace, provider.kind, machine) }];
-					return ASKED.has(provider.kind)
-						? [{ key: id, everyMs: PROVIDER_MS, read: askProvider(workspace, provider) }]
-						: [];
-				});
+			const entries = self.derive([sources, changed], ([all]) => entriesOf(all, asker.knows));
 			// Followed only while a page shows the bar: that is when limits are asked for.
 			self.onLive(async (ctx) => {
 				const holder = {};
-				const stop = poller.listen(() => changed.set(changed.value + 1));
+				let kept = 0;
+				const keep = () => {
+					if (former.size === kept) return;
+					kept = former.size;
+					keepHidden(principal, ctx).catch((error) => {
+						if (ctx.abortSignal?.aborted !== true) reportError("limits: what was hidden before", error, ctx);
+					});
+				};
+				const stop = asker.listen(() => {
+					changed.set(changed.value + 1);
+					keep();
+				});
+				keep();
 				ctx.abortSignal?.addEventListener(
 					"abort",
 					() => {
 						stop();
-						poller.want(holder, []);
+						asker.leave(holder);
 					},
 					{ once: true },
 				);
-				const watch = await lines.watch(ctx);
-				poller.want(holder, asksOf(watch.value));
+				const watch = await sources.watch(ctx);
+				if (ctx.abortSignal?.aborted) return;
+				asker.look(holder, watch.value);
 				watch.start(async (call) => {
-					if (call.kind === "value") poller.want(holder, asksOf(call.value));
+					if (call.kind === "value") asker.look(holder, call.value);
 				});
 			});
 			return {
-				providers: self.derive([lines, changed], ([all]) =>
-					all.map(({ row }) => ({ ...row, ...known(poller, row) })),
-				),
+				providers,
+				accounts: self.derive([entries], ([{ accounts }]) => accounts),
+				apart: self.derive([entries], ([{ apart }]) => apart),
 				refresh: async () => {
-					poller.refresh(lines.value.map(({ row }) => row.id));
+					asker.refresh(
+						sources.value,
+						entries.value.accounts.map(({ id }) => id),
+					);
 					return null;
 				},
 				report: async ({ starts }, ctx) => {
@@ -213,45 +302,8 @@ export default defineFacet((host, facet) => {
 	);
 });
 
-/** Those asked by the server; a harness is asked on its machines. */
-const ASKED: ReadonlySet<string> = new Set([KINDS.anthropic, KINDS.openai, KINDS.openaiCodex, KINDS.radius]);
 /** What their providers document for this use. */
 const DOCUMENTED: ReadonlySet<string> = new Set([KINDS.radius, KINDS.codex, KINDS.claudeCode]);
-
-type Line = { row: ProviderLimits; provider: Provider; machine: Machine | null };
-
-/** A line for each provider, and for each machine of one whose limits its machines tell. */
-function linesOf(providers: readonly Provider[], machines: readonly Machine[]): Line[] {
-	return providers.flatMap((provider): Line[] => {
-		const { thing, kind, name } = provider;
-		const line = (id: string, machine: Machine | null): Line => ({
-			row: {
-				...{ id, provider: thing as ProviderId, kind: kind as ProviderLimits["kind"], type: typeOf(kind), name },
-				...{ machine: machine?.name ?? "", documented: DOCUMENTED.has(kind) },
-				...{ state: "silent", why: machine?.ready ? "none" : (WHY_NOT[kind] ?? "unknown"), at: 0, windows: [] },
-			},
-			provider,
-			machine,
-		});
-		if (machineTells(kind) && machines.length > 0)
-			return machines.map((machine) => line(`${thing}@${machine.machine}`, machine));
-		return [line(thing, null)];
-	});
-}
-const WHY_NOT: Readonly<Record<string, ProviderLimits["why"]>> = {
-	[KINDS.compatible]: "ownAddress",
-	[KINDS.claudeCode]: "offline",
-	[KINDS.codex]: "offline",
-	[KINDS.antigravity]: "noReport",
-	[KINDS.openCode]: "noReport",
-};
-
-/** What is known of a line's limits, over what it says before it was asked. */
-function known(poller: Poller, { id, kind, why }: ProviderLimits): Partial<ProviderLimits> {
-	const answer = poller.known(id);
-	if (answer !== undefined) return { ...answer, windows: answer.windows as LimitWindow[] };
-	return ASKED.has(kind) || (id.includes("@") && why !== "offline") ? { state: "waiting", why: "none" } : {};
-}
 
 /** How many sessions are checked at once. */
 const BATCH = 16;

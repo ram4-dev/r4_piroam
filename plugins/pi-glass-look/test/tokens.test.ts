@@ -16,17 +16,17 @@ const { COLORS } = (await import(new URL("../../pi-ram4-look/palettes.ts", impor
 	COLORS: Readonly<Record<string, Palette>>;
 };
 
-/** A number of the sheet, on the light (0) or the dark (1) theme. `THROUGH=1 npm test` tries another one. */
+/** A number of the sheet, on the light (0) or the dark (1) theme. */
 function number(name: string, theme: 0 | 1): number {
-	const asked = process.env[name.toUpperCase()];
-	if (asked !== undefined) return Number(asked);
-	const all = [...TOKENS.matchAll(new RegExp(`--glass-${name}:\\s*([\\d.]+)(%?);`, "g"))];
+	const all = [...TOKENS.matchAll(new RegExp(`--glass-${name}:\\s*([\\d.]+);`, "g"))];
 	const found = all.at(theme === 0 ? 0 : -1);
 	assert.ok(found, name);
-	return Number(found[1]) / (found[2] === "%" ? 100 : 1);
+	return Number(found[1]);
 }
 
 const rgb = (hex: string): Rgb => [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)) as unknown as Rgb;
+/** Every place of the person's slider, a step of 5 at a time. */
+const ALONG = Array.from({ length: 21 }, (_, n) => n / 20);
 const PURE = [0, 255].flatMap((r) => [0, 255].flatMap((g) => [0, 255].map((b): Rgb => [r, g, b])));
 
 for (const [name, palette] of Object.entries(COLORS))
@@ -39,19 +39,23 @@ for (const [name, palette] of Object.entries(COLORS))
 			const found = contrast(color(text), ground);
 			assert.ok(found >= 4.5, `${text} on ${where} (${ground.map(Math.round)}): ${found.toFixed(2)}`);
 		};
-		/** A piece's own color over what is behind it. */
-		const face = (own: Rgb, lets: string, behind: Rgb) =>
-			over(own, 1 - number(lets, theme) * number("through", theme), behind);
+		/** A piece's own color over what is behind it, at a transparency. */
+		const face = (own: Rgb, lets: string, through: number, behind: Rgb) =>
+			over(own, 1 - Math.min(number(lets, theme) * through, number("cap", theme)), behind);
+		const rail = (own: Rgb, through: number, behind: Rgb) =>
+			over(own, 1 - number("rail-lets", theme) * through, behind);
 
 		// The frost gives an even color, never a purer one than what is behind: the pure ones are the worst there is. The
 		// gain (`--glass-gain`) is cut at them too, before the piece's own color goes on.
-		it(`the words on glass read over any color, ${name} ${scheme}`, () => {
-			for (const behind of PURE)
-				for (const text of ["text", "quiet"] as const) {
-					reads(text, face(color("panel"), "piece-lets", behind), `a menu or the band over ${behind}`);
-					reads(text, face(color("canvas"), "piece-lets", behind), `a window over ${behind}`);
-					reads(text, face(color("panel"), "field-lets", behind), `the field over ${behind}`);
-				}
+		it(`the words on glass read over any color, all along the slider, ${name} ${scheme}`, () => {
+			for (const through of ALONG)
+				for (const behind of PURE)
+					for (const text of ["text", "quiet"] as const) {
+						const where = `at ${through} over ${behind}`;
+						reads(text, face(color("panel"), "piece-lets", through, behind), `a menu or the band ${where}`);
+						reads(text, face(color("canvas"), "piece-lets", through, behind), `a window ${where}`);
+						reads(text, face(color("panel"), "field-lets", through, behind), `the field ${where}`);
+					}
 		});
 
 		it(`every text reads where the page has most light, ${name} ${scheme}`, () => {
@@ -59,7 +63,8 @@ for (const [name, palette] of Object.entries(COLORS))
 			for (const ground of [color("canvas"), lit])
 				for (const text of ["text", "quiet", "action"] as const) {
 					reads(text, ground, "the page");
-					reads(text, face(color("panel"), "rail-lets", ground), "the rail");
+					for (const through of ALONG)
+						reads(text, rail(color("panel"), through, ground), `the rail at ${through}`);
 				}
 		});
 	}

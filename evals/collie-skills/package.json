@@ -1,0 +1,11 @@
+{
+	"name": "collie-skills-evals",
+	"private": true,
+	"type": "module",
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"scripts": {
+		"correr": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register correr.ts"
+	}
+}
