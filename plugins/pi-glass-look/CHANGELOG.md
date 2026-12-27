@@ -4,7 +4,7 @@
 
 - The glass is almost firm: every piece lets through less than a third of what it did.
 - What stands over or under the field (a notice, a plugin's line) has a ground of its own: the chat could be read through it. Over the field the chat fades out again, as without glass, and no line is half read under the tabs.
-- Automatic notices the slowest scrolling too: frames of more than a tenth of a second didn't count.
+- Automatic notices slow scrolling in short gestures and in very long frames too, which it missed.
 
 ## [0.1.4]
 
