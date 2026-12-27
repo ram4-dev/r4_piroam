@@ -93,7 +93,7 @@ it("starts each session's row with its sheep, and marks nothing twice", { skip: 
 		}
 		// Why it failed is said too.
 		assert.match((await seen()).find(({ sheep }) => sheep === "negra")!.says, /: ./);
-		// The names start where the collie's does; the row is hardly taller than the drawing; it is all there.
+		// The names start where the collie's does; the row is as tall as any other; it is all there.
 		const boxes = await browser.evaluate<{ name: number; tall: number; wide: number; url: string }[]>(
 			`${ROWS}.map((row) => { const s = row.querySelector("[data-flock-sheep]"); return {
 				name: row.querySelector("[data-coding-row-name]").getBoundingClientRect().left,
@@ -104,7 +104,7 @@ it("starts each session's row with its sheep, and marks nothing twice", { skip: 
 		);
 		assert.equal(new Set(boxes.map(({ url }) => url)).size, FLOCK.length);
 		for (const { name, tall, wide } of boxes)
-			assert.ok(Math.abs(name - own) < 1 && tall === 38 && wide === 36, `${name} ${own} ${tall} ${wide}`);
+			assert.ok(Math.abs(name - own) < 1 && tall === 32 && wide === 28, `${name} ${own} ${tall} ${wide}`);
 		// Red only on what waits for whoever looks.
 		const edges = await browser.evaluate<[string, string][]>(
 			`${ROWS}.map((row) => [row.dataset.captainSheep, getComputedStyle(row, "::before").content])`,

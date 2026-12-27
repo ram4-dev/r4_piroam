@@ -4,6 +4,7 @@
 import { Button, IconButton, Notice, Search, SegmentedControl } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
+	AppsIcon,
 	ArchiveIcon,
 	AutoAwesomeIcon,
 	CheckIcon,
@@ -215,7 +216,7 @@ export function List({
 					onClick={() => setGoing(!going)}
 					title={t("places")}
 				>
-					<SettingsIcon />
+					<AppsIcon />
 				</IconButton>
 				<IconButton
 					aria-expanded={choosing}

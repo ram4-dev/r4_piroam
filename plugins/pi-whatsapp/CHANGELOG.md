@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.1]
+
+- Un solo peso para lo que se destaca, el mismo que en el resto de Pi.
+
 ## [0.4.0]
 
 - Desde Inbox 0.8.0 podés hablar con un agente sobre un chat: lee ese chat y sus archivos, y te deja la respuesta escrita en la caja para que la mandes vos.

@@ -86,15 +86,15 @@
 	list-style: none;
 }
 
-/* A collie's face is what tells it apart: larger than an icon, its row as tall as it needs. Its flock's names still start
- * under its own. */
+/* A collie's face is what tells it apart: a little larger than an icon, on a row like the others. Its flock's names still
+ * start under its own. */
 [data-captains] {
-	--face: 3.5rem;
+	--face: 2rem;
 }
 
 [data-captains] [data-captain] > div:has(> :first-child [data-captain-icon]) {
 	grid-template-columns: var(--face) minmax(0, 1fr) fit-content(40%);
-	min-block-size: calc(var(--face) + 0.5rem);
+	min-block-size: calc(var(--face) + 0.375rem);
 }
 
 [data-captains] [data-captain] > div > :first-child:has([data-captain-icon]),
@@ -125,18 +125,18 @@
 }
 
 [data-captains] [data-captain] svg[data-captain-icon] {
-	inline-size: 2.375rem;
-	block-size: 2.375rem;
+	inline-size: 1.25rem;
+	block-size: 1.25rem;
 }
 
 [data-captains] .crew {
 	--rail-step: calc(var(--face) + var(--semantic-dimension-space-control-gap-large));
 }
 
-/* A crew session's sheep stands under its collie's face, at that column's end: the names start where they did. A little
- * smaller than in the panel, the least at which a helmet, glasses and a bell are told apart, on a row hardly taller. */
+/* A crew session's sheep stands under its collie's face, in that same column: the names start where they did. As large as
+ * a row lets it: its helmet, glasses or bell are told apart in the panel and the Lobby. */
 [data-captains] .crew {
-	--sheep: 36px;
+	--sheep: 28px;
 }
 
 [data-captains] [data-captain-crew] {
@@ -531,11 +531,12 @@ button.groupHead {
 	block-size: 20px;
 }
 
-/* A session of the flock: straight corners as its drawing's, and an edge that is red while it waits for the reader. */
+/* A session of the flock, with an edge that is red while it waits for the reader. */
 .crewRow {
 	padding-inline-start: 6px;
 	border-inline-start: 2px solid transparent;
-	border-radius: 0;
+	border-start-start-radius: 0;
+	border-end-start-radius: 0;
 }
 
 .crewState {
@@ -904,15 +905,6 @@ button.groupHead {
 	padding-block: 4px 8px;
 }
 
-/* The memory's own pieces have straight corners, whatever the theme's. */
-.pageRow,
-.pageMark,
-.memory .callout,
-[data-captain-page] .callout,
-.diff {
-	border-radius: 0;
-}
-
 .pageRow {
 	align-items: center;
 	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
@@ -972,7 +964,9 @@ button.groupHead {
 .diff {
 	inline-size: 100%;
 	box-sizing: border-box;
+	overflow: hidden;
 	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
 	font: var(--semantic-typography-ui-tertiary);
 	font-family: var(--semantic-font-family-code);
 	overflow-wrap: anywhere;
@@ -995,7 +989,7 @@ button.groupHead {
 }
 
 .diff > [data-skips] {
-	border-block-start: var(--semantic-dimension-border-width-small) dashed var(--semantic-color-border-primary);
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
 
 .text {

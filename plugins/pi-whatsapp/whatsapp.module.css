@@ -74,7 +74,7 @@
 	min-inline-size: 1.125rem;
 	border-radius: var(--semantic-dimension-radius-small);
 	font-size: 0.75rem;
-	font-weight: 700;
+	font-weight: 600;
 	line-height: 1;
 }
 
@@ -211,7 +211,7 @@
 	padding-inline: var(--semantic-dimension-space-padding-small);
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
-	font-weight: 700;
+	font-weight: 600;
 }
 
 .muted,
@@ -309,7 +309,7 @@
 }
 
 .row[data-unread] .name {
-	font-weight: 700;
+	font-weight: 600;
 }
 
 .when {
@@ -442,7 +442,7 @@
 .sender {
 	color: var(--semantic-color-text-message-sender-1);
 	font: var(--semantic-typography-ui-secondary);
-	font-weight: 700;
+	font-weight: 600;
 }
 
 .sender[data-hue="2"] {
@@ -521,13 +521,13 @@
 }
 
 .mark[data-status="4"] {
-	font-weight: 700;
+	font-weight: 600;
 	opacity: 1;
 }
 
 .mark[data-status="0"] {
 	color: var(--semantic-color-text-negative);
-	font-weight: 700;
+	font-weight: 600;
 	opacity: 1;
 }
 
@@ -689,7 +689,7 @@
 .code {
 	font-family: ui-monospace, monospace;
 	font-size: 2rem;
-	font-weight: 700;
+	font-weight: 600;
 	letter-spacing: 0.1em;
 	user-select: all;
 }

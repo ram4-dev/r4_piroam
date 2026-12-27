@@ -69,7 +69,7 @@ export const DRAWN = `(() => {
 			raised: contrast(groundOf(row), groundOf(row.closest("ul"))),
 			name: Math.round(contrast(over(getComputedStyle(texts[0]).color, groundOf(row.closest("ul"))), groundOf(row.closest("ul"))) * 10) / 10,
 			weight: getComputedStyle(texts[0]).fontWeight,
-			dot: dot !== null && dot.checkVisibility() && dot.getBoundingClientRect().width > 4,
+			dot: dot !== null && dot.checkVisibility() && dot.getBoundingClientRect().width > 4 ? getComputedStyle(dot).backgroundColor : "",
 			waits: "waits" in row.dataset,
 			faint: texts.flatMap((each) => (has(each) < 4.5 ? [each.textContent + " " + has(each).toFixed(2)] : [])),
 		};
@@ -82,7 +82,8 @@ export type Drawn = {
 	raised: number;
 	name: number;
 	weight: string;
-	dot: boolean;
+	/** Its color; empty where there is none. */
+	dot: string;
 	waits: boolean;
 	faint: string[];
 };

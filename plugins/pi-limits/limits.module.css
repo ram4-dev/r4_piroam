@@ -1,4 +1,4 @@
-/* The limits' bar and panel. Every color is the theme's, and every corner is square. */
+/* The limits' bar and panel. Every color and every corner is the theme's. */
 
 .bar {
 	display: flex;
@@ -9,7 +9,7 @@
 	block-size: var(--semantic-dimension-size-medium);
 	padding: 0 var(--semantic-dimension-space-padding-x-small);
 	border: var(--semantic-dimension-border-width-default) solid transparent;
-	border-radius: 0;
+	border-radius: var(--semantic-dimension-radius-small);
 	background: transparent;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
@@ -98,21 +98,12 @@
 }
 
 .panel {
-	--semantic-dimension-radius-default: 0;
-	--semantic-dimension-radius-small: 0;
-	--semantic-dimension-radius-medium: 0;
-	--semantic-dimension-radius-full: 0;
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-large);
 	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-secondary);
 	font-variant-numeric: tabular-nums;
-}
-/* The dialog around it, which Pi draws, and its close button. */
-[data-sheet-frame]:has(.panel),
-[data-sheet-frame]:has(.panel) [data-sheet-close] {
-	border-radius: 0;
 }
 .panel :is(p, h3, h4, ul, ol, dl, dd, figure) {
 	margin: 0;
@@ -193,10 +184,13 @@
 	font: var(--semantic-typography-ui-tertiary);
 }
 .meter {
+	overflow: hidden;
 	block-size: 6px;
+	border-radius: 99px;
 	background: var(--semantic-color-background-fill-secondary);
 }
 .fill {
+	border-radius: inherit;
 	block-size: 100%;
 	background: var(--semantic-color-text-secondary);
 }

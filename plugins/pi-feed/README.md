@@ -58,4 +58,4 @@ Busca a las 8, 13 y 19, 15 posts cada vez. Todo eso se cambia en **Ajustes**.
 
 ## Desarrollo
 
-`npm run check`, `npm test` y `CHROMIUM_BIN=… npm run test:browser`. La letra es [Libre Franklin](assets/LICENSE-LibreFranklin) (OFL).
+`npm run check`, `npm test` y `CHROMIUM_BIN=… npm run test:browser`.

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.1]
+
+- Su ícono en la barra es del mismo tamaño que los demás.
+
 ## [0.3.0]
 
 - Se puede jugar con gente de otros Pis, con un árbitro en internet. Apagado de fábrica, y cada persona lo enciende para sí.

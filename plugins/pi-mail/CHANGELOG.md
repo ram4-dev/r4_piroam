@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.7.1]
+
+- Las filas sin leer ya no tienen fondo propio: lo dicen su punto y la letra más marcada, igual que en Inbox.
+
 ## [0.7.0]
 
 - Desde Inbox 0.8.0 podés hablar con un agente sobre un mail: lee esa conversación y sus archivos, nada más de tu cuenta, y te deja la respuesta acá como borrador.

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1]
+
+- La lista se lee sola: las filas ya no tienen fondo propio. Lo que falta leer lo dicen su punto y la letra más marcada; lo que te espera, el punto rojo. Solo se pintan la fila bajo el mouse y la abierta.
+- **Listo** es un botón callado en su columna, no un bloque al lado de cada fila.
+- **Cuentas y carpetas** tiene su propio ícono: había dos engranajes iguales.
+- La caja **Al agente** tiene una línea simple en lugar del borde punteado.
+
 ## [0.8.0]
 
 - **Hablar con un agente sobre lo que estás viendo,** sin salir de ahí: al pie de cada mail, chat, pull request o falla hay una caja **Al agente**. Lo que escribís ahí no le llega a nadie más. Tecla `a`, o **Pedir a un agente** en la fila.

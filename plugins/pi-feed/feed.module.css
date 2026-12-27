@@ -1,13 +1,6 @@
 /* biome-ignore-all lint/style/noDescendingSpecificity: each block is of another part of the section, and none meets. */
-/* The section, drawn as people know a timeline. It keeps its own colors and type under any look of Pi's: `auto` follows
- * the person's Theme, and the others are chosen in the settings. Widths are the section's own, never the window's. */
-
-@font-face {
-	font-family: "Feed Sans";
-	font-weight: 100 900;
-	font-display: swap;
-	src: url("./assets/libre-franklin-latin-wght.woff2") format("woff2");
-}
+/* The section, drawn as people know a timeline, in the page's own type. `auto` wears the page's palette too; the other
+ * themes are chosen in its settings and keep their colors. Widths are the section's own, never the window's. */
 
 /* It fills the main area, up to the window's title row, as a session does. */
 [data-coding-hosted]:has([data-feed-board]) {
@@ -19,6 +12,45 @@
 }
 
 .feed {
+	--bg: var(--semantic-color-background-canvas);
+	--tx: var(--semantic-color-text-primary);
+	--quiet: var(--semantic-color-text-secondary);
+	--line: var(--semantic-color-border-secondary);
+	--hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--press: var(--semantic-color-background-fill-ghost-neutral-active);
+	--edge: var(--semantic-color-border-secondary);
+	--sunk: var(--semantic-color-background-fill-secondary);
+	--button: var(--semantic-color-background-fill-primary);
+	--on-button: var(--semantic-color-text-on-primary-fill);
+	--glass: color-mix(in srgb, var(--bg) 88%, transparent);
+	--pane: color-mix(in srgb, var(--semantic-color-background-surface) 88%, transparent);
+	--pane-edge: var(--semantic-color-border-secondary);
+	--pane-on: var(--semantic-color-background-fill-ghost-neutral-active);
+	--shade: rgb(0 0 0 / 0.16);
+	--blue: var(--semantic-color-background-fill-primary);
+	/* The same where it is read. */
+	--link: var(--semantic-color-text-link);
+	--pink: light-dark(#d30f69, #f91880);
+	--green: var(--semantic-color-text-positive);
+	--gutter: 16px;
+	--safe-top: env(safe-area-inset-top, 0px);
+	--safe-bottom: env(safe-area-inset-bottom, 0px);
+	position: relative;
+	display: flex;
+	justify-content: center;
+	block-size: 100%;
+	inline-size: 100%;
+	overflow: hidden;
+	background: var(--bg);
+	color: var(--tx);
+	font: 400 15px / 20px var(--semantic-font-family-ui);
+	container: feed / inline-size;
+	-webkit-text-size-adjust: 100%;
+	-webkit-tap-highlight-color: transparent;
+}
+
+/* Chosen in its settings, whatever the page's is. */
+.feed:is([data-theme="light"], [data-theme="dark"]) {
 	--bg: light-dark(#fff, #000);
 	--tx: light-dark(#0f1419, #e7e9ea);
 	--quiet: light-dark(#536471, #71767b);
@@ -39,29 +71,6 @@
 	--link: light-dark(#0f72b8, #1d9bf0);
 	--pink: light-dark(#d30f69, #f91880);
 	--green: light-dark(#00805a, #00ba7c);
-	--gutter: 16px;
-	--safe-top: env(safe-area-inset-top, 0px);
-	--safe-bottom: env(safe-area-inset-bottom, 0px);
-	position: relative;
-	display: flex;
-	justify-content: center;
-	block-size: 100%;
-	inline-size: 100%;
-	overflow: hidden;
-	background: var(--bg);
-	color: var(--tx);
-	font:
-		400 15px / 20px "Feed Sans",
-		-apple-system,
-		"Segoe UI",
-		Roboto,
-		Helvetica,
-		Arial,
-		sans-serif;
-	letter-spacing: -0.2px;
-	container: feed / inline-size;
-	-webkit-text-size-adjust: 100%;
-	-webkit-tap-highlight-color: transparent;
 }
 
 .feed[data-theme="light"] {
@@ -203,7 +212,7 @@
 
 .tabs button[aria-selected="true"] {
 	color: var(--tx);
-	font-weight: 700;
+	font-weight: 600;
 }
 
 .tabs button span {
@@ -314,7 +323,7 @@ article.post[data-feed-post] {
 	border-radius: 50%;
 	background: var(--sunk);
 	color: #fff;
-	font-weight: 700;
+	font-weight: 600;
 	object-fit: cover;
 }
 
@@ -337,7 +346,7 @@ article.post[data-feed-post] {
 	padding: 12px var(--gutter) 0;
 	color: var(--quiet);
 	font-size: 13px;
-	font-weight: 700;
+	font-weight: 600;
 	line-height: 16px;
 }
 
@@ -372,7 +381,7 @@ article.post[data-feed-post] {
 	flex: 0 1 auto;
 	min-inline-size: 0;
 	overflow: hidden;
-	font-weight: 700;
+	font-weight: 600;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
@@ -800,7 +809,7 @@ article.post[data-feed-post] {
 .gone button {
 	flex: none;
 	color: var(--tx);
-	font-weight: 700;
+	font-weight: 600;
 }
 
 /* While there is nothing, or nothing yet. */
@@ -907,7 +916,7 @@ article.post[data-feed-post] {
 	gap: 6px;
 	block-size: 36px;
 	border-radius: 99px;
-	font-weight: 700;
+	font-weight: 600;
 	transition: opacity 0.2s;
 }
 
@@ -957,7 +966,7 @@ article.post[data-feed-post] {
 .top h2 {
 	flex: 1;
 	font-size: 20px;
-	font-weight: 700;
+	font-weight: 600;
 }
 
 .top .search {
@@ -1012,7 +1021,7 @@ article.post[data-feed-post] {
 	display: flex;
 	align-items: center;
 	overflow: hidden;
-	font-weight: 700;
+	font-weight: 600;
 	white-space: nowrap;
 }
 
@@ -1131,7 +1140,7 @@ article.post[data-feed-post] {
 
 .topic b {
 	display: block;
-	font-weight: 700;
+	font-weight: 600;
 	overflow-wrap: anywhere;
 }
 
@@ -1159,7 +1168,7 @@ article.post[data-feed-post] {
 }
 
 .news b {
-	font-weight: 700;
+	font-weight: 600;
 }
 
 .news small {
@@ -1220,7 +1229,7 @@ article.post[data-feed-post] {
 	background: #0f72b8;
 	color: #fff;
 	font-size: 11px;
-	font-weight: 700;
+	font-weight: 600;
 	line-height: 18px;
 	text-align: center;
 }
@@ -1347,7 +1356,7 @@ article.post[data-feed-post] {
 	gap: 12px;
 	inline-size: 100%;
 	min-block-size: 44px;
-	font-weight: 700;
+	font-weight: 600;
 }
 
 .feed .item {
@@ -1393,7 +1402,7 @@ article.post[data-feed-post] {
 }
 
 .places [aria-pressed="true"] {
-	font-weight: 700;
+	font-weight: 600;
 }
 
 .places [aria-pressed="true"] i {
@@ -1672,7 +1681,7 @@ article.post[data-feed-post] {
 	block-size: 52px;
 	border: 1px solid var(--edge);
 	border-radius: 8px;
-	font-weight: 700;
+	font-weight: 600;
 	text-align: center;
 }
 
@@ -1909,7 +1918,7 @@ article.post[data-feed-post] {
 	}
 
 	.rail [aria-current="page"] {
-		font-weight: 700;
+		font-weight: 600;
 	}
 
 	.rail span {

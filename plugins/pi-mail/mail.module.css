@@ -74,7 +74,7 @@
 	min-inline-size: 1.125rem;
 	border-radius: var(--semantic-dimension-radius-small);
 	font-size: 0.75rem;
-	font-weight: 700;
+	font-weight: 600;
 	line-height: 1;
 }
 
@@ -239,7 +239,7 @@
 	border-radius: var(--semantic-dimension-radius-small);
 	color: var(--account);
 	font-size: 0.6875rem;
-	font-weight: 700;
+	font-weight: 600;
 	line-height: 1;
 }
 
@@ -458,53 +458,19 @@
 	min-inline-size: 0;
 }
 
-/* Not read yet: the whole row says it, not only its dot. */
-.row[data-unread] {
-	--unread: var(--semantic-color-text-information);
-
-	background: light-dark(
-		color-mix(in oklab, var(--unread) 24%, transparent),
-		color-mix(in oklab, var(--unread) 17%, transparent)
-	);
-}
-
-.row[data-unread]:hover,
-.item:hover > .row[data-unread] {
-	background: light-dark(
-		color-mix(in oklab, var(--unread) 32%, transparent),
-		color-mix(in oklab, var(--unread) 24%, transparent)
-	);
-}
-
-/* What needs the person's attention: the same, one step up. As in the Inbox. */
-.row[data-waits] {
-	background: light-dark(
-		color-mix(in oklab, var(--unread) 36%, transparent),
-		color-mix(in oklab, var(--unread) 34%, transparent)
-	);
-}
-
-.row[data-waits]:hover,
-.item:hover > .row[data-waits] {
-	background: light-dark(
-		color-mix(in oklab, var(--unread) 42%, transparent),
-		color-mix(in oklab, var(--unread) 40%, transparent)
-	);
-}
-
 .item + .item {
 	margin-block-start: 0.125rem;
 }
 
 .row[data-unread] :is(.whoName, .subject) {
-	font-weight: 700;
+	font-weight: 600;
 }
 
 .dot {
 	flex: none;
 	block-size: 0.5rem;
 	inline-size: 0.5rem;
-	border-radius: var(--semantic-dimension-radius-small);
+	border-radius: 50%;
 	background: var(--semantic-color-text-information);
 }
 
@@ -528,21 +494,10 @@
 	padding-inline: 0.4375rem;
 	border-radius: var(--semantic-dimension-radius-small);
 	background: color-mix(in oklab, var(--semantic-color-text-secondary) 17%, transparent);
-	color: var(--semantic-color-text-secondary);
+	/* On a ground of its own, over the one of its row under the pointer: a step more than a quiet text. */
+	color: color-mix(in oklab, var(--semantic-color-text-primary) 45%, var(--semantic-color-text-secondary));
 	font-size: 0.75rem;
 	line-height: 1.25rem;
-}
-
-/*
- * On that ground a quiet text is read badly: it is only a little greyer than the rest, and still 4.5 to 1 in every
- * palette, under the pointer too. An account's color is left in its letter's edge.
- */
-.row[data-unread] :is(.many, .start, .when, .label, .letter) {
-	color: color-mix(in oklab, var(--semantic-color-text-primary) 60%, var(--semantic-color-text-secondary));
-}
-
-.row[data-waits] :is(.many, .start, .when, .label, .letter) {
-	color: color-mix(in oklab, var(--semantic-color-text-primary) 80%, var(--semantic-color-text-secondary));
 }
 
 .choiceOf {
@@ -558,9 +513,9 @@
 .press {
 	min-block-size: 1.5rem;
 	padding-inline: 0.5rem;
-	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border: 0;
 	border-radius: var(--semantic-dimension-radius-small);
-	background: none;
+	background: var(--semantic-color-background-fill-secondary);
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 	font-size: 0.75rem;
@@ -572,7 +527,6 @@
 }
 
 .press[aria-pressed="true"] {
-	border-color: var(--semantic-color-text-information);
 	background: var(--semantic-color-background-fill-ghost-neutral-active);
 	color: var(--semantic-color-text-primary);
 }
@@ -636,7 +590,7 @@
 .name {
 	margin: 0;
 	font: var(--semantic-typography-ui-primary);
-	font-weight: 700;
+	font-weight: 600;
 }
 
 .address,
@@ -825,7 +779,7 @@
 
 .steps > li::marker {
 	color: var(--semantic-color-text-secondary);
-	font-weight: 700;
+	font-weight: 600;
 }
 
 .steps > li > * + * {

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.22.2]
+
+- In the sidebar a collie and its flock are on rows like all others: its face is 32 px, a sheep 28, where they were 56 and 36.
+- The map takes the page's own corners, lines and type: no heavy frames, no code type, round marks. What waits for you says it with one red dot, and where agents work the frame does.
+- The memory's pieces and a session's row in **Flock** follow the theme's corners.
+
 ## [0.22.1]
 
 - A collie's face in a round frame is round: the square of its color no longer stands out of the circle. At the top of **You**, in the line that tells what the collie said, and at the top of **Flock**, whose button some looks make round.
