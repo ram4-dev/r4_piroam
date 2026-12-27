@@ -253,9 +253,11 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 		const down = open.length > 0 && !(await isUp(captain, busy, ctx));
 
 		const late = kept.late * MINUTE;
-		if (late > 0 && open.length > 0 && kept.warned.length === 0) {
-			const longest = open.filter(({ since }) => now - since >= late);
-			if (longest.length === 0) waits.push(Math.min(...open.map(({ since }) => since)) + late - now);
+		// Told once of each: one that came after the last notice is another, though an older one is still there.
+		const untold = open.filter(({ run }) => !kept.warned.includes(run));
+		if (late > 0 && untold.length > 0) {
+			const longest = untold.filter(({ since }) => now - since >= late);
+			if (longest.length === 0) waits.push(Math.min(...untold.map(({ since }) => since)) + late - now);
 			else {
 				const first = longest.reduce((a, b) => (a.since <= b.since ? a : b));
 				const doing =

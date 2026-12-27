@@ -44,7 +44,7 @@ Nada de eso le llega a la sesión.
 | Mientras el collie trabaja, o si ya lo tiene en su cola | Nada |
 | Lo detuvieron | No le llega nada del rebaño, tampoco los informes nuevos, hasta que alguien le escriba. Cuando termina de contestar le llega todo junto, y entero lo que nunca recibió. Los avisos de PRs mergeadas y de la cola de máquinas también esperan |
 | Se cayó su proceso | Cuando toca reenviar, se levanta y sigue donde estaba |
-| Pasó una hora | Te llega un aviso a la bandeja de Pi, uno solo, que dice qué está haciendo el collie |
+| Pasó una hora | Te llega un aviso a la bandeja de Pi, que dice qué está haciendo el collie y cuenta todos los que esperan. Cada informe se avisa una vez; los que lleguen después tienen el suyo |
 
 - **Te espera a vos:** no se le reenvía al collie. Se ve en **Rebaño** y en el plugin Inbox hasta que se resuelve.
 - **Detenido por otro agente:** Pi no dice quién lo detuvo, así que vale lo mismo que si fue una persona. Quien lo destrabe tiene que escribirle después.

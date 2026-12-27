@@ -105,7 +105,7 @@ export const OwedAll = obj({
 	/** The oldest first; of each session one at most with no `after`. */
 	rows: arr(OwedKept),
 	past: arr(OwedPast),
-	/** The runs its owner was told of: while one of them is left, no other alert. */
+	/** The runs its owner was told of, while they are left: each once. */
 	warned: arr(str()),
 	/** Other messages of this plugin that a stopped collie gets once somebody wrote to it, by their request ids. */
 	held: arr(obj({ id: str(), text: str() })),

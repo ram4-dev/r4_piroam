@@ -410,6 +410,21 @@ describe("a collie at work", () => {
 		free();
 	});
 
+	it("tells its owner again of what came later, once that has waited too", async () => {
+		const { who, free } = await stuck("Later");
+		await reports(who, await sheep(who, "Old"), "Old.");
+		await look(who, 61);
+		await look(who, 70);
+		assert.equal(await alerts(), 1);
+		await reports(who, await sheep(who, "New"), "New.");
+		// The clock of this one goes by the real time: it came at minute 0 of these.
+		await look(who, 59);
+		assert.equal(await alerts(), 1);
+		for (const minutes of [61, 90, 400]) await look(who, minutes);
+		assert.equal(await alerts(), 2, "once more, and the old one is still there");
+		free();
+	});
+
 	it("is started again where its process fell, and reads what waited", async () => {
 		const { who, free } = await stuck("Fallen");
 		const session = await sheep(who, "A");
