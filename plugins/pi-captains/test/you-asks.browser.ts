@@ -11,7 +11,7 @@ const ASK = callAnswer("codemode", {
 });
 
 it("shows what was answered in the Inbox, and what was asked only there", { skip: BROWSER_SKIP }, async () => {
-	const page = await youPage({ viewport: PHONE, script: ["ok", ASK, "I asked."] });
+	const page = await youPage({ viewport: PHONE, script: [ASK, "I asked."] });
 	const { browser, server } = page;
 	const pane = (words: string) =>
 		browser.wait(`document.querySelector("[data-you-pane]").innerText.includes(${JSON.stringify(words)})`);
