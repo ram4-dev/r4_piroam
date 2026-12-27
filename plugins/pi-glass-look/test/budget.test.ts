@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { automatic, gather, middle } from "../budget.ts";
+import { slowPage } from "./slow-page.ts";
 
 const PACE = 16.7;
 type Machine = ReturnType<typeof automatic>;
@@ -35,6 +36,10 @@ it("a browser that draws 30 a second to save battery is not slow", () => {
 		for (const time of [0, 1000, 2000]) assert.equal(scroll(says, 33.4, time, { code, pace: 33.3 }), "lens");
 		assert.equal(scroll(says, 60, 3000, { code, pace: 33.3 }), "still", "slower than its own pace is");
 	}
+});
+
+it("a browser that gives few frames with nothing to draw is no slower for it", () => {
+	assert.equal(scroll(automatic(false), 81, 0, { code: true, pace: 100 }), "still");
 });
 
 it("comes back where the glass was not to blame, and doesn't ask again at once", () => {
@@ -80,4 +85,41 @@ it("the still frames at the end of a gesture don't hide the slow ones, and short
 	// The slowest frames of all come long after their scroll.
 	for (let n = 0; n < 5; n += 1) frame(180, 130);
 	assert.deepEqual(looks, [80, 180]);
+});
+
+const FAST = 16.7;
+type Frame = Parameters<typeof slowPage>[0];
+const PAGES: readonly (readonly [string, Frame, string, readonly string[]])[] = [
+	["a page that keeps up", () => FAST, "lens", []],
+	["one that saves battery", () => 33.3, "lens", []],
+	["one the glass makes slow", (worn, scrolls) => (scrolls && worn !== "still" ? 80 : FAST), "still", ["still"]],
+	["one it makes very slow", (worn, scrolls) => (scrolls && worn !== "still" ? 180 : FAST), "still", ["still"]],
+	["one it slows, saving battery", (worn, scrolls) => (scrolls && worn !== "still" ? 90 : 33.3), "still", ["still"]],
+	["one that rests at rest", (worn, scrolls) => (scrolls ? (worn !== "still" ? 80 : FAST) : 100), "still", ["still"]],
+	["one that is slow anyway", (_, scrolls) => (scrolls ? 80 : FAST), "lens", ["still", "lens"]],
+	["a lone jerk", (_, __, at) => (at > 1000 && at < 1300 ? 400 : FAST), "lens", []],
+];
+for (const [name, frame, ends, seen] of PAGES)
+	it(`in short gestures, ${name}: ${ends}`, () => {
+		const page = slowPage(frame);
+		try {
+			page.flicks(12);
+			assert.deepEqual([page.worn(), page.steps()], [ends, seen]);
+		} finally {
+			page.end();
+		}
+	});
+
+it("the glass comes back by itself, while nothing moves", () => {
+	const page = slowPage((worn, scrolls, at) => (scrolls && worn !== "still" && at < 14_000 ? 80 : FAST));
+	try {
+		page.flicks(10);
+		assert.equal(page.worn(), "still");
+		page.rests(21_000);
+		assert.equal(page.worn(), "lens");
+		page.flicks(6);
+		assert.deepEqual(page.steps(), ["still", "lens"]);
+	} finally {
+		page.end();
+	}
 });

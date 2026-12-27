@@ -37,6 +37,7 @@
 :where(
 		[data-base-ui-portal] :is([data-side], [role="dialog"], [role="alertdialog"]),
 		[data-composer],
+		[data-glass-sample],
 		[data-pane-tabs],
 		[data-coding-strip],
 		[data-inbox-board="desktop"],
@@ -47,12 +48,18 @@
 	) {
 	--glass-own: var(--semantic-color-background-surface);
 	--glass-lets: var(--glass-piece-lets);
-	--glass-behind: blur(16px) var(--glass-gain);
+	--glass-most: var(--glass-cap);
+	--glass-asks: calc(var(--glass-lets) * var(--glass-through));
 	--glass-face: color-mix(
 		in srgb,
-		var(--glass-own) calc(100% - var(--glass-lets) * var(--glass-through)),
+		var(--glass-own) calc(100% - 100% * min(var(--glass-asks), var(--glass-most))),
 		transparent
 	);
+	--glass-boost: max(1, var(--glass-asks) / var(--glass-most));
+	--glass-gain: var(--glass-flip)
+		brightness(calc((var(--glass-light) + var(--glass-more) * var(--glass-through)) * var(--glass-boost)))
+		var(--glass-flip);
+	--glass-behind: blur(16px) var(--glass-gain);
 }
 
 /* Windows, what a button opens to be read, the Inbox's title and what is beside the page are of the page's color. */
@@ -68,13 +75,13 @@
 }
 
 /* The field is thinner than a menu or a window: it has few words, and a chat going by. Pi paints it as a quiet fill. */
-:where([data-composer], [data-glass-tint="field"]) {
+:where([data-composer], [data-glass-sample], [data-glass-tint="field"]) {
 	--glass-own: var(--semantic-color-background-fill-secondary);
 	--glass-lets: var(--glass-field-lets);
 }
 
 /* RAM4's look makes it a panel. */
-:where(:root[data-ram4-palette] :is([data-composer], [data-glass-tint="field"])) {
+:where(:root[data-ram4-palette] :is([data-composer], [data-glass-sample], [data-glass-tint="field"])) {
 	--glass-own: var(--semantic-color-background-surface);
 }
 
@@ -85,6 +92,13 @@
 
 :where([data-coding-sidebar], [data-captain-side], [data-pr-dock]) {
 	--glass-lets: var(--glass-rail-lets);
+	--glass-most: 1;
+}
+
+/* A rail that isn't pinned comes out over the page, and has all of it behind: it is a menu then. */
+:where([data-coding-sidebar][data-collapsed]) {
+	--glass-lets: var(--glass-piece-lets);
+	--glass-most: var(--glass-cap);
 }
 
 :root:root:root:root {
@@ -119,6 +133,13 @@
 		--glass-behind: var(--glass-lens);
 	}
 
+	/* Past 40 of 100 a piece shows as much of the page as it may: from there it gives it light. */
+	&[data-glass="lens"][data-glass-strong] [style*="--glass-lens"] {
+		--glass-behind: var(--glass-flip)
+			brightness(calc((1 + var(--glass-lens-more) * (var(--glass-through) - 0.4) / 0.6) * var(--glass-boost)))
+			var(--glass-flip) var(--glass-lens);
+	}
+
 	&[data-glass="solid"]
 		:is([data-base-ui-portal] :is([data-side], [role="dialog"], [role="alertdialog"]), [data-composer]) {
 		--glass-behind: none;
@@ -129,7 +150,7 @@
 	/* Automatic, where the computer can't keep up: what stays on the page goes firm; what opens for a moment doesn't. */
 		&[data-glass="still"]
 		[data-composer] {
-		--glass-lets: 0%;
+		--glass-lets: 0;
 		--glass-behind: none;
 	}
 }
@@ -140,7 +161,25 @@
 	/* It floats: the page's lights go around it. */
 	& [data-coding-app="desktop"] [data-coding-sidebar] {
 		margin-block: 8px;
-		margin-inline-start: 8px;
+		margin-inline-start: var(--glass-rail-out, 8px);
+	}
+
+	/*
+	 * Some hold it in a frame as wide as it is, with the grip and the page after the frame: that one makes the room too,
+	 * or the rail would lie over the page's edge and the grip inside the rail.
+	 */
+	& [data-coding-app="desktop"] > :has(> [data-coding-sidebar]:not([data-collapsed])) {
+		margin-inline-end: var(--glass-rail-out, 8px);
+	}
+
+	& [data-coding-sidebar][data-collapsed] {
+		-webkit-backdrop-filter: var(--glass-behind);
+		backdrop-filter: var(--glass-behind);
+	}
+
+	/* The edge that brings it out reaches to where it is: a pointer that crosses no gap doesn't send it back. */
+	& [data-coding-sidebar-edge]:not(:focus-visible) {
+		inline-size: var(--glass-rail-out, 8px);
 	}
 
 	& [data-coding-app="desktop"] [data-coding-sidebar]:not([data-collapsed]) {
@@ -259,7 +298,11 @@
 	 * What is read goes on under the tabs too, to the window's top: a chat's list, and the Inbox's. Where Pi has no list to
 	 * show (it loads, it failed, a message that is gone), what it says instead stays below them.
 	 */
-	& [data-pane-group]:has(> [data-pane="transcript"] [data-transcript-scroller]),
+	& [data-pane-group]:has(> [data-pane="transcript"] [data-transcript-scroller]) {
+		/* As high as its tabs, never more: the chat would show over them. */
+		--glass-head: var(--tab-height, 36px);
+	}
+
 	& [data-inbox-board="desktop"] {
 		--glass-head: 40px;
 	}
@@ -269,8 +312,8 @@
 		margin-block-start: calc(-1 * var(--glass-head, 0px));
 	}
 
-	/* What it says over the list, while it looks for a message. */
-	& [data-pane-group] [data-transcript] > [role="status"] {
+	/* What it says over the list: it looks for a message, or a chat couldn't be marked as read. */
+	& [data-pane-group] :is([data-transcript] > [role="status"], [data-notice]:has(+ [data-transcript])) {
 		margin-block-start: var(--glass-head, 0px);
 	}
 
@@ -338,7 +381,7 @@
 
 		& [data-pane-group] > [data-pane-tabs],
 		& [data-inbox-board="desktop"] {
-			--glass-lets: 0%;
+			--glass-lets: 0;
 		}
 	}
 }
