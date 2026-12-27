@@ -21,7 +21,21 @@ import { AgentConversation, ROOT_MAIN, SessionControl, SessionWorkspace } from "
 import { callAnswer, ids, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
 import { LogbookKind, type Outcome } from "../contract.ts";
 import { type Attend, OwedDesk } from "../owed-contract.ts";
-import { type Aboard, as, asServer, captain, close, folder, one, open, owner, release, restart, t } from "./world.ts";
+import {
+	type Aboard,
+	as,
+	asServer,
+	captain,
+	close,
+	folder,
+	lastsUntil,
+	one,
+	open,
+	owner,
+	release,
+	restart,
+	t,
+} from "./world.ts";
 
 let asleep: { provider: string; model: string; thinking: "off" };
 beforeEach(async () => {
@@ -118,7 +132,7 @@ const rests = (who: Aboard) =>
 /** A collie in one long command, until `free` is called. */
 async function stuck(name: string) {
 	const [began, go] = [join(folder, `${name}-began`), join(folder, `${name}-go`)];
-	const command = `[ -e "${began}" ] && exit 0; touch "${began}"; while [ ! -e "${go}" ]; do sleep 0.1; done`;
+	const command = `[ -e "${began}" ] && exit 0; touch "${began}"; ${lastsUntil(go)}`;
 	const who = await captain(name, "Go.", [callAnswer("bash", { command }), "ok"]);
 	for (let tries = 0; !existsSync(began); tries++) {
 		assert.ok(tries < 200, "it works");

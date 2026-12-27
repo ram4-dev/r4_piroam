@@ -67,7 +67,7 @@ Una sesión que se cae no manda informe, y Pi la sigue mostrando «trabajando».
 | Figura trabajando, sin nada nuevo y sin un comando en marcha | A la hora |
 | Dejó de trabajar y nunca informó | A la hora |
 
-- **Una caída no pierde el trabajo:** la sesión levantada sigue donde estaba. El comando que corría se corta; ella se entera y decide si lo repite. Si cayeron varias juntas, se levanta una por minuto entre todos los collies y el aviso las cuenta en un solo mensaje. Se levanta una vez por caída; si vuelve a caer dentro de la hora, solo se avisa, y el collie puede levantarla al leerla con `read_crew`. Se apaga en **Ajustes**.
+- **Una caída no pierde el trabajo:** la sesión levantada sigue donde estaba. El comando que corría puede haber quedado vivo en la máquina, sin que nadie espere su resultado: ella se entera de que se cortó y decide si lo repite. Si cayeron varias juntas, se levanta una por minuto entre todos los collies y el aviso las cuenta en un solo mensaje. Se levanta una vez por caída; si vuelve a caer dentro de la hora, solo se avisa, y el collie puede levantarla al leerla con `read_crew`. Se apaga en **Ajustes**.
 - **Si no se puede levantar, o no contesta en 15 minutos,** el aviso lo dice y sugiere seguir en una sesión nueva. Si después contesta, llega la corrección.
 - **Desde cuándo no hay nada nuevo** se ve en **Rebaño**, junto a cada sesión que trabaja, y el collie lo ve en `list_crew`. Ahí se nota a simple vista un comando que puede estar colgado.
 - **Un comando en marcha no cuenta,** dure lo que dure. Pi no dice si avanza o está trabado, así que uno colgado tampoco se avisa. Vale también si lo corre un subagente suyo.

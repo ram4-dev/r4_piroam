@@ -23,7 +23,7 @@ import { AgentConversation, ROOT_MAIN, SessionControl } from "@earendil-works/pi
 import { callAnswer, ids, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
 import { LogbookKind } from "../contract.ts";
 import { OwedDesk } from "../owed-contract.ts";
-import { as, asServer, close, crew, folder, one, open, owner, restart, t } from "./world.ts";
+import { as, asServer, close, crew, folder, lastsUntil, one, open, owner, restart, t } from "./world.ts";
 
 let beside: string;
 beforeEach(async () => {
@@ -57,7 +57,7 @@ async function starts(name: string, script: string[]): Promise<SessionId> {
 /** In a command that ends once `free` is called. */
 async function inCommand(name: string) {
 	const [began, go] = [join(folder, `${name}-began`), join(folder, `${name}-go`)];
-	const command = `touch "${began}"; while [ ! -e "${go}" ]; do sleep 0.1; done`;
+	const command = `touch "${began}"; ${lastsUntil(go)}`;
 	// Cut off by a fall, a command is not run again by itself: the agent hears of it, and here it runs it anew.
 	const run = callAnswer("bash", { command });
 	const session = await starts(name, [run, run, run, "Done at last."]);
@@ -75,7 +75,10 @@ const look = (minutes: number) =>
 	);
 /** All that is in the collie's conversation. */
 const given = async () => {
-	await pause(700);
+	// What was sent to it is there once it rests: a pause of its own length is too short on a busy machine.
+	const state = () =>
+		asServer(async (ctx) => (await (await ctx.get(SessionControl, { session: one.captain })).answer({}, ctx)).state);
+	for (let quiet = 0; quiet < 3; await pause(100)) quiet = (await state()) === "idle" ? quiet + 1 : 0;
 	const { items } = await t.host.root(
 		async (ctx) => {
 			const held = await ctx.get(AgentConversation, { session: one.captain, conversation: ROOT_MAIN });
