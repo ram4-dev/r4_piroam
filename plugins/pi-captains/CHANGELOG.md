@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.22.1]
+
+- A collie's face in a round frame is round: the square of its color no longer stands out of the circle. At the top of **You**, in the line that tells what the collie said, and at the top of **Flock**, whose button some looks make round.
+- In what you talked about and in all it showed, the face's color fills its frame, with no square in another.
+
 ## [0.22.0]
 
 - What waits for your answer in **You** is in Pi's Inbox too, once. Answer it in either: it closes in the other, and the collie hears it once. Turned down in the Inbox, it stops waiting in **You**, and the collie is told. What went wrong and what is there to look at stay in **You** alone.

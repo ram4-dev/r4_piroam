@@ -134,9 +134,15 @@
 	border-radius: 99px;
 }
 
+.round,
+.notice > span {
+	--face-round: 50%;
+	--face-fit: 82%;
+}
+
 .round [data-captain-icon] {
-	inline-size: 34px;
-	block-size: 34px;
+	inline-size: 36px;
+	block-size: 36px;
 }
 
 .round [data-you-unread] {
@@ -1370,6 +1376,19 @@ button.pair > span {
 .mini [data-captain-icon] {
 	inline-size: 40px;
 	block-size: 40px;
+}
+
+/* Its ground is the frame's own: no square in another. */
+.mini [data-collie] {
+	--face-round: 0;
+
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.notice > span > [data-collie] {
+	inline-size: 100%;
+	block-size: 100%;
 }
 
 .mini [data-sheep] {
