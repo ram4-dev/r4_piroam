@@ -105,7 +105,7 @@ export const OwedAll = obj({
 	/** The oldest first; of each session one at most with no `after`. */
 	rows: arr(OwedKept),
 	past: arr(OwedPast),
-	/** The runs its owner was told of: while one of them is left, no other alert. */
+	/** The runs its owner was told of, while they are left: each once. */
 	warned: arr(str()),
 	/** Other messages of this plugin that a stopped collie gets once somebody wrote to it, by their request ids. */
 	held: arr(obj({ id: str(), text: str() })),
@@ -131,15 +131,18 @@ export const OwedTimes = obj({
 	lift: opt(bool()),
 });
 
-export const Attend = obj({
+const ATTEND = {
 	session: SessionId,
 	state: oneOf("done", "owner", "session", "date"),
 	note: str({ min: 1, max: NOTE_MAX }),
 	on: opt(SessionId),
 	/** ISO 8601, with its offset. */
 	until: opt(str({ min: 1, max: 40 })),
-});
-export type Attend = Static<typeof Attend>;
+};
+export const Attend = obj(ATTEND);
+/** `review`: that session, `on`, reviews its work. */
+export const AttendReview = obj({ ...ATTEND, review: opt(bool()) });
+export type Attend = Static<typeof AttendReview>;
 export const Attended = obj({ session: SessionId, ok: bool(), why: opt(str()) });
 export type Attended = Static<typeof Attended>;
 

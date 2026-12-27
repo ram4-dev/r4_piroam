@@ -116,6 +116,13 @@ export async function open(beside: readonly string[] = [], script?: string[]): P
 	one = await captain("One", "", script);
 }
 
+/**
+ * A command that lasts until `file` is there. A killed worker leaves its commands running: this one ends with the
+ * world's folder, and in five minutes in any case, so that none is left on the machine.
+ */
+export const lastsUntil = (file: string): string =>
+	`for n in $(seq 1500); do if [ -e "${file}" ] || [ ! -d "${folder}" ]; then break; fi; sleep 0.2; done`;
+
 /** Ends it; for an `afterEach`. */
 export async function close(): Promise<void> {
 	await t?.close(context);

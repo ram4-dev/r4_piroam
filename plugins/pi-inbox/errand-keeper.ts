@@ -2,7 +2,7 @@
 // is told from outside (errands.server.ts).
 
 import type { PersonId } from "@earendil-works/pi-roam/v1";
-import type { Asked, Errand, Whom } from "./errand-contract.ts";
+import type { Asked, Errand } from "./errand-contract.ts";
 
 /** One that is over is forgotten after so long; and any, much later. */
 const SEEN_MS = 7 * 86_400_000;
@@ -19,7 +19,6 @@ export type Parts = {
 	readonly keep: {
 		readonly put: (person: PersonId, errand: Errand) => Promise<void>;
 		readonly drop: (person: PersonId, ids: readonly string[]) => Promise<void>;
-		readonly remember: (person: PersonId, source: string, whom: Whom) => Promise<void>;
 	};
 	/** The session it is for: made now, or the one there is, if the person may ask something of it. */
 	readonly session: (by: By, asked: Asked) => Promise<{ readonly session: string; readonly name: string }>;
@@ -30,6 +29,8 @@ export type Parts = {
 	/** Lets that session read what the errand is about, and says through which thing. */
 	readonly open: (by: By, session: string) => Promise<string>;
 	readonly shut: (session: string, reading: string) => Promise<void>;
+	/** Whether the person put it away, as an archived mail; `false` where nobody knows. */
+	readonly away: (person: PersonId, of: Pick<Errand, "source" | "conversation">) => Promise<boolean>;
 	/** Gives a session made for an errand what any other has. */
 	readonly unlock: (session: string) => Promise<void>;
 	readonly hear: (session: string, id: string) => Promise<Heard>;
@@ -37,7 +38,7 @@ export type Parts = {
 	readonly now?: () => number;
 	readonly heard?: (error: unknown) => void;
 };
-type Mine = { readonly errands: Map<string, Errand>; readonly last: Map<string, Whom> };
+type Mine = { readonly errands: Map<string, Errand> };
 
 export class ErrandKeeper {
 	readonly #parts: Parts;
@@ -52,23 +53,18 @@ export class ErrandKeeper {
 		this.#parts = parts;
 		this.#now = parts.now ?? Date.now;
 	}
-	load(
-		errands: readonly { readonly person: PersonId; readonly errand: Errand }[],
-		last: readonly { readonly person: PersonId; readonly last: { readonly source: string; readonly whom: Whom } }[],
-	): void {
+	load(errands: readonly { readonly person: PersonId; readonly errand: Errand }[]): void {
 		for (const { person, errand } of errands) this.#of(person).errands.set(errand.id, errand);
-		for (const { person, last: one } of last) this.#of(person).last.set(one.source, one.whom);
 	}
 	#of(person: PersonId): Mine {
-		const mine = this.#people.get(person) ?? { errands: new Map(), last: new Map() };
+		const mine = this.#people.get(person) ?? { errands: new Map() };
 		this.#people.set(person, mine);
 		return mine;
 	}
 	view(person: PersonId) {
-		const { errands, last } = this.#of(person);
+		const { errands } = this.#of(person);
 		return {
 			errands: [...errands.values()].sort((a, b) => b.at - a.at),
-			last: [...last].map(([source, whom]) => ({ source, whom })),
 		};
 	}
 	get busy(): boolean {
@@ -98,7 +94,13 @@ export class ErrandKeeper {
 		// Made already and not told yet: that one, and not another.
 		let at = before ?? {
 			...{ id, source, conversation, who, subject, seen: false, over: false, ended: 0, at: this.#now() },
-			...{ own: whom.to === "new", locked: whom.to === "new", reading: "", written: "" },
+			...{
+				own: whom.to === "new",
+				locked: whom.to === "new",
+				reading: "",
+				written: "",
+				away: await this.#parts.away(person, asked),
+			},
 			...{ state: "starting" as const, ...(await this.#parts.session(by, asked)) },
 		};
 		if (before === undefined) await this.#put(person, at);
@@ -119,8 +121,6 @@ export class ErrandKeeper {
 				await this.#shut(each);
 			}
 		}
-		mine.last.set(source, whom);
-		await this.#parts.keep.remember(person, source, whom);
 		return this.#put(person, { ...at, state: "working" });
 	}
 	/** Of the person's own: nobody else's are found. */
@@ -149,6 +149,12 @@ export class ErrandKeeper {
 		if (errand?.locked !== true) return;
 		await this.#parts.unlock(errand.session);
 		await this.#put(person, { ...this.one(person, id)!, locked: false });
+	}
+	/** Put away after it was given, from wherever: it is read no more. Gives whether it is so. */
+	async put(person: PersonId, errand: Errand): Promise<boolean> {
+		if (errand.reading === "" || errand.away || !(await this.#parts.away(person, errand))) return false;
+		await this.cut(person, errand.id, true);
+		return true;
 	}
 	async write(reading: string, text: string): Promise<void> {
 		const at = this.through(reading);
@@ -198,6 +204,7 @@ export class ErrandKeeper {
 				const { session, id } = errand;
 				const how = facts.get(session);
 				if (how === undefined && errand.reading !== "") await this.cut(person, id);
+				else if (await this.put(person, errand)) continue;
 				const ended = errand.state !== "working";
 				if (how === "working") {
 					this.#lost.delete(id);

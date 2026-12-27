@@ -238,9 +238,9 @@ function Section({ workspace, route }: ThingViewProps<typeof DeskKind, readonly 
 			if (what === "done") feedback.leaves(row);
 			const errand = errands.of(row.source, row.id);
 			// Whoever was talked with about it reads it no more; and it is done with, if its service still has it.
-			const talked = what === "done" && errand !== undefined && !errand.over;
+			const talked = ["done", "archive", "trash"].includes(what) && errand !== undefined && !errand.over;
 			if (talked) await errands.close(errand.id);
-			const other = await (talked
+			const other = await (talked && what === "done"
 				? doOther(row, what).catch(() => async () => undefined)
 				: doOther(row, what)
 			).finally(sorting.again);
@@ -344,7 +344,11 @@ function Section({ workspace, route }: ThingViewProps<typeof DeskKind, readonly 
 				foot={feedback.misses(known[pane]) ? <Missed onPress={() => act(known[pane]!, "important")} /> : null}
 				onClose={(done) => {
 					close([pane], true);
-					if (done !== undefined) setDid({ act: "closed", ...done });
+					if (done === undefined) return;
+					setDid({ act: "closed", ...done });
+					// Put away from inside, as from its row.
+					const errand = errands.of(source, id);
+					if (errand !== undefined && !errand.over) void errands.close(errand.id).catch(() => undefined);
 				}}
 				service={service}
 				workspace={workspace}

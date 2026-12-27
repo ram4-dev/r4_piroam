@@ -104,6 +104,7 @@ for (const [size, viewport] of [
 			const words = await browser.evaluate<string>(`document.querySelector("[data-captain-logbook]").innerText`);
 			assert.match(words, /¿Cobramos en pesos o en dólares\?/);
 			assert.match(words, /(Waits for|Espera a) Carrito nuevo/);
+			assert.match(words, /(hasn't seen to it yet|todavía no la atendió)/);
 			for (const scheme of ["light", "dark"] as const) {
 				await browser.colorScheme(scheme);
 				await shot(`flock-${scheme}`, "[data-captain-logbook]");

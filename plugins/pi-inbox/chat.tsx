@@ -236,9 +236,8 @@ function Start({
 	const field = useRef<HTMLDivElement>(null);
 	const names = useId();
 	const whom = useWhom();
-	const last = errands.last(about.source) ?? NEW;
-	const [picked, setPicked] = useState<Whom>();
-	const who = picked ?? (last.to === "new" || whom.some(({ id }) => id === last.id) ? last : NEW);
+	/** Always a new one unless it is chosen for this very one: one that is there has all its tools, and what it reads is of others. */
+	const [who, setPicked] = useState<Whom>(NEW);
 	const [shows, setShows] = useState<"" | "who" | "what">("");
 	const [sought, setSought] = useState("");
 	const [whole, setWhole] = useState(true);

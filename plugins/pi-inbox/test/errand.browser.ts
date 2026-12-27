@@ -263,10 +263,25 @@ it(
 				await p.press("[data-inbox-who-one='Collie Web']");
 				await p.has("[data-inbox-chat-able]");
 				await readable(p, CHAT);
-				// Opened to be read, it is a line until it is pressed.
+				await p.press("[data-inbox-idea=sum]");
+				await p.has("[data-inbox-chat-cut]");
+				await p.press("[data-inbox-chat-small]");
+				// Archived from its row, it is read no more, though it is taken back.
+				await p.press("[data-inbox-back]");
+				await p.browser.wait(`${q(row)}?.innerText.includes("Collie Web")`);
+				await menu(p, row);
+				await p.press("[data-inbox-choice=archive]");
+				await p.press("[data-inbox-undo]");
+				await p.press(row);
+				await p.press("[data-inbox-chat-open]");
+				await p.has("[data-inbox-chat-said]");
+				await p.gone("[data-inbox-chat-cut]");
+				await p.press("[data-inbox-chat-small]");
+				// Opened to be read, it is a line until it is pressed; and it is for a new session, whoever had the last one.
 				await p.press("[data-inbox-back]");
 				await p.press("[data-inbox-row='Asado del sábado']");
 				await p.has("[data-inbox-chat-write]");
+				await p.has("[data-inbox-who=new]");
 				await readable(p, CHAT);
 				assert.ok((await p.browser.evaluate<number>(`${q(CHAT)}.getBoundingClientRect().height`)) < 190);
 				assert.ok(await p.browser.evaluate(`${q(CHAT)}.getBoundingClientRect().bottom <= innerHeight`));

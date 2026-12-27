@@ -37,7 +37,7 @@ import { captainsPlugin } from "./plugin.ts";
 import drawn from "./sheep.module.css";
 import type { Seen } from "./sheep.ts";
 import { useAsking } from "./use-asking.ts";
-import { type SessionRow, saysOf, seenOf, useFlock } from "./use-flock.ts";
+import { type SessionRow, saysOf, seenOf, useFlock, useNames, type Words } from "./use-flock.ts";
 
 const SCREEN = captainsPlugin.id("rail");
 const MAKES = ["makes"] as const;
@@ -141,6 +141,7 @@ const NESTED = { "--rail-depth": 1 } as CSSProperties;
 const CaptainItem = memo(function CaptainItem({ row, model }: { readonly row: SessionRow; readonly model: RailModel }) {
 	const { t } = useMessages(messages);
 	const { sessions, own, crew, facts } = useFlock(row.row, SCREEN);
+	const nameOf = useNames(crew);
 	const opening = model.state.useOpening(row.row);
 	const action = useAction();
 	const railRow = useMemo(() => railRowOf(row), [row]);
@@ -162,7 +163,7 @@ const CaptainItem = memo(function CaptainItem({ row, model }: { readonly row: Se
 							// As Pi draws it where its sheep can't be known.
 							model={facts === "none" ? model : flock}
 							row={each}
-							{...seenOf(each, asking, facts)}
+							{...drawnAs(each, seenOf(each, asking, facts), t, nameOf)}
 						/>
 					))}
 					{!folded && sessions.kind === "ready" && sessions.moreAfter ? (
@@ -179,22 +180,29 @@ const CaptainItem = memo(function CaptainItem({ row, model }: { readonly row: Se
 	);
 });
 
+/** A row's sheep and its words, as plain text: a row whose words are the same isn't drawn again. */
+type DrawnAs = { readonly sheep: Seen["sheep"]; readonly label: string };
+const drawnAs = (
+	row: SessionRow,
+	seen: Seen | undefined,
+	t: Words,
+	nameOf: (session: string) => string,
+): DrawnAs | undefined => seen && { sheep: seen.sheep, label: saysOf(seen, row, t, nameOf) };
+
 /** A crew session's row; under a folded captain only the one the main area shows, at work or not. */
 const CrewItem = memo(function CrewItem({
 	row,
 	model,
 	folded,
 	sheep,
-	says,
+	label,
 }: {
 	readonly row: SessionRow;
 	readonly model: RailModel;
 	readonly folded: boolean;
-} & Partial<Seen>) {
-	const { t } = useMessages(messages);
+} & Partial<DrawnAs>) {
 	const railRow = useMemo(() => railRowOf(row), [row]);
 	const selected = model.state.useSelected(railRow);
-	const label = sheep === undefined || says === undefined ? undefined : saysOf({ sheep, says }, row, t);
 	const drawing = useMemo(() => ({ sheep, label }), [sheep, label]);
 	if (folded && !selected) return null;
 	return (

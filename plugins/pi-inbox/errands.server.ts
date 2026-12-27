@@ -1,6 +1,6 @@
 // Errands on the server: made and told as the person, by the same ways they have by hand, and followed from here.
 
-import { readFile } from "node:fs/promises";
+import { open, stat } from "node:fs/promises";
 import {
 	allow,
 	BACKGROUND_CONTEXT,
@@ -64,6 +64,7 @@ type Root = Ctx<PiRoamPrincipal>;
 const EVERY_MS = 3_000;
 const HEAR_MS = 20_000;
 const SEND_MS = 60_000;
+const NO_MORE = "inbox: your person no longer lets you read this";
 const NAME_MAX = 80;
 const nameOf = (who: string, subject: string) =>
 	[who, subject].filter(Boolean).join(": ").replace(/\s+/g, " ").trim().slice(0, NAME_MAX) || "Inbox";
@@ -80,6 +81,22 @@ const Pulse = inboxPlugin.local("errand-pulse", {
 });
 const refused = (message: ReturnType<typeof messages.message>) =>
 	new PluginError(inboxPlugin.id("not-given"), "inbox: not given", { message });
+
+/** `PIECE` letters of base64 of it, from letter `from`: only those bytes are read. */
+async function pieceOf(path: string, from: number): Promise<string> {
+	const file = await open(path);
+	try {
+		const { buffer, bytesRead } = await file.read(
+			Buffer.alloc((PIECE / 4) * 3),
+			0,
+			(PIECE / 4) * 3,
+			Math.floor(from / 4) * 3,
+		);
+		return buffer.subarray(0, bytesRead).toString("base64");
+	} finally {
+		await file.close();
+	}
+}
 
 export function serveErrands(host: FacetHost<PiRoamPrincipal>): void {
 	serveErrandStore(host);
@@ -108,10 +125,11 @@ export function serveErrands(host: FacetHost<PiRoamPrincipal>): void {
 			const readers = self.registry(ItemReaders);
 			const here = self.writable(true);
 			/** Asked each time, before and after: what its person took back is taken back at once. */
-			const own = () => {
+			const own = async () => {
 				const at = running?.through(thing);
 				if (at === undefined || caller.kind !== "agent" || caller.session !== at.errand.session)
-					throw forbidden("inbox: your person no longer lets you read this");
+					throw forbidden(NO_MORE);
+				if (await running!.put(at.person, at.errand)) throw forbidden(NO_MORE);
 				return at;
 			};
 			const readerOf = (source: string) => {
@@ -122,9 +140,9 @@ export function serveErrands(host: FacetHost<PiRoamPrincipal>): void {
 			return {
 				here: () => self.derive([here], ([value]) => value),
 				read: async () => {
-					const { person, errand } = own();
+					const { person, errand } = await own();
 					const found = await readerOf(errand.source).read(person, errand.conversation, READ.messages);
-					own();
+					await own();
 					if (found === undefined) throw invalid("args", "inbox: it isn't there any more");
 					let room = READ.letters;
 					const messages = [];
@@ -137,20 +155,19 @@ export function serveErrands(host: FacetHost<PiRoamPrincipal>): void {
 					return { messages, more: found.more || room <= 0 };
 				},
 				file: async ({ file, from }) => {
-					const { person, errand } = own();
-					const found = await readerOf(errand.source).file(person, errand.conversation, file);
+					const { person, errand } = await own();
+					const found = await readerOf(errand.source).file(person, errand.conversation, file, FILE_MAX);
 					if (found === undefined) throw invalid("args", "inbox: no such file here");
-					const bytes = await readFile(found.path);
-					own();
-					if (bytes.length > FILE_MAX) throw invalid("args", "inbox: that file is too big");
-					return {
-						data: bytes.toString("base64").slice(from, from + PIECE),
-						size: bytes.length,
-						locked: errand.locked,
-					};
+					// Told by who has it before it is brought; what it really has, before it is read.
+					const size = "path" in found ? (await stat(found.path)).size : found.size;
+					if (!("path" in found) || size > FILE_MAX)
+						throw invalid("args", `inbox: that file is too big: ${size} bytes, and the most is ${FILE_MAX}`);
+					const data = await pieceOf(found.path, from);
+					await own();
+					return { data, size, locked: errand.locked };
 				},
 				draft: async ({ text }) => {
-					own();
+					await own();
 					await running!.write(thing, text);
 					return null;
 				},
@@ -161,6 +178,7 @@ export function serveErrands(host: FacetHost<PiRoamPrincipal>): void {
 		const runtime = self.registry(ServerRuntime);
 		const placers = self.registry(ErrandPlacers);
 		const captains = self.registry(ErrandCaptainsRegistry);
+		const readers = self.registry(ItemReaders);
 		self.onLive(async (ctx) => {
 			const pi = () => runtime.value.host;
 			const asServer = <T>(fn: (root: Root) => Promise<T>, ms = SEND_MS) =>
@@ -224,13 +242,6 @@ export function serveErrands(host: FacetHost<PiRoamPrincipal>): void {
 							async (root) =>
 								void (await (await root.get(ErrandStore, {})).drop({ person, ids: [...ids] }, root)),
 						),
-					remember: (person, source, whom) =>
-						asServer(
-							async (root) =>
-								void (await (
-									await root.get(ErrandStore, {})
-								).remember({ person, last: { source, whom } }, root)),
-						),
 				},
 				session: (by, asked) =>
 					asServer(async (root) => {
@@ -286,6 +297,8 @@ export function serveErrands(host: FacetHost<PiRoamPrincipal>): void {
 						const of = { workspace: session as WorkspaceId, name: "Inbox", input: {}, by };
 						return (await makeThing(await root.get(Things, {}), ReadingKind, of, root)).thing as string;
 					}),
+				away: async (person, { source, conversation }) =>
+					(await readers.value?.find(({ id }) => id === source)?.away(person, conversation)) ?? false,
 				unlock: (session) => asServer((root) => unlock(session as SessionId, root)),
 				shut: (session, reading) =>
 					asServer(async (root) => {
@@ -303,8 +316,8 @@ export function serveErrands(host: FacetHost<PiRoamPrincipal>): void {
 						.catch(() => undefined),
 				heard: (error) => world().heard?.(error),
 			});
-			const { errands, last } = await asServer(async (root) => (await root.get(ErrandStore, {})).all({}, root));
-			keeper.load(errands, last);
+			const { errands } = await asServer(async (root) => (await root.get(ErrandStore, {})).all({}, root));
+			keeper.load(errands);
 			running = keeper;
 			const clock = setInterval(() => {
 				if (keeper.busy) void keeper.look();
@@ -332,7 +345,7 @@ export function serveErrands(host: FacetHost<PiRoamPrincipal>): void {
 				return running;
 			};
 			return {
-				mine: self.derive([pulse.beat], () => running?.view(person) ?? { errands: [], last: [] }),
+				mine: self.derive([pulse.beat], () => running?.view(person) ?? { errands: [] }),
 				give: (asked) => now().give({ person, name }, asked),
 				take: async ({ id }) => ({ text: await now().take(person, id) }),
 				cut: async ({ id }) => {

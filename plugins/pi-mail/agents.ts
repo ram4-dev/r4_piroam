@@ -67,9 +67,13 @@ export function serveReader(host: FacetHost<PiRoamPrincipal>, running: () => Hub
 				);
 				return { messages, more: said.more };
 			},
-			file: async (person, conversation, file) => {
+			file: async (person, conversation, file, most) => {
 				const at = threadOf(conversation);
-				return at === undefined ? undefined : running().fileIn(person, at.account, at.thread, file);
+				return at === undefined ? undefined : running().fileIn(person, at.account, at.thread, file, most);
+			},
+			away: async (person, conversation) => {
+				const at = threadOf(conversation);
+				return at === undefined || running().isAway(person, at.account, at.thread);
 			},
 		});
 	});

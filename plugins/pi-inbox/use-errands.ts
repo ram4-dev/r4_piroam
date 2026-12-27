@@ -3,7 +3,7 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/pi-roam/v1";
 import { useHeld, useHost } from "@earendil-works/pi-roam/v1/web";
 import { useMemo } from "react";
-import { type Asked, type Errand, Errands, type Whom } from "./errand-contract.ts";
+import { type Asked, type Errand, Errands } from "./errand-contract.ts";
 
 const MINE = ["mine"] as const;
 const NONE: readonly Errand[] = [];
@@ -11,7 +11,6 @@ export type ErrandsHere = {
 	readonly errands: readonly Errand[];
 	/** Who has it, or had it last, of what there is to say something. */
 	readonly of: (source: string, conversation: string) => Errand | undefined;
-	readonly last: (source: string) => Whom | undefined;
 	/** `undefined`: they can't be asked for anything now. */
 	readonly give: ((asked: Asked) => Promise<Errand>) | undefined;
 	/** The draft it left, once. */
@@ -32,7 +31,6 @@ export function useErrands(): ErrandsHere {
 			errands: mine?.errands ?? NONE,
 			of: (source, conversation) =>
 				mine?.errands.find((each) => each.source === source && each.conversation === conversation),
-			last: (source) => mine?.last.find((each) => each.source === source)?.whom,
 			give:
 				plain === undefined ? undefined : (asked) => host.root((ctx) => plain.give(asked, ctx), BACKGROUND_CONTEXT),
 			take: async (id) =>

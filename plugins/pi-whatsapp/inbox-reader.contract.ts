@@ -21,7 +21,17 @@ export type ItemReader = {
 		conversation: string,
 		limit: number,
 	): Promise<{ readonly messages: readonly ItemMessage[]; readonly more: boolean } | undefined>;
-	/** Where one of its files is on this machine; `undefined`: it isn't of that conversation. */
-	file(person: PersonId, conversation: string, file: string): Promise<{ readonly path: string } | undefined>;
+	/**
+	 * Where one of its files is on this machine, brought there if it wasn't; `size`: it has more than `most` bytes, and isn't
+	 * brought. `undefined`: it isn't of that conversation.
+	 */
+	file(
+		person: PersonId,
+		conversation: string,
+		file: string,
+		most: number,
+	): Promise<{ readonly path: string } | { readonly size: number } | undefined>;
+	/** Whether the person put it away, here or in the service itself: archived, thrown away, or gone. */
+	away(person: PersonId, conversation: string): Promise<boolean>;
 };
 export const ItemReaders = plugin("ram4.inbox").registry<ItemReader, readonly ItemReader[]>("readers", { version: 1 });

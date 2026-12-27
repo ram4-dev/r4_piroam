@@ -259,13 +259,16 @@ export default defineFacet((host) => {
 					})),
 				};
 			},
-			file: async (person, chat, id) => {
+			file: async (person, chat, id, most) => {
 				const line = running().line(person);
-				if (line.copy.about(chat) === undefined || line.copy.fileOf(chat, id) === undefined) return undefined;
+				const about = line.copy.about(chat) === undefined ? undefined : line.copy.fileOf(chat, id);
+				if (about === undefined) return undefined;
+				if (about.size > most) return { size: about.size };
 				await line.file(chat, id);
 				const found = line.copy.file(chat, id);
 				return found === undefined ? undefined : { path: found.path };
 			},
+			away: async (person, chat) => running().line(person).copy.about(chat)?.archived !== false,
 		});
 	});
 });

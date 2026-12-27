@@ -780,12 +780,28 @@ export class Hub {
 		};
 	}
 	/** Only of that conversation, whatever is asked for. */
-	async fileIn(owner: PersonId, account: string, thread: string, file: string): Promise<{ path: string } | undefined> {
+	async fileIn(
+		owner: PersonId,
+		account: string,
+		thread: string,
+		file: string,
+		most: number,
+	): Promise<{ path: string } | { size: number } | undefined> {
 		const at = file.indexOf(":");
 		const [id, part] = [Number(file.slice(0, at)), file.slice(at + 1)];
 		const message = this.#threadOf(owner, account, thread).find((each) => each.id === id);
-		if (message?.files.some((each) => each.part === part) !== true) return undefined;
-		return { path: (await this.file(owner, id, part)).path };
+		const wanted = message?.files.find((each) => each.part === part);
+		if (wanted === undefined) return undefined;
+		// Its size is known from the mail server's word: a big one isn't asked for.
+		return wanted.size > most ? { size: wanted.size } : { path: (await this.file(owner, id, part)).path };
+	}
+	/** In no inbox: archived or thrown away, here or by another program. */
+	isAway(owner: PersonId, account: string, thread: string): boolean {
+		const open = this.#open.get(account);
+		if (open === undefined || open.row.owner !== owner) return true;
+		const inbox = new Set(this.#places(open, "inbox"));
+		const { rows, twins } = this.#messages(open, thread);
+		return ![...rows, ...twins].some(({ place }) => inbox.has(place));
 	}
 	#threadOf(owner: PersonId, account: string, thread: string): Message[] {
 		try {

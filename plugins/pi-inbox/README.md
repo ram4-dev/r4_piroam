@@ -47,18 +47,19 @@ Al pie de lo que abras, menos en lo que te pregunta un agente, está la caja **A
 
 1. **Escribí o tocá una sugerencia.** Recién ahí se crea la sesión.
 2. **La charla crece sobre el aviso.** Escape la achica. Al volver, sigue ahí. **Abrir la sesión completa** la muestra en grande.
-3. **Quién contesta:** una sesión nueva, un collie o una sesión que ya está. Recuerda lo último para ese tipo de aviso. Con Balancer, él elige la máquina.
+3. **Quién contesta:** siempre una sesión nueva, salvo que elijas para ese aviso un collie o una sesión que ya está. Con Balancer, él elige la máquina.
 
 | | |
 |---|---|
 | Qué puede leer | Esa conversación, sus archivos y lo que llegue en ella. Nada más de tu cuenta ni de tu Inbox. **Va a poder leer…** muestra qué va, y deja achicarlo |
-| Hasta cuándo | Hasta que toques **Cortar**, lo des por **Listo** o archives la sesión. Lo que ya leyó queda en la charla |
+| Hasta cuándo | Hasta que toques **Cortar**, lo des por **Listo**, archives o borres el mail o el chat, o archives la sesión. Lo que ya leyó queda en la charla |
 | Qué puede hacer | Leer y dejarte un borrador. Una sesión nueva empieza sin terminal, archivos ni otras sesiones |
 | Más que eso | **Dejarlo trabajar en la máquina,** para esa charla. Avisa antes que lo que lee es de afuera |
 | Un borrador | Queda en la caja de contestar. Sale solo si lo mandás vos |
 
+- **El candado lo pone el Inbox y vale mientras está prendido.** Antes de apagarlo o de volver a una versión anterior, archivá las sesiones de estas charlas: sin él, tendrían las herramientas de cualquier sesión.
 - Un collie o una sesión que ya está conserva lo que ya podía hacer: la caja lo dice.
-- De los archivos abre fotos y textos. Un PDF necesita que lo dejes trabajar en la máquina.
+- De los archivos abre fotos y textos, de hasta 25 MB. Un PDF necesita que lo dejes trabajar en la máquina.
 - Si parece traer una clave o un código, lo avisa antes. No lo frena.
 - **Quién lo ve:** una sesión nueva es privada si podés hacerla así. A un collie lo lee quien lo pueda ver.
 

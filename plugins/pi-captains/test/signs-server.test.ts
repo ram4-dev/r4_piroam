@@ -13,7 +13,9 @@ import {
 	epochNow,
 	epochPlus,
 	type SessionId,
+	sessionOf,
 	until,
+	Workspace,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
@@ -21,7 +23,7 @@ import { AgentConversation, ROOT_MAIN, SessionControl } from "@earendil-works/pi
 import { callAnswer, ids, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
 import { LogbookKind } from "../contract.ts";
 import { OwedDesk } from "../owed-contract.ts";
-import { as, asServer, close, crew, folder, one, open, owner, restart, t } from "./world.ts";
+import { as, asServer, close, crew, folder, lastsUntil, one, open, owner, restart, t } from "./world.ts";
 
 let beside: string;
 beforeEach(async () => {
@@ -55,7 +57,7 @@ async function starts(name: string, script: string[]): Promise<SessionId> {
 /** In a command that ends once `free` is called. */
 async function inCommand(name: string) {
 	const [began, go] = [join(folder, `${name}-began`), join(folder, `${name}-go`)];
-	const command = `touch "${began}"; while [ ! -e "${go}" ]; do sleep 0.1; done`;
+	const command = `touch "${began}"; ${lastsUntil(go)}`;
 	// Cut off by a fall, a command is not run again by itself: the agent hears of it, and here it runs it anew.
 	const run = callAnswer("bash", { command });
 	const session = await starts(name, [run, run, run, "Done at last."]);
@@ -73,7 +75,10 @@ const look = (minutes: number) =>
 	);
 /** All that is in the collie's conversation. */
 const given = async () => {
-	await pause(700);
+	// What was sent to it is there once it rests: a pause of its own length is too short on a busy machine.
+	const state = () =>
+		asServer(async (ctx) => (await (await ctx.get(SessionControl, { session: one.captain })).answer({}, ctx)).state);
+	for (let quiet = 0; quiet < 3; await pause(100)) quiet = (await state()) === "idle" ? quiet + 1 : 0;
 	const { items } = await t.host.root(
 		async (ctx) => {
 			const held = await ctx.get(AgentConversation, { session: one.captain, conversation: ROOT_MAIN });
@@ -294,22 +299,29 @@ it("only tells where starting them is turned off", async () => {
 it("starts one of a stopped collie too, and lets the collie be", async () => {
 	// Its first run is a long command.
 	await close();
-	await open([join(beside, "stall")], [callAnswer("bash", { command: "sleep 300" }), "ok"]);
+	const began = join(beside, "collie-began");
+	await open([join(beside, "stall")], [callAnswer("bash", { command: `touch "${began}"; sleep 300` }), "ok"]);
 	const { session } = await inCommand("Alone");
 	await asServer(async (ctx) => {
 		const control = await ctx.get(SessionControl, { session: one.captain });
 		const author = { kind: "person", person: owner.person, name: "Ana" } as const;
 		await control.send({ text: "Hello.", author, requestId: "hello" }, ctx);
 	});
-	const own = () =>
-		asServer(async (ctx) => (await (await ctx.get(SessionControl, { session: one.captain })).answer({}, ctx)).state);
-	await when(async () => (await own()) === "working", "the collie works");
+	// In its command: stopped before that, its next answer would be the same one, and it would never rest.
+	await when(() => existsSync(began), "the collie works");
 	await asServer(async (ctx) => (await ctx.get(SessionControl, { session: one.captain })).stop({}, ctx));
-	await when(async () => (await own()) === "idle", "it is stopped");
-	await pause(1_000);
+	// As the server has it, which is what counts: it hears of a stop a while after, and later still on a busy machine.
+	const shown = () =>
+		asServer(async (ctx) => {
+			const children = await (await ctx.get(Workspace, { workspace: one.home })).children.watch(ctx);
+			await children.stop();
+			const own = children.value.rows.find((row) => sessionOf(row.workspace) === one.captain)?.presence;
+			return own?.kind === "present" ? { at: own.attention, run: own.summary?.run } : undefined;
+		});
+	await when(async () => (await shown())?.run === "stopped", "it is stopped");
 	await kill(session);
 	for (const minutes of [0, 6]) await look(minutes);
-	assert.equal(await runs(session), true);
+	await when(() => runs(session), "it is started again");
 	for (const minutes of [9, 30]) await look(minutes);
 	assert.equal((await told()).length, 0);
 	await asServer(async (ctx) => {
@@ -319,10 +331,12 @@ it("starts one of a stopped collie too, and lets the collie be", async () => {
 			ctx,
 		);
 	});
-	await when(async () => (await own()) === "idle", "it answered");
-	await pause(1_000);
+	await when(async () => {
+		const { at, run } = (await shown()) ?? {};
+		return at === "none" && run === "idle";
+	}, "it answered");
 	await look(35);
-	assert.equal((await told()).length, 1);
+	await when(async () => (await told()).length === 1, "it is told then");
 });
 
 it("takes a long command for work, whatever it lasts, also after a restart of Pi", async () => {

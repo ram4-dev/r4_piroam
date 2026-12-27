@@ -6,19 +6,21 @@ import { ErrorLine, useAction, useHeld, useLinks, useMessages, useSelection } fr
 import { markOf, reasonOf, SessionMark, TimeAgo, useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useId } from "react";
 import styles from "./captains.module.css";
-import { type Book, CaptainSessions, type CrewRole, CrewRoles } from "./contract.ts";
+import { type Book, CaptainSessions, type CrewRole, CrewRoles, type FlockPending } from "./contract.ts";
 import type { Tracker } from "./github-contract.ts";
 import { messages } from "./messages.ts";
 import type { OwedShown } from "./owed-contract.ts";
 import { plainStart } from "./plain.ts";
+import { pendingOf } from "./reviews.ts";
 import drawn from "./sheep.module.css";
 import { factOf, issueOn, seenAs } from "./sheep.ts";
 import { useAsking } from "./use-asking.ts";
+import { wordsOf } from "./use-flock.ts";
 import { useLogbook } from "./use-logbook.ts";
 
 const ROLES = ["roles"] as const;
 const CONVERSATIONS = ["conversations"] as const;
-const WAITING = ["waiting", "owed"] as const;
+const WAITING = ["waiting", "owed", "reviews"] as const;
 
 /** An issue as a row names it: with its repository only where there are several. */
 export function shortRef(issue: string, repos: number): string {
@@ -62,6 +64,7 @@ export function CrewList({
 	const held = logbook.kind === "ready" ? logbook.held : undefined;
 	const waiting = held?.data.waiting ?? [];
 	const owed = held?.data.owed.rows ?? [];
+	const reviews = held?.data.reviews ?? [];
 	const left = owed.filter(({ state, after }) => state === "open" && after === null).length;
 	const edit = readOnly ? undefined : held?.can.edit;
 	if (sessions.kind === "failed") return <ErrorLine text={sessions.error} />;
@@ -107,6 +110,7 @@ export function CrewList({
 						onName={(session) => rows.find((each) => each.row === session)?.name ?? ""}
 						open={open}
 						owed={owed.find((each) => each.session === row.row && each.after === null)}
+						pending={pendingOf(sessionOf(row.row), owed, reviews)}
 						role={roles.find((each) => each.session === row.row)?.role ?? null}
 						row={row}
 						tracker={tracker}
@@ -144,6 +148,7 @@ function CrewItem({
 	asks,
 	role,
 	owed,
+	pending,
 	mark,
 	onName,
 }: {
@@ -154,6 +159,7 @@ function CrewItem({
 	readonly asks: boolean;
 	readonly role: CrewRole | null;
 	readonly owed: OwedShown | undefined;
+	readonly pending: FlockPending | null;
 	readonly mark: ((run: string) => void) | undefined;
 	readonly onName: (session: string) => string;
 }) {
@@ -165,7 +171,8 @@ function CrewItem({
 	const on = issueOn(session, book, tracker);
 	const status = markOf(row);
 	const stopped = row.summary?.run === "stopped";
-	const { sheep, says } = seenAs(factOf(session, book, tracker, role), { asks, status, stopped });
+	const seen = seenAs(factOf(session, book, tracker, role, pending), { asks, status, stopped });
+	const { sheep } = seen;
 	const said =
 		report?.outcome === "answered" ? plainStart(report.text) : sheep === "negra" ? (reasonOf(row) ?? "") : "";
 	// A time beside "Working" would be read as since when it works.
@@ -183,8 +190,9 @@ function CrewItem({
 				</a>
 				<span className={styles.rowMeta}>
 					<span className={styles.crewState} id={state}>
-						{t(says)}
+						{wordsOf(seen, t, onName)}
 					</span>
+					{seen.pending === undefined || seen.pending.kind === "date" ? null : <TimeAgo at={seen.pending.since} />}
 					{on === undefined ? null : (
 						<button className={styles.rowLink} onClick={() => open(on)} type="button">
 							{shortRef(on, tracker.repos.length)}
@@ -200,16 +208,6 @@ function CrewItem({
 				)}
 				{owed === undefined ? null : (
 					<span className={styles.owed} data-captain-owed={owed.state}>
-						<span className={styles.owedState}>
-							{owed.state === "open"
-								? t("owedOpen")
-								: owed.state === "owner"
-									? t("owedOwner")
-									: owed.state === "session"
-										? t("owedSession", onName(owed.on ?? ""))
-										: t("owedDate", owed.until ?? 0)}
-						</span>
-						{owed.state === "date" ? null : <TimeAgo at={owed.since} />}
 						{owed.note === "" || owed.state === "open" ? null : (
 							<span className={styles.owedNote}>{owed.note}</span>
 						)}

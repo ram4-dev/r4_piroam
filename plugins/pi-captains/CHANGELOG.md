@@ -1,8 +1,18 @@
 # Changelog
 
-## [0.19.1]
+## [0.20.1]
 
 - Tells Inbox 0.8.0 which session is each collie's, to ask it for something from there.
+
+## [0.20.0]
+
+- A quiet session looks free only when nothing of it is left. Else its sheep says what: a magnifier while another session reviews its work, and which one; an hourglass while it waits for another session or a date; the bell while it waits for you; a letter while the collie has not seen to its report, and since when.
+- The same in the **Flock** tab, the sidebar and the Lobby, in words too, and in `list_crew` as `pending`.
+- The collie says who reviews whom with `reviews` in `start` and `tell`, or with `review` as it attends a report. When the one that reviews ends, or the other is given more work, it changes by itself.
+- A review ends with the report of the turn that was given it, not of what the reviewer was at before; with several reviewers, when the last of them ends; and a request for a machine that got lost keeps nobody in review.
+- A report that comes after the owner's notice and waits an hour too gets a notice of its own, though an older one is still there.
+- A session that is slow to answer keeps only its own collie waiting, not the reports of all the others.
+- A report that Pi left in the queue of a collie at rest, as a restart may, is no longer taken for read: it is sent again, which gets the queue going.
 
 ## [0.19.0]
 

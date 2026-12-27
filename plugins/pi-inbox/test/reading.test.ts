@@ -52,6 +52,19 @@ async function start() {
 			HEAD,
 		),
 	);
+	const big = (size: number, letter: number) => Buffer.alloc(size, letter).toString("base64");
+	letters.icloud.arrive(
+		mail(
+			"Obra <obra@cliente.example>",
+			"Planos",
+			body(
+				"Van",
+				file("enorme.bin", "application/octet-stream", big(27_000_000, 7)),
+				file("plano.bin", "application/octet-stream", big(2_000_001, 9)),
+			),
+			HEAD,
+		),
+	);
 	letters.icloud.arrive(mail("Banco <no@banco.example>", "Tu resumen", "SALDO SECRETO", { To: TO }));
 	const server = await testServer({ plugins: [at("pi-inbox"), at("pi-mail")] }, context);
 	const me = await owner(server, context);
@@ -80,7 +93,7 @@ async function start() {
 		read.rows({ account: "", view: "all", words: "", people: [], limit: 20 }, ctx),
 	)) as { rows: { account: string; thread: string; subject: string }[] };
 	const one = page.rows.find(({ subject }) => subject === "Contrato")!;
-	const bank = page.rows.find(({ subject }) => subject === "Tu resumen")!;
+	const plans = page.rows.find(({ subject }) => subject === "Planos")!;
 	const errands = async <T>(fn: (held: Held, ctx: object) => Promise<T>, who: PiRoamPrincipal = me): Promise<T> =>
 		(await server.client(who, context)).root(async (ctx) => {
 			const held = await ctx.get(Errands, {});
@@ -132,7 +145,7 @@ async function start() {
 		return { errand, all: requests.join("\n"), last: said, tools: tools.map((each) => each.function.name) };
 	};
 	return {
-		...{ ai, letters, server, me, pi, model, errands, mine, chat, bank, one, m },
+		...{ ai, letters, server, me, pi, model, errands, mine, chat, plans, one, m },
 		end: async () => {
 			await server.close(context);
 			await letters.close();
@@ -255,6 +268,73 @@ it("stopped, done with or without leave, it reads nothing more; and another agen
 				context,
 			),
 		);
+	} finally {
+		await p.end();
+	}
+});
+
+/** What the agent of `session` asks for through that thing, as its worker does. */
+const asAgent = async <T>(
+	p: Awaited<ReturnType<typeof start>>,
+	{ session, reading }: Errand,
+	fn: (use: Use, ctx: object) => Promise<T>,
+) => {
+	const { ReadingKind } = await import("../errand-contract.ts");
+	return p.server.host.root(
+		async (ctx) => {
+			const held = await ctx.get(ReadingKind.contract, { workspace: session, thing: reading } as never);
+			return fn(withTicks(held as never, "use" as never) as unknown as Use, ctx);
+		},
+		context,
+		{ principal: { kind: "worker", session } } as never,
+	);
+};
+type Use = {
+	read: (of: object, ctx: object) => Promise<{ messages: { files: { id: string; name: string }[] }[] }>;
+	file: (of: { file: string; from: number }, ctx: object) => Promise<{ data: string; size: number }>;
+};
+
+it("a file that is too big isn't even brought, and one in several pieces comes whole", async () => {
+	const p = await start();
+	try {
+		const { errand } = await p.chat("f1", "return 1;", { conversation: threadId(p.plans.account, p.plans.thread) });
+		await asAgent(p, errand, async (use, ctx) => {
+			const [{ files } = { files: [] }] = (await use.read({}, ctx)).messages;
+			const idOfFile = (name: string) => files.find((each) => each.name === name)!.id;
+			const before = p.letters.icloud.log.length;
+			const at = Date.now();
+			await assert.rejects(use.file({ file: idOfFile("enorme.bin"), from: 0 }, ctx), /too big/);
+			assert.ok(Date.now() - at < 2_000, `${Date.now() - at} ms`);
+			assert.deepEqual(
+				p.letters.icloud.log.slice(before).filter((each: string) => /BODY/.test(each)),
+				[],
+			);
+			let data = "";
+			for (;;) {
+				const piece = await use.file({ file: idOfFile("plano.bin"), from: data.length }, ctx);
+				assert.equal(piece.size, 2_000_001);
+				data += piece.data;
+				if (data.length >= Math.ceil(piece.size / 3) * 4) break;
+			}
+			assert.ok(Buffer.from(data, "base64").equals(Buffer.alloc(2_000_001, 9)));
+		});
+	} finally {
+		await p.end();
+	}
+});
+
+it("archived, here or from another program, it is read no more", async () => {
+	const p = await start();
+	try {
+		const { errand } = await p.chat("a1", "return 1;");
+		await asAgent(p, errand, (use, ctx) => use.read({}, ctx));
+		await p.m.read((read: { act: (...all: object[]) => Promise<unknown> }, ctx: object) =>
+			read.act({ account: p.one.account, thread: p.one.thread, place: "inbox", act: "archive" }, ctx),
+		);
+		// At once, before anything looks.
+		await assert.rejects(asAgent(p, errand, (use, ctx) => use.read({}, ctx)));
+		const [now] = await p.mine();
+		assert.deepEqual([now!.reading, now!.over], ["", true]);
 	} finally {
 		await p.end();
 	}

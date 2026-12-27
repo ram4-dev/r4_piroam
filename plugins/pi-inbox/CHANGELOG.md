@@ -4,7 +4,7 @@
 
 - **Hablar con un agente sobre lo que estás viendo,** sin salir de ahí: al pie de cada mail, chat, pull request o falla hay una caja **Al agente**. Lo que escribís ahí no le llega a nadie más. Tecla `a`, o **Pedir a un agente** en la fila.
 - Las sugerencias se mandan con un toque. La charla crece sobre el aviso, se achica con Escape y sigue ahí cuando volvés.
-- **Lee solo eso:** la conversación entera, sus archivos y lo que llegue en ella. Antes de mandar ves cuánto, y podés achicarlo. Se corta con un toque, con **Listo** o al archivar la sesión.
+- **Lee solo eso:** la conversación entera, sus archivos y lo que llegue en ella. Antes de mandar ves cuánto, y podés achicarlo. Se corta con un toque, con **Listo**, o al archivar el mail, el chat o la sesión.
 - **Empieza sin poder tocar nada:** ni terminal, ni archivos de la máquina, ni otras sesiones. **Dejarlo trabajar en la máquina** abre eso para esa charla.
 - Una respuesta que prepara queda en la caja de siempre: la mandás vos. Necesita Correo 0.7.0 y WhatsApp 0.4.0.
 - El aviso dice quién lo tiene y sale de **Necesitan tu atención**. Vuelve cuando el agente contesta o falla.

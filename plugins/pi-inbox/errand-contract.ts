@@ -41,6 +41,8 @@ export const ERRAND = {
 	own: bool(),
 	/** The thing it reads the item through; `""`: it can't, or no more. */
 	reading: str(),
+	/** It was put away already when it was given: only later does putting it away end what may be read. */
+	away: bool(),
 	/** It was made for this and may do nothing but read it and leave a draft: its person hasn't let it work. */
 	locked: bool(),
 	/** An answer it wrote for the person to look at and send, until it is in the box they write in. */
@@ -64,8 +66,6 @@ export const Errands = inboxPlugin.remote("errands", {
 	state: {
 		mine: obj({
 			errands: arr(Errand),
-			/** Whom the last of each kind was asked of. */
-			last: arr(obj({ source: str(), whom: Whom })),
 		}),
 	},
 	methods: {

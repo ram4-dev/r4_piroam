@@ -54,6 +54,7 @@ function start() {
 	const made: string[] = [];
 	const sent: string[] = [];
 	const shut: string[] = [];
+	const away = new Set<string>();
 	const unlocked: string[] = [];
 	const facts = new Map<string, "working" | "idle" | "failed">();
 	const heard = new Map<string, Heard>();
@@ -64,7 +65,6 @@ function start() {
 			drop: async (person, ids) => {
 				for (const id of ids) kept.delete(`${person} ${id}`);
 			},
-			remember: async () => undefined,
 		},
 		session: async (_by, { whom }) => {
 			if (fails.session !== undefined) throw fails.session;
@@ -81,13 +81,14 @@ function start() {
 		facts: async (sessions) =>
 			new Map(sessions.flatMap((each) => (facts.has(each) ? [[each, facts.get(each)!]] : []))),
 		hear: async (_session, id) => heard.get(id) ?? { state: "waiting" },
+		away: async (_person, { conversation }) => away.has(conversation),
 		unlock: async (session) => void unlocked.push(session),
 		open: async (_by, session) => `r-${session}`,
 		shut: async (_session, reading) => void shut.push(reading),
 		changed: () => undefined,
 		now: () => time.now,
 	};
-	return { unlocked, shut, time, kept, made, sent, facts, heard, fails, parts, keeper: new ErrandKeeper(parts) };
+	return { away, unlocked, shut, time, kept, made, sent, facts, heard, fails, parts, keeper: new ErrandKeeper(parts) };
 }
 const states = (w: ReturnType<typeof start>, by = RAMA) =>
 	w.keeper.view(by.person).errands.map(({ id, state }) => `${id} ${state}`);
@@ -141,9 +142,6 @@ it("asked again of the same, the last one has it; and one seen is forgotten late
 	await w.keeper.give(RAMA, asked());
 	await w.keeper.give(RAMA, asked({ id: "e2", whom: { to: "session", id: "puerta", name: "Puerta" } }));
 	assert.deepEqual([states(w), w.kept.size], [["e2 working"], 1]);
-	assert.deepEqual(w.keeper.view(RAMA.person).last, [
-		{ source: "mail", whom: { to: "session", id: "puerta", name: "Puerta" } },
-	]);
 	w.facts.set("puerta", "idle");
 	w.heard.set("e2", { state: "answered" });
 	await w.keeper.look();
@@ -178,6 +176,21 @@ it("it reads what it was given while its person leaves it: not after they stop i
 			[undefined, undefined, undefined, undefined],
 		],
 	);
+});
+
+it("put away after it was given, it is read no more; one that was away already is, until its person ends it", async () => {
+	const w = start();
+	w.away.add("old");
+	for (const id of ["new", "old"]) await w.keeper.give(RAMA, asked({ id, conversation: id, reads: true }));
+	await w.keeper.look();
+	assert.deepEqual(w.shut, []);
+	w.away.add("new");
+	await w.keeper.look();
+	assert.deepEqual(
+		[w.shut, w.keeper.through("r-s1"), w.keeper.through("r-s2")?.errand.id],
+		[["r-s1"], undefined, "old"],
+	);
+	assert.equal(w.keeper.one(RAMA.person, "new")!.over, true);
 });
 
 it("told more in its own session it works again; and the draft it leaves is taken once", async () => {
@@ -220,6 +233,7 @@ const errand = (more: Partial<Errand> = {}): Errand => ({
 		over: false,
 		own: true,
 		locked: false,
+		away: false,
 		reading: "",
 		written: "",
 		state: "working",

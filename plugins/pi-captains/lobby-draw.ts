@@ -40,9 +40,21 @@ const SHEEP_CELLS: readonly (Sheep | "rosa" | "flor" | "bufanda" | "luces")[] = 
 	"bufanda",
 	"luces",
 ];
+/**
+ * Those that wait for somebody else: the plain sheep, with a sign over it. Of each sign 11 by 11 pixels, a bit each, a
+ * row a number.
+ */
+const SIGNS: Readonly<Partial<Record<string, readonly number[]>>> = {
+	lupa: [0x1e0, 0x210, 0x408, 0x408, 0x408, 0x408, 0x210, 0x1f0, 0x018, 0x00c, 0x006],
+	reloj: [0x3fe, 0x104, 0x104, 0x0f8, 0x070, 0x020, 0x050, 0x088, 0x124, 0x1fc, 0x3fe],
+	carta: [0x000, 0x7ff, 0x603, 0x505, 0x489, 0x451, 0x421, 0x401, 0x401, 0x7ff, 0x000],
+};
+export const signOf = (look: string): readonly number[] | undefined => SIGNS[look];
 /** Where an animal's frames start in its sheet; for the tests, that each has some. */
 export const cellOf = ({ kind, look }: Pick<Animal, "kind" | "look">): number =>
-	(kind === "collie" ? COLLIE_CELLS : (SHEEP_CELLS as readonly string[])).indexOf(look as CollieName);
+	kind === "collie"
+		? COLLIE_CELLS.indexOf(look as CollieName)
+		: (SHEEP_CELLS as readonly string[]).indexOf(signOf(look) === undefined ? look : "clasica");
 
 /** A frame is so large, and its animal's feet stand so far down in it. */
 const FRAME = 64;
@@ -172,6 +184,10 @@ export class Drawing {
 			}
 		}
 		if (night) this.#fireflies(width, from, to, time);
+		for (const each of animals) {
+			const sign = each.kind === "sheep" ? signOf(each.look) : undefined;
+			if (sign !== undefined) this.#sign(each, sign);
+		}
 		for (const each of animals) if (each.waits) this.#mark(each, time);
 		paint.restore();
 	}
@@ -268,6 +284,25 @@ export class Drawing {
 		paint.fillRect(x, y, size, 1);
 		paint.fillRect(x, y + size - 1, size, 1);
 		for (let at = 0; at < size; at++) paint.fillRect(x + size - 1 - at, y + at, 1, 1);
+	}
+
+	/** Over one that waits for somebody else: black on white, told by its shape alone. */
+	#sign({ x, y }: Animal, sign: readonly number[]): void {
+		const paint = this.#paint;
+		const [left, top] = [Math.round(x) - 8, Math.round(y / 2) - 62];
+		for (const [color, by] of [
+			[INK, 0],
+			[LIGHT, 1],
+		] as const) {
+			paint.fillStyle = color;
+			paint.fillRect(left + by, top + by + 1, 17 - by * 2, 15 - by * 2);
+			paint.fillRect(left + by + 1, top + by, 15 - by * 2, 17 - by * 2);
+		}
+		paint.fillStyle = INK;
+		sign.forEach((bits, row) => {
+			for (let at = 0; at < 11; at++)
+				if ((bits >> (10 - at)) & 1) paint.fillRect(left + 3 + at, top + 3 + row, 1, 1);
+		});
 	}
 
 	/** Over who waits, and over all the rest: red in white in black, so it stands out from any ground. */
