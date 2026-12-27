@@ -102,6 +102,11 @@
 	display: none;
 }
 
+/* Where messages are asked about (engine.ts), with the session in it: there is nothing to do there. */
+[data-coding-rail] li:has(> div [data-inbox-engine]) {
+	display: none;
+}
+
 /*
  * What agents ask is in the one list: Pi's own button would say it twice. Only while the list says that it has every one
  * (`whole`, rail.tsx), never while Pi's Inbox is open, and only that button: if Pi changes it, or anything here fails,
@@ -865,4 +870,43 @@ b.told {
 	.request {
 		padding-inline: 0;
 	}
+}
+
+/* Sorting: what it does and where it goes, and while it is on, the line that says so. */
+.sorting {
+	display: flex;
+	flex-direction: column;
+	align-items: start;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-medium) 0.625rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+.sortingHead,
+.sortingLine {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.sortingHead {
+	justify-content: space-between;
+	inline-size: 100%;
+}
+
+.sortingText {
+	margin: 0;
+	max-inline-size: 42rem;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.sortingLine {
+	padding-inline-start: 0.625rem;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 0.75rem;
 }

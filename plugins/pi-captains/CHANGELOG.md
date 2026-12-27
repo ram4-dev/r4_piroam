@@ -1,12 +1,19 @@
 # Changelog
 
-## [0.18.0]
+## [0.20.0]
 
 - A quiet session looks free only when nothing of it is left. Else its sheep says what: a magnifier while another session reviews its work, and which one; an hourglass while it waits for another session or a date; the bell while it waits for you; a letter while the collie has not seen to its report, and since when.
 - The same in the **Flock** tab, the sidebar and the Lobby, in words too, and in `list_crew` as `pending`.
 - The collie says who reviews whom with `reviews` in `tell`, or with `review` as it attends a report. When the one that reviews ends, or the other is given more work, it changes by itself.
 - A report that comes after the owner's notice and waits an hour too gets a notice of its own, though an older one is still there.
 - A session that is slow to answer keeps only its own collie waiting, not the reports of all the others.
+
+## [0.19.0]
+
+- **Skills from the start.** Every collie, also one made before, knows how to lead a project (`captain`), split work into issues (`plan-issues`), hand them out and have them verified (`issue-dispatch`), publish (`deploy`), take work up again (`recall`) and sharpen a brief (`sharpen`). They come with the plugin: nothing to install, on any machine.
+- They are adapted from [rstack](https://github.com/ram4-dev/rstack). What you say and the collie's own instructions go before them.
+- The collie sees a line for each and reads one when it needs it. Its flock doesn't get them. A skill of the same name on its machine takes the place of ours.
+- **Skills**, in its setup, turns them off, all or one by one.
 
 ## [0.17.0]
 

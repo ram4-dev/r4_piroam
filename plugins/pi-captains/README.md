@@ -217,6 +217,27 @@ Es una [wiki para un LLM](https://gist.github.com/karpathy/442a6bf555914893e9891
 - **Límites:** 100 páginas, 60.000 caracteres por página y 400.000 en total.
 - **Volver a una versión anterior:** las páginas vuelven a ser un solo texto de notas, con lo escrito hasta ese momento. El historial y las descripciones no se ven ahí, pero reaparecen al actualizar de nuevo.
 
+## Las skills
+
+Todo collie sabe dirigir desde que se crea, sin instalar nada en ninguna máquina:
+
+| Skill | Para qué |
+| --- | --- |
+| `captain` | Llevar un proyecto, desde la primera mirada a sus repos hasta el merge |
+| `plan-issues` | Dimensionar un pedido y partirlo en issues |
+| `issue-dispatch` | Repartir un issue, hacer verificar su PR y manejar fallas y límites de uso |
+| `deploy` | Publicar o desplegar como lo hace cada repo, con tu OK |
+| `recall` | Reconstruir en qué quedó un trabajo |
+| `sharpen` | Hacer más profundo un encargo antes de mandarlo |
+
+- **Quién manda:** primero lo que decís vos, después las instrucciones del collie, y después la skill.
+- **Cuánto cuestan:** unos 280 tokens por pedido, una línea por skill. El texto entero lo lee cuando la usa, con `read_skill`.
+- **El rebaño no las recibe.** Sus sesiones tienen las de su máquina.
+- **Si la máquina del collie ya tiene una con el mismo nombre,** vale esa y la nuestra no aparece.
+- **Apagarlas:** en **Ajustes → Skills**, todas o de a una. Vienen encendidas.
+
+Son una adaptación de las de [rstack](https://github.com/ram4-dev/rstack), que las escribió para otras herramientas. Las licencias, la suya y la de pstack, están en `skills/LICENSES.txt`.
+
 ## Issues en GitHub
 
 Con uno o más repos vinculados, los issues viven en GitHub y la bitácora solo recuerda qué sesión trabaja cada uno, además de una copia de lo último leído. Los repos se escriben al crear el collie o después, en **Repos de GitHub** de su panel.
@@ -279,6 +300,8 @@ Presupuestos y metas (`/goal`, `/swarm`), Slack, promover una sesión existente 
 Los **informes pendientes** van por partes: `owed-contract.ts`, lo que se guarda; `owed.ts`, cuándo y con qué palabras; `owed-desk.ts`, los de un collie; `owed-clock.ts`, el reloj, que solo existe mientras hay alguno o alguna sesión tiene trabajo; `signs.ts` y `signs-desk.ts`, las sesiones sin señales; `pauses.ts`, los frenos del servidor; `ear.ts`, en el worker de la sesión, le pregunta a Pi si un mensaje se entregó, espera o se descartó.
 
 El **Lobby** va por partes: `lobby-moves.ts` es la regla de las dos tablas; `lobby-field.ts`, dónde va cada cosa y los caminos; `lobby-world.ts`, quién está dónde, sin dibujar nada; `lobby-draw.ts`, el dibujo; `lobby-stage.ts`, el reloj y el tamaño. Sus tres hojas están en `lobby/`: 14 collies y 14 ovejas en 4 × 4 bloques de 512 × 320, cada uno con 8 columnas (4 de andar, parado, 2 de descanso, echado) y 5 filas (de frente a de espaldas; la izquierda es el espejo).
+
+**Las skills** son `skills/*.md`. Al cambiar una, `npm run skills` rehace `skills/texts.ts`. `skills/origin.json` dice de qué commit de rstack salieron: `npm run skills -- --check` avisa cuáles cambiaron allá, y el CI lo muestra como aviso en cada PR. Se adaptan a mano; después, `npm run skills -- --seen` anota el commit nuevo. Pi solo lista skills que están en la máquina, y un plugin no puede sumar las suyas: por eso `skills.ts` las agrega al final de esa lista.
 
 ## Licencia
 

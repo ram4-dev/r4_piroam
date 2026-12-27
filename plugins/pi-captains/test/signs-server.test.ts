@@ -13,7 +13,9 @@ import {
 	epochNow,
 	epochPlus,
 	type SessionId,
+	sessionOf,
 	until,
+	Workspace,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
@@ -305,11 +307,18 @@ it("starts one of a stopped collie too, and lets the collie be", async () => {
 		asServer(async (ctx) => (await (await ctx.get(SessionControl, { session: one.captain })).answer({}, ctx)).state);
 	await when(async () => (await own()) === "working", "the collie works");
 	await asServer(async (ctx) => (await ctx.get(SessionControl, { session: one.captain })).stop({}, ctx));
-	await when(async () => (await own()) === "idle", "it is stopped");
-	await pause(1_000);
+	// As the server has it, which is what counts: it hears of a stop a while after, and later still on a busy machine.
+	const shown = () =>
+		asServer(async (ctx) => {
+			const children = await (await ctx.get(Workspace, { workspace: one.home })).children.watch(ctx);
+			await children.stop();
+			const own = children.value.rows.find((row) => sessionOf(row.workspace) === one.captain)?.presence;
+			return own?.kind === "present" ? { at: own.attention, run: own.summary?.run } : undefined;
+		});
+	await when(async () => (await shown())?.run === "stopped", "it is stopped");
 	await kill(session);
 	for (const minutes of [0, 6]) await look(minutes);
-	assert.equal(await runs(session), true);
+	await when(() => runs(session), "it is started again");
 	for (const minutes of [9, 30]) await look(minutes);
 	assert.equal((await told()).length, 0);
 	await asServer(async (ctx) => {
@@ -319,10 +328,12 @@ it("starts one of a stopped collie too, and lets the collie be", async () => {
 			ctx,
 		);
 	});
-	await when(async () => (await own()) === "idle", "it answered");
-	await pause(1_000);
+	await when(async () => {
+		const { at, run } = (await shown()) ?? {};
+		return at === "none" && run === "idle";
+	}, "it answered");
 	await look(35);
-	assert.equal((await told()).length, 1);
+	await when(async () => (await told()).length === 1, "it is told then");
 });
 
 it("takes a long command for work, whatever it lasts, also after a restart of Pi", async () => {

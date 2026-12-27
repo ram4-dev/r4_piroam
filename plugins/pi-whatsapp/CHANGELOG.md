@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.2]
+
+- Con **Ordenar con IA** prendido en Inbox 0.6.0, le pasa lo que no leíste desde ese momento, menos los chats silenciados o archivados. Apagado, nada cambia.
+
 ## [0.3.1]
 
 - Con Inbox encendido, WhatsApp no aparece en la barra en ningún caso. Si el teléfono se desvinculó, Inbox dice qué pasó y lleva a vincularlo o vuelve a probar. Con Inbox 0.5.2.

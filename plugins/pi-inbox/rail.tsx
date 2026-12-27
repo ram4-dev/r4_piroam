@@ -1,7 +1,15 @@
 // The bar's one entry. In red, how many wait; nothing below it.
 
 import { nul, type Static, ThingId, union, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { InboxIcon, plugin, useLinks, useMessages, usePageSlot, useThings } from "@earendil-works/pi-roam/v1/web";
+import {
+	AutoAwesomeIcon,
+	InboxIcon,
+	plugin,
+	useLinks,
+	useMessages,
+	usePageSlot,
+	useThings,
+} from "@earendil-works/pi-roam/v1/web";
 import type { CodingRailSection, RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { useEffect, useMemo } from "react";
 import { useRequestsBroke, useSectionBroke } from "./broken.ts";
@@ -13,9 +21,13 @@ import { messages } from "./messages.ts";
 import { inboxPlugin } from "./plugin.ts";
 import { AGENTS } from "./services.ts";
 import type { SourceAnswer } from "./source.web.ts";
+import { useSorting } from "./use-sorting.ts";
 
 /** Its mark is how the bar knows its row in the tree, to leave it out there. */
 export const DeskIcon = () => <InboxIcon data-inbox-icon="" />;
+
+/** The mark of the place where messages are asked about: nobody has anything to do there, and the bar leaves it out. */
+export const EngineIcon = () => <AutoAwesomeIcon data-inbox-engine="" />;
 
 const SeenSchema = union([ThingId, nul()]);
 const Seen = plugin(inboxPlugin.name).pageSlot<Static<typeof SeenSchema>>("rail-entry", {
@@ -55,14 +67,19 @@ function Entry({ root, desk, model }: Props & { readonly desk: ThingId }) {
 	const links = useLinks();
 	const { services } = useServices(root);
 	const broke = useRequestsBroke();
+	const { verdicts } = useSorting();
 	/** Nothing is told there then: each has its own entry again. */
 	const lost = useSectionBroke();
-	const { answers, feeds } = useAnswers(root, services, (id) =>
-		// What was put aside, or is said twice, is known by its rows.
-		services.find((each) => each.id === id)?.source.asides === true
-			? { ask: { ...COUNT, limit: REQUESTS }, instead: true }
-			: // Whatever happens to it: what needs the person is told, counted and put right in the list.
-				{ ask: COUNT, instead: !lost },
+	const { answers, feeds } = useAnswers(
+		root,
+		services,
+		(id) =>
+			// What was put aside, or is said twice, is known by its rows.
+			services.find((each) => each.id === id)?.source.asides === true
+				? { ask: { ...COUNT, limit: REQUESTS }, instead: true }
+				: // Whatever happens to it: what needs the person is told, counted and put right in the list.
+					{ ask: COUNT, instead: !lost },
+		verdicts,
 	);
 	/** The desk as a row of the bar would be: how the bar knows what the main area shows. */
 	const row = useMemo<RailRow>(

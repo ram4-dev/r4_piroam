@@ -56,6 +56,7 @@ import { type Desk, inTime, locationFor, machineOf, machinesHere, usualPlace } f
 import { captainsPlugin } from "./plugin.ts";
 import { pendingOf } from "./reviews.ts";
 import { conversationsOf, Signs, signsOf, stoppedNow } from "./signs-desk.ts";
+import { SkillsOff } from "./skills-desk.ts";
 import { Copies, Links, trackerOf } from "./tracker.ts";
 import { trackerMembers } from "./tracker-members.ts";
 import {
@@ -171,7 +172,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 	// last place.
 	const crewLine = lines<WorkspaceId>();
 	thingServer(host, LogbookKind, {
-		values: [Books, Looks, Links, Copies, Wikis, Boards, Pendings, Standings, Oweds, Signs, Reviews],
+		values: [SkillsOff, Books, Looks, Links, Copies, Wikis, Boards, Pendings, Standings, Oweds, Signs, Reviews],
 		// Sessions still on an older version's code while an update is applied go on leading and reporting.
 		accepts: {
 			1: BEFORE_PLACES,
