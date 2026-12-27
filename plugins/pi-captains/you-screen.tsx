@@ -259,9 +259,11 @@ function Chat({
 	// What came or went while they look.
 	const before = useRef(served);
 	const wasAskedKnown = useRef(isAskedKnown);
+	/** Whether they went to any since they came. */
+	const moved = useRef(false);
 	useEffect(() => {
 		// What Pi has comes a little after the rest: until they go through any, it is as if it had been there.
-		const isFirst = isAskedKnown && !wasAskedKnown.current && turned.current === 0;
+		const isFirst = isAskedKnown && !wasAskedKnown.current && !moved.current;
 		wasAskedKnown.current ||= isAskedKnown;
 		if (before.current === served) return;
 		if (isFirst) {
@@ -325,6 +327,7 @@ function Chat({
 		const at = reel.current;
 		const to = deck.ids.indexOf(id);
 		if (at === null || to < 0 || alone !== undefined) return;
+		moved.current = true;
 		at.scrollTo({ left: to * at.clientWidth, behavior: still ? "instant" : "smooth" });
 	};
 	const turn = (by: number) => turnTo(deck.ids[Math.min(deck.ids.length - 1, Math.max(0, place + by))] ?? END);
@@ -336,6 +339,7 @@ function Chat({
 			void call.overlap((ctx) => you.seen({ id: last.piece.id, rev: last.rev }, ctx));
 		if (id === fresh) setFresh(undefined);
 		turned.current = performance.now();
+		moved.current = true;
 		setElsewhere(false);
 		setDeck((now) => ({ ...now, front: id }));
 	};
