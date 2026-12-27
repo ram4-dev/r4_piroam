@@ -78,6 +78,8 @@ const SPENDS_MS = 5_000;
 /** An answer is seen as given before the next piece comes. */
 const NEXT_MS = 900;
 const NOTICE_MS = 7_000;
+/** By then the reel is where it was turned to. */
+const TURNS_MS = 800;
 const STEADY_MS = 1_500;
 /** After the last of a slide the field goes on. */
 const SLIDES_MS = 180;
@@ -313,11 +315,15 @@ function Chat({
 	// ── Going through them ──
 	const place = placeOf(deck);
 	const strip = alone === undefined ? deck.ids : [front];
+	/** Where it is being turned to, until it is there: what is laid out on the way may take the reel back. */
+	const heading = useRef<string>(undefined);
+	const headed = useRef(0);
 	const order = strip.join("\n");
 	/** Puts the one in front there, at once: as others come and go around it, and when it was named and not scrolled to. */
 	const align = () => {
 		const at = reel.current;
-		const to = strip.indexOf(front);
+		const going = heading.current;
+		const to = strip.indexOf(going !== undefined && strip.includes(going) ? going : front);
 		if (at !== null && Math.round(at.scrollLeft / at.clientWidth) !== to)
 			at.scrollTo({ left: to * at.clientWidth, behavior: "instant" });
 	};
@@ -340,10 +346,32 @@ function Chat({
 		const to = deck.ids.indexOf(id);
 		if (at === null || to < 0 || alone !== undefined) return;
 		moved.current = true;
+		heading.current = id === front ? undefined : id;
+		headed.current = performance.now();
 		at.scrollTo({ left: to * at.clientWidth, behavior: still ? "instant" : "smooth" });
 	};
+	useEffect(() => {
+		// Not there after a while, it is put there. A finger or a wheel takes it from where it is.
+		const late = setInterval(() => {
+			const to = heading.current;
+			if (to === undefined || performance.now() - headed.current < TURNS_MS) return;
+			heading.current = undefined;
+			latest.current.goTo(to);
+		}, TURNS_MS / 2);
+		const taken = () => {
+			heading.current = undefined;
+		};
+		addEventListener("pointerdown", taken);
+		addEventListener("wheel", taken, { passive: true });
+		return () => {
+			clearInterval(late);
+			removeEventListener("pointerdown", taken);
+			removeEventListener("wheel", taken);
+		};
+	}, []);
 	const turn = (by: number) => turnTo(deck.ids[Math.min(deck.ids.length - 1, Math.max(0, place + by))] ?? END);
 	const arrive = (id: string) => {
+		if (id === heading.current) heading.current = undefined;
 		if (id === deck.front || alone !== undefined) return;
 		const last = byId.get(deck.front);
 		// Gone past, it was seen: it doesn't come again unless it changes.
