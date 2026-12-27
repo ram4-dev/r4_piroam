@@ -46,14 +46,9 @@ export const CaptainPlaces = inboxPlugin.selection("captain-places", {
 	sort: [{ by: "touchedAt", dir: "desc" }],
 });
 
-/** Whom something can be asked of, but the Inbox's own (`EnginePlace`, engine.ts) and the Feed's, told here to leave out what is in them. */
+/** Whom something can be asked of: the collies by their place, and the sessions. A plugin's own are left out by who shows it. */
 export const Askable = inboxPlugin.selection("askable", {
-	kinds: [
-		{ name: "ram4.captains.captain" as KindName },
-		{ name: "ram4.inbox.engine" as KindName },
-		{ name: "ram4.feed.engine" as KindName },
-		SessionWorkspace,
-	],
+	kinds: [{ name: "ram4.captains.captain" as KindName }, SessionWorkspace],
 	depth: "below",
 	sort: [{ by: "touchedAt", dir: "desc" }],
 });

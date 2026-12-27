@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.3]
+
+- Las sesiones que un plugin usa para consultar un modelo, como la que ordena los mensajes de Inbox, ya no aparecen al elegir a quién escribirle.
+
 ## [0.3.2]
 
 - Un solo peso para lo que se destaca, el mismo que en el resto de Pi.

@@ -6,6 +6,9 @@ import { useCall, useT } from "./calls.ts";
 import { PrSessions } from "./contract.ts";
 import styles from "./panel.module.css";
 import { Act } from "./parts.tsx";
+import { useOffered } from "./use-offered.ts";
+
+const NONE = [] as const;
 
 export function AskSession({
 	current,
@@ -17,6 +20,7 @@ export function AskSession({
 }) {
 	const t = useT();
 	const list = useSelection(PrSessions, { workspace: PI_WORKSPACE });
+	const offered = useOffered(list.kind === "ready" ? list.rows : NONE);
 	const more = useAction();
 	const { busy, error, run } = useCall();
 	// One id per opening: a press sent twice asks once.
@@ -26,8 +30,9 @@ export function AskSession({
 	if (list.kind === "loading") return <p>{t("askLoading")}</p>;
 	if (list.kind === "unavailable") return <ErrorLine text={list.why ?? t("askUnavailable")} />;
 	if (list.kind === "failed") return <ErrorLine text={list.error} />;
-	const first = list.rows.filter(({ row }) => row === current);
-	const rows = [...first, ...list.rows.filter(({ row }) => row !== current)].filter(({ name }) =>
+	if (offered === undefined) return <p>{t("askLoading")}</p>;
+	const first = offered.filter(({ row }) => row === current);
+	const rows = [...first, ...offered.filter(({ row }) => row !== current)].filter(({ name }) =>
 		matchesWords(name, query),
 	);
 	const picked = rows.find(({ row }) => row === chosen);

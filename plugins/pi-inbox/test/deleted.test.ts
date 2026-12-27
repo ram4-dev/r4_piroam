@@ -58,6 +58,35 @@ async function start() {
 		for (const end = Date.now() + 30_000; Date.now() < end; await wait(100)) if (await is()) return;
 		assert.fail(`never: ${what}; ${letters.heard.slice(-3).join("; ")}`);
 	};
+	const connected = async (kind: "icloud" | "gmail", subjects: string[]) => {
+		const to = kind === "icloud" ? MINE : "nadie.de.prueba@gmail.com";
+		const all = subjects.map((subject) =>
+			letters[kind].arrive(mail("Lucía Paz <lucia@cliente.example>", subject, "¿Lo podés ver hoy?", { To: to })),
+		);
+		await m.connect((connect: { password: (...all: object[]) => unknown }, ctx: object) =>
+			connect.password(
+				{
+					...{ kind, name: "Estudio", address: to },
+					password: kind === "icloud" ? post.APP_PASSWORD : post.GOOGLE_PASSWORD,
+					...{ others: [], from: m.pi },
+				},
+				ctx,
+			),
+		);
+		type Row = { account: string; thread: string; subject: string; start: string; at: number };
+		type Read = { rows: (...all: object[]) => Promise<{ rows: Row[] }> };
+		const rows = (): Promise<Row[]> =>
+			m.read(async (read: Read, ctx: object) => {
+				const ask = { account: "", view: "all", words: "", people: [], limit: 50 };
+				return (await read.rows(ask, ctx)).rows.filter(({ start }) => start !== "");
+			});
+		await until("the mails", async () => (await rows()).length === subjects.length);
+		const listed = await rows();
+		return subjects.map((subject, n) => {
+			const { account, thread, at } = listed.find((each) => each.subject === subject)!;
+			return { mail: all[n], account, thread, at, id: threadId(account, thread) as string };
+		});
+	};
 	return {
 		...{ out, letters, wa, m, say, kept, until, mine },
 		here: async (id: string) => {
@@ -80,34 +109,8 @@ async function start() {
 			await out.emit("messaging-history.set", history());
 			await wa.mine((line: { state: string }) => line.state === "on", "linked");
 		},
-		account: async (...subjects: string[]) => {
-			const { icloud } = letters;
-			const all = subjects.map((subject) =>
-				icloud.arrive(mail("Lucía Paz <lucia@cliente.example>", subject, "¿Lo podés ver hoy?", { To: MINE })),
-			);
-			await m.connect((connect: { password: (...all: object[]) => unknown }, ctx: object) =>
-				connect.password(
-					{
-						...{ kind: "icloud", name: "Estudio", address: MINE, password: post.APP_PASSWORD },
-						...{ others: [], from: m.pi },
-					},
-					ctx,
-				),
-			);
-			type Row = { account: string; thread: string; subject: string; start: string; at: number };
-			type Read = { rows: (...all: object[]) => Promise<{ rows: Row[] }> };
-			const rows = (): Promise<Row[]> =>
-				m.read(async (read: Read, ctx: object) => {
-					const ask = { account: "", view: "all", words: "", people: [], limit: 50 };
-					return (await read.rows(ask, ctx)).rows.filter(({ start }) => start !== "");
-				});
-			await until("the mails", async () => (await rows()).length === subjects.length);
-			const listed = await rows();
-			return subjects.map((subject, n) => {
-				const { account, thread, at } = listed.find((each) => each.subject === subject)!;
-				return { mail: all[n], account, thread, at, id: threadId(account, thread) as string };
-			});
-		},
+		account: async (...subjects: string[]) => connected("icloud", subjects),
+		gmail: async (...subjects: string[]) => connected("gmail", subjects),
 		/** iCloud tells nothing by itself, and is asked every two minutes: another connection sees it now. */
 		look: async () => letters.icloud.cutAll(),
 		end: async () => {
@@ -262,3 +265,29 @@ run(
 		for (const id of ids) await p.here(id);
 	},
 );
+
+run("of a Gmail that hides «All Mail», one archived in the phone is no deletion; one in the trash is", async (p) => {
+	const { gmail } = p.letters;
+	gmail.state.hidden.add("[Gmail]/All Mail");
+	const [archived, thrown] = await p.gmail("Uno", "Dos");
+	const ids: string[] = [];
+	for (const each of [archived!, thrown!]) ids.push((await p.say("mail", each.id, each.at)).id);
+	const inbox = gmail.box("INBOX");
+	const away = async (one: { mail: unknown }) => {
+		gmail.leave(inbox, one.mail);
+		gmail.cutAll();
+	};
+	await away(archived!);
+	await wait(SWEPT);
+	await p.here(ids[0]!);
+	await p.m.read((read: { act: (...all: object[]) => unknown }, ctx: object) =>
+		read.act({ account: thrown!.account, thread: thrown!.thread, place: "inbox", act: "trash" }, ctx),
+	);
+	await p.goes(ids[1]!, "gone");
+	await p.here(ids[0]!);
+	// In sight again, and in it: known to be there.
+	gmail.state.hidden.clear();
+	gmail.cutAll();
+	await wait(SWEPT);
+	await p.here(ids[0]!);
+});

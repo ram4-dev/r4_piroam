@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ram4.test-own-place",
+	"version": "0.0.1",
+	"title": "Test place of its own",
+	"description": "A place that only its plugin makes, private and quiet, as those where plugins ask a model."
+}
