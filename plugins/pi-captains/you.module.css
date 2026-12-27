@@ -1648,6 +1648,10 @@ button.pair > span {
 	:root:root:root:root .screen .buttons > button[data-hierarchy] {
 		min-block-size: 46px;
 	}
+
+	:root:root:root:root .screen .backs button {
+		min-block-size: 40px;
+	}
 }
 
 @media (width < 48rem) and (height < 700px) {
