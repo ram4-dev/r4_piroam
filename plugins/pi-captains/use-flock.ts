@@ -46,7 +46,41 @@ export function seenOf(row: SessionRow, asking: ReadonlySet<string>, facts: Fact
 }
 
 /** What `row` is doing, in words: with why, where it failed. */
-export function saysOf({ sheep, says }: Seen, row: SessionRow, t: (word: Seen["says"]) => string): string {
-	const reason = sheep === "negra" ? reasonOf(row) : undefined;
-	return reason === undefined ? t(says) : `${t(says)}: ${reason}`;
+export function saysOf(seen: Seen, row: SessionRow, t: Words, nameOf: (session: string) => string): string {
+	const reason = seen.sheep === "negra" ? reasonOf(row) : undefined;
+	const words = wordsOf(seen, t, nameOf);
+	if (reason !== undefined) return `${words}: ${reason}`;
+	// Nothing beside it says the time here.
+	return seen.sheep === "carta" && seen.pending !== undefined
+		? `${words}, ${t("pendingSince", seen.pending.since)}`
+		: words;
+}
+
+type Same = Exclude<Seen["says"], "sheep_lupa" | "sheep_reloj" | "sheep_fecha">;
+/** This plugin's words, as `useMessages` gives them. */
+export type Words = {
+	(word: Same): string;
+	(word: "sheep_lupa" | "sheep_reloj", name: string): string;
+	(word: "sheep_fecha" | "pendingSince", at: number): string;
+};
+/** The words of a sheep, with the name of the other session it waits for (`""`: not known here) or its date. */
+export function wordsOf({ says, pending }: Seen, t: Words, nameOf: (session: string) => string): string {
+	switch (says) {
+		case "sheep_lupa":
+		case "sheep_reloj":
+			return t(says, (pending?.on == null ? "" : nameOf(pending.on)) || (pending?.name ?? ""));
+		case "sheep_fecha":
+			return t(says, pending?.until ?? 0);
+		default:
+			return t(says);
+	}
+}
+
+/** The names of `rows`, by session: the same function while they are the same. */
+export function useNames(rows: readonly SessionRow[]): (session: string) => string {
+	const names = JSON.stringify(rows.map(({ row, name }) => [sessionOf(row), name]));
+	return useMemo(() => {
+		const known = new Map(JSON.parse(names) as [string, string][]);
+		return (session) => known.get(session) ?? "";
+	}, [names]);
 }

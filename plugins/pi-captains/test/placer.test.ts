@@ -1,5 +1,6 @@
 // A captain with a balancer beside it: it is asked where each crew session goes, and nothing is left when it refuses.
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,8 +10,10 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	epochNow,
+	epochPlus,
 	type PiRoamPrincipal,
 	type Reference,
+	type SessionId,
 	until,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
@@ -101,10 +104,11 @@ it("asks it, says where and why, goes on without one not set up, and makes nothi
 
 it("keeps from a stopped collie what became of those that wait, until somebody writes to it", async () => {
 	placer.says = "queue";
-	const who = await captain("Halted", "Go.", [callAnswer("bash", { command: "sleep 300" }), "ok"]);
+	const began = join(folder, "halted-began");
+	const who = await captain("Halted", "Go.", [callAnswer("bash", { command: `touch "${began}"; sleep 300` }), "ok"]);
 	const control = <T>(fn: (own: Reference<typeof SessionControl>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>) =>
 		asServer(async (ctx) => fn(await ctx.get(SessionControl, { session: who.captain }), ctx));
-	const rests = async (state: "working" | "idle") => {
+	const rests = async (state: "idle") => {
 		for (let tries = 0; (await control((own, ctx) => own.answer({}, ctx))).state !== state; tries++) {
 			assert.ok(tries < 300, state);
 			await new Promise((resolve) => setTimeout(resolve, 100));
@@ -126,7 +130,11 @@ it("keeps from a stopped collie what became of those that wait, until somebody w
 		asServer(async (ctx) =>
 			(await ctx.get(OwedDesk, { thing: who.logbook })).look({ home: who.home, now: epochNow() }, ctx),
 		);
-	await rests("working");
+	// In its command: stopped before that, it would begin it again.
+	for (let tries = 0; !existsSync(began); tries++) {
+		assert.ok(tries < 300, "it works");
+		await new Promise((resolve) => setTimeout(resolve, 100));
+	}
 	const ids: string[] = [];
 	for (const name of ["Uno", "Dos"]) {
 		const { queued } = await as(who, (book, ctx) => book.startOrWait({ name, brief: "Work.", call: name }, ctx));
@@ -156,4 +164,66 @@ it("keeps from a stopped collie what became of those that wait, until somebody w
 	await look();
 	await rests("idle");
 	assert.equal((await heard()).length, 1);
+});
+
+it("shows a session in review while the one that reviews waits for a machine, and until it ends", async () => {
+	placer.says = "off";
+	const start = (name: string, reviews?: SessionId) =>
+		as(one, (book, ctx) =>
+			book.startOrWait({ name, brief: "Work.", call: name, ...(reviews === undefined ? {} : { reviews }) }, ctx),
+		);
+	const author = (await start("Author")).session!;
+	const pending = async () => (await crew(one)).find((each) => each.session === author)?.pending;
+	const is = async (kind: string | undefined, what: string) => {
+		for (let tries = 0; (await pending())?.kind !== kind; tries++) {
+			assert.ok(tries < 300, `${what}: ${JSON.stringify(await pending())}`);
+			await new Promise((resolve) => setTimeout(resolve, 100));
+		}
+	};
+	await is("open", "it reported");
+	const news = (id: string, news: { kind: "granted" } | { kind: "ended"; how: "cancelled"; why: string }) =>
+		asServer(async (ctx) => {
+			const book = await ctx.get(LogbookKind.contract, { workspace: one.home, thing: one.logbook });
+			await withTicks(book, "work")!.waitingNews({ id, news }, ctx);
+		});
+	placer.says = "queue";
+	const first = (await start("First", author)).queued!;
+	assert.deepEqual([(await pending())?.kind, (await pending())?.on], ["review", "First"]);
+	await news(first.id, { kind: "ended", how: "cancelled", why: "full" });
+	await is("open", "nobody comes to review it");
+	const second = (await start("Second", author)).queued!;
+	assert.equal((await pending())?.on, "Second");
+	await machine("taller");
+	await mkdir(join(folder, "repo"));
+	placer.says = { machine: machines.get("taller")!, folder: join(folder, "repo") };
+	await news(second.id, { kind: "granted" });
+	assert.ok((await crew(one)).some(({ name }) => name === "Second"));
+	// It ends at once here, as its model has little to say; then its collie sees to both.
+	await is("open", "its review ended");
+});
+
+it("shows nobody in review for a request that is never answered", async () => {
+	placer.says = "off";
+	const author = await as(one, (book, ctx) => book.start({ name: "Author", brief: "Work.", call: "author" }, ctx));
+	const pending = async () => (await crew(one)).find((each) => each.session === author.session)?.pending?.kind;
+	for (let tries = 0; (await pending()) !== "open"; tries++) {
+		assert.ok(tries < 300);
+		await new Promise((resolve) => setTimeout(resolve, 100));
+	}
+	const look = (minutes: number) =>
+		asServer(async (ctx) =>
+			(await ctx.get(OwedDesk, { thing: one.logbook })).look(
+				{ home: one.home, now: epochPlus(epochNow(), minutes * 60_000) },
+				ctx,
+			),
+		);
+	placer.says = "queue";
+	await as(one, (book, ctx) =>
+		book.startOrWait({ name: "Reviewer", brief: "Review it.", call: "r", reviews: author.session }, ctx),
+	);
+	// The queue keeps it a day.
+	for (const hours of [1, 23, 24]) await look(hours * 60);
+	assert.equal(await pending(), "review");
+	await look(25 * 60 + 1);
+	assert.notEqual(await pending(), "review");
 });

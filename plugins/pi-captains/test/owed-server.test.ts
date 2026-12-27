@@ -21,7 +21,21 @@ import { AgentConversation, ROOT_MAIN, SessionControl, SessionWorkspace } from "
 import { callAnswer, ids, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
 import { LogbookKind, type Outcome } from "../contract.ts";
 import { type Attend, OwedDesk } from "../owed-contract.ts";
-import { type Aboard, as, asServer, captain, close, folder, one, open, owner, release, restart, t } from "./world.ts";
+import {
+	type Aboard,
+	as,
+	asServer,
+	captain,
+	close,
+	folder,
+	lastsUntil,
+	one,
+	open,
+	owner,
+	release,
+	restart,
+	t,
+} from "./world.ts";
 
 let asleep: { provider: string; model: string; thinking: "off" };
 beforeEach(async () => {
@@ -118,7 +132,7 @@ const rests = (who: Aboard) =>
 /** A collie in one long command, until `free` is called. */
 async function stuck(name: string) {
 	const [began, go] = [join(folder, `${name}-began`), join(folder, `${name}-go`)];
-	const command = `[ -e "${began}" ] && exit 0; touch "${began}"; while [ ! -e "${go}" ]; do sleep 0.1; done`;
+	const command = `[ -e "${began}" ] && exit 0; touch "${began}"; ${lastsUntil(go)}`;
 	const who = await captain(name, "Go.", [callAnswer("bash", { command }), "ok"]);
 	for (let tries = 0; !existsSync(began); tries++) {
 		assert.ok(tries < 200, "it works");
@@ -407,6 +421,21 @@ describe("a collie at work", () => {
 		assert.equal(all[2]!.match(/never reached you/g)?.length, 3);
 		await look(who, 502);
 		assert.equal((await given(who)).length, 3);
+		free();
+	});
+
+	it("tells its owner again of what came later, once that has waited too", async () => {
+		const { who, free } = await stuck("Later");
+		await reports(who, await sheep(who, "Old"), "Old.");
+		await look(who, 61);
+		await look(who, 70);
+		assert.equal(await alerts(), 1);
+		await reports(who, await sheep(who, "New"), "New.");
+		// The clock of this one goes by the real time: it came at minute 0 of these.
+		await look(who, 59);
+		assert.equal(await alerts(), 1);
+		for (const minutes of [61, 90, 400]) await look(who, minutes);
+		assert.equal(await alerts(), 2, "once more, and the old one is still there");
 		free();
 	});
 

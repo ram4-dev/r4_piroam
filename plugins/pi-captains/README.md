@@ -44,12 +44,13 @@ Nada de eso le llega a la sesión.
 | Mientras el collie trabaja, o si ya lo tiene en su cola | Nada |
 | Lo detuvieron | No le llega nada del rebaño, tampoco los informes nuevos, hasta que alguien le escriba. Cuando termina de contestar le llega todo junto, y entero lo que nunca recibió. Los avisos de PRs mergeadas y de la cola de máquinas también esperan |
 | Se cayó su proceso | Cuando toca reenviar, se levanta y sigue donde estaba |
-| Pasó una hora | Te llega un aviso a la bandeja de Pi, uno solo, que dice qué está haciendo el collie |
+| Pasó una hora | Te llega un aviso a la bandeja de Pi, que dice qué está haciendo el collie y cuenta todos los que esperan. Cada informe se avisa una vez; los que lleguen después tienen el suyo |
 
 - **Te espera a vos:** no se le reenvía al collie. Se ve en **Rebaño** y en el plugin Inbox hasta que se resuelve.
 - **Detenido por otro agente:** Pi no dice quién lo detuvo, así que vale lo mismo que si fue una persona. Quien lo destrabe tiene que escribirle después.
 - **Espera a otra sesión:** vuelve junto con el informe de esa sesión, o a los 10 minutos si no está trabajando.
 - **Espera a una fecha:** vuelve ese día y a esa hora.
+- **Quién revisa a quién** lo dice el collie: `reviews` en `start` o en `tell`, al abrir la que revisa o al pasarle el trabajo (vale también mientras espera una máquina), o `review` en `attend`. Termina solo cuando la que revisa informa, se va o no está trabajando, o cuando la otra recibe trabajo nuevo.
 - **Un informe que nunca le llegó no se pierde,** aunque la sesión mande otro, se archive, se libere o pase a otro collie: le llegan todos, en orden. Tampoco depende de que el reenvío esté encendido.
 - **Un informe nuevo de la misma sesión** toma el lugar del anterior, que queda en la historia (`list_reports`, las últimas 200).
 - **Si la sesión se archiva, se borra o pasa a otro collie,** su informe deja de estar pendiente.
@@ -66,7 +67,7 @@ Una sesión que se cae no manda informe, y Pi la sigue mostrando «trabajando».
 | Figura trabajando, sin nada nuevo y sin un comando en marcha | A la hora |
 | Dejó de trabajar y nunca informó | A la hora |
 
-- **Una caída no pierde el trabajo:** la sesión levantada sigue donde estaba. El comando que corría se corta; ella se entera y decide si lo repite. Si cayeron varias juntas, se levanta una por minuto entre todos los collies y el aviso las cuenta en un solo mensaje. Se levanta una vez por caída; si vuelve a caer dentro de la hora, solo se avisa, y el collie puede levantarla al leerla con `read_crew`. Se apaga en **Ajustes**.
+- **Una caída no pierde el trabajo:** la sesión levantada sigue donde estaba. El comando que corría puede haber quedado vivo en la máquina, sin que nadie espere su resultado: ella se entera de que se cortó y decide si lo repite. Si cayeron varias juntas, se levanta una por minuto entre todos los collies y el aviso las cuenta en un solo mensaje. Se levanta una vez por caída; si vuelve a caer dentro de la hora, solo se avisa, y el collie puede levantarla al leerla con `read_crew`. Se apaga en **Ajustes**.
 - **Si no se puede levantar, o no contesta en 15 minutos,** el aviso lo dice y sugiere seguir en una sesión nueva. Si después contesta, llega la corrección.
 - **Desde cuándo no hay nada nuevo** se ve en **Rebaño**, junto a cada sesión que trabaja, y el collie lo ve en `list_crew`. Ahí se nota a simple vista un comando que puede estar colgado.
 - **Un comando en marcha no cuenta,** dure lo que dure. Pi no dice si avanza o está trabado, así que uno colgado tampoco se avisa. Vale también si lo corre un subagente suyo.
@@ -82,13 +83,16 @@ Si vale más de una, gana la primera:
 
 | Oveja | Cuándo |
 | --- | --- |
-| Con campana | Te espera: hay una pregunta o un permiso de Pi que podés contestar, o quedó quieta con su issue en `agent:question` (o «Bloqueado», si es local) |
+| Con campana | Te espera: hay una pregunta o un permiso de Pi que podés contestar, el collie dejó su informe para vos, o quedó quieta con su issue en `agent:question` (o «Bloqueado», si es local) |
 | Negra | Su última ejecución falló |
 | Con casco, lentes, auriculares o linterna | Trabaja como `worker`, `verifier`, `validation` o `architect` |
 | Clásica | Trabaja, y se abrió sin rol |
+| Con lupa | Otra sesión revisa su trabajo; dice cuál |
+| Con reloj de arena | Espera a otra sesión, o a una fecha |
+| Con una carta | Informó, y el collie todavía no la atendió |
 | Esquilada | Quieta, con todos sus issues terminados: lista para archivar |
 | Dormida | La detuvieron, o está quieta y nunca informó |
-| Pastando | Quieta: ya informó y espera trabajo |
+| Pastando | Libre: ya informó y no queda nada pendiente |
 
 ![La pestaña Rebaño con diez sesiones, en el tema claro de Pi y en el oscuro de RAM4 look](docs/rebano.webp)
 
@@ -111,6 +115,7 @@ Cada oveja es la misma de la barra y de la pestaña Rebaño, y se mueve según s
 | Con casco, lentes, auriculares o linterna, y la clásica | Se mueve; su collie la arrea |
 | Con campana | Viene al frente y se queda ahí, con una marca roja |
 | Negra | Quieta y apartada del rebaño |
+| Con lupa, reloj de arena o carta | De pie, con su señal arriba |
 | Esquilada | Entra al corral |
 | Pastando | Pasta cerca de su collie |
 | Dormida | Echada, con las Z |

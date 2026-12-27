@@ -22,7 +22,7 @@ import { LogbookKind, type Outcome } from "./contract.ts";
 import { lines } from "./lines.ts";
 import { Books, nameOf, sessionsIn } from "./logbook.ts";
 import { MINUTE } from "./minute.ts";
-import { againText, dueNow, firstLines, fitting, isWanted } from "./owed.ts";
+import { AGAIN_MOST, againText, dueNow, firstLines, fitting, isWanted } from "./owed.ts";
 import {
 	type Attend,
 	type Attended,
@@ -39,7 +39,9 @@ import {
 import { turnToStart } from "./pauses.ts";
 import { inTime } from "./places.ts";
 import { captainsPlugin } from "./plugin.ts";
+import { isOver, NO_TURNS, type Review, Turns } from "./reviews.ts";
 import { processOf, signsOf, stoppedNow } from "./signs-desk.ts";
+import { Pendings } from "./waiting.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 
@@ -50,6 +52,13 @@ export const Oweds = captainsPlugin.thingValue(LogbookKind, "owed", {
 	empty: EMPTY_OWED,
 });
 
+/** Who reviews whose work: apart, so that what is kept of the reports stays as it was. */
+export const Reviews = captainsPlugin.thingValue(LogbookKind, "reviews", {
+	version: 1,
+	schema: Turns,
+	empty: NO_TURNS,
+});
+
 const KEPT_PAST = 200;
 /** The collie is at work and something is due: looked at again this soon. */
 const BUSY_MS = MINUTE / 2;
@@ -58,12 +67,15 @@ const REST_MS = 60 * MINUTE;
 const LATEST_WAIT_MS = 5 * 365 * 86_400_000;
 
 /** The ids Pi's sessions keep an input under, by its author (`authorKey` of their `session-control.ts`). */
+export const orderCarrier = (captain: SessionId, call: string) => `inputs:agent:${captain}:captain:${call}`;
 export const reportCarrier = (session: SessionId, run: string) => `inputs:agent:${session}:report:${run}`;
 const AGAIN = `inputs:plugin:${captainsPlugin.name}:owed:`;
 
 /** Of each collie, one look at a time; and how often in a row it could not be told. */
 const looking = lines<string>();
 const failing = new Map<string, number>();
+/** Since when a collie rests with a message of these in its queue: Pi may leave it there after a restart. */
+const leftAt = new Map<string, number>();
 
 let wake: ((desk: { home: WorkspaceId; thing: string }) => void) | undefined;
 /** The clock looks at a collie soon after `pokeOwed`, while it runs. */
@@ -98,6 +110,27 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 	const value = Oweds.at(self, thing);
 	const book = Books.at(self, thing);
 	const runtime = self.registry(ServerRuntime);
+	const turns = Reviews.at(self, thing);
+	const pendings = Pendings.at(self, thing);
+	const reviewing = () => turns.value.value.reviews;
+	/** Ends the reviews `over` says; nothing is written where there is none. */
+	const endReviews = async (over: (review: Review) => boolean, ctx: Root): Promise<void> => {
+		if (!reviewing().some(over)) return;
+		await turns.update((all) => {
+			all.reviews = all.reviews.filter((each) => !over(each));
+			return all;
+		}, ctx);
+	};
+	/**
+	 * Ends what waited for `row`'s other session, unless somebody else reviews its work still: then for that one. After
+	 * `endReviews`. Whether it came back to the collie.
+	 */
+	const comeBack = (row: OwedKept, now: EpochMs, soon: boolean): boolean => {
+		const other = reviewing().findLast((each) => each.session === row.session);
+		if (other === undefined) reopen(row, now, soon);
+		else Object.assign(row, { on: other.by, since: now });
+		return other === undefined;
+	};
 
 	/** Changes what is kept; what `fn` answers comes back as plain data. */
 	const change = async <T>(fn: (kept: OwedAll) => T, ctx: Root): Promise<T> => {
@@ -172,7 +205,7 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 
 	const look = async (home: WorkspaceId, now: EpochMs, ctx: Root): Promise<number | null> => {
 		const { rows, held } = value.value.value;
-		if (rows.length === 0 && held.length === 0) return null;
+		if (rows.length === 0 && held.length === 0 && reviewing().length === 0) return null;
 		const { captain, owner, reports } = book.value.value;
 		if (captain === null) return null;
 		const things = await ctx.get(Things, {});
@@ -203,16 +236,23 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 				leaving.map(({ run }) => run),
 				ctx,
 			);
+		const every = (value.value.value.every || DEFAULT_EVERY) * MINUTE;
+		// Over where the one that reviews left, or isn't at work at all; and where its request for a machine got lost.
+		const isAsked = (ticket: string | null) => pendings.value.value.some(({ id }) => id === ticket);
+		await endReviews((each) => isOver(each, { here, works, isAsked, every, now }), ctx);
 		const kept = await change((all) => {
-			const every = (all.every || DEFAULT_EVERY) * MINUTE;
 			for (const row of [...all.rows]) {
 				if (newerSent(row)) leave(all, row, "replaced");
 				else if (!here.has(row.session)) leave(all, row, "gone");
 				else if (row.state === "date" && row.until !== null && row.until <= now) reopen(row, now, true);
-				else if (row.state === "session" && row.on !== null) {
+				else if (row.state === "session" && row.on === null) {
+					// Of one that waited for a machine to review it.
+					if (!reviewing().some((each) => each.session === row.session && each.by === null))
+						comeBack(row, now, true);
+				} else if (row.state === "session" && row.on !== null) {
 					// Its report brings this one back at once; here, when none came: it left, or isn't at work at all.
 					const over = !here.has(row.on) || (!works(row.on) && now - row.since >= every);
-					if (over) reopen(row, now, true);
+					if (over) comeBack(row, now, true);
 				}
 			}
 			all.warned = all.warned.filter((run) => all.rows.some((row) => row.run === run && row.state === "open"));
@@ -222,7 +262,9 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 		if (kept.held.length > 0 && own !== undefined) {
 			waits.push(MINUTE);
 			if (!busy && !stopped) await tellHeld(captain, kept.held, ctx);
-		} else if (kept.rows.length === 0) return null;
+		}
+		if (reviewing().length > 0) waits.push(every);
+		else if (kept.rows.length === 0 && kept.held.length === 0) return null;
 		for (const { state, until } of kept.rows) {
 			if (state === "date" && until !== null) waits.push(until - now);
 			if (state === "session") waits.push((kept.every || DEFAULT_EVERY) * MINUTE);
@@ -232,9 +274,11 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 		const down = open.length > 0 && !(await isUp(captain, busy, ctx));
 
 		const late = kept.late * MINUTE;
-		if (late > 0 && open.length > 0 && kept.warned.length === 0) {
-			const longest = open.filter(({ since }) => now - since >= late);
-			if (longest.length === 0) waits.push(Math.min(...open.map(({ since }) => since)) + late - now);
+		// Told once of each: one that came after the last notice is another, though an older one is still there.
+		const untold = open.filter(({ run }) => !kept.warned.includes(run));
+		if (late > 0 && untold.length > 0) {
+			const longest = untold.filter(({ since }) => now - since >= late);
+			if (longest.length === 0) waits.push(Math.min(...untold.map(({ since }) => since)) + late - now);
 			else {
 				const first = longest.reduce((a, b) => (a.since <= b.since ? a : b));
 				const doing =
@@ -328,6 +372,7 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 			await fatesOf(captain, [], ctx).catch(() => ctx.abortSignal?.throwIfAborted());
 			return 2 * MINUTE;
 		}
+		if (busy || stopped) leftAt.delete(thing);
 		if (busy) return BUSY_MS;
 		// Stopped, it stays so until somebody writes to it. Pi doesn't say who stopped it: a person is taken for granted.
 		if (stopped) return MINUTE;
@@ -342,12 +387,22 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 			}
 			return all.rows.filter(({ run, state }) => state === "open" && runs.includes(run));
 		}, ctx)) as OwedKept[];
-		// What waits in its queue it will read by itself.
+		// What waits in its queue it reads by itself, but at rest it should have by now: told again, it reads both.
+		if (queued.length === 0) leftAt.delete(thing);
+		else if (!leftAt.has(thing)) leftAt.set(thing, now);
+		const rests = now - (leftAt.get(thing) ?? now) >= MINUTE;
+		const isLeft = (row: OwedKept) =>
+			rests && queued.includes(row.run) && row.times < AGAIN_MOST && now - row.last >= every;
 		const ready = wanted(rows.filter(({ run }) => !queued.includes(run)));
-		if (ready.length === 0) return every;
-		const isFirst = (row: OwedKept) => row.got === null;
-		const due = fitting(dueNow(ready, every, now).due, isFirst);
-		if (due.length === 0) return next(ready);
+		const left = rows.filter(isLeft);
+		if (ready.length + left.length === 0) return rests ? every : MINUTE;
+		const isFirst = (row: OwedKept) => row.got === null && !queued.includes(row.run);
+		const soonest = dueNow(ready, every, now).due;
+		const due = fitting(
+			rows.filter((row) => left.includes(row) || soonest.includes(row)),
+			isFirst,
+		);
+		if (due.length === 0) return queued.length > 0 && !rests ? Math.min(MINUTE, next(ready)) : next(ready);
 		const id = uuidv7();
 		const text = againText(due, now, isFirst);
 		await change((all) => {
@@ -355,7 +410,11 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 				if (!due.some(({ run }) => run === row.run)) continue;
 				row.carriers = [...row.carriers, { id: `${AGAIN}${id}`, sent: false }];
 				// The first time is not again.
-				Object.assign(row, { times: row.got === null ? 0 : row.times + 1, last: now, soon: false });
+				Object.assign(row, {
+					times: due.some((each) => each.run === row.run && isFirst(each)) ? 0 : row.times + 1,
+					last: now,
+					soon: false,
+				});
 			}
 		}, ctx);
 		try {
@@ -385,8 +444,101 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 		}, ctx);
 	};
 
+	/** The message `session` was given last, while its turn is not known to be over. */
+	const orderOf = (session: SessionId | null) =>
+		turns.value.value.orders.find((each) => each.session === session)?.order ?? null;
+	/** The report of `session` waits for the end of the turn `on` was given last. */
+	const waitFor = (session: SessionId, on: SessionId | null, ctx: Root) =>
+		turns.update((all) => {
+			const order = on === null ? null : orderOf(on);
+			all.waits = all.waits.filter((each) => each.session !== session);
+			if (on !== null && order !== null) all.waits.push({ session, on, order });
+			return all;
+		}, ctx);
+	/** The work of `session` is reviewed by one more; its report, if the collie had it, waits for that one. */
+	const reviewed = async (
+		session: SessionId,
+		{ by, name, ticket }: Pick<Review, "by" | "name" | "ticket">,
+		ctx: Root,
+	): Promise<void> => {
+		const run = await received(session, ctx).catch(() => undefined);
+		const since = epochNow();
+		const order = orderOf(by);
+		await turns.update((all) => {
+			const same = (each: Review) =>
+				each.session === session && (by === null ? each.ticket === ticket : each.by === by);
+			all.reviews = [...all.reviews.filter((each) => !same(each)), { session, by, name, ticket, order, since }];
+			return all;
+		}, ctx);
+		if (run !== undefined) {
+			await change((all) => {
+				const row = all.rows.find((each) => each.run === run);
+				if (row !== undefined)
+					Object.assign(row, { state: "session", since, on: by, until: null, times: 0, soon: false });
+			}, ctx);
+			await waitFor(session, by, ctx);
+		}
+		poke();
+	};
+	/** The one that reviews waited for a machine under `ticket`: it is open now as `by`; `null`: it won't be. */
+	const reviewCame = async (ticket: string, by: SessionId | null, ctx: Root): Promise<void> => {
+		const review = reviewing().find((each) => each.ticket === ticket && each.by === null);
+		if (review === undefined) return;
+		const since = epochNow();
+		if (by === null) await endReviews((each) => each.ticket === ticket && each.by === null, ctx);
+		else
+			await turns.update((all) => {
+				for (const each of all.reviews)
+					if (each.ticket === ticket) Object.assign(each, { by, since, order: orderOf(by) });
+				return all;
+			}, ctx);
+		const came = await change((all) => {
+			const row = all.rows.find(
+				(each) => each.session === review.session && each.state === "session" && each.on === null,
+			);
+			if (row === undefined) return false;
+			if (by === null) comeBack(row, since, true);
+			else Object.assign(row, { on: by, since });
+			return by !== null;
+		}, ctx);
+		if (came) await waitFor(review.session, by, ctx);
+		poke();
+	};
+	/**
+	 * Of the messages others wait for `session` to be done with, those still in its queue: Pi keeps them there
+	 * until the report of the turn before is kept. Not known: all of them, and it is looked at again.
+	 */
+	const unread = async (session: SessionId, ctx: Root): Promise<ReadonlySet<string>> => {
+		const { reviews, waits } = turns.value.value;
+		const ids = [
+			...new Set([
+				...reviews.flatMap(({ by, order }) => (by === session && order !== null ? [order] : [])),
+				...waits.flatMap(({ on, order }) => (on === session ? [order] : [])),
+			]),
+		];
+		if (ids.length === 0) return new Set();
+		try {
+			const fates = await fatesOf(session, ids, ctx);
+			return new Set(fates.flatMap(({ id, fate }) => (fate === "queued" ? [id] : [])));
+		} catch {
+			ctx.abortSignal?.throwIfAborted();
+			return new Set(ids);
+		}
+	};
+
 	return {
 		value,
+		turns,
+		reviewed,
+		reviewCame,
+		/** `session` was given the message Pi keeps as `order`. */
+		ordered: (session: SessionId, order: string, ctx: Root) =>
+			turns.update((all) => {
+				all.orders = [...all.orders.filter((each) => each.session !== session), { session, order }].slice(-200);
+				return all;
+			}, ctx),
+		/** `session` was given work: nobody reviews what it had done any more. */
+		wentOn: (session: SessionId, ctx: Root) => endReviews((each) => each.session === session, ctx),
 		look: ({ home, now }: { readonly home: WorkspaceId; readonly now: EpochMs }, ctx: Root) =>
 			looking(thing, () => look(home, now, ctx)),
 		/**
@@ -407,6 +559,23 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 		) => {
 			const { run, session, name, outcome, text, full } = report;
 			const now = epochNow();
+			const notYet = await unread(session, ctx);
+			const isNew = ![...value.value.value.rows, ...value.value.value.past].some((each) => each.run === run);
+			const { reviews, waits } = turns.value.value;
+			// It ended: what it reviewed is reviewed, and what it did before is not what is there now.
+			const early = (each: Review) => each.by === session && each.order !== null && notYet.has(each.order);
+			if (isNew) {
+				await endReviews((each) => each.session === session || (each.by === session && !early(each)), ctx);
+				// At rest for a moment between the two turns, it isn't taken for idle.
+				if (reviews.some(early))
+					await turns.update((all) => {
+						for (const each of all.reviews) if (early(each)) each.since = now;
+						return all;
+					}, ctx);
+			}
+			const waitsOn = (row: OwedKept) =>
+				waits.some((each) => each.session === row.session && each.on === session && notYet.has(each.order)) ||
+				reviews.some((each) => each.session === row.session && early(each));
 			const kept = await change((all) => {
 				const known = all.rows.find((each) => each.run === run);
 				if (known !== undefined)
@@ -426,7 +595,11 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 				const carrier = { id: reportCarrier(session, run), sent: false };
 				for (const row of all.rows) {
 					if (row.state !== "session" || row.on !== session) continue;
-					reopen(row, now, false);
+					if (waitsOn(row)) {
+						row.since = now;
+						continue;
+					}
+					if (!comeBack(row, now, false)) continue;
 					row.carriers = [carrier];
 					added.push(
 						`${JSON.stringify(row.name)} (session ${row.session}) waited for this one: ${JSON.stringify(row.note)}. See to its report now.`,
@@ -488,9 +661,14 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 			await change((all) => {
 				for (const row of all.rows.filter((each) => each.session === session)) leave(all, row, "released");
 			}, ctx);
+			await endReviews((each) => each.session === session || each.by === session, ctx);
 			poke();
 		},
-		mark: (run: string, ctx: Root) => end([run], "person", ctx),
+		mark: async (run: string, ctx: Root) => {
+			const session = value.value.value.rows.find((each) => each.run === run)?.session;
+			await end([run], "person", ctx);
+			await endReviews((each) => each.session === session, ctx);
+		},
 		times: async (times: { readonly every?: number | undefined; readonly late?: number | undefined }, ctx: Root) => {
 			await change((all) => {
 				all.every = times.every ?? all.every;
@@ -500,7 +678,7 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 		},
 		/** The collie says what became of a report it received; `crew`: the sessions of its flock. */
 		attend: async (
-			{ session, state, note, on, until }: Attend,
+			{ session, state, note, on, until, review }: Attend,
 			crew: ReadonlySet<SessionId>,
 			ctx: Root,
 		): Promise<Attended> => {
@@ -544,6 +722,14 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 					});
 				return { session, ok: true };
 			}, ctx);
+			if (said.ok && state === "session" && review === true)
+				await reviewed(session, { by: on!, name: "", ticket: null }, ctx);
+			else if (said.ok) {
+				// Set to wait for one that reviews it, it is in review still.
+				const goesOn = (each: Review) => state === "session" && each.by === on;
+				await endReviews((each) => each.session === session && !goesOn(each), ctx);
+				await waitFor(session, state === "session" ? on! : null, ctx);
+			}
 			poke();
 			return said;
 		},

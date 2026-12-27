@@ -26,12 +26,13 @@ const SOON_MS = MINUTE / 60;
 
 class Clock {
 	readonly #due = new Map<string, { readonly home: WorkspaceId; at: number }>();
+	/** The collies looked at now. */
+	readonly #looking = new Map<string, Promise<void>>();
 	#poked = Promise.withResolvers<void>();
 
 	poke({ home, thing }: { readonly home: WorkspaceId; readonly thing: string }): void {
 		this.#due.set(thing, { home, at: Math.min(this.#due.get(thing)?.at ?? Infinity, epochNow() + SOON_MS) });
-		this.#poked.resolve();
-		this.#poked = Promise.withResolvers<void>();
+		this.#wake();
 	}
 
 	async run(ctx: Root): Promise<void> {
@@ -51,34 +52,48 @@ class Clock {
 				await pause(MINUTE * Math.min(2 ** tries, 30), ctx);
 			}
 		}
-		for (;;) {
-			ctx.abortSignal?.throwIfAborted();
-			const poked = this.#poked.promise;
-			const next = Math.min(...[...this.#due.values()].map(({ at }) => at));
-			const wait = next - epochNow();
-			if (wait > 0) await rest(next === Infinity ? undefined : wait, poked, ctx.abortSignal);
-			else await this.#look(ctx);
+		try {
+			for (;;) {
+				ctx.abortSignal?.throwIfAborted();
+				const poked = this.#poked.promise;
+				// Each collie at its own pace: one whose sessions are slow to answer keeps no other waiting.
+				const free = [...this.#due].filter(([thing]) => !this.#looking.has(thing));
+				for (const [thing, { home, at }] of free) if (at <= epochNow()) this.#start(thing, home, ctx);
+				const next = Math.min(...free.filter(([thing]) => !this.#looking.has(thing)).map(([, { at }]) => at));
+				await rest(next === Infinity ? undefined : Math.max(0, next - epochNow()), poked, ctx.abortSignal);
+			}
+		} finally {
+			await Promise.all(this.#looking.values());
 		}
 	}
 
-	async #look(ctx: Root): Promise<void> {
-		const due = [...this.#due].filter(([, { at }]) => at <= epochNow());
-		await Promise.all(
-			due.map(async ([thing, { home }]) => {
-				// Poked while it is looked at, it is looked at again.
-				this.#due.delete(thing);
-				let wait: number | null;
-				try {
-					wait = await (await ctx.get(OwedDesk, { thing })).look({ home, now: epochNow() }, ctx);
-				} catch (error) {
-					if (ctx.abortSignal?.aborted === true) return;
-					reportError("collies: what a collie has to see to could not be looked at", error, ctx);
-					wait = 10 * MINUTE;
-				}
-				if (wait !== null)
-					this.#due.set(thing, { home, at: Math.min(this.#due.get(thing)?.at ?? Infinity, epochNow() + wait) });
-			}),
-		);
+	#wake(): void {
+		this.#poked.resolve();
+		this.#poked = Promise.withResolvers<void>();
+	}
+
+	#start(thing: string, home: WorkspaceId, ctx: Root): void {
+		// Poked while it is looked at, it is looked at again.
+		this.#due.delete(thing);
+		const look = this.#look(thing, home, ctx).finally(() => {
+			this.#looking.delete(thing);
+			this.#wake();
+		});
+		this.#looking.set(thing, look);
+	}
+
+	/** Never rejects. */
+	async #look(thing: string, home: WorkspaceId, ctx: Root): Promise<void> {
+		let wait: number | null;
+		try {
+			wait = await (await ctx.get(OwedDesk, { thing })).look({ home, now: epochNow() }, ctx);
+		} catch (error) {
+			if (ctx.abortSignal?.aborted === true) return;
+			reportError("collies: what a collie has to see to could not be looked at", error, ctx);
+			wait = 10 * MINUTE;
+		}
+		if (wait !== null)
+			this.#due.set(thing, { home, at: Math.min(this.#due.get(thing)?.at ?? Infinity, epochNow() + wait) });
 	}
 }
 

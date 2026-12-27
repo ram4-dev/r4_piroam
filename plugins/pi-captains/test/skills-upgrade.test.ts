@@ -71,7 +71,8 @@ it("gives them to a collie of 0.17.0, unwoken", { skip: hasCommit(OLD) ? false :
 		assert.doesNotMatch((await shown(collie)).skills ?? "", /read_skill/);
 		const book = () =>
 			root(async (ctx) => {
-				const held = withTicks(await ctx.get(LogbookKind.contract, { workspace: home, thing }), "read")!;
+				// By the older contract, which both take: the new one may have more than that version serves.
+				const held = withTicks(await ctx.get(old.LogbookKind.contract, { workspace: home, thing }), "read")!;
 				return until(held.book, () => true, ctx);
 			});
 		const said = () =>
