@@ -18,6 +18,7 @@ export function Top({
 	face,
 	name,
 	unread,
+	flockUnread,
 	onHome,
 	onFlock,
 	onBook,
@@ -25,6 +26,8 @@ export function Top({
 	readonly face: ReactNode;
 	readonly name: string;
 	readonly unread: boolean;
+	/** The collie said something in the chat with its flock that isn't here, and they didn't read it. */
+	readonly flockUnread: boolean;
 	readonly onHome: () => void;
 	readonly onFlock: () => void;
 	readonly onBook: (tab: Tab) => void;
@@ -41,8 +44,16 @@ export function Top({
 				<button aria-selected="true" role="tab" type="button">
 					{t("you")}
 				</button>
-				<button aria-selected="false" data-you-flock="" onClick={onFlock} role="tab" type="button">
+				<button
+					aria-label={flockUnread ? `${t("flock")}. ${t("flockUnread")}` : undefined}
+					aria-selected="false"
+					data-you-flock=""
+					onClick={onFlock}
+					role="tab"
+					type="button"
+				>
 					{t("flock")}
+					{flockUnread ? <i aria-hidden="true" data-you-flock-unread="" /> : null}
 				</button>
 			</div>
 			<span className={styles.gap} />

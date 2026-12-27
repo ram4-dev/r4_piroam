@@ -164,6 +164,15 @@
 	border-radius: 99px;
 }
 
+.both [data-you-flock-unread] {
+	display: inline-block;
+	inline-size: 8px;
+	block-size: 8px;
+	margin-inline-start: 6px;
+	border-radius: 50%;
+	background: var(--waits);
+}
+
 .screen .both button {
 	padding-inline: 14px;
 	border-radius: 99px;
@@ -733,6 +742,24 @@ button.card.card {
 	pointer-events: auto;
 }
 
+/* Said only of what takes longer than a moment. */
+.screen .outbox.outbox {
+	justify-self: center;
+	max-inline-size: 100%;
+	padding: 8px 14px;
+	border-radius: 99px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	animation: outbox 200ms 700ms both;
+}
+
+@keyframes outbox {
+	from {
+		opacity: 0;
+	}
+}
+
 .screen .pane.pane {
 	padding: 6px 16px 14px;
 	border-radius: calc(var(--round) + 2px);
@@ -761,6 +788,7 @@ button.card.card {
 .screen .marks button {
 	display: grid;
 	flex: 1;
+	min-inline-size: 0;
 	align-items: center;
 	block-size: 22px;
 }

@@ -7,7 +7,7 @@ import { createContext, useMemo } from "react";
 import { messages } from "./messages.ts";
 import { captainsPlugin } from "./plugin.ts";
 import type { Sheep } from "./sheep.ts";
-import { useAsking } from "./use-asking.ts";
+import { inTalk, useAsking } from "./use-asking.ts";
 import { seenOf, useFlock, useNames, wordsOf } from "./use-flock.ts";
 import type { PieceRow } from "./you-contract.ts";
 
@@ -35,7 +35,7 @@ export function useDoings(workspace: WorkspaceId) {
 			}),
 		[crew, asking, facts, t, nameOf],
 	);
-	return { own, doings };
+	return { own, doings, asks: own !== undefined && asking.has(inTalk(own.row)) };
 }
 
 /** Which of the flock made a piece: by its id, or by its name where one alone has it, as the collie wrote it. */

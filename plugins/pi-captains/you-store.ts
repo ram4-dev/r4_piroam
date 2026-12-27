@@ -27,10 +27,10 @@ import { OwedDesk } from "./owed-contract.ts";
 import { captainsPlugin } from "./plugin.ts";
 import { type Ask, type Exchange, type Piece, type PieceRow, YouStore } from "./you-contract.ts";
 import { diskIn } from "./you-disk.ts";
-import { CHAT, choicesOf, cut, groupOf, isSameMatter, LIMITS, pieceWords, talkWords } from "./you-pieces.ts";
+import { CHAT, choicesOf, cut, groupOf, isKept, isSameMatter, LIMITS, pieceWords, talkWords } from "./you-pieces.ts";
 import { deliver, sentAs } from "./you-post.ts";
 import { shelfOf } from "./you-shelf.ts";
-import { Asks, type Book, Files, newestPieces, newestTalk, Pieces, Sent, Talk } from "./you-tables.ts";
+import { Asks, type Book, Files, newestPieces, newestTalk, Pieces, Sent, Talk, Told as ToldAt } from "./you-tables.ts";
 
 /** What each collie keeps. */
 export const MOST_PIECES = 500;
@@ -115,6 +115,7 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 		const files = self.table(Files);
 		const asks = self.table(Asks);
 		const sent = self.table(Sent);
+		const toldAt = self.table(ToldAt);
 		const records = self.get(ThingRecords, {});
 		const runtime = self.registry(ServerRuntime);
 		let opened: ReturnType<typeof diskIn> | undefined;
@@ -192,6 +193,7 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 				// Pi closes what was asked from a place that is gone.
 				tx.deleteWhere(asks, (row) => eq(row.logbook, logbook));
 				tx.deleteWhere(sent, (row) => eq(row.logbook, logbook));
+				tx.delete(toldAt, { logbook });
 				return null;
 			}, ctx);
 		/** Runs `write`, whose rows then go with the logbook; refused, with nothing left, for one that is gone. */
@@ -292,6 +294,11 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 				},
 			),
 			talk: self.queries(talk, { map: exchange, reads: TALK_READS }, { newest: newestTalk }),
+			told: self.queries(
+				toldAt,
+				{ map: ({ at }): number => at, reads: ["at"] },
+				{ one: ({ logbook }: Book) => query(ToldAt).where((row) => eq(row.logbook, logbook)) },
+			),
 			pastPieces: ({ logbook, past }, ctx) =>
 				self.tx((tx) => {
 					const all = newestPieces({ logbook });
@@ -337,15 +344,11 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 							const same = before !== undefined && isSameMatter(before.piece, piece);
 							const answer = same ? before.answer : null;
 							const now = epochNow();
-							const waits = groupOf({ piece, answer }) === "waits";
-							await askOnly(
-								tx,
-								{ logbook, id },
-								waits && captain !== undefined ? { captain, piece } : undefined,
-							);
+							const asks = captain !== undefined && groupOf({ piece, answer }) === "waits";
+							await askOnly(tx, { logbook, id }, asks ? { captain, piece } : undefined);
 							tx.put(pieces, {
 								...{ logbook, id, piece, answer, rev: uuidv7(), seen: false },
-								waits,
+								waits: isKept({ piece, answer, seen: false }),
 								bornAt: before?.bornAt ?? now,
 								changedAt: now,
 								later: same && before.later,
@@ -369,8 +372,10 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 						`about: your owner wrote nothing about "${about}"; leave it out to show a text of its own`,
 					);
 				}, ctx),
-			settle: ({ logbook, said, text }, ctx) =>
+			settle: ({ logbook, said, text, at }, ctx) =>
 				self.tx(async (tx) => {
+					tx.put(toldAt, { logbook, at });
+					if (text === "") return null;
 					const settled = new Set<string>();
 					for await (const row of tx.rows(talk, newestTalk({ logbook }))) {
 						// The newest on each piece speaks for those before it.
@@ -514,8 +519,9 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 				}, ctx),
 			seen: ({ logbook, id, rev }, ctx) =>
 				self.tx(async (tx) => {
-					if ((await tx.get(pieces, { logbook, id }))?.rev === rev)
-						tx.update(pieces, { logbook, id }, { seen: true });
+					const row = await tx.get(pieces, { logbook, id });
+					if (row?.rev === rev)
+						tx.update(pieces, { logbook, id }, { seen: true, waits: isKept({ ...row, seen: true }) });
 					return null;
 				}, ctx),
 			forget,

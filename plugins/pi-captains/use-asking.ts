@@ -9,6 +9,9 @@ const REVISION = ["revision"] as const;
 const PAGE = 100;
 const NONE: ReadonlySet<string> = new Set();
 
+/** What `useAsking` has of a session that asks in its own conversation, and not only in its owner's chat (`you-asks.ts`). */
+export const inTalk = (session: string) => `${session}/talk`;
+
 export function useAsking(): ReadonlySet<string> {
 	const host = useHost();
 	const hold = useHeld(RequestInbox, {}, REVISION);
@@ -30,7 +33,7 @@ export function useAsking(): ReadonlySet<string> {
 					for (const { workspace, conversation } of rows) {
 						// Asked at the session, or from it about a place above.
 						sessions.add(workspace);
-						if (conversation !== undefined) sessions.add(conversation.session);
+						if (conversation !== undefined) sessions.add(conversation.session).add(inTalk(conversation.session));
 					}
 					if (next === undefined || old) return sessions;
 					after = next;
