@@ -36,14 +36,18 @@ import {
 	Things,
 	thingAs,
 	thingServer,
+	workspaceServer,
 } from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { DeskKind } from "./contract.ts";
 import { Desk, Refused } from "./desk.ts";
+import { endEngine, sweepEngines } from "./engine.server.ts";
+import { EnginePlace } from "./engine.ts";
+import { EngineStore, serveEngineStore } from "./engine-store.ts";
 import { zoneKnown } from "./hours.ts";
 import { MIMES, NAME } from "./media.ts";
 import { messages } from "./messages.ts";
-import { type AsProvider, askModel, offeredAt } from "./model.ts";
+import { type AsProvider, askInSession, askModel, needsSession, offeredAt } from "./model.ts";
 import { feedPlugin } from "./plugin.ts";
 import { send } from "./send.ts";
 import { HelpersStore, Store, serveStore } from "./store.ts";
@@ -59,6 +63,9 @@ const Pulse = feedPlugin.local("pulse", { version: 1, params: {}, members: { bea
 
 export default defineFacet((host) => {
 	serveStore(host);
+	serveEngineStore(host);
+	// Nobody but who it is made for sees it, and Pi's owner, who sees all.
+	workspaceServer(host, EnginePlace, { making: async () => ({ private: true }) });
 	host.serve(Pulse, (_params, self) => {
 		const beat = self.writable(0);
 		return {
@@ -101,15 +108,23 @@ export default defineFacet((host) => {
 							BACKGROUND_CONTEXT,
 						),
 				},
-				ask: ({ owner, place, value: { model } }, asked, signal) =>
+				ask: ({ owner, place, value: { model } }, asked, signal, most) =>
 					asServer(
 						async (root) => {
 							// Its person may have lost the place since, and with it the models paid for there.
 							if (model === null || !(await mayMake(owner, place, root))) throw new FeedError("noModel");
-							return askModel(model, place, asProvider, asked, signal, root);
+							return (await needsSession(model, root))
+								? askInSession({ person: owner, choice: model, place, most }, asked, signal, root)
+								: askModel(model, place, asProvider, asked, signal, root);
 						},
 						withAbortSignal(signal, ctx),
 					),
+				held: ({ value: { model } }) =>
+					asServer(async (root) => model !== null && (await needsSession(model, root))),
+				chose: ({ owner, value: { model } }) =>
+					asServer(async (root) => {
+						if (model === null || !(await needsSession(model, root))) await endEngine(owner, root);
+					}, BACKGROUND_CONTEXT),
 				changed: () => {
 					asServer(async (root) => (await root.get(Pulse, {})).up({}, root), BACKGROUND_CONTEXT).catch(
 						() => undefined,
@@ -121,6 +136,10 @@ export default defineFacet((host) => {
 				await ours.start();
 				desk = ours;
 				await asServer(async (root) => (await root.get(Pulse, {})).up({}, root));
+				// Those that a Pi that died left, and of who has another model by now.
+				void asServer((root) => tidyEngines(ours, root)).catch((error: unknown) => {
+					if (ctx.abortSignal?.aborted !== true) reportError("feed: its own sessions", error, ctx);
+				});
 				const { first, every } = world().pace ?? PACE;
 				const tick = () => {
 					try {
@@ -288,6 +307,14 @@ async function personServed(caller: Caller, root: Root): Promise<{ session: Sess
 		// Of Pi's owner the row told is the one they have everywhere, and only that there is one here too.
 		rows.find(({ party, owner, rowHere }) => party.kind === "person" && owner && rowHere);
 	return { session, person: maker?.party.kind === "person" ? maker.party.person : "" };
+}
+async function tidyEngines(desk: Desk, root: Root): Promise<void> {
+	const { people } = await (await root.get(EngineStore, {})).engines({}, root);
+	for (const person of people) {
+		const { model } = desk.settings(person);
+		if (model === null || !(await needsSession(model, root))) await endEngine(person, root);
+	}
+	await sweepEngines(root);
 }
 /** Whether `person` may open sessions in `place`, which is what it takes to use its models. */
 async function mayMake(person: PersonId, place: WorkspaceId, root: Root): Promise<boolean> {

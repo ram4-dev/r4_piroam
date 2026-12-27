@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.8.1]
+
+- Al pedirle algo a un agente, la lista no muestra la sesión con la que Feed le pregunta a su modelo.
+
 ## [0.8.0]
 
 - **Hablar con un agente sobre lo que estás viendo,** sin salir de ahí: al pie de cada mail, chat, pull request o falla hay una caja **Al agente**. Lo que escribís ahí no le llega a nadie más. Tecla `a`, o **Pedir a un agente** en la fila.

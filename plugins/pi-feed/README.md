@@ -59,10 +59,19 @@ Pedíselo a tu collie o al agente principal de una sesión tuya: «armá mi feed
 - **Agentes:** solo los tuyos, y solo para configurarlo. Ver [Que lo configure un agente](#que-lo-configure-un-agente).
 - Tus ajustes, marcas y posts guardados van en la copia de seguridad de Pi; el resto se vuelve a buscar.
 
+## Con un proveedor compatible
+
+Con uno propio, como nan, le pregunta una sesión del Feed, porque Pi solo le da esa clave a una sesión.
+
+- Se crea la primera vez que hace falta y se borra al elegir un modelo de los que Pi trae.
+- **No tiene herramientas ni conversación.** Lo que se pregunta no queda escrito ahí, y ningún agente la ve ni puede escribirle.
+- No está en la barra, en Inbox ni en los conteos. La puede encontrar el dueño del Pi, o quien sea Admin de todo, al elegir a mano una sesión en GitHub PRs o en Automatizaciones.
+- Si el proveedor no contesta en dos minutos, no le pregunta más por diez.
+
 ## Límites
 
 - De un video largo de Bluesky (más de 16 MB) queda la portada, con un enlace.
-- No puede usar modelos de un proveedor compatible (**Compatible endpoint**) ni de otro arnés.
+- No puede usar modelos de otro arnés, como Claude Code o Codex. Un proveedor compatible (**Compatible endpoint**) tiene que estar en todo tu Pi, no en un solo espacio.
 - GitHub permite 60 consultas por hora: con más de 60 repos, algunos no llegan.
 - Una traducción o una explicación puede estar mal. **Mostrar original** está siempre a mano.
 

@@ -6,12 +6,14 @@ import { inputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import { hook, ToolTask } from "@earendil-works/pi-roam/v1/worker";
 import { againWhen, thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { DeskKind } from "./contract.ts";
+import { serveAsking } from "./engine.worker.ts";
 import { ACTS, feedTools } from "./tools.ts";
 
 /** So many entries back is who wrote last looked for. */
 const BACK = 200;
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
+	serveAsking(host, self);
 	thingHarness(self, DeskKind, (things) => {
 		const held = things.at(-1);
 		const whose = held?.ref.whose;

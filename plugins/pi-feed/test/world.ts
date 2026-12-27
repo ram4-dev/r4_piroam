@@ -122,6 +122,23 @@ export function outside() {
 		return { status: 404, type: "text/plain", body: Buffer.alloc(0) };
 	};
 	const faux = fauxProvider({ provider: "faux" });
+	/** What the model says to a question. */
+	const reply = (text: string): string => {
+		const posts = JSON.parse(/<posts>\n([\s\S]*)\n<\/posts>/.exec(text)?.[1] ?? "[]") as {
+			id: string;
+			text: string;
+		}[];
+		if (/^Choose/.test(text))
+			return state.choose?.(posts) ?? JSON.stringify(posts.map(({ id }) => ({ id, project: null })));
+		if (/^You proofread/.test(text)) return "[]";
+		if (/^Each "note"/.test(text)) return state.judge?.(posts) ?? "[]";
+		if (/^Suggest/.test(text)) return '["speech recognition", "https://evil.example/x", "WebRTC"]';
+		const tell = posts.map(({ id, text: was }) => ({
+			...{ id, text: `ES ${was}`, quote: null, replies: [], project: "Karaoke", topic: "Audio" },
+			why: "Probá el modelo nuevo en la separación de voces.",
+		}));
+		return state.tell?.(posts) ?? JSON.stringify(tell);
+	};
 	const answer = (given: unknown) => {
 		const { messages } = given as { messages: { role: string; content: unknown }[] };
 		const said = messages.map(({ content }) =>
@@ -129,24 +146,7 @@ export function outside() {
 		);
 		const text = said.at(-1)!;
 		state.heard.push({ system: said.join("\n"), text, tools: getCurrentTools(messages as never).length });
-		const posts = JSON.parse(/<posts>\n([\s\S]*)\n<\/posts>/.exec(text)?.[1] ?? "[]") as {
-			id: string;
-			text: string;
-		}[];
-		if (/^Choose/.test(text))
-			return says(state.choose?.(posts) ?? JSON.stringify(posts.map(({ id }) => ({ id, project: null }))));
-		if (/^You proofread/.test(text)) return says("[]");
-		if (/^Each "note"/.test(text)) return says(state.judge?.(posts) ?? "[]");
-		if (/^Suggest/.test(text)) return says('["speech recognition", "https://evil.example/x", "WebRTC"]');
-		return says(
-			state.tell?.(posts) ??
-				JSON.stringify(
-					posts.map(({ id, text: was }) => ({
-						...{ id, text: `ES ${was}`, quote: null, replies: [], project: "Karaoke", topic: "Audio" },
-						why: "Probá el modelo nuevo en la separación de voces.",
-					})),
-				),
-		);
+		return says(reply(text));
 	};
 	const provider = {
 		...faux.provider,
@@ -160,7 +160,7 @@ export function outside() {
 		heard: (error: unknown) => state.wrong.push(String((error as Error)?.stack ?? error)),
 	};
 	setWorld(world);
-	return { state, world, close: () => setWorld(undefined) };
+	return { state, world, reply, close: () => setWorld(undefined) };
 }
 const says = (text: string) => fauxAssistantMessage([fauxText(text)]);
 

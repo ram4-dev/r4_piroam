@@ -58,6 +58,8 @@ async function desk(part: Partial<Settings> = {}, ask?: (asked: Asked, signal: A
 			},
 			ask: async (_row, asked, signal) => (ask === undefined ? { text: "[]", tokens: 10 } : ask(asked, signal)),
 			changed: () => undefined,
+			chose: async () => undefined,
+			held: async () => false,
 		});
 	const one = make();
 	const value: Settings = { ...FIRST, on: false, sources: ["@ana.bsky.social"], ...part };

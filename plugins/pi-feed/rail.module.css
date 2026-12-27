@@ -82,3 +82,8 @@
 [data-coding-rail]:has([data-feed-rail]) [data-coding-places] li:has(> div [data-feed-icon]) {
 	display: none;
 }
+
+/* Where the model is asked (engine.ts), with the session in it: there is nothing to do there. */
+[data-coding-rail] li:has(> div [data-feed-engine]) {
+	display: none;
+}

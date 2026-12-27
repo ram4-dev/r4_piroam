@@ -20,7 +20,7 @@ import { FIRST as FIRST_STATE, type Kept, Shelf, type State } from "./shelf.ts";
 import { read } from "./sources.ts";
 import type { HelperChange, KeptHelpers, KeptMark, KeptSettings } from "./store.ts";
 import { aboutOf, ordered, tasteOf } from "./taste.ts";
-import { FeedError } from "./trouble.ts";
+import { Cut, FeedError, Silent } from "./trouble.ts";
 import { now, world } from "./world.ts";
 
 const DAY = 86_400_000;
@@ -60,8 +60,12 @@ type Parts = {
 	readonly cacheDir: string;
 	readonly keep: Keep;
 	/** One question to the model of a person's settings, as they may use it. */
-	readonly ask: (row: KeptSettings, asked: Asked, signal: AbortSignal) => Promise<Said>;
+	readonly ask: (row: KeptSettings, asked: Asked, signal: AbortSignal, most: number) => Promise<Said>;
+	/** Whether it is asked by a session of the person's own, which holds it to `most`. */
+	readonly held: (row: KeptSettings) => Promise<boolean>;
 	readonly changed: () => void;
+	/** Their settings are others: what was only for the model before isn't needed any more. */
+	readonly chose: (row: KeptSettings) => Promise<void>;
 };
 export type Mine = {
 	readonly set: boolean;
@@ -86,6 +90,8 @@ export class Desk {
 	readonly #stop = new AbortController();
 	/** Whom the disk let down, and until when it isn't tried by itself. */
 	readonly #stuck = new Map<PersonId, number>();
+	/** Of whose model, and until when, nothing is asked: it answered nobody. */
+	readonly #silent = new Map<PersonId, { readonly which: string; readonly until: number }>();
 	/** Whom the disk let down and hasn't been found well since: they are told so. */
 	readonly #full = new Set<PersonId>();
 	readonly #helpers = new Map<PersonId, KeptHelpers>();
@@ -241,8 +247,25 @@ export class Desk {
 	 * at once, nor a Pi that dies meanwhile, nor a model that fails after answering pass the day's limit.
 	 */
 	async #ask(row: KeptSettings, asked: Asked, answer: number, signal: AbortSignal): Promise<Said> {
+		for (let again = false; ; again = true)
+			try {
+				return await this.#askOnce(row, asked, answer, signal);
+			} catch (error) {
+				if (!(error instanceof Cut)) throw error;
+				this.#heard(error);
+				// An update of Pi in the middle is no trouble of the model's: once more, and counted once more.
+				if (again || signal.aborted) throw new FeedError("model");
+			}
+	}
+	async #askOnce(row: KeptSettings, asked: Asked, answer: number, signal: AbortSignal): Promise<Said> {
 		const { owner, value } = row;
-		const takes = guess(asked.system + asked.text) + answer;
+		const which = JSON.stringify([value.model?.provider, value.model?.model]);
+		const rests = this.#silent.get(owner);
+		if (rests !== undefined && rests.which === which && rests.until > now()) throw new FeedError("model");
+		const held = await this.#parts.held(row);
+		const most = answer * 2 + 500;
+		// One that is held to a most is written down with all of it: the day's limit isn't passed by a long answer.
+		const takes = guess(asked.system + asked.text) + (held ? most : answer);
 		const { day } = wall(now(), value.zone);
 		this.#written(() => {
 			const used = this.#used(owner, value);
@@ -257,14 +280,20 @@ export class Desk {
 			});
 		let said: Said;
 		try {
-			said = await this.#parts.ask(row, asked, signal);
+			said = await this.#parts.ask(row, asked, signal, most);
 		} catch (error) {
+			if (error instanceof Silent) this.#silent.set(owner, { which, until: now() + STUCK_MS });
 			// It never got to be asked. Any other failure may have been charged, and stays as taken.
-			if (error instanceof FeedError && (error.trouble === "noModel" || error.trouble === "provider")) settle(0);
+			const unasked =
+				error instanceof Cut
+					? !error.asked
+					: error instanceof FeedError && (error.trouble === "noModel" || error.trouble === "provider");
+			if (unasked) settle(0);
 			throw error;
 		}
-		settle(said.tokens);
-		return said;
+		// One that doesn't say is charged all that was put aside.
+		if (said.tokens > 0) settle(said.tokens);
+		return { ...said, tokens: said.tokens > 0 ? said.tokens : takes };
 	}
 	async #look(owner: PersonId): Promise<void> {
 		const row = this.#rows.get(owner);
@@ -359,8 +388,11 @@ export class Desk {
 			},
 		};
 		const first = !isSet(this.settings(owner));
+		const before = this.settings(owner).model;
 		await this.#parts.keep.change(row);
 		this.#rows.set(owner, row);
+		if (before !== null && !same(before, row.value.model))
+			await this.#parts.chose(row).catch((error) => this.#heard(error));
 		if (first && row.value.on && isSet(row.value)) this.refresh(owner);
 		this.#parts.changed();
 	}
@@ -603,7 +635,7 @@ export class Desk {
 		const row = this.#rows.get(owner);
 		if (row === undefined || row.value.model === null) return { words: [], trouble: "noModel" };
 		try {
-			const signal = AbortSignal.any([this.#stop.signal, AbortSignal.timeout(60_000)]);
+			const signal = AbortSignal.any([this.#stop.signal, AbortSignal.timeout(150_000)]);
 			const said = await this.#ask(row, toSuggest(row.value.projects), 1_000, signal);
 			const had = new Set(linesOf(row.value.sources).map(keyOf));
 			const words = listIn(said.text)
