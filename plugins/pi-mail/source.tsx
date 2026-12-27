@@ -24,7 +24,7 @@ const NO_REASONS: readonly { account: string; thread: string; why: Reason }[] = 
 const NO_ROWS: readonly WaitRow[] = [];
 const ONE = ["mine", "letters"] as const;
 const NOTHING = [] as const;
-const WHEN = { dateStyle: "short", timeStyle: "short" } as const;
+const WHEN = { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" } as const;
 
 /** One that is on is enough to go on; one that needs its person is told, whatever the others do. */
 function stateOf(ready: boolean, accounts: readonly Account[]): SourceAnswer["state"] {

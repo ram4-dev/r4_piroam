@@ -15,7 +15,7 @@ import { useActs, useAnswer, useDesk, useKind } from "./use-desk.ts";
 
 const LIST = ["mine", "waiting"] as const;
 const CHAT = ["mine"] as const;
-const WHEN = { dateStyle: "short", timeStyle: "short" } as const;
+const WHEN = { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" } as const;
 const STATES = {
 	...{ on: "on", waiting: "late", connecting: "late", stopped: "stopped", linking: "off", off: "off" },
 } as const satisfies Record<Line["state"], SourceAnswer["state"]>;
