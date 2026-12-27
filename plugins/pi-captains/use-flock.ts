@@ -68,7 +68,7 @@ export function wordsOf({ says, pending }: Seen, t: Words, nameOf: (session: str
 	switch (says) {
 		case "sheep_lupa":
 		case "sheep_reloj":
-			return t(says, pending?.on == null ? "" : nameOf(pending.on));
+			return t(says, (pending?.on == null ? "" : nameOf(pending.on)) || (pending?.name ?? ""));
 		case "sheep_fecha":
 			return t(says, pending?.until ?? 0);
 		default:

@@ -12,6 +12,7 @@ import {
 	epochNow,
 	type PiRoamPrincipal,
 	type Reference,
+	type SessionId,
 	until,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
@@ -162,4 +163,40 @@ it("keeps from a stopped collie what became of those that wait, until somebody w
 	await look();
 	await rests("idle");
 	assert.equal((await heard()).length, 1);
+});
+
+it("shows a session in review while the one that reviews waits for a machine, and until it ends", async () => {
+	placer.says = "off";
+	const start = (name: string, reviews?: SessionId) =>
+		as(one, (book, ctx) =>
+			book.startOrWait({ name, brief: "Work.", call: name, ...(reviews === undefined ? {} : { reviews }) }, ctx),
+		);
+	const author = (await start("Author")).session!;
+	const pending = async () => (await crew(one)).find((each) => each.session === author)?.pending;
+	const is = async (kind: string | undefined, what: string) => {
+		for (let tries = 0; (await pending())?.kind !== kind; tries++) {
+			assert.ok(tries < 300, `${what}: ${JSON.stringify(await pending())}`);
+			await new Promise((resolve) => setTimeout(resolve, 100));
+		}
+	};
+	await is("open", "it reported");
+	const news = (id: string, news: { kind: "granted" } | { kind: "ended"; how: "cancelled"; why: string }) =>
+		asServer(async (ctx) => {
+			const book = await ctx.get(LogbookKind.contract, { workspace: one.home, thing: one.logbook });
+			await withTicks(book, "work")!.waitingNews({ id, news }, ctx);
+		});
+	placer.says = "queue";
+	const first = (await start("First", author)).queued!;
+	assert.deepEqual([(await pending())?.kind, (await pending())?.on], ["review", "First"]);
+	await news(first.id, { kind: "ended", how: "cancelled", why: "full" });
+	await is("open", "nobody comes to review it");
+	const second = (await start("Second", author)).queued!;
+	assert.equal((await pending())?.on, "Second");
+	await machine("taller");
+	await mkdir(join(folder, "repo"));
+	placer.says = { machine: machines.get("taller")!, folder: join(folder, "repo") };
+	await news(second.id, { kind: "granted" });
+	assert.ok((await crew(one)).some(({ name }) => name === "Second"));
+	// It ends at once here, as its model has little to say; then its collie sees to both.
+	await is("open", "its review ended");
 });

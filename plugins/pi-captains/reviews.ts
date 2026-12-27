@@ -1,11 +1,17 @@
 // Who reviews whose work in a flock, as its collie said it: until the one who reviews ends, or the other goes on.
 
-import { arr, EpochMs, obj, SessionId, type Static } from "@earendil-works/pi-roam/v1";
+import { arr, EpochMs, nul, obj, SessionId, type Static, str, union } from "@earendil-works/pi-roam/v1";
 import type { FlockPending } from "./contract.ts";
 import type { OwedShown } from "./owed-contract.ts";
 
-/** The work of `session` is reviewed by `by`. */
-export const Review = obj({ session: SessionId, by: SessionId, since: EpochMs });
+/** The work of `session` is reviewed by `by`, named `name`; `null`: it waits for a machine still, under `ticket`. */
+export const Review = obj({
+	session: SessionId,
+	by: union([SessionId, nul()]),
+	name: str(),
+	ticket: union([str(), nul()]),
+	since: EpochMs,
+});
 export type Review = Static<typeof Review>;
 export const Reviewing = arr(Review);
 
@@ -16,7 +22,8 @@ export function pendingOf(
 	reviews: readonly Review[],
 ): FlockPending | null {
 	const review = reviews.find((each) => each.session === session);
-	if (review !== undefined) return { kind: "review", on: review.by, since: review.since, until: null };
+	if (review !== undefined)
+		return { kind: "review", on: review.by, name: review.name, since: review.since, until: null };
 	const row = owed.find((each) => each.session === session && each.after === null);
-	return row === undefined ? null : { kind: row.state, on: row.on, since: row.since, until: row.until };
+	return row === undefined ? null : { kind: row.state, on: row.on, name: null, since: row.since, until: row.until };
 }

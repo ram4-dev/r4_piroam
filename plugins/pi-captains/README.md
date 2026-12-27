@@ -50,7 +50,7 @@ Nada de eso le llega a la sesión.
 - **Detenido por otro agente:** Pi no dice quién lo detuvo, así que vale lo mismo que si fue una persona. Quien lo destrabe tiene que escribirle después.
 - **Espera a otra sesión:** vuelve junto con el informe de esa sesión, o a los 10 minutos si no está trabajando.
 - **Espera a una fecha:** vuelve ese día y a esa hora.
-- **Quién revisa a quién** lo dice el collie: `reviews` en `tell`, al pasarle el trabajo a la que revisa, o `review` en `attend`. Termina solo cuando la que revisa informa, se va o no está trabajando, o cuando la otra recibe trabajo nuevo.
+- **Quién revisa a quién** lo dice el collie: `reviews` en `start` o en `tell`, al abrir la que revisa o al pasarle el trabajo (vale también mientras espera una máquina), o `review` en `attend`. Termina solo cuando la que revisa informa, se va o no está trabajando, o cuando la otra recibe trabajo nuevo.
 - **Un informe que nunca le llegó no se pierde,** aunque la sesión mande otro, se archive, se libere o pase a otro collie: le llegan todos, en orden. Tampoco depende de que el reenvío esté encendido.
 - **Un informe nuevo de la misma sesión** toma el lugar del anterior, que queda en la historia (`list_reports`, las últimas 200).
 - **Si la sesión se archiva, se borra o pasa a otro collie,** su informe deja de estar pendiente.

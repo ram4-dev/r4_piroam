@@ -154,6 +154,8 @@ export const PENDING = ["review", "session", "date", "owner", "open"] as const;
 export const FlockPending = obj({
 	kind: oneOf(...PENDING),
 	on: union([SessionId, nul()]),
+	/** Its name as it was given, for one that isn't open yet. */
+	name: union([str(), nul()]),
 	since: EpochMs,
 	until: union([EpochMs, nul()]),
 });
@@ -600,6 +602,7 @@ const LogbookKindV11 = LogbookKindV10.evolve((e) =>
 		.changeTick("work", { gives: [...WORK_V9, "startOrWait", "cancelWaiting", "waitingNews", "attend"] }),
 );
 
+const STARTS = { ...START, issue: opt(union([int({ min: 1 }), IssueRef])) };
 /** Version 12: who reviews whose work, so that a session under review doesn't look free. */
 export const LogbookKind = LogbookKindV11.evolve((e) =>
 	e
@@ -615,6 +618,8 @@ export const LogbookKind = LogbookKindV11.evolve((e) =>
 				call: str({ min: 1, max: 200 }),
 			}),
 		)
+		.args("start", obj({ ...STARTS, ...PLACE_ASKED, reviews: opt(SessionId) }))
+		.args("startOrWait", obj({ ...STARTS, ...PLACE_ASKED, ...ROOM_ASKED, reviews: opt(SessionId) }))
 		.args("attend", obj({ reports: arr(AttendReview, { min: 1, max: 100 }) }))
 		.result("listCrew", arr(CrewRow))
 		.changeTick("read", { gives: [...READ_V9, "waiting", "owed", "owedPast", "reviews"] }),

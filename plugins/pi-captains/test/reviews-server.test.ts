@@ -118,6 +118,22 @@ it("is said as the one that reviews gets its work, and nothing is guessed withou
 	assert.notEqual((await waits()).Author, "review Reviewer");
 });
 
+it("is said as the one that reviews is opened", async () => {
+	const author = await sheep("Author");
+	await reports(author, "PR #1.");
+	await attend({ session: author, state: "done", note: "ok" });
+	const start = (reviews: SessionId, call: string) =>
+		as(one, (book, ctx) =>
+			book.start({ name: "Reviewer", brief: "Review it.", call, model: asleep as never, reviews }, ctx),
+		);
+	await assert.rejects(start("nobody" as SessionId, "a"), /not in this flock/);
+	assert.deepEqual(Object.keys(await waits()), ["Author"], "nothing was made");
+	const { session } = await start(author, "b");
+	assert.equal((await waits()).Author, "review Reviewer");
+	await reports(session, "PASS.");
+	assert.equal((await waits()).Author, null);
+});
+
 it("is over where the one that reviews isn't at work at all", async () => {
 	const [author, reviewer] = [await sheep("Author"), await sheep("Reviewer")];
 	await reports(author, "PR #1.");

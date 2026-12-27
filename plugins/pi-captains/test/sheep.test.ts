@@ -139,11 +139,11 @@ it("says what a session waits for: its review first, then its newest report", ()
 	assert.equal(pendingOf(a, [], []), null);
 	assert.equal(pendingOf(b, [row], []), null);
 	assert.equal(pendingOf(a, [{ ...row, after: "replaced" }], []), null, "one that only has to arrive");
-	assert.deepEqual(pendingOf(a, [row], []), { kind: "open", on: null, since: at, until: null });
+	assert.deepEqual(pendingOf(a, [row], []), { kind: "open", on: null, name: null, since: at, until: null });
 	assert.equal(pendingOf(a, [{ ...row, state: "session", on: b }], [])?.kind, "session");
-	const review = { session: a, by: b, since: at };
+	const review = { session: a, by: b, name: "B", ticket: null, since: at };
 	assert.deepEqual(pendingOf(a, [{ ...row, state: "session", on: b }], [review]), {
-		...{ kind: "review", on: b, since: at, until: null },
+		...{ kind: "review", on: b, name: "B", since: at, until: null },
 	});
 	const { says, pending } = seenAs(
 		{ role: null, report: "answered", issues: [], pending: pendingOf(a, [], [review]) },

@@ -120,8 +120,12 @@ type StartAsked = Parameters<NonNullable<Reference<typeof LogbookKind.contract>[
 const sameArgs = <T>(args: T): T => args;
 /** Holders built before what a session waits for was listed. */
 const SAME_TELL = { tell: { args: sameArgs } };
+const SAME_START = { start: { args: sameArgs } };
+const SAME_QUEUE = { startOrWait: { args: sameArgs } };
 const BEFORE_REVIEWS = {
 	...SAME_TELL,
+	...SAME_START,
+	...SAME_QUEUE,
 	attend: { args: sameArgs },
 	listCrew: {
 		result: (rows: readonly Static<typeof CrewRow>[]) => rows.map(({ pending: _pending, ...row }) => row),
@@ -130,6 +134,7 @@ const BEFORE_REVIEWS = {
 /** Holders built before a session's newest entry was listed. */
 const BEFORE_ENTRIES = {
 	...SAME_TELL,
+	...SAME_START,
 	listCrew: {
 		result: (rows: readonly Static<typeof CrewRow>[]) =>
 			rows.map(({ lastEntryAt: _lastEntryAt, pending: _pending, ...row }) => row),
@@ -185,7 +190,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 			// Only added to since.
 			8: { methods: BEFORE_ENTRIES },
 			9: { methods: BEFORE_ENTRIES },
-			10: { methods: BEFORE_ENTRIES },
+			10: { methods: { ...BEFORE_ENTRIES, ...SAME_QUEUE } },
 			11: { methods: BEFORE_REVIEWS },
 		},
 		making: async ({ thing, workspace, input, by }, ctx) => {
@@ -340,6 +345,8 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 				}, BACKGROUND_CONTEXT);
 			const forgetPending = async (id: string, ctx: Root) => {
 				await standing.update((now) => without(now, id), ctx);
+				// Opened, that was said already: else nobody comes to review.
+				await asServer((root) => owed.reviewCame(id, null, root), ctx);
 				return pendings.update((all) => all.filter((each) => each.id !== id), ctx);
 			};
 			/** Told once whatever is repeated; a collie that takes no message any more holds up nothing. */
@@ -408,6 +415,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 								});
 						await send(captain, home, session, brief, call, "followUp", root);
 						await gave(session, root);
+						await owed.reviewCame(id, session, root);
 						const machine = await machineOf(session, root);
 						const machines = await machinesHere(at, root);
 						const where = machines.find((each) => each.machine === machine)?.name ?? "its machine";
@@ -426,7 +434,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 			};
 			/** Starts one as the captain asks; `waits`: where there is no machine for it now, it waits for one. */
 			const begin = async (
-				{ name, brief, model, issue, call, ramGb, priority, ...asked }: StartAsked,
+				{ name, brief, model, issue, call, ramGb, priority, reviews, ...asked }: StartAsked,
 				waits: boolean,
 				ctx: Root,
 			): Promise<StartedOrWaits> => {
@@ -443,6 +451,8 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					throw forbidden(`collies: it waits no more: ${over.why}`);
 				}
 				const work = issue === undefined ? undefined : workOn(issue);
+				// Checked before anything is made.
+				if (reviews !== undefined) await asServer((root) => crewMember(home, captain, reviews, root), ctx);
 				const make = (location: LocationChoiceInput | undefined) => makeOne(at, { name, model }, location);
 				/** Undoes a start that failed, each step whatever becomes of the others, also when the caller is gone. */
 				const undo = (session: SessionId) =>
@@ -526,6 +536,8 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					};
 					await pendings.update((all) => (all.some((each) => each.id === id) ? all : [...all, row]), ctx);
 					await standing.update((now) => withPlace(now, { id, place, why }), ctx);
+					if (reviews !== undefined)
+						await asServer((root) => owed.reviewed(reviews, { by: null, name, ticket: id }, root), ctx);
 					if (door === undefined) return { queued: { id, place, why } };
 					askedAgain(id);
 					door.full = `it waits in the queue, place ${place}: ${why}`;
@@ -547,6 +559,8 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					await undo(session);
 					throw error;
 				}
+				if (reviews !== undefined)
+					await asServer((root) => owed.reviewed(reviews, { by: session, name, ticket: null }, root), ctx);
 				if (pendings.value.value.some((each) => each.id === id)) await forgetPending(id, ctx);
 				return placed === undefined ? { session } : { session, placed };
 			};
@@ -709,7 +723,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 								pending:
 									pending === null
 										? null
-										: { kind: pending.kind, on: named(pending.on), since: pending.since },
+										: { kind: pending.kind, on: named(pending.on) ?? pending.name, since: pending.since },
 							};
 						};
 						return Promise.all(crew.map(listed));
@@ -731,7 +745,8 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 						await send(captain, home, session, message, call, steer === "now" ? "steer" : "followUp", root);
 						if (run !== undefined) await owed.told(run, root);
 						await owed.wentOn(session, root);
-						if (reviews !== undefined) await owed.reviewed(reviews, session, root);
+						if (reviews !== undefined)
+							await owed.reviewed(reviews, { by: session, name: "", ticket: null }, root);
 						await gave(session, root);
 					}, ctx);
 					return null;

@@ -241,7 +241,8 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 		// As what waits for a session: over where that one left, or isn't at work at all.
 		const every = (kept.every || DEFAULT_EVERY) * MINUTE;
 		await endReviews(
-			({ session, by, since }) => !here.has(session) || !here.has(by) || (!works(by) && now - since >= every),
+			({ session, by, since }) =>
+				!here.has(session) || (by !== null && (!here.has(by) || (!works(by) && now - since >= every))),
 			ctx,
 		);
 		if (reviews.value.value.length > 0) waits.push(every);
@@ -426,7 +427,11 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 	};
 
 	/** The work of `session` is reviewed by `by`; its report, if the collie had it, waits for that one. */
-	const reviewed = async (session: SessionId, by: SessionId, ctx: Root): Promise<void> => {
+	const reviewed = async (
+		session: SessionId,
+		{ by, name, ticket }: Pick<Review, "by" | "name" | "ticket">,
+		ctx: Root,
+	): Promise<void> => {
 		const run = await received(session, ctx).catch(() => undefined);
 		const since = epochNow();
 		if (run !== undefined)
@@ -435,7 +440,30 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 				if (row !== undefined)
 					Object.assign(row, { state: "session", since, on: by, until: null, times: 0, soon: false });
 			}, ctx);
-		await reviews.update((all) => [...all.filter((each) => each.session !== session), { session, by, since }], ctx);
+		await reviews.update(
+			(all) => [...all.filter((each) => each.session !== session), { session, by, name, ticket, since }],
+			ctx,
+		);
+		poke();
+	};
+	/** The one that reviews waited for a machine under `ticket`: it is open now as `by`; `null`: it won't be. */
+	const reviewCame = async (ticket: string, by: SessionId | null, ctx: Root): Promise<void> => {
+		const review = reviews.value.value.find((each) => each.ticket === ticket && each.by === null);
+		if (review === undefined) return;
+		const since = epochNow();
+		await change((all) => {
+			const row = all.rows.find(
+				(each) => each.session === review.session && each.state === "session" && each.on === null,
+			);
+			if (row === undefined) return;
+			if (by === null) reopen(row, since, true);
+			else Object.assign(row, { on: by, since });
+		}, ctx);
+		await reviews.update(
+			(all) =>
+				all.flatMap((each) => (each.ticket !== ticket ? [each] : by === null ? [] : [{ ...each, by, since }])),
+			ctx,
+		);
 		poke();
 	};
 
@@ -443,6 +471,7 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 		value,
 		reviews,
 		reviewed,
+		reviewCame,
 		/** `session` was given work: nobody reviews what it had done any more. */
 		wentOn: (session: SessionId, ctx: Root) => endReviews((each) => each.session === session, ctx),
 		look: ({ home, now }: { readonly home: WorkspaceId; readonly now: EpochMs }, ctx: Root) =>
@@ -609,7 +638,8 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 					});
 				return { session, ok: true };
 			}, ctx);
-			if (said.ok && state === "session" && review === true) await reviewed(session, on!, ctx);
+			if (said.ok && state === "session" && review === true)
+				await reviewed(session, { by: on!, name: "", ticket: null }, ctx);
 			else if (said.ok) await endReviews((each) => each.session === session, ctx);
 			poke();
 			return said;

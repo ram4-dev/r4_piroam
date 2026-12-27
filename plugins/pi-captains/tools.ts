@@ -53,7 +53,7 @@ export function captainTools(
 				"from `list_crew`), and `ramGb`, what its work will need, when that is much (a big build); the answer's `placed` " +
 				"says where, why and what was left out. When no machine has room now it waits in a queue: the answer is " +
 				"`{ queued: { id, place, why } }`, with no `session`. Go on with other work: it opens by itself, with its brief, " +
-				'and you get a message when it does, or when it can\'t any more. Never start it again meanwhile. `priority: "high"` ' +
+				'and you get a message when it does, or when it can\'t any more. Never start it again meanwhile. `reviews`: the session of your flock whose work it is to review, seen as in review from then on, also while this one waits. `priority: "high"` ' +
 				"goes before the others, only for what your owner said is urgent. Refused with why when no machine may ever take it.",
 			parameters: obj({
 				name: str({ min: 1, max: 200 }),
@@ -62,6 +62,7 @@ export function captainTools(
 				issue: opt(union([int({ min: 1 }), IssueRef])),
 				...PLACE_ASKED,
 				...ROOM_ASKED,
+				reviews: opt(SessionId),
 			}),
 			structuredOutputSchema: StartedOrWaits,
 			execute: async (args, api, context) =>
