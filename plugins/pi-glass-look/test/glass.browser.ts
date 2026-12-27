@@ -1,9 +1,12 @@
 // The glass look on a real Pi: it reads on every screen, nothing in it is out of reach, it wins over RAM4's look and it
 // leaves without a trace. PI_ROAM_SHOTS: where the pictures go. Run: npm run test:browser (needs a Chromium).
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { it } from "node:test";
-import { BROWSER_SKIP, type Browser } from "@earendil-works/pi-roam/v1/testing";
+import { BROWSER_SKIP, type Browser, SHOTS } from "@earendil-works/pi-roam/v1/testing";
+import { apart } from "./contrast.ts";
 import { DIM_TEXTS, LOOK_OF_PAGE, PRESSABLE } from "./page-checks.ts";
+import { type Box, mostly, picture } from "./pixels.ts";
 import { at, dressed, GLASS, LOOK, PHONE, sharp, WIDE } from "./world.ts";
 
 const rest = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -85,6 +88,49 @@ it("every screen reads and answers, on a phone", { skip: BROWSER_SKIP }, async (
 		await p.talk(1);
 		await reads(p, "cel-chat", faults);
 		assert.deepEqual([...new Set(faults)], []);
+	} finally {
+		await p.end();
+	}
+});
+
+it("what goes by behind a piece can't be read through it", { skip: BROWSER_SKIP }, async () => {
+	const p = await dressed({ plugins: [LOOK, GLASS], post: false, flock: [] });
+	const { browser } = p;
+	try {
+		await p.talk(2);
+		// A plugin's line beside the field, and a curtain in the chat's place: white, and then black.
+		const boxes = await browser.evaluate<Record<string, Box>>(`(() => {
+			const line = Object.assign(document.createElement("div"), { textContent: "…" });
+			line.style.padding = "8px 60px";
+			document.querySelector("[data-main-foot]").prepend(line);
+			const chat = document.querySelector("[data-transcript-scroller]");
+			const { x, y, width, height } = chat.getBoundingClientRect();
+			const curtain = document.createElement("div");
+			curtain.setAttribute("data-test-curtain", "");
+			curtain.style.cssText = "position:fixed;z-index:1;pointer-events:none;left:" + x + "px;top:" + y + "px;width:" + width + "px;height:" + height + "px";
+			chat.append(curtain);
+			const inside = (each, across, down) => { const box = each.getBoundingClientRect(); return [box.x + across, box.y + down, box.width - 2 * across, box.height - 2 * down]; };
+			return { "the band": inside(document.querySelector("[data-pane-tabs]"), 8, 2), "the field": inside(document.querySelector("[data-composer]"), 40, 30), "a line beside it": inside(line, 20, 4) };
+		})()`);
+		await rest(900);
+		const shown = async (color: string) => {
+			await browser.evaluate(`void (document.querySelector("[data-test-curtain]").style.background = "${color}")`);
+			await rest(500);
+			const path = join(SHOTS, `behind-${color}.png`);
+			await browser.screenshot(path);
+			return picture(path);
+		};
+		for (const scheme of ["dark", "light"] as const) {
+			await browser.colorScheme(scheme);
+			await rest(600);
+			const [white, black] = [await shown("white"), await shown("black")];
+			const scale = white.width / WIDE.width;
+			for (const [piece, box] of Object.entries(boxes)) {
+				const { light } = apart(mostly(black, box, scale), mostly(white, box, scale));
+				// White against black is 100: words are never that far from their ground, and these are frosted too.
+				assert.ok(Math.abs(light) < 9, `${piece}, ${scheme}: ${light.toFixed(1)}`);
+			}
+		}
 	} finally {
 		await p.end();
 	}

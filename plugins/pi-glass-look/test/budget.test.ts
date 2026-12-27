@@ -77,4 +77,7 @@ it("the still frames at the end of a gesture don't hide the slow ones, and short
 		for (let quiet = 110; quiet < 250; quiet += 17) frame(17, quiet);
 	}
 	assert.deepEqual(looks, [80]);
+	// The slowest frames of all come long after their scroll.
+	for (let n = 0; n < 5; n += 1) frame(180, 130);
+	assert.deepEqual(looks, [80, 180]);
 });

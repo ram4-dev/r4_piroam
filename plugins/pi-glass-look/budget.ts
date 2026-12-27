@@ -104,7 +104,8 @@ const PACE_FRAMES = 10;
 export function gather() {
 	const kept: number[] = [];
 	return (gap: number, sinceScroll: number): number | undefined => {
-		if (sinceScroll < MOVING) kept.push(gap);
+		// A frame may itself take longer than that: it counts if the scroll came while it was drawn.
+		if (sinceScroll < Math.max(MOVING, gap)) kept.push(gap);
 		const whole = kept.length >= ENOUGH && kept.reduce((sum, each) => sum + each, 0) >= WINDOW;
 		return whole ? middle(kept.splice(0)) : undefined;
 	};
