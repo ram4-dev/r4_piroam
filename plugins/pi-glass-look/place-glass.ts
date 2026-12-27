@@ -1,4 +1,5 @@
 import type { Step } from "./budget.ts";
+import { keepEnd } from "./keep-end.ts";
 import { LENSES, type Lens, lensFilter, type Thickness } from "./lens.ts";
 
 /** How much glass the page wears. The sheet reads it (`pieces.module.css`). */
@@ -16,6 +17,9 @@ const PIECES: readonly (readonly [Thickness, string])[] = [
 /** What is of the page's color, and not of a panel's. */
 const WINDOWS = "[role=dialog], [role=alertdialog]";
 const DOCKS = "[data-transcript] ~ * [data-main-foot]";
+const CHATS = "[data-transcript-scroller]";
+/** The chats seen already, on any drawing of the glass: one is put at its end only as it opens. */
+const opened = new WeakSet<HTMLElement>();
 
 /** Chromium alone bends light: the others say they don't, or draw nothing. */
 export const canBend = (): boolean => "userAgentData" in navigator || /Chrom(e|ium)\//.test(navigator.userAgent);
@@ -38,6 +42,7 @@ export function placeGlass(worn: Step | "solid"): () => void {
 	/** Each piece dressed: its thickness, its filter and the size that one was drawn for. */
 	const pieces = new Map<HTMLElement, { readonly thick: Thickness; readonly id: string; size: string }>();
 	const docks = new Set<HTMLElement>();
+	const ends = new Map<HTMLElement, () => void>();
 	let count = 0;
 
 	const measure = (node: HTMLElement) => {
@@ -91,6 +96,16 @@ export function placeGlass(worn: Step | "solid"): () => void {
 			sizes.observe(node);
 			measure(node);
 		}
+		for (const [chat, stop] of ends) {
+			if (chat.isConnected) continue;
+			stop();
+			ends.delete(chat);
+		}
+		for (const chat of document.querySelectorAll<HTMLElement>(CHATS)) {
+			if (opened.has(chat)) continue;
+			opened.add(chat);
+			ends.set(chat, keepEnd(chat));
+		}
 		if (!bends) return;
 		for (const [thick, selector] of PIECES)
 			for (const node of document.querySelectorAll<HTMLElement>(selector)) {
@@ -117,6 +132,7 @@ export function placeGlass(worn: Step | "solid"): () => void {
 		cancelAnimationFrame(asked);
 		changes.disconnect();
 		sizes.disconnect();
+		for (const stop of ends.values()) stop();
 		for (const node of pieces.keys()) drop(node);
 		for (const node of docks)
 			node.closest<HTMLElement>("[data-transcript] ~ *")?.parentElement?.style.removeProperty(DOCK);

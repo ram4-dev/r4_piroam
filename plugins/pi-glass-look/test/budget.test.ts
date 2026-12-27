@@ -37,6 +37,10 @@ it("a browser that draws 30 a second to save battery is not slow", () => {
 	}
 });
 
+it("a browser that gives few frames with nothing to draw is no slower for it", () => {
+	assert.equal(scroll(automatic(false), 81, 0, { code: true, pace: 100 }), "still");
+});
+
 it("comes back where the glass was not to blame, and doesn't ask again at once", () => {
 	const says = automatic(true);
 	assert.equal(scroll(says, 40, 0), "frost");

@@ -12,6 +12,8 @@ const SLOW = 24;
 const SLOW_WITH_CODE = 19;
 /** And how much longer than the browser's own pace: saving battery, Safari draws 30 a second whatever is on the page. */
 const OVER_PACE = 1.3;
+/** Longer than this is no pace: with nothing to draw, a browser may give a frame only now and then. */
+const SLOWEST_PACE = 45;
 /** One look can be bad luck: this many of the last few. */
 const SLOW_LOOKS = 3;
 const LAST_LOOKS = 4;
@@ -66,7 +68,8 @@ export function automatic(bends: boolean) {
 				looks = [];
 				return step();
 			}
-			const slow = looks.filter((each) => long(each) && each.gap > pace * OVER_PACE);
+			const usual = pace > SLOWEST_PACE ? 0 : pace;
+			const slow = looks.filter((each) => long(each) && each.gap > usual * OVER_PACE);
 			if (slow.length < SLOW_LOOKS || time < innocent || at === steps.length - 1) return step();
 			before = { at, gap: middle(slow.map(({ gap }) => gap)) };
 			at = slow.some(({ code }) => code) ? steps.length - 1 : at + 1;
@@ -93,7 +96,7 @@ const WINDOW = 400;
 const ENOUGH = 5;
 /** With no scroll for this long (ms), nothing moves. */
 const QUIET = 250;
-const PACE_FRAMES = 10;
+const PACE_FRAMES = 6;
 
 /**
  * Gathers the gaps of frames that move into looks: told each frame's gap and how long ago the last scroll was, answers
