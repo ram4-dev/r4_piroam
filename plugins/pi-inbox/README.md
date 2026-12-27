@@ -98,7 +98,7 @@ Apagado por separado. Se prende en **Ajustes del Inbox** → **Usarlas como ejem
 | Qué sale | Con cada mensaje a clasificar, hasta 6 de [tus respuestas](#qué-se-guarda) y tu sí o no: remitente, asunto y primeras palabras, ya tapados. Unas 1.200 letras como mucho. Una misma puede salir muchas veces |
 | Cuáles | Las más parecidas, tantas de sí como de no, y primero donde se había equivocado. Las que des después se suman solas |
 | A quién | Al mismo proveedor y la misma dirección que aceptaste. Si cambian, dejan de salir hasta que aceptes de nuevo |
-| Cuáles no salen | Las que no tienen texto, de chats silenciados o archivados, de remitentes en **Siempre** o **Nunca**, las borradas, y las que le hablan a la IA o dicen cómo clasificar |
+| Cuáles no salen | Las que no tienen texto, de chats silenciados o archivados, de remitentes en **Siempre** o **Nunca**, las borradas, las de un mail que tiraste aunque todavía puedas deshacerlo, y las que le hablan a la IA o dicen cómo clasificar |
 | Con qué mensajes no van | Con los de un desconocido ni los de un grupo, donde escribe cualquiera: así, un engaño marcado como importante no hace subir a otro |
 | Cuánto gasta | Cuenta en el mismo tope de 300 mensajes y 3 centavos por día. Cada mensaje cuesta más, así que el tope puede llegar antes |
 

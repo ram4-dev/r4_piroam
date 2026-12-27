@@ -98,6 +98,8 @@ export const feedbackMessages = inboxPlugin.messages(
 			short_few:
 				"Not enough yet. It takes 100 answers with their words, and among the last 30 at least 8 yes and 8 no.",
 			short_most: "Today's limit isn't enough. Try tomorrow.",
+			short_gone:
+				"An answer was deleted, changed or left out while it was measuring, so it stopped. Measure again whenever you like.",
 			short_model:
 				"It couldn't be finished: the model didn't answer. Half a comparison says nothing, so it isn't shown.",
 			measured: (count: number, model: string, at: string) => `${count} answers, with ${model}, ${at}`,
@@ -202,6 +204,8 @@ export const feedbackMessages = inboxPlugin.messages(
 			short_few:
 				"Todavía no alcanza. Hacen falta 100 respuestas con sus palabras y, entre las últimas 30, al menos 8 sí y 8 no.",
 			short_most: "El tope de hoy no alcanza. Probá mañana.",
+			short_gone:
+				"Una de las respuestas se borró, cambió o quedó afuera mientras medía, y por eso paró. Podés medir de nuevo cuando quieras.",
 			short_model:
 				"No se pudo terminar: el modelo no contestó. Media comparación no dice nada, así que no se muestra.",
 			measured: (count: number, model: string, at: string) => `${count} respuestas, con ${model}, ${at}`,

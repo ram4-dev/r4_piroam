@@ -2,7 +2,7 @@
 // see them, and whether they still may go, is said in examples.server.ts.
 
 import type { Answer } from "./feedback.contract.ts";
-import { isPrivate, type Sent } from "./private.ts";
+import { bareAgain, isPrivate, type Sent, saysNothing } from "./private.ts";
 
 /** With one message, at most: so many, and so many letters in all, some 500 tokens. */
 export const MOST = 6;
@@ -21,15 +21,22 @@ const ORDERS =
 const DOUBTED: ReadonlySet<string> = new Set(["scam", "careful"]);
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
-export const sentOf = ({ from, subject, text }: Pick<Answer, "from" | "subject" | "text">): Sent => ({
-	from,
-	...(subject === "" ? {} : { subject }),
-	text,
-});
+/** As it would go: masked again, as it may have been kept when less was known to mask. */
+export function sentOf({ from, subject, text }: Pick<Answer, "from" | "subject" | "text">): Sent {
+	// Whose it is, and after it, in brackets, only what was put there: its site, and that it is a group.
+	const [, name = "", more = ""] = /^(.*?)((?: \([^()]*\))*)$/s.exec(from) ?? [];
+	return {
+		from: `${bareAgain(name)}${more}`,
+		...(subject === "" ? {} : { subject: bareAgain(subject) }),
+		text: bareAgain(text),
+	};
+}
 /** Whether it could ever go: it has its words, today's masking would let them out, and it teaches nobody's trick. */
 export function mayTeach(row: Answer): boolean {
-	const { kept, from, subject, text, important, rule } = row;
+	const { kept, important, rule } = row;
 	if (kept !== "text" || (important && DOUBTED.has(rule))) return false;
+	const { from, subject = "", text } = sentOf(row);
+	if (saysNothing({ from, subject, text })) return false;
 	return !isPrivate(from, subject, text) && !ORDERS.test(plain(`${from}\n${subject}\n${text}`));
 }
 const wordsOf = ({ subject = "", text }: Sent): ReadonlySet<string> =>

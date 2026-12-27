@@ -348,10 +348,12 @@ export class Hub {
 		);
 		const messages = new Set(kept.map(({ message }) => message));
 		const deleted = new Set<string>();
+		const leaving = new Set<string>();
 		for (const open of this.#mine(owner, this.#root)) {
 			const nameOf = (name: string) => mark(`${plain(open.row.address)} ${name}`);
 			const { gone, seek } = this.#index.deleted(open.acc, (name) => messages.has(nameOf(name)));
 			for (const name of gone) deleted.add(nameOf(name));
+			for (const name of this.#index.leaving(open.acc)) leaving.add(nameOf(name));
 			if (seek.length > 0) open.box.seek(seek);
 		}
 		const quiet = new Set(this.silenced(owner).map(mark));
@@ -365,7 +367,7 @@ export class Hub {
 				.filter(({ account, message }) => !accounts.has(account) || deleted.has(message))
 				.map(({ id }) => id),
 			out: kept.filter(({ who }) => quiet.has(who)).map(({ id }) => id),
-			unsent: kept.filter(({ who }) => told.has(who)).map(({ id }) => id),
+			unsent: kept.filter(({ who, message }) => told.has(who) || leaving.has(message)).map(({ id }) => id),
 		};
 	}
 	/** Whether the person wrote to `who` from any account, or `who` has written to one for long. */

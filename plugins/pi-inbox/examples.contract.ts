@@ -24,8 +24,8 @@ const State = obj({
 	/** While it is being measured: how many of how many. */
 	done: int(),
 	total: int(),
-	/** Why the last measure gave nothing: too few answers, the day's most, or the model. */
-	short: oneOf("", "few", "most", "model"),
+	/** Why the last measure gave nothing: too few answers, the day's most, one that was deleted or changed, or the model. */
+	short: oneOf("", "few", "most", "gone", "model"),
 	result: opt(Result),
 	beat: int(),
 });

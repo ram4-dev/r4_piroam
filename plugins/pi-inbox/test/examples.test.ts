@@ -15,9 +15,11 @@ import { type Answer, Feedback } from "../feedback.contract.ts";
 import { FeedbackStore, NOT_AGREED } from "../feedback-store.ts";
 import type { Label } from "../labels.ts";
 import { compare, ENOUGH, luck, measured, split } from "../measure.ts";
+import { sentOf } from "../private.ts";
 import type { Recall } from "../recall.ts";
 import { nameOf } from "../sorter.ts";
 import { deepseek, endpoint, MODEL } from "./deepseek.ts";
+import { HARD } from "./hard.ts";
 
 const NOW = Date.now();
 const row = (id: string, of: Partial<Answer> = {}): Answer => ({
@@ -135,13 +137,15 @@ it("asked again right before it goes: one deleted, corrected, left out, or a no,
 	assert.equal(await p.source.of({ ...p.setting, provider: "other" }, ASKED), undefined);
 });
 
+const THINGS = "casa mesa silla puerta patio techo calle plaza campo monte".split(" ");
+const COLOURS = "rojo verde gris negro azul claro suave nuevo viejo alto".split(" ");
 /** Half matter, and only a word that means something to this person says which. */
 const many = (count: number, of: (n: number) => Partial<Answer> = () => ({})) =>
 	Array.from({ length: count }, (_, n) =>
 		row(`${n}`, {
 			...{ came: NOW - n * 60_000, important: n % 2 === 0 },
 			...{
-				text: `${n % 2 === 0 ? "zorzal" : "gorrion"} novedades ${"abcdefghij"[n % 10]}${"klmnopqrst"[Math.floor(n / 10) % 10]}xyz`,
+				text: `${n % 2 === 0 ? "zorzal" : "gorrion"} novedades ${THINGS[n % 10]} ${COLOURS[Math.floor(n / 10) % 10]}`,
 			},
 			...of(n),
 		}),
@@ -187,6 +191,9 @@ it("compares each with itself, and calls nothing better that may be luck or that
 
 const PLUGINS = fileURLToPath(new URL("../../", import.meta.url));
 const phone = await import(join(PLUGINS, "pi-whatsapp/test/world.ts"));
+const post = await import(join(PLUGINS, "pi-mail/test/world.ts"));
+const { mail } = await import(join(PLUGINS, "pi-mail/test/imap-server.ts"));
+const { threadId } = await import(join(PLUGINS, "pi-mail/route.ts"));
 const { ANA, HISTORY, message } = phone;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 type Got = { examples?: Example[]; message?: { text: string }; text?: string };
@@ -308,9 +315,20 @@ it("off until they say yes, to that place alone; and what is deleted or left out
 		assert.equal(ai.got.length, before);
 		assert.equal((await state()).result, undefined);
 		await put(rows);
+		// One of those held apart is deleted in the middle: that is what it says, and not that the model failed.
+		ai.state.late = 150;
+		await mine((held, ctx) => held.examples.measure({}, ctx));
+		await until("it is going on", async () => (await state()).done > 1);
+		await mine((held, ctx) => held.feedback.forget({ id: rows[25]!.id }, ctx));
+		await until("it stops", async () => (await state()).total === 0);
+		assert.equal((await state()).short, "gone");
+		assert.equal((await state()).result, undefined);
+		ai.state.late = 0;
+		await put(rows);
+		const after = ai.got.length;
 		await mine((held, ctx) => held.examples.measure({}, ctx));
 		await until("it is measured", async () => (await state()).result !== undefined);
-		assert.equal(ai.got.length - before, 2 * ENOUGH.apart);
+		assert.equal(ai.got.length - after, 2 * ENOUGH.apart);
 		const { result, total } = await state();
 		assert.equal(total, 0);
 		assert.deepEqual([result!.verdict, result!.count, result!.model], ["better", ENOUGH.apart, MODEL]);
@@ -325,5 +343,93 @@ it("off until they say yes, to that place alone; and what is deleted or left out
 		await server.close(context);
 		out.end();
 		ai.close();
+	}
+});
+
+it("what was kept before it was known how to mask it is masked as it goes, and what was masked stays so", () => {
+	const old = row("1", {
+		from: "Luis XIV (corte.example)",
+		subject: "Piso XLVIII",
+		text: "es X V I, mirá [link] o #, @you",
+	});
+	assert.deepEqual(exampleOf(old).message, {
+		...{ from: "Luis # (corte.example)", subject: "Piso #", text: "es # mirá [link] o #, @you" },
+	});
+	assert.equal(mayTeach(row("1", { text: "XLVIII" })), false, "nothing is left of it");
+	for (const [, { from = "Vera", subject = "", text = "" }] of HARD) {
+		const sent = sentOf({ from, site: "a.example", group: true, subject, text });
+		const { from: who, subject: about = "", text: said } = sent;
+		assert.deepEqual(exampleOf(row("1", { from: who, subject: about, text: said })).message, {
+			...{ from: who, ...(about === "" ? {} : { subject: about }), text: said },
+		});
+	}
+});
+
+it("one thrown away goes in no other from the press on, and taken back it may again", async () => {
+	const out = phone.outside();
+	const letters = await post.outside();
+	const plugins = ["pi-inbox", "pi-whatsapp", "pi-mail"].map((name) => join(PLUGINS, name));
+	const server = await testServer({ plugins }, context);
+	try {
+		const mine = "nadie.de.prueba@icloud.com";
+		letters.icloud.arrive(mail("Lucía Paz <lucia@cliente.example>", "Contrato", "¿Lo podés ver hoy?", { To: mine }));
+		const m = await post.inside(server);
+		await m.connect((connect: { password: (...all: object[]) => unknown }, ctx: object) =>
+			connect.password(
+				{
+					...{ kind: "icloud", name: "Estudio", address: mine, password: post.APP_PASSWORD },
+					...{ others: [], from: m.pi },
+				},
+				ctx,
+			),
+		);
+		type Row = { account: string; thread: string; start: string; at: number };
+		type Read = {
+			rows: (...all: object[]) => Promise<{ rows: Row[] }>;
+			act: (...all: object[]) => Promise<{ undo: string }>;
+			undo: (...all: object[]) => Promise<boolean>;
+		};
+		const seek = (): Promise<Row | undefined> =>
+			m.read(async (read: Read, ctx: object) => {
+				const ask = { account: "", view: "all", words: "", people: [], limit: 9 };
+				return (await read.rows(ask, ctx)).rows.find(({ start }) => start !== "");
+			});
+		let found: Row | undefined;
+		for (let tries = 0; found === undefined && tries < 200; tries += 1) {
+			found = await seek();
+			await wait(100);
+		}
+		const { account, thread, at } = found!;
+		const client = await server.client(m.owner, context);
+		const pool = () =>
+			client.root(async (ctx) => {
+				const held = await ctx.get(Examples, {});
+				const feedback = await ctx.get(Feedback, {});
+				try {
+					const { rows } = await feedback.page({ wrong: false, skip: 0, limit: 9 }, ctx);
+					return [(await held.pool({ limit: 9 }, ctx)).count, rows[0]!.kept];
+				} finally {
+					held.release();
+					feedback.release();
+				}
+			}, context);
+		await client.root(async (ctx) => {
+			const held = await ctx.get(Feedback, {});
+			const what = { source: "mail", conversation: threadId(account, thread), came: at, marked: "yes" } as const;
+			await held.answer({ ...what, rule: "direct", reason: "", important: true, raise: false }, ctx);
+			held.release();
+		}, context);
+		assert.deepEqual(await pool(), [1, "text"]);
+		const one = { account, thread };
+		const { undo } = await m.read((read: Read, ctx: object) =>
+			read.act({ ...one, place: "inbox", act: "trash" }, ctx),
+		);
+		assert.deepEqual(await pool(), [0, "text"], "it can still be taken back: its words stay");
+		assert.equal(await m.read((read: Read, ctx: object) => read.undo({ ...one, batch: undo }, ctx)), true);
+		assert.deepEqual(await pool(), [1, "text"]);
+	} finally {
+		await server.close(context);
+		await letters.close();
+		out.end();
 	}
 });

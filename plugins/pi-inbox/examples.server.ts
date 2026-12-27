@@ -194,24 +194,37 @@ export function serveExamples(
 				if (left === undefined) return "model";
 				if (left.count < 2 * run.total || left.micros < 2 * run.total * left.each) return "most";
 				await up();
+				/** One of them changed or was deleted meanwhile, or may no longer go: the two ways aren't of the same any more. */
+				let changed = false;
 				const result = await compare(
 					parts,
 					async (row, examples) => {
 						if (run.off.signal.aborted) return undefined;
-						return sorter()?.probe(
+						const beside = examples.length === 0 ? undefined : source.besideOf(to, examples);
+						const still = async () => {
+							const now = await beside!.still();
+							if (now.length === 0) changed = true;
+							return now;
+						};
+						const said = await sorter()?.probe(
 							person,
 							sentOf(row),
-							examples.length === 0 ? undefined : source.besideOf(to, examples),
+							beside === undefined ? undefined : { ...beside, still },
 							// It goes itself, too: as long as it could.
-							async () => !run.off.signal.aborted && (await source.nowOf(to, [row])).length === 1,
+							async () => {
+								if (run.off.signal.aborted) return false;
+								if ((await source.nowOf(to, [row])).length !== 1) changed = true;
+								return !changed;
+							},
 						);
+						return changed ? undefined : said;
 					},
 					(done) => {
 						run.done = done;
 						void up().catch(() => undefined);
 					},
 				);
-				if (result === undefined) return run.off.signal.aborted ? "" : "model";
+				if (result === undefined) return run.off.signal.aborted ? "" : changed ? "gone" : "model";
 				const kept: Result = { at: Date.now(), model, ...result };
 				await agree({ result: JSON.stringify(kept) });
 				return "";
@@ -229,7 +242,9 @@ export function serveExamples(
 				}),
 				pool: async ({ limit }) => {
 					const all = await poolOf();
-					return { rows: all.slice(0, limit), count: all.length };
+					// What they see is what would go.
+					const rows = all.slice(0, limit).map((row) => ({ ...row, subject: "", ...sentOf(row) }));
+					return { rows, count: all.length };
 				},
 				turn: async ({ to }) => {
 					if (to === undefined) {
