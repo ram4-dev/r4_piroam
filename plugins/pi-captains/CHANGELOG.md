@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0]
+
+- **Skills from the start.** Every collie, also one made before, knows how to lead a project (`captain`), split work into issues (`plan-issues`), hand them out and have them verified (`issue-dispatch`), publish (`deploy`), take work up again (`recall`) and sharpen a brief (`sharpen`). They come with the plugin: nothing to install, on any machine.
+- They are adapted from [rstack](https://github.com/ram4-dev/rstack). What you say and the collie's own instructions go before them.
+- The collie sees a line for each and reads one when it needs it. Its flock doesn't get them. A skill of the same name on its machine takes the place of ours.
+- **Skills**, in its setup, turns them off, all or one by one.
+
 ## [0.16.0]
 
 - With Balancer 0.3.0, a session there is no machine for now waits in its queue instead of being refused: `start` answers `queued`, with its place and why. It opens by itself with its brief, its role and its issue, and the collie gets a message then, or when it can't open any more.

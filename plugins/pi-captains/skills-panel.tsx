@@ -43,7 +43,7 @@ function CollieSkillRows({ captain }: { readonly captain: WorkspaceId }) {
 			<RowList>
 				<SwitchRow
 					checked={SKILLS.some(on)}
-					data={{ "data-captain-skill": "all" }}
+					data={{ "data-captain-skill": "all", "data-on": String(SKILLS.some(on)) }}
 					description={t("skillsAllHint")}
 					label={t("skillsAll")}
 					{...turning(SKILLS)}
@@ -51,7 +51,7 @@ function CollieSkillRows({ captain }: { readonly captain: WorkspaceId }) {
 				{SKILLS.map((skill) => (
 					<SwitchRow
 						checked={on(skill)}
-						data={{ "data-captain-skill": skill }}
+						data={{ "data-captain-skill": skill, "data-on": String(on(skill)) }}
 						description={t(`skill_${skill}`)}
 						key={skill}
 						label={skill}
