@@ -1,7 +1,15 @@
 // The bar's one entry. In red, how many wait; nothing below it.
 
-import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { AutoAwesomeIcon, InboxIcon, useLinks, useMessages, useThings } from "@earendil-works/pi-roam/v1/web";
+import { nul, type Static, ThingId, union, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	AutoAwesomeIcon,
+	InboxIcon,
+	plugin,
+	useLinks,
+	useMessages,
+	usePageSlot,
+	useThings,
+} from "@earendil-works/pi-roam/v1/web";
 import type { CodingRailSection, RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { useEffect, useMemo } from "react";
 import { useRequestsBroke, useSectionBroke } from "./broken.ts";
@@ -20,6 +28,12 @@ export const DeskIcon = () => <InboxIcon data-inbox-icon="" />;
 
 /** The mark of the place where messages are asked about: nobody has anything to do there, and the bar leaves it out. */
 export const EngineIcon = () => <AutoAwesomeIcon data-inbox-engine="" />;
+
+const SeenSchema = union([ThingId, nul()]);
+const Seen = plugin(inboxPlugin.name).pageSlot<Static<typeof SeenSchema>>("rail-entry", {
+	initial: null,
+	stored: { version: 1, schema: SeenSchema },
+});
 
 type Props = { readonly root: WorkspaceId; readonly model: RailModel };
 const COUNT = { view: "waits", words: "", people: [], limit: 0 } as const;

@@ -96,6 +96,12 @@
 	display: none;
 }
 
+/* While the bar still asks whether there is an Inbox, the entries that it would take out don't show for a moment. */
+[data-coding-rail]:has([data-inbox-rail="starting"]) :is([data-mail-rail], [data-wa-rail]),
+[data-coding-rail]:has([data-inbox-rail]) [data-coding-places] li:has(> div :is([data-mail-icon], [data-wa-icon])) {
+	display: none;
+}
+
 /* Where messages are asked about (engine.ts), with the session in it: there is nothing to do there. */
 [data-coding-rail] li:has(> div [data-inbox-engine]) {
 	display: none;
