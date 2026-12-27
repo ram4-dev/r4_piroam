@@ -9,6 +9,8 @@ import { preview } from "./preview.ts";
 const FIRM = "(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)";
 /** How much the pieces let through (`tokens.module.css`). */
 const THROUGH = "--glass-through";
+/** There the lens gives light too (`pieces.module.css`). */
+const STRONG = "data-glass-strong";
 /** The lens is drawn for one transparency: a moving slider draws it when it rests. */
 const RESTS = 150;
 
@@ -31,7 +33,9 @@ export function GlassHold() {
 		const root = document.documentElement;
 		if (solid) return;
 		root.style.setProperty(THROUGH, String(through / 100));
+		root.toggleAttribute(STRONG, through > 40);
 		return () => {
+			root.removeAttribute(STRONG);
 			root.style.removeProperty(THROUGH);
 			if (root.getAttribute("style") === "") root.removeAttribute("style");
 		};

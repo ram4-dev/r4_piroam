@@ -130,9 +130,14 @@
 	/* The lens brings its own tint. */
 	&[data-glass="lens"] [style*="--glass-lens"] {
 		--glass-face: transparent;
+		--glass-behind: var(--glass-lens);
+	}
+
+	/* Past 40 of 100 a piece shows as much of the page as it may: from there it gives it light. */
+	&[data-glass="lens"][data-glass-strong] [style*="--glass-lens"] {
 		--glass-behind: var(--glass-flip)
-			brightness(calc((1 + var(--glass-lens-more) * var(--glass-through)) * var(--glass-boost))) var(--glass-flip)
-			var(--glass-lens);
+			brightness(calc((1 + var(--glass-lens-more) * (var(--glass-through) - 0.4) / 0.6) * var(--glass-boost)))
+			var(--glass-flip) var(--glass-lens);
 	}
 
 	&[data-glass="solid"]

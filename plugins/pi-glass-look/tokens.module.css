@@ -74,7 +74,7 @@
 	--glass-flip: invert(1);
 	--glass-light: 6;
 	--glass-more: 2;
-	/* The same for the lens, which has less light to give. */
+	/* The same for the lens, from where it starts to give any (`[data-glass-strong]`): each filter there costs a frame. */
 	--glass-lens-more: 1.4;
 
 	--semantic-shadow-popup: var(--glass-shadow-high);
@@ -87,7 +87,7 @@
 		--glass-field-lets: 0.36;
 		--glass-rail-lets: 0.94;
 		--glass-cap: 0.16;
-		--glass-flip: invert(0);
+		--glass-flip: ;
 		--glass-light: 2.2;
 		--glass-more: 0;
 		--glass-lens-more: 0;
@@ -99,7 +99,7 @@
 	--glass-field-lets: 0.36;
 	--glass-rail-lets: 0.94;
 	--glass-cap: 0.16;
-	--glass-flip: invert(0);
+	--glass-flip: ;
 	--glass-light: 2.2;
 	--glass-more: 0;
 	--glass-lens-more: 0;
