@@ -38,6 +38,7 @@ import { plainOrCode } from "./plain.ts";
 import { captainsPlugin } from "./plugin.ts";
 import { useLogbook, useLogbookId } from "./use-logbook.ts";
 import styles from "./you.module.css";
+import { answeredBy, askedId, askedPiece, type Question, requestOf } from "./you-asked.ts";
 import { Detail, Everything, KeysSheet, type Reads, type Tab } from "./you-book.tsx";
 import { type Exchange, type Piece, type PieceRow, You } from "./you-contract.ts";
 import { useCovers } from "./you-covers.tsx";
@@ -50,7 +51,7 @@ import { useHeard } from "./you-heard.ts";
 import { useHold } from "./you-hold.ts";
 import { youMessages } from "./you-messages.ts";
 import { type Out, useOutbox } from "./you-outbox.ts";
-import { CHAT, groupOf } from "./you-pieces.ts";
+import { CHAT, groupOf, inOrder } from "./you-pieces.ts";
 import { Picture, Stage } from "./you-stage.tsx";
 import { Top, Turn } from "./you-top.tsx";
 import { useViewer } from "./you-viewer.tsx";
@@ -153,7 +154,7 @@ function Chat({
 	workspace,
 	book,
 	name,
-	rows: served,
+	rows: shownRows,
 	talk: known,
 	told,
 	you,
@@ -174,7 +175,7 @@ function Chat({
 	const still = useStill();
 	const logbook = useLogbook(workspace, BOOK);
 	const kept = logbook.kind === "ready" ? logbook.held.data : undefined;
-	const { own: self, doings, asks } = useDoings(workspace);
+	const { own: self, doings, asked, known: isAskedKnown } = useDoings(workspace);
 	const mark = self === undefined ? "idle" : markOf(self);
 	const collie = mark === "working" ? "busy" : mark === "failed" ? "failed" : "idle";
 	const answeredAt = Number(self?.summary?.answeredAt ?? 0);
@@ -204,18 +205,22 @@ function Chat({
 		} else if (ended.answered !== undefined && ended.answered.kind !== "taken") {
 			const { answered } = ended;
 			forget(out.piece);
+			const what = answered.kind === "already" ? answered.answer.what : undefined;
+			// Taken away by the collie, or by whoever said that it doesn't matter.
+			const isOver = what === "" && requestOf(out.piece) !== undefined;
 			tell({
-				text: answered.kind === "already" ? t("already", answered.answer.what) : t("changed"),
+				text: isOver ? t("noLonger") : what === undefined ? t("changed") : t("already", what),
 				onPress: again,
 			});
 		} else if (out.piece === CHAT) tell({ text: t("sentGeneral"), picture: face });
 	});
 	const talk = useMemo(() => [...outbox.said, ...known], [outbox.said, known]);
+	const served = useServed(shownRows, asked);
 	const rows = useMemo(
 		() =>
 			served.map((row) => {
 				const { id } = row.piece;
-				const what = given.get(id) ?? outbox.going.find((out) => out.how === "answer" && out.piece === id)?.text;
+				const what = given.get(id) ?? outbox.going.find((out) => out.how !== "say" && out.piece === id)?.text;
 				return what === undefined || row.answer !== null ? row : { ...row, answer: asGiven(what) };
 			}),
 		[served, given, outbox.going],
@@ -253,8 +258,17 @@ function Chat({
 
 	// What came or went while they look.
 	const before = useRef(served);
+	const wasAskedKnown = useRef(isAskedKnown);
 	useEffect(() => {
+		// What Pi has comes a little after the rest: until they go through any, it is as if it had been there.
+		const isFirst = isAskedKnown && !wasAskedKnown.current && turned.current === 0;
+		wasAskedKnown.current ||= isAskedKnown;
 		if (before.current === served) return;
+		if (isFirst) {
+			before.current = served;
+			setDeck(deckOf(served));
+			return;
+		}
 		const next = dealt(deck, before.current, served);
 		before.current = served;
 		if (next.deck.ids.join() !== deck.ids.join()) setDeck(next.deck);
@@ -348,6 +362,7 @@ function Chat({
 			next.delete(id);
 			return next;
 		});
+	/** `choice`: "" where it doesn't matter any more. */
 	const choose = (one: PieceRow, choice: string) => {
 		if (performance.now() - turned.current < SETTLES_MS) return;
 		const { id, spends } = one.piece;
@@ -357,13 +372,14 @@ function Chat({
 			latest.current.see(one);
 		};
 		hold({
-			says: t("saying", choice),
+			says: choice === "" ? t("dismissing") : t("saying", choice),
 			ms: spends === true ? SPENDS_MS : UNDO_MS,
 			undo: again,
 			done: () => {
 				const { rev, piece: about } = one;
 				outbox.send({
-					...{ requestId: uuidv7(), how: "answer", piece: id, title: about.title ?? "", text: choice, rev },
+					...{ requestId: uuidv7(), piece: id, title: about.title ?? "", text: choice, rev },
+					how: choice === "" ? "dismiss" : "answer",
 				});
 			},
 		});
@@ -383,7 +399,10 @@ function Chat({
 		const { id } = row.piece;
 		const from = deck.ids.indexOf(id);
 		setDeck((now) => putOff(now, id));
-		const say = (later: boolean) => void call.overlap((ctx) => you.later({ id, later }, ctx));
+		// What Pi has is put off while they are here.
+		const say = (later: boolean) => {
+			if (requestOf(id) === undefined) void call.overlap((ctx) => you.later({ id, later }, ctx));
+		};
 		say(true);
 		hold({
 			says: t("putOff"),
@@ -405,8 +424,12 @@ function Chat({
 	const [writing, setWriting] = useState(false);
 	const say = (text: string, id: string | undefined) => {
 		setElsewhere(false);
-		const title = (id === undefined ? undefined : byId.get(id)?.piece.title) ?? "";
-		outbox.send({ requestId: uuidv7(), how: "say", piece: id ?? CHAT, title, text, rev: "" });
+		const about = id === undefined ? undefined : byId.get(id);
+		const title = about?.piece.title ?? "";
+		// To what Pi asks, their words are the answer.
+		const isAnswer = about !== undefined && about.answer === null && answeredBy(about.piece) === "words";
+		const how = isAnswer ? "answer" : "say";
+		outbox.send({ requestId: uuidv7(), how, piece: id ?? CHAT, title, text, rev: isAnswer ? about.rev : "" });
 	};
 	/** One that was not taken is theirs again: about its piece while that is there, else about nothing in particular. */
 	const [refused] = outbox.refused;
@@ -450,6 +473,13 @@ function Chat({
 	const face = <CaptainOwnIcon workspace={workspace} />;
 	const piece = row?.piece;
 	const voice = useVoice(piece?.kind === "audio" ? piece.text : undefined, languageOf());
+	/** What their words are about: of what Pi asks, only where they are its answer, as it takes nothing else. */
+	const aboutOf = (one: PieceRow | undefined) => {
+		if (one === undefined) return undefined;
+		const by = answeredBy(one.piece);
+		if (by !== undefined && (by !== "words" || one.answer !== null)) return undefined;
+		return { id: one.piece.id, called: calledOf(one.piece, t("thisOne")), isAnswer: by === "words" };
+	};
 	const at = (one: Piece) => picked.get(one.id) ?? (one.pick ?? 1) - 1;
 	const pick = (id: string, nth: number) => setPicked((now) => new Map(now).set(id, nth));
 	const waiting = rows.filter((each) => groupOf(each) === "waits");
@@ -465,6 +495,7 @@ function Chat({
 		later: leave,
 		detail,
 		back: () => setAlone(undefined),
+		flock: onFlock,
 	};
 	const seeWaiting = () => {
 		const first = deck.ids.find((id) => waiting.some(({ piece: { id: each } }) => each === id));
@@ -476,7 +507,6 @@ function Chat({
 		if (one === undefined)
 			return (
 				<Calm
-					asks={asks}
 					ever={rows.length > 0}
 					flockUnread={flockUnread}
 					onFlock={onFlock}
@@ -593,7 +623,7 @@ function Chat({
 						}}
 						face={face}
 						name={name}
-						flockUnread={flockUnread || asks}
+						flockUnread={flockUnread}
 						unread={unread}
 					/>
 					<output className={styles.notices}>
@@ -672,9 +702,7 @@ function Chat({
 						</section>
 						{may ? (
 							<Write
-								about={
-									piece === undefined ? undefined : { id: piece.id, called: calledOf(piece, t("thisOne")) }
-								}
+								about={aboutOf(row)}
 								book={book}
 								elsewhere={elsewhere}
 								field={field}
@@ -721,6 +749,21 @@ function Chat({
 			</Doings>
 		</Collie>
 	);
+}
+
+/**
+ * The pieces of the collie's and what it asks by itself, in one order. What is asked no more stays for as long as they are
+ * here, answered: it may be the one in front of them.
+ */
+function useServed(pieces: readonly PieceRow[], asked: readonly Question[]): readonly PieceRow[] {
+	const met = useRef<ReadonlyMap<string, PieceRow>>(new Map());
+	return useMemo(() => {
+		const now = new Map(asked.map((each) => [askedId(each.request), askedPiece(each)]));
+		met.current = new Map([...met.current, ...now]);
+		if (met.current.size === 0) return pieces;
+		const its = [...met.current].map(([id, row]) => (now.has(id) ? row : { ...row, answer: asGiven("") }));
+		return inOrder([...its, ...pieces]);
+	}, [pieces, asked]);
 }
 
 /** An answer as it shows until the server has it. */

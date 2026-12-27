@@ -81,7 +81,12 @@ export const youMessages = captainsPlugin.messages(
 			nothing: "Nothing waits for you",
 			flockUnread: "There is something unread in Flock",
 			seeFlock: "See it in Flock",
-			asks: "It asked you something in Flock",
+			flockLeft: "Something in the flock is up to you",
+			noNeed: "No longer needed",
+			dismissing: "Telling it that it is no longer needed",
+			noLonger: "No answer is needed any more",
+			answerInFlock: "Answer it in Flock",
+			yourAnswer: "Your answer",
 			flockWaits: (count: number) =>
 				count === 1 ? "A session of the flock waits for you" : `${formatNumber(count)} sessions wait for you`,
 			left: (count: number) => (count === 1 ? "One is left to answer" : `${formatNumber(count)} are left to answer`),
@@ -182,7 +187,12 @@ export const youMessages = captainsPlugin.messages(
 			nothing: "Nada te espera",
 			flockUnread: "Hay algo sin leer en Rebaño",
 			seeFlock: "Verlo en Rebaño",
-			asks: "Te preguntó algo en Rebaño",
+			flockLeft: "Algo del rebaño depende de vos",
+			noNeed: "Ya no hace falta",
+			dismissing: "Le digo que ya no hace falta",
+			noLonger: "Ya no hace falta contestarla",
+			answerInFlock: "Contestarla en Rebaño",
+			yourAnswer: "Tu respuesta",
 			flockWaits: (count: number) =>
 				count === 1 ? "Te espera una sesión del rebaño" : `Te esperan ${formatNumber(count)} sesiones del rebaño`,
 			left: (count: number) =>

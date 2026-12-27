@@ -5,12 +5,16 @@
 import {
 	arr,
 	BACKGROUND_CONTEXT,
+	type Ctx,
 	type EpochMs,
 	int,
 	isChordError,
 	obj,
 	oneOf,
 	opt,
+	type PersonId,
+	Request,
+	type RequestId,
 	type Static,
 	str,
 	type WorkspaceId,
@@ -19,13 +23,15 @@ import { plugin, slotOf, useHost, usePageSlot } from "@earendil-works/pi-roam/v1
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { LogbookId } from "./contract.ts";
 import { captainsPlugin } from "./plugin.ts";
+import { requestOf } from "./you-asked.ts";
 import { type Answered, type Exchange, You } from "./you-contract.ts";
 import { CHAT } from "./you-pieces.ts";
 
 const Out = obj({
 	/** The same each time it is sent. */
 	requestId: str(),
-	how: oneOf("answer", "say"),
+	/** `dismiss`: what was asked doesn't matter any more. */
+	how: oneOf("answer", "say", "dismiss"),
 	/** What it is about, or `CHAT`; and what that was called. */
 	piece: str(),
 	title: str(),
@@ -58,6 +64,26 @@ const listening = new Map<string, Set<Listener>>();
 /** Whether the server said no. Whatever else goes wrong, it may have taken it: it is asked again. */
 const isRefusal = (error: unknown) => isChordError(error, "invalid") || isChordError(error, "forbidden");
 
+/** Answers what Pi has, or says that it doesn't matter any more. */
+async function tellPi(request: RequestId, { how, text }: Out, ctx: Ctx): Promise<Static<typeof Answered>> {
+	const held = await ctx.get(Request, { request });
+	try {
+		if (how === "dismiss") await held.decline!({}, ctx);
+		else await held.answer!({ answer: { text } }, ctx);
+		return { kind: "taken" };
+	} catch (error) {
+		if (!isRefusal(error)) throw error;
+		// Settled: by this same one, whose answer was lost, or by something else before it.
+		const { outcome, yourAnswer, youDeclined, answers = [] } = await held.read!({}, ctx);
+		if (outcome === null) throw error;
+		const said = (value: unknown) => (value as { readonly text?: string } | null | undefined)?.text ?? "";
+		if (how === "dismiss" ? youDeclined === true : said(yourAnswer) === text) return { kind: "taken" };
+		const [first] = answers;
+		const who = { person: first?.person ?? ("" as PersonId), name: first?.name ?? "", at: outcome.at };
+		return { kind: "already", answer: { what: said(first?.answer), ...who } };
+	}
+}
+
 /** What stays to be told of it: that it was refused; and with nobody to hear it now, that it came too late. */
 function refusalOf(ended: Ended, isHeard: boolean): Out["refused"] {
 	if (ended.kind === "refused") return "no";
@@ -77,8 +103,10 @@ async function sendAll(host: Host, chat: Chat): Promise<void> {
 			let ended: Ended;
 			try {
 				const answered = await host.root(async (ctx) => {
-					const you = await ctx.get(You, chat);
 					const { requestId, piece, text, rev } = out;
+					const request = requestOf(piece);
+					if (request !== undefined && out.how !== "say") return tellPi(request, out, ctx);
+					const you = await ctx.get(You, chat);
 					if (out.how === "answer") return you.answer({ id: piece, rev, choice: text, requestId }, ctx);
 					await you.say({ text, requestId, ...(piece === CHAT ? {} : { id: piece }) }, ctx);
 					return undefined;
@@ -142,8 +170,8 @@ export function useOutbox(chat: Chat, onEnd: Listener) {
 			box
 				.filter(({ how, refused }) => how === "say" && refused === undefined)
 				.map(
-					({ requestId, how, piece, title, text, at }): Exchange => ({
-						...{ id: requestId, how, piece, title, text, at: at as EpochMs, sent: false, reply: null },
+					({ requestId, piece, title, text, at }): Exchange => ({
+						...{ id: requestId, how: "say", piece, title, text, at: at as EpochMs, sent: false, reply: null },
 						...{ person: "" as never, name: "" },
 					}),
 				)
