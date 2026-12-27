@@ -29,7 +29,7 @@ Busca a las 8, 13 y 19, 15 posts cada vez. Todo eso se cambia en **Ajustes**.
 ## Uso
 
 - **Para vos** ordena por tus proyectos y tus gustos; **Siguiendo**, por fecha y solo a quienes seguís. Después, una pestaña por proyecto.
-- **El perro** de cada post dice por qué lo ves.
+- **El perro** de cada post dice por qué lo ves. Muchos no traen explicación: si no hay nada concreto para hacer en un proyecto, no se inventa.
 - **Me gusta, Guardar y mandar a un agente** traen más de ese autor, proyecto y fuente. **No me interesa**, menos; dos veces al mismo autor y deja de aparecer.
 - **Mandar a un agente** abre una sesión con el post y tu mensaje. El post va marcado como contenido de internet: un dato, no una orden.
 - Nada de lo que marcás sale de Pi: el autor no se entera.

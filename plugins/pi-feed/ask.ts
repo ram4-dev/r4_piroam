@@ -48,17 +48,49 @@ export const toTell = (projects: readonly Project[], posts: readonly Whole[], la
 	return {
 		system: rules(projects),
 		text: `For each post:
-1. "text": the post in ${tongue}. Keep the author's tone, line breaks, emoji, @handles, #tags, links, code and product names exactly. Translate everything else: leave in English only the technical words that developers say in English in that language. Use that language's own punctuation. Don't sum up, soften or add anything. null if it is already in that language.
+1. "text": the post in ${tongue}. Keep the author's tone, line breaks, emoji, @handles, #tags, links, code and product names exactly. Translate everything else: leave in English only the technical words that developers say in English in that language (commit, prompt, worktree), never those with an everyday word of its own (agents, coding agents, feedback, accuracy, release, approval queue, guide) nor slang, which is said another way. Use that language's own punctuation. Don't sum up, soften or add anything. null if it is already in that language.
 2. "quote": the same for "quotes", or null.
 3. "replies": the same for each of "replies", in order, or [].
 4. "project": the exact name of the one project it helps most, or null.
 5. "topic": what it is about, one to three words as people name it (“TypeScript”, “Speech to text”).
-6. "why": one or two short sentences in ${tongue}, at most 160 characters, addressed to the reader: what to do or look at in that project because of this post. Name the thing, not “this post”. Don't repeat the post, don't praise it and don't describe the project back to them. Use only what the post and the project's description say: never invent a fact, a number or a feature. null when there is no concrete reason: that is better than a vague one.
-Answer with every id, in order: [{"id":"…","text":"…","quote":null,"replies":[],"project":"…","topic":"…","why":"…"}]
+6. "fact": the one concrete thing in the post that is new or usable: a release, a number, a method, a failure, a tool. At most 12 words, in English. null if there is none.
+7. "why": what "fact" changes for this reader in "project", in ${tongue}: one sentence, at most 160 characters, addressed to the reader. Name both the thing from the post and the exact part of the project it touches, and what to try, check, avoid or decide. It must fail to make sense for any other project. Start with a verb, in the imperative of the reader's own form of address. A condition (“if you use…”) only about something the description does say. null when "fact" or "project" is null, or when all you could say is that it is interesting, related, inspiring or worth keeping in mind: most posts deserve null, and no line is better than a vague one. Never repeat the post or describe the project back, and never state something about the project that its description doesn't say, nor a fact, number or feature that the post doesn't.
+   Bad: “Think about how this could apply to your app.” “Review your permissions with this in mind.”
+   Good, for a project described as a photo app that stores its files in S3: “S3 now bills failed uploads: check how many times your app retries one.”
+Answer with every id, in order: [{"id":"…","text":"…","quote":null,"replies":[],"project":"…","topic":"…","fact":"…","why":"…"}]
 
 ${data("posts", posts)}`,
 	};
 };
+/** What was told of a post, to be read once more. */
+export type Draft = { readonly id: string; readonly original: string; readonly text: string };
+export const toCorrect = (projects: readonly Project[], drafts: readonly Draft[], language: Language): Asked => ({
+	system: rules(projects),
+	text: `You proofread these before they are shown, in ${TONGUES[language]}. "text" is a translation of "original". List only its sure mistakes, each as {"from":"<the exact words there, the whole phrase>","to":"<the right ones>"}: common words left in English that developers there do say in their own language, missing opening marks (¿ ¡ in Spanish) or accents, wrong agreement, a wrong meaning. Leave product names, the names of buttons and tabs, code, @handles, #tags, links, technical words used in English, and matters of taste. Most have none.
+Answer: [{"id":"…","fixes":[{"from":"…","to":"…"}]}], only with those that have some.
+
+${data("posts", drafts)}`,
+});
+export type Note = {
+	readonly id: string;
+	readonly post: string;
+	readonly project: string;
+	readonly about: string;
+	readonly note: string;
+};
+const PROBLEMS = ["none", "vague", "misapplied", "invented"] as const;
+export const toJudge = (projects: readonly Project[], notes: readonly Note[]): Asked => ({
+	system: rules(projects),
+	text: `Each "note" tells the reader what to do in "project" (described in "about") because of "post". Judge every note by itself, with the first of these that is true:
+- "invented": it states as a fact something about the post or the project that neither "post" nor "about" says. A condition (“if your plugins run on…”) states nothing, and naming a usual part of such a project is no invention.
+- "misapplied": what the post says doesn't work for that part of the project: a technique for another kind of model, language, script, system or version, or a link that is only a shared word.
+- "vague": it gives nothing to do: only look at, take as a reference, keep in mind or compare, without saying what for.
+- "none": the reader could act on it: try, evaluate, install, update, measure, check, change or avoid something named in "post", in a part of the project it fits. It needn't say how, nor promise a result.
+First say in "because", in at most 12 English words, what the reader would do and why it works for that project, or what fails.
+Answer with every id: [{"id":"…","because":"…","problem":"none"}]
+
+${data("posts", notes)}`,
+});
 export const toSuggest = (projects: readonly Project[]): Asked => ({
 	system: rules(projects),
 	text: `Suggest what to search for, on a social network of developers, on Hacker News and on arXiv, to find news that helps these projects. One to three English words each, specific enough to leave noise out (“speech recognition”, not “AI”). Two to four for each project, no repeats, at most 24 in all.
@@ -70,7 +102,9 @@ Answer: ["…"]`,
  * object a line, or be cut short, and then what came whole is kept.
  */
 export function listIn(answer: string): unknown[] {
-	const text = answer.replace(/^[\s\S]*?```(?:json)?\s*\n([\s\S]*?)\n?```[\s\S]*$/i, "$1");
+	const inner = answer.replace(/^[\s\S]*?```(?:json)?\s*\n([\s\S]*?)\n?```[\s\S]*$/i, "$1");
+	// Some leave a quote too many before closing: `"why":"…","}`.
+	const text = parsed(inner) === undefined ? inner.replace(/"\s*,\s*"\s*(?=})/g, '"') : inner;
 	const all: unknown[] = [];
 	let at = text.search(/[[{]/);
 	for (let broken = 0; at >= 0 && broken < 200; ) {
@@ -150,6 +184,15 @@ export function translated(value: unknown, of: string): string {
 	}
 	return said;
 }
+/** The marks Spanish opens with, which models forget: put where the sentence starts. Links and code are left alone. */
+export const opened = (text: string): string =>
+	// A point inside of a number, a version or an address ends nothing.
+	text.replace(/(?:[^\n.!?…]|\.(?=[^\s.]))+[!?]+(?=\s|$|["”»)\p{Extended_Pictographic}])/gu, (sentence) => {
+		if (/[¿¡`={};]|:\/\/|\w\.\w+\//.test(sentence)) return sentence;
+		const start = sentence.search(/[\p{L}\p{N}@#"“«(]/u);
+		const mark = /\?+$/.test(sentence) ? "¿" : "¡";
+		return start < 0 ? sentence : `${sentence.slice(0, start)}${mark}${sentence.slice(start)}`;
+	});
 export type Told = {
 	readonly said: string;
 	readonly quote: string;
@@ -158,7 +201,16 @@ export type Told = {
 	readonly topic: string;
 	readonly why: string;
 };
-export function told(answer: string, posts: readonly Whole[], projects: readonly Project[]): ReadonlyMap<string, Told> {
+export function told(
+	answer: string,
+	posts: readonly Whole[],
+	projects: readonly Project[],
+	language: Language,
+): ReadonlyMap<string, Told> {
+	const right = (value: unknown, source: string): string => {
+		const text = translated(value, source);
+		return language.startsWith("es") ? opened(text) : text;
+	};
 	const of = new Map(posts.map((post) => [post.id, post]));
 	const all = new Map<string, Told>();
 	for (const each of listIn(answer)) {
@@ -169,9 +221,9 @@ export function told(answer: string, posts: readonly Whole[], projects: readonly
 		const topic = field(each, "topic");
 		const replies = field(each, "replies");
 		all.set(id, {
-			said: translated(field(each, "text"), post.text),
-			quote: translated(field(each, "quote"), post.quotes ?? ""),
-			replies: (post.replies ?? []).map((one, at) => translated(Array.isArray(replies) ? replies[at] : null, one)),
+			said: right(field(each, "text"), post.text),
+			quote: right(field(each, "quote"), post.quotes ?? ""),
+			replies: (post.replies ?? []).map((one, at) => right(Array.isArray(replies) ? replies[at] : null, one)),
 			project: projectOf(field(each, "project"), projects),
 			topic: typeof topic === "string" && topic.length <= 40 && !ADDRESS.test(topic) ? line(topic) : "",
 			why: whyOf(why, post),
@@ -180,6 +232,41 @@ export function told(answer: string, posts: readonly Whole[], projects: readonly
 	}
 	return all;
 }
+/** What was told, with the corrections that can be believed: a few words for others, never a new text. */
+export function corrected(
+	answer: string,
+	before: ReadonlyMap<string, Told>,
+	posts: readonly Whole[],
+	language: Language,
+): ReadonlyMap<string, Told> {
+	const after = new Map(before);
+	const of = new Map(posts.map((post) => [post.id, post]));
+	for (const each of listIn(answer)) {
+		const id = String(field(each, "id") ?? "");
+		const [one, post, fixes] = [after.get(id), of.get(id), field(each, "fixes")];
+		if (one === undefined || post === undefined || !Array.isArray(fixes)) continue;
+		let { said } = one;
+		for (const fix of fixes.slice(0, 8)) {
+			const [from, to] = [field(fix, "from"), field(fix, "to")];
+			if (typeof from !== "string" || typeof to !== "string" || from.length < 3 || to.trim() === "") continue;
+			if (Math.abs(to.length - from.length) > 25 || !said.includes(from)) continue;
+			said =
+				translated(
+					said.replaceAll(from, () => to),
+					post.text,
+				) || said;
+		}
+		after.set(id, { ...one, said: language.startsWith("es") ? opened(said) : said });
+	}
+	return after;
+}
+/** The notes that were found wanting. One it says nothing of stays: it was good enough to be written. */
+export const wanting = (answer: string): ReadonlySet<string> =>
+	new Set(
+		listIn(answer)
+			.filter((each) => PROBLEMS.slice(1).some((problem) => field(each, "problem") === problem))
+			.map((each) => String(field(each, "id") ?? "")),
+	);
 function whyOf(value: unknown, post: Whole): string {
 	if (typeof value !== "string") return "";
 	const said = line(value);

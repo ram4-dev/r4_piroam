@@ -2,7 +2,20 @@
 // explains, and the pictures. Everything is asked for first and written once, at the end; cut before that, nothing was.
 
 import { createHash } from "node:crypto";
-import { type Asked, chosen, type Told, toChoose, told, toTell, type Whole } from "./ask.ts";
+import {
+	type Asked,
+	chosen,
+	corrected,
+	type Note,
+	type Told,
+	toChoose,
+	toCorrect,
+	toJudge,
+	told,
+	toTell,
+	type Whole,
+	wanting,
+} from "./ask.ts";
 import type { Post, Reply, Settings, Trouble } from "./contract.ts";
 import { previewIn } from "./feeds.ts";
 import { type Line, linesOf } from "./lines.ts";
@@ -75,12 +88,12 @@ export async function look(parts: Parts): Promise<Brought> {
 
 	let trouble: Trouble | undefined;
 	let tokens = 0;
-	/** One request, if what it may take fits in what is left of the day. */
-	const ask = async (asked: Asked, answer: number): Promise<string | undefined> => {
+	/** One request, if what it may take fits in what is left of the day; `spare`: nothing is missed without it. */
+	const ask = async (asked: Asked, answer: number, spare = false): Promise<string | undefined> => {
 		if (parts.ask === undefined) return undefined;
 		const takes = guess(asked.system + asked.text) + answer;
 		if (tokens + takes > parts.left) {
-			trouble ??= "tokens";
+			if (!spare) trouble ??= "tokens";
 			return undefined;
 		}
 		// Taken before it is known, so that several at once don't pass the limit together.
@@ -92,7 +105,7 @@ export async function look(parts: Parts): Promise<Brought> {
 		} catch (error) {
 			signal.throwIfAborted();
 			world().heard?.(error);
-			trouble ??= error instanceof FeedError ? error.trouble : "model";
+			if (!spare) trouble ??= error instanceof FeedError ? error.trouble : "model";
 			return undefined;
 		}
 	};
@@ -127,10 +140,29 @@ export async function look(parts: Parts): Promise<Brought> {
 			const asked = toTell(settings.projects, missing, settings.language);
 			const answer = await ask(asked, guess(JSON.stringify(missing)) + missing.length * 120);
 			if (answer === undefined) return;
-			for (const [id, one] of told(answer, missing, settings.projects)) all.set(id, one);
+			for (const [id, one] of told(answer, missing, settings.projects, settings.language)) all.set(id, one);
 			missing = missing.filter(({ id }) => !all.has(id));
 		}
+		const drafts = batch.flatMap(({ id, text }) => {
+			const said = all.get(id)?.said ?? "";
+			return said === "" ? [] : [{ id, original: text, text: said }];
+		});
+		if (drafts.length === 0) return;
+		// Read once more; if it can't be, what there is is good enough.
+		const answer = await ask(toCorrect(settings.projects, drafts, settings.language), drafts.length * 60, true);
+		if (answer !== undefined)
+			for (const [id, one] of corrected(answer, all, batch, settings.language)) all.set(id, one);
 	});
+	const notes = wholes.flatMap((post): Note[] => {
+		const { why = "", project = "" } = all.get(post.id) ?? {};
+		const about = settings.projects.find(({ name }) => name === project)?.about ?? "";
+		const text = start([post.text, post.link ?? "", post.quotes ?? ""].join("\n").trim(), 700);
+		return why === "" ? [] : [{ id: post.id, post: text, project, about, note: why }];
+	});
+	if (notes.length > 0) {
+		const answer = await ask(toJudge(settings.projects, notes), notes.length * 60, true);
+		for (const id of wanting(answer ?? "")) if (all.has(id)) all.set(id, { ...all.get(id)!, why: "" });
+	}
 	const posts = await each(full, AT_ONCE, async ({ one, project, answers }, index): Promise<Kept> => {
 		const about = all.get(String(index + 1));
 		const post = await postOf(one, answers, about, project, parts);

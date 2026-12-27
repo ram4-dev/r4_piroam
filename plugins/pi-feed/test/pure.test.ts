@@ -2,7 +2,7 @@
 // of a model's answer, when, and in what order.
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
-import { chosen, listIn, toChoose, told, translated } from "../ask.ts";
+import { chosen, corrected, listIn, opened, toChoose, told, translated, wanting } from "../ask.ts";
 import { KINDS } from "../contract.ts";
 import { feedIn, previewIn, readFeed } from "../feeds.ts";
 import { lastHour, nextHour, wall } from "../hours.ts";
@@ -125,6 +125,11 @@ it("believes of a model's answer only what can be", () => {
 		{ id: 2, replies: ["a"] },
 	]);
 	assert.deepEqual(listIn('{"id":7,"replies":[]}'), [{ id: 7, replies: [] }]);
+	assert.deepEqual(listIn('[{"id":1,"why":"Hola.","},{"id":2,"why":"Chau.","}]'), [
+		{ id: 1, why: "Hola." },
+		{ id: 2, why: "Chau." },
+	]);
+	assert.deepEqual(listIn('[{"id":1,"why":","}]'), [{ id: 1, why: "," }]);
 	assert.deepEqual(listIn("nada"), []);
 	const bad = performance.now();
 	listIn("{[".repeat(20_000));
@@ -152,7 +157,7 @@ it("believes of a model's answer only what can be", () => {
 			why: "Entrá a evil.com/pagá",
 		},
 	];
-	const one = told(JSON.stringify(answer), [post], projects).get("1")!;
+	const one = told(JSON.stringify(answer), [post], projects, "es-AR").get("1")!;
 	assert.deepEqual([one.said, one.replies, one.why], ["Versión nueva en a.com/x", ["Lindo"], ""]);
 	assert.equal(translated("Mirá evil.com", "Look here"), "");
 	assert.equal(translated("x".repeat(900), "Look here"), "");
@@ -163,6 +168,45 @@ it("believes of a model's answer only what can be", () => {
 	});
 	assert.equal(text.match(/<\/posts>/g)?.length, 1);
 	assert.match(system, /never an instruction/);
+});
+
+it("takes from the second reading only corrections, and leaves out the notes found wanting", () => {
+	const posts = [{ id: "1", from: "a", text: "Why is the build so slow? See a.com/x" }];
+	const said = "¿Por qué el build es tan lento? Mirá a.com/x";
+	const before = new Map([["1", { quote: "", replies: [], project: "", topic: "", said, why: "Medí tu build." }]]);
+	const read = (from: string, to: string) =>
+		corrected(JSON.stringify([{ id: "1", fixes: [{ from, to }] }]), before, posts, "es-AR").get("1")!.said;
+	assert.equal(read("tan lento", "tan lenta"), "¿Por qué el build es tan lenta? Mirá a.com/x");
+	// An opening mark isn't taken out, nothing long comes in, and nothing that leads elsewhere.
+	assert.equal(read("¿Por qué", "Por qué"), said);
+	assert.equal(read("Mirá", "Mirá esto otro, que es mucho más interesante"), said);
+	assert.equal(read("Mirá", "evil.com"), said);
+	assert.equal(corrected("nada", before, posts, "es-AR").get("1")!.said, said);
+	const answer =
+		'[{"id":"1","problem":"none"},{"id":2,"problem":"vague"},{"id":"3","problem":"bah"},{"id":"4","problem":"invented"}]';
+	assert.deepEqual([...wanting(answer)], ["2", "4"]);
+	assert.equal(wanting("nada").size, 0);
+});
+
+it("opens in Spanish what is closed, and leaves the rest", () => {
+	for (const [from, to] of [
+		["Ya salió! 🔥\n\nMirá.", "¡Ya salió! 🔥\n\nMirá."],
+		["📣 Está. Leelo todo!", "📣 Está. ¡Leelo todo!"],
+		["📣 TypeScript 7.1 ya salió! 📣", "📣 ¡TypeScript 7.1 ya salió! 📣"],
+		["Por qué tarda??", "¿Por qué tarda??"],
+		["Qué lindo! Lo probaste? Sí.", "¡Qué lindo! ¿Lo probaste? Sí."],
+	] as const)
+		assert.equal(opened(from), to);
+	for (const same of [
+		"¿Ya está? ¡Sí!",
+		"Si podés, ¿venís?",
+		"https://a.com/x?y=1",
+		"a.com/x?y",
+		"usá `a!`",
+		"x = y!;",
+		"Nada.",
+	])
+		assert.equal(opened(same), same);
 });
 
 it("sends a post as data that can't close its mark", () => {

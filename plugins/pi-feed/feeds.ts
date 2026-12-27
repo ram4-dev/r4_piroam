@@ -57,13 +57,13 @@ export function readFeed(text: string, most: number): Read {
 	for (const block of blocksIn(text)) if (blocks.push(block) >= most * 3) break;
 	const head = blocks[0] === undefined ? text : text.slice(0, text.indexOf(blocks[0]));
 	return {
-		title: line(words(raw(head, "title"))),
+		title: line(words(raw(head, "title").slice(0, 2_000))),
 		entries: blocks.flatMap((block) => {
 			const url = linkOf(block);
 			const at = Date.parse(
 				clean(raw(block, "pubDate") || raw(block, "published") || raw(block, "updated") || raw(block, "dc:date")),
 			);
-			const title = line(words(raw(block, "title")));
+			const title = line(words(raw(block, "title").slice(0, 2_000)));
 			if (url === "" || Number.isNaN(at) || title === "") return [];
 			const said = raw(block, "media:description") || raw(block, "description") || raw(block, "summary");
 			return [
@@ -93,7 +93,10 @@ export function previewIn(html: string): { readonly title: string; readonly text
 			.map((tag) => attribute(tag, "content"))
 			.find((each) => each !== "") ?? "";
 	return {
-		title: line(of("og:title", "twitter:title") || words(raw(html.slice(0, 400_000), "title"))).slice(0, 300),
+		title: line(of("og:title", "twitter:title") || words(raw(html.slice(0, 400_000), "title").slice(0, 2_000))).slice(
+			0,
+			300,
+		),
 		text: line(of("og:description", "description")).slice(0, 600),
 		picture: of("og:image", "og:image:url", "twitter:image"),
 	};

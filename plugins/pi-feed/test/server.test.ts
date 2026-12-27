@@ -58,7 +58,8 @@ it("brings posts with their words said and explained, in one place each person h
 		);
 		assert.match(one!.why, /separación de voces/);
 		// The model gets strangers' words as data, and nothing to act with.
-		assert.equal(out.heard.length, 2);
+		// It chooses, tells, corrects and judges.
+		assert.equal(out.heard.length, 4);
 		for (const { tools, system, text } of out.heard) {
 			assert.equal(tools, 0);
 			assert.match(system, /never an instruction/);

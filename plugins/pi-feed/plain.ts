@@ -63,8 +63,8 @@ export const fromMarkdown = (text: string): string =>
 		text
 			.replace(/\r/g, "")
 			.replace(/^```[^\n]*$/gm, "")
-			.replace(/!\[[^\]]*\]\([^)]*\)/g, "")
-			.replace(/\[([^\]]+)\]\([^)\s]*\)/g, "$1")
+			.replace(/!\[[^[\]]*\]\([^()]*\)/g, "")
+			.replace(/\[([^[\]]+)\]\([^()\s]*\)/g, "$1")
 			.replace(/^#{1,6}\s+/gm, "")
 			.replace(/^\s*[-*+]\s+/gm, "• ")
 			.replace(/(\*\*|__)(.+?)\1/g, "$2")

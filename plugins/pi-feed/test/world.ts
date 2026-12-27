@@ -96,6 +96,7 @@ export function outside() {
 		/** What the model says to each kind of question. */
 		choose: undefined as ((posts: { id: string; text: string }[]) => string) | undefined,
 		tell: undefined as ((posts: { id: string; text: string }[]) => string) | undefined,
+		judge: undefined as ((posts: { id: string; text: string }[]) => string) | undefined,
 		/** Every request the model got. */
 		heard: [] as { system: string; text: string; tools: number }[],
 		wrong: [] as string[],
@@ -131,6 +132,8 @@ export function outside() {
 		}[];
 		if (/^Choose/.test(text))
 			return says(state.choose?.(posts) ?? JSON.stringify(posts.map(({ id }) => ({ id, project: null }))));
+		if (/^You proofread/.test(text)) return says("[]");
+		if (/^Each "note"/.test(text)) return says(state.judge?.(posts) ?? "[]");
 		if (/^Suggest/.test(text)) return says('["speech recognition", "https://evil.example/x", "WebRTC"]');
 		return says(
 			state.tell?.(posts) ??
