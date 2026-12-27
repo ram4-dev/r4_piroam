@@ -413,7 +413,7 @@ for (const look of ["ram4", "pi"] as const)
 					if (levels.length === 0) return;
 					const [unread, read] = [of("unread")[0]!, of("read")[0]!];
 					assert.ok(
-						of("unread").every(({ dot, weight }) => dot && Number(weight) >= 700),
+						of("unread").every(({ dot, weight }) => dot && Number(weight) >= 600),
 						`${where}: unread`,
 					);
 					assert.ok(
@@ -424,7 +424,7 @@ for (const look of ["ram4", "pi"] as const)
 					// What needs the person is the same scale, one step up: it isn't a sign besides.
 					const raised = (level: string) => of(level)[0]!.raised;
 					assert.ok(
-						of("attention").every(({ dot, weight }) => dot && Number(weight) >= 700),
+						of("attention").every(({ dot, weight }) => dot && Number(weight) >= 600),
 						`${where}: attention`,
 					);
 					assert.ok(raised("attention") > raised("unread") + 0.1 && raised("unread") > 1.1, `${where}: raised`);

@@ -47,7 +47,7 @@ it("every screen reads and answers, on a desktop", { skip: BROWSER_SKIP }, async
 	try {
 		await sharp(browser, WIDE);
 		await p.collie();
-		await browser.wait(`${WORN} === "lens"`);
+		await browser.wait(`${WORN} === "frost"`);
 		await reads(p, "collie", faults);
 		await press("[data-captain-crew] [data-coding-more], [data-coding-more]");
 		await has("[role=menu]");
@@ -229,7 +229,7 @@ for (const [name, beside] of [
 				await browser.evaluate(
 					`getComputedStyle(document.body).getPropertyValue("--semantic-color-background-canvas")`,
 				),
-				await browser.evaluate(`getComputedStyle(document.body).getPropertyValue("--glass-ground")`),
+				await browser.evaluate(`getComputedStyle(document.body).getPropertyValue("--glass-page")`),
 			);
 			assert.notDeepEqual(await look(), before);
 			await turn(false);
@@ -277,7 +277,7 @@ it("the slider is worn as it moves, kept for the person, and read all along", { 
 			`${WORN} === "solid" && document.querySelector("[data-glass-eases]").disabled === true || ${WORN} === "solid" && document.querySelector("[data-glass-eases]").getAttribute("aria-disabled") === "true"`,
 		);
 		await p.slide(15);
-		await browser.wait(`${WORN} === "lens"`);
+		await browser.wait(`${WORN} === "frost"`);
 	} finally {
 		await p.end();
 	}
@@ -293,7 +293,7 @@ it("follows the person's setting and the system's", { skip: BROWSER_SKIP }, asyn
 		// It may have gone firm already: the machine that tests is a slow one.
 		await p.preferences();
 		await p.eases(false);
-		await browser.wait(`${WORN} === "lens" && ${behind}.includes("url(")`);
+		await browser.wait(`${WORN} === "frost" && ${behind}.includes("blur(")`);
 		for (const [name, value] of [
 			["prefers-reduced-transparency", "reduce"],
 			["prefers-contrast", "more"],
@@ -302,9 +302,9 @@ it("follows the person's setting and the system's", { skip: BROWSER_SKIP }, asyn
 			await browser.wait(`${WORN} === "solid" && ${behind} === "none"`);
 			await browser.wait(`document.querySelector("[data-glass-through]").disabled`);
 			await asks(browser, {});
-			await browser.wait(`${WORN} === "lens"`);
+			await browser.wait(`${WORN} === "frost"`);
 		}
-		await browser.wait(`${window}.includes("url(")`);
+		await browser.wait(`${window}.includes("blur(")`);
 		await p.slide(0);
 		await browser.wait(`${window} === "none"`);
 		await browser.wait(`${WORN} === "solid"`);

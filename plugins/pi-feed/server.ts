@@ -16,6 +16,13 @@ import {
 	type PersonId,
 	type PiRoamPrincipal,
 	reportError,
+	type SessionId,
+	ShareList,
+	type ShareRow,
+	type ThingId,
+	ThingsList,
+	until,
+	Workspace,
 	type WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
@@ -30,17 +37,22 @@ import {
 	Things,
 	thingAs,
 	thingServer,
+	workspaceServer,
 } from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
+import { type FeedCaptain, FeedCaptains } from "./captains.contract.ts";
 import { DeskKind } from "./contract.ts";
-import { Desk } from "./desk.ts";
+import { Desk, Refused } from "./desk.ts";
+import { endEngine, sweepEngines } from "./engine.server.ts";
+import { EnginePlace } from "./engine.ts";
+import { EngineStore, serveEngineStore } from "./engine-store.ts";
 import { zoneKnown } from "./hours.ts";
 import { MIMES, NAME } from "./media.ts";
 import { messages } from "./messages.ts";
-import { type AsProvider, askModel } from "./model.ts";
+import { type AsProvider, askInSession, askModel, needsSession, offeredAt } from "./model.ts";
 import { feedPlugin } from "./plugin.ts";
 import { send } from "./send.ts";
-import { Store, serveStore } from "./store.ts";
+import { HelpersStore, Store, serveStore } from "./store.ts";
 import { FeedError } from "./trouble.ts";
 import { world } from "./world.ts";
 
@@ -53,6 +65,10 @@ const Pulse = feedPlugin.local("pulse", { version: 1, params: {}, members: { bea
 
 export default defineFacet((host) => {
 	serveStore(host);
+	serveEngineStore(host);
+	host.serve(FeedCaptains, { compose: ([first]) => first?.value });
+	// Nobody but who it is made for sees it, and Pi's owner, who sees all.
+	workspaceServer(host, EnginePlace, { making: async () => ({ private: true }) });
 	host.serve(Pulse, (_params, self) => {
 		const beat = self.writable(0);
 		return {
@@ -87,16 +103,31 @@ export default defineFacet((host) => {
 					mark: (row) => store(async (kept, root) => void (await kept.mark(row, root))),
 					unmark: (owner, id, mark) =>
 						store(async (kept, root) => void (await kept.unmark({ owner, id, mark }, root))),
+					helpers: () =>
+						asServer(async (root) => (await root.get(HelpersStore, {})).all({}, root), BACKGROUND_CONTEXT),
+					keepHelpers: (row) =>
+						asServer(
+							async (root) => void (await (await root.get(HelpersStore, {})).keep(row, root)),
+							BACKGROUND_CONTEXT,
+						),
 				},
-				ask: ({ owner, place, value: { model } }, asked, signal) =>
+				ask: ({ owner, place, value: { model } }, asked, signal, most) =>
 					asServer(
 						async (root) => {
 							// Its person may have lost the place since, and with it the models paid for there.
 							if (model === null || !(await mayMake(owner, place, root))) throw new FeedError("noModel");
-							return askModel(model, place, asProvider, asked, signal, root);
+							return (await needsSession(model, root))
+								? askInSession({ person: owner, choice: model, place, most }, asked, signal, root)
+								: askModel(model, place, asProvider, asked, signal, root);
 						},
 						withAbortSignal(signal, ctx),
 					),
+				held: ({ value: { model } }) =>
+					asServer(async (root) => model !== null && (await needsSession(model, root))),
+				chose: ({ owner, value: { model } }) =>
+					asServer(async (root) => {
+						if (model === null || !(await needsSession(model, root))) await endEngine(owner, root);
+					}, BACKGROUND_CONTEXT),
 				changed: () => {
 					asServer(async (root) => (await root.get(Pulse, {})).up({}, root), BACKGROUND_CONTEXT).catch(
 						() => undefined,
@@ -108,6 +139,10 @@ export default defineFacet((host) => {
 				await ours.start();
 				desk = ours;
 				await asServer(async (root) => (await root.get(Pulse, {})).up({}, root));
+				// Those that a Pi that died left, and of who has another model by now.
+				void asServer((root) => tidyEngines(ours, root)).catch((error: unknown) => {
+					if (ctx.abortSignal?.aborted !== true) reportError("feed: its own sessions", error, ctx);
+				});
 				const { first, every } = world().pace ?? PACE;
 				const tick = () => {
 					try {
@@ -134,8 +169,79 @@ export default defineFacet((host) => {
 		implement: ({ workspace, caller, self }) => {
 			const pulse = self.get(Pulse, {});
 			const runtime = self.registry(ServerRuntime);
+			const collies = self.registry(FeedCaptains);
 			const me = (): PersonId => personOf(caller);
+			const asServer = <T>(fn: (root: Root) => Promise<T>, ctx: Context): Promise<T> =>
+				runtime.value.host.root(fn, ctx) as Promise<T>;
+			/** Whose feed this agent may set up, asked anew each time; refused when nobody's. */
+			const served = async (ctx: Context) => {
+				const { session, person } = await asServer((root) => personServed(caller, root), ctx);
+				if (person === "" || !running().letsHelpers(person))
+					throw forbidden("feed: your person doesn't let this session set up their feed");
+				return { session, person };
+			};
 			return {
+				whose: () => {
+					const whose = self.writable<PersonId | "">("");
+					if (caller.kind === "agent")
+						asServer((root) => personServed(caller, root), BACKGROUND_CONTEXT)
+							.then(({ person }) => whose.set(person))
+							// Also when it was let go meanwhile: nobody else would hear of it.
+							.catch((error: unknown) => world().heard?.(error));
+					return self.derive([whose, pulse.beat], ([person]) =>
+						person !== "" && desk?.letsHelpers(person) === true ? person : "",
+					);
+				},
+				plan: async (_args, ctx) => running().plan((await served(ctx)).person),
+				setPlan: async ({ change: part, run }, ctx) => {
+					const { session, person } = await served(ctx);
+					const signal = ctx.abortSignal ?? new AbortController().signal;
+					return asServer(async (root) => {
+						const pi = await (await root.get(Things, {})).pi({}, root);
+						const place = running().placeOf(person) ?? pi;
+						if (part.model !== undefined) {
+							const why = (await mayMake(person, place, root))
+								? await offeredAt(part.model, place, signal, root).then(
+										() => undefined,
+										(error: unknown) => (error instanceof FeedError ? error.trouble : "noModel"),
+									)
+								: "noModel";
+							if (why === "provider")
+								throw invalid(
+									"args",
+									"feed: it can't use a model of a compatible endpoint or another harness yet",
+								);
+							if (why !== undefined) throw invalid("args", "feed: the person's feed can't use that model");
+						}
+						const { name } = await until(
+							(await root.get(Workspace, { workspace: session as string as WorkspaceId })).info,
+							() => true,
+							root,
+						);
+						try {
+							return await running().setPlan(person, place, { session, name, run }, part);
+						} catch (error) {
+							throw error instanceof Refused ? invalid("args", `feed: ${error.message}`) : error;
+						}
+					}, ctx);
+				},
+				isTheirs: async ({ from }, ctx) => {
+					const { person } = await served(ctx);
+					return asServer(
+						(root) =>
+							"session" in from
+								? isTheirCollie(person, from.session, collies.value, root)
+								: isTheirAutomation(person, from.automation, workspace, root),
+						ctx,
+					);
+				},
+				lookNow: async (_args, ctx) => running().lookNow((await served(ctx)).person),
+				helpers: async () => running().helpers(me()),
+				letHelpers: async ({ on }) => {
+					await running().letHelpers(me(), on);
+					return null;
+				},
+				undoHelper: async ({ id }) => running().undoHelper(me(), id),
 				mine: () =>
 					self.derive([pulse.beat], ([beat]) => ({
 						...{ ready: desk !== undefined, beat },
@@ -164,11 +270,12 @@ export default defineFacet((host) => {
 				settings: async () => running().about(me()),
 				change: async (settings) => {
 					if (!zoneKnown(settings.zone)) throw invalid("args", "feed: no such time zone");
-					await running().change(me(), workspace, settings);
+					await running().save(me(), workspace, settings);
 					return null;
 				},
-				check: async ({ line }) => {
-					me();
+				check: async ({ line }, ctx) => {
+					if (caller.kind === "agent") await served(ctx);
+					else me();
 					return running().check(line);
 				},
 				suggest: async () => running().suggest(me()),
@@ -194,6 +301,77 @@ const storeOf = (root: Root) => root.get(Store, {});
 function personOf(caller: Caller): PersonId {
 	if (caller.kind !== "person") throw forbidden("feed: a person's only", { message: messages.message("noSignIn") });
 	return caller.person;
+}
+/**
+ * The person whose session an agent works in: who made it, as Pi wrote it down then, a collie's and its flock's too.
+ * Nobody, where the session was locked: what it reads there was written by others, and the desk is hidden from it.
+ */
+async function personServed(caller: Caller, root: Root): Promise<{ session: SessionId; person: PersonId | "" }> {
+	if (caller.kind !== "agent") throw forbidden("feed: an agent's only");
+	const { session } = caller;
+	const workspace = session as string as WorkspaceId;
+	const desks = await root.get(ThingsList, { workspace, kind: DeskKind.name, from: "" });
+	if ((await until(desks.list, () => true, root)).rows.length === 0) return { session, person: "" };
+	const { list } = await root.get(ShareList, { workspace, thing: "" as ThingId });
+	const { rows } = await until(list, () => true, root);
+	return { session, person: makerIn(rows) ?? "" };
+}
+/** Who made what those roles are of. */
+function makerIn(rows: readonly ShareRow[]): PersonId | undefined {
+	const maker =
+		rows.find(
+			({ party, by, from }) => party.kind === "person" && from === null && by.kind === "system" && by.as === "maker",
+		) ??
+		// Of Pi's owner the row told is the one they have everywhere, and only that there is one here too.
+		rows.find(({ party, owner, rowHere }) => party.kind === "person" && owner && rowHere);
+	return maker?.party.kind === "person" ? maker.party.person : undefined;
+}
+/** Made by that person, and nobody else may do anything there but look: what comes of it is their word. */
+async function onlyTheirs(person: PersonId, at: { workspace: WorkspaceId; thing: ThingId }, root: Root) {
+	const { list } = await root.get(ShareList, at);
+	const { rows } = await until(list, () => true, root);
+	const others = rows.filter(
+		({ party, role }) =>
+			role !== "viewer" && (party.kind === "group" || (party.kind === "person" && party.person !== person)),
+	);
+	return makerIn(rows) === person && others.length === 0;
+}
+/** In doubt, and without Collies to say it, it isn't. */
+async function isTheirCollie(
+	person: PersonId,
+	session: SessionId,
+	collies: FeedCaptain | undefined,
+	root: Root,
+): Promise<boolean> {
+	const workspace = session as string as WorkspaceId;
+	const { parent } = await until((await root.get(Workspace, { workspace })).info, () => true, root);
+	if (parent === null || (await collies?.captainAt(parent, root))?.captain !== session) return false;
+	return onlyTheirs(person, { workspace, thing: "" as ThingId }, root);
+}
+async function isTheirAutomation(person: PersonId, thing: ThingId, at: WorkspaceId, root: Root): Promise<boolean> {
+	const kind = await (await root.get(Things, {})).kindOf({ thing }, root);
+	if (kind !== "ram4.automations.automation") return false;
+	// Where it lives: the place it is seen in from here, or any above.
+	for (let workspace: WorkspaceId | null = at; workspace !== null; ) {
+		const { list } = await root.get(ThingsList, { workspace, kind, from: "here" });
+		if ((await until(list, () => true, root)).rows.some((row) => row.thing === thing))
+			return onlyTheirs(person, { workspace, thing }, root);
+		const info: { parent: WorkspaceId | null } = await until(
+			(await root.get(Workspace, { workspace })).info,
+			() => true,
+			root,
+		);
+		workspace = info.parent;
+	}
+	return false;
+}
+async function tidyEngines(desk: Desk, root: Root): Promise<void> {
+	const { people } = await (await root.get(EngineStore, {})).engines({}, root);
+	for (const person of people) {
+		const { model } = desk.settings(person);
+		if (model === null || !(await needsSession(model, root))) await endEngine(person, root);
+	}
+	await sweepEngines(root);
 }
 /** Whether `person` may open sessions in `place`, which is what it takes to use its models. */
 async function mayMake(person: PersonId, place: WorkspaceId, root: Root): Promise<boolean> {

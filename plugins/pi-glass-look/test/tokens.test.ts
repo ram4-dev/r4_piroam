@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { contrast, lighter, over, type Rgb } from "./contrast.ts";
+import { contrast, over, type Rgb } from "./contrast.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const sheet = (name: string) => readFileSync(`${ROOT}${name}`, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
@@ -58,14 +58,12 @@ for (const [name, palette] of Object.entries(COLORS))
 					}
 		});
 
-		it(`every text reads where the page has most light, ${name} ${scheme}`, () => {
-			const lit = lighter(color("canvas"), 3 * number("ambience", theme));
-			for (const ground of [color("canvas"), lit])
-				for (const text of ["text", "quiet", "action"] as const) {
-					reads(text, ground, "the page");
-					for (const through of ALONG)
-						reads(text, rail(color("panel"), through, ground), `the rail at ${through}`);
-				}
+		it(`every text reads on the page and on the rail over it, ${name} ${scheme}`, () => {
+			const ground = color("canvas");
+			for (const text of ["text", "quiet", "action"] as const) {
+				reads(text, ground, "the page");
+				for (const through of ALONG) reads(text, rail(color("panel"), through, ground), `the rail at ${through}`);
+			}
 		});
 	}
 

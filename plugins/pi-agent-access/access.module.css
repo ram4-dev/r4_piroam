@@ -77,14 +77,14 @@
 .name {
 	overflow-wrap: anywhere;
 	font: var(--semantic-typography-ui-primary);
-	font-weight: 700;
+	font-weight: 600;
 }
 
 .about {
 	margin: 0;
 	overflow-wrap: anywhere;
 	font: var(--semantic-typography-ui-primary);
-	font-weight: 700;
+	font-weight: 600;
 }
 
 .bar {
@@ -265,7 +265,7 @@
 	min-inline-size: 1.125rem;
 	border-radius: var(--semantic-dimension-radius-small);
 	font-size: 0.75rem;
-	font-weight: 700;
+	font-weight: 600;
 	line-height: 1;
 }
 

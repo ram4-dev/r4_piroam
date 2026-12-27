@@ -67,7 +67,7 @@
 	min-inline-size: 1.125rem;
 	border-radius: var(--semantic-dimension-radius-small);
 	font-size: 0.75rem;
-	font-weight: 700;
+	font-weight: 600;
 	line-height: 1;
 }
 
@@ -80,5 +80,10 @@
 
 /* It shows in its own section: left out of the tree while it is there. */
 [data-coding-rail]:has([data-feed-rail]) [data-coding-places] li:has(> div [data-feed-icon]) {
+	display: none;
+}
+
+/* Where the model is asked (engine.ts), with the session in it: there is nothing to do there. */
+[data-coding-rail] li:has(> div [data-feed-engine]) {
 	display: none;
 }

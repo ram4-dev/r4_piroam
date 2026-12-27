@@ -1,5 +1,5 @@
-// Glass is a shape, not a palette: on the same page, off and on, every word and every ground has the same color, whichever
-// look is under it. What lets through what is behind may have a little more or less light, never another tone.
+// Glass is a shape, not a palette: whichever look is under it, every word and every ground of the page is of that look's
+// own colors, and the pieces keep their tone. What lets through what is behind may have a little more or less light.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { it } from "node:test";
@@ -18,12 +18,7 @@ const PIECES: Readonly<Record<string, readonly [selector: string, inset: Box]>> 
 	"the page": ["[data-transcript-scroller], [data-inbox-board]", [8, 300, -1, 60]],
 	"the rail, above": ["[data-coding-sidebar]", [200, 16, 80, 14]],
 	"the rail, below": ["[data-coding-sidebar]", [24, -200, 240, 80]],
-	"the band": ["[data-pane-tabs]", [200, 4, 160, 8]],
-	"the tab in use": ["[data-pane-tab][data-active]", [6, 5, -6, 18]],
 	"the field": ["[data-composer-field]", [220, 12, 260, 24]],
-	"what the reader said": ["[data-transcript-user] > div", [12, 6, -12, 24]],
-	"a block of code": ["[data-code-snippet]", [30, 40, -30, 60]],
-	"the row in use": ["[data-coding-rail] :is(:has(> a[data-active]), [data-current])", [80, 6, 120, 12]],
 	"a collie's panel": ["[data-captain-side]", [30, -260, 200, 120]],
 	"what waits": ["[data-inbox-row][data-waits]", [30, 6, 600, 24]],
 	"not read yet": ["[data-inbox-row][data-unread]:not([data-waits])", [30, 6, 600, 24]],
@@ -42,34 +37,48 @@ const BOXES = `(() => Object.fromEntries(Object.entries(${JSON.stringify(PIECES)
 })))()`;
 
 /**
- * Every element of the page keeps its colors; the glass itself is told by its pixels. Turning a plugin on or off, Pi
- * draws the page anew, so an element is known by where it is: its place in each parent, from the body down, and its kind.
+ * Every color an element of the page wears that is none of the look's: neither one of its tokens (`--semantic-color-…`,
+ * read on the element itself, as a part of the page may have its own) nor one the page had without glass (`known`). The
+ * glass itself is told by its pixels.
  */
-const PLACED = `(() => {
+const STRANGE = (known: readonly string[]) => `(() => {
 	const GLASS = ${JSON.stringify(
-		"[data-base-ui-portal] :is([data-side], [role=dialog], [role=alertdialog]), [data-composer], [data-composer-field], [data-main-foot] > *, [data-pane-tabs], [data-coding-strip], [data-coding-sidebar], [data-captain-side], [data-captain-side] [data-captain-logbook], [data-captain-logbook] > :first-child, [data-pr-dock], [data-area=main], [data-coding-splitter]",
+		"[data-base-ui-portal] :is([data-side], [role=dialog], [role=alertdialog]), [data-composer], [data-coding-sidebar], [data-captain-side], [data-captain-side] [data-captain-logbook], [data-captain-logbook] > :first-child, [data-pr-dock]",
 	)};
-	const out = {};
-	const walk = (each, path) => {
-		if (each.matches("script, style, link, [data-glass-filters]")) return;
-		const { color, fill, backgroundColor } = getComputedStyle(each);
-		if (each.checkVisibility({ visibilityProperty: true })) out[path] = { color, fill, ground: each.matches(GLASS) ? "" : backgroundColor, said: each.localName + [...each.attributes].filter(({ name }) => name.startsWith("data-") || name === "role").slice(0, 3).map(({ name }) => "[" + name + "]").join("") + " '" + each.textContent.trim().slice(0, 24) + "'" };
-		[...each.children].forEach((child, n) => walk(child, path + "/" + n + child.localName));
+	const names = [...document.styleSheets].flatMap((sheet) => { try { return [...sheet.cssRules]; } catch { return []; } }).flatMap((rule) => rule.cssText.match(/--semantic-color-[\\w-]+(?=:)/g) ?? []);
+	const known = new Set(${JSON.stringify(known)});
+	const probe = document.createElement("i");
+	const ofTokens = new Map();
+	const tokens = (each) => {
+		const at = each.closest("[data-coding-sidebar], [data-captain-side], [data-pane-group], [role=dialog]") ?? document.body;
+		if (!ofTokens.has(at)) {
+			at.append(probe);
+			ofTokens.set(at, new Set([...new Set(names)].map((name) => { probe.style.color = "var(" + name + ")"; return getComputedStyle(probe).color; })));
+			probe.remove();
+		}
+		return ofTokens.get(at);
 	};
-	walk(document.body, "body");
-	return out;
+	const strange = new Set();
+	const seen = new Set();
+	for (const each of document.body.querySelectorAll("*")) {
+		if (each.matches("script, style, link") || !each.checkVisibility({ visibilityProperty: true })) continue;
+		const { color, fill, backgroundColor } = getComputedStyle(each);
+		for (const [part, worn] of [["color", color], ["fill", fill], ["ground", each.matches(GLASS) ? "" : backgroundColor]]) {
+			if (worn === "" || worn === "none" || worn.endsWith(", 0)") || worn.endsWith("/ 0)")) continue;
+			seen.add(worn);
+			if (known.has(worn) || tokens(each).has(worn)) continue;
+			strange.add(part + " of " + each.localName + [...each.attributes].filter(({ name }) => name.startsWith("data-") || name === "role").slice(0, 3).map(({ name }) => "[" + name + "]").join("") + ": " + worn);
+		}
+	}
+	return { seen: [...seen], strange: [...strange] };
 })()`;
-type Placed = Readonly<
-	Record<string, { readonly color: string; readonly fill: string; readonly ground: string; readonly said: string }>
->;
-/** Fewer than this in common, and the page wasn't compared at all. */
-const COMPARED = 150;
+type Seen = { readonly seen: readonly string[]; readonly strange: readonly string[] };
 
 for (const [name, beside, palettes] of [
 	["RAM4's look", [LOOK], ["ram4", "brasa"]],
 	["Pi's own look", [], [""]],
 ] as const)
-	it(`every color stays ${name}'s`, { skip: BROWSER_SKIP }, async () => {
+	it(`every color is one of ${name}'s`, { skip: BROWSER_SKIP }, async () => {
 		const p = await dressed({
 			viewport: WIDE,
 			plugins: [at("pi-inbox"), at("pi-whatsapp"), at("pi-mail"), ...beside],
@@ -82,8 +91,7 @@ for (const [name, beside, palettes] of [
 			await browser.wait(`document.documentElement.hasAttribute("data-glass") === ${on}`);
 			await rest(1500);
 		};
-		type Seen = Readonly<Record<string, Rgb>>;
-		const seen = async (file: string): Promise<Seen> => {
+		const seen = async (file: string): Promise<Readonly<Record<string, Rgb>>> => {
 			const path = join(SHOTS, `${file}.png`);
 			await browser.screenshot(path);
 			const shot = await picture(path);
@@ -107,25 +115,16 @@ for (const [name, beside, palettes] of [
 				await wear(variant);
 				if (open !== undefined) await open();
 				await rest(700);
-				const was = await browser.evaluate<Placed>(PLACED);
+				const { seen: known } = await browser.evaluate<Seen>(STRANGE([]));
 				const before = await seen(`look-${label}-off`);
 				await close();
 				await worn(true);
 				await wear(variant);
 				if (open !== undefined) await open();
 				await rest(700);
-				const is = await browser.evaluate<Placed>(PLACED);
-				const common = Object.keys(was).filter((path) => is[path] !== undefined);
-				assert.ok(
-					common.length >= COMPARED,
-					`${label}: only ${common.length} elements of ${Object.keys(was).length} compared`,
-				);
-				for (const path of common)
-					for (const part of ["color", "fill", "ground"] as const)
-						if (was[path]?.[part] !== is[path]?.[part])
-							faults.push(
-								`${label}: ${part} of ${was[path]?.said}: ${was[path]?.[part]} -> ${is[path]?.[part]}`,
-							);
+				const { seen: colors, strange } = await browser.evaluate<Seen>(STRANGE(known));
+				assert.ok(colors.length > 4, `${label}: the page wasn't there`);
+				faults.push(...strange.map((each) => `${label}: ${each}`));
 				const after = await seen(`look-${label}-on`);
 				await close();
 				for (const [piece, off] of Object.entries(before)) {

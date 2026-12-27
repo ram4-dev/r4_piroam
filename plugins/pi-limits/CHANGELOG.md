@@ -1,5 +1,9 @@
 # Cambios
 
+## [0.2.1]
+
+- El panel y la barra siguen las esquinas del tema; antes eran siempre rectas.
+
 ## [0.2.0]
 
 - **Un límite por cuenta, no por máquina.** La misma cuenta en varias máquinas, y en el proveedor de Pi, es una sola entrada, y el panel dice dónde está. Dos cuentas distintas siguen separadas, con dos letras de cada una.

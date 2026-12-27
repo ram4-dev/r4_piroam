@@ -158,15 +158,9 @@
 	opacity: 1;
 }
 
-/* Where the rail is: a bar at its edge. */
-.stop[aria-pressed="true"]::after {
-	position: absolute;
-	inset-block: 0.5rem;
-	inset-inline-end: -0.4375rem;
-	inline-size: 3px;
-	border-radius: 3px;
-	background: var(--semantic-color-text-link);
-	content: "";
+/* Where the rail is: a ground, as the row chosen beside it. */
+.stop[aria-pressed="true"] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
 }
 
 .harnessMark {
@@ -183,7 +177,7 @@
 	border-radius: 0.25rem;
 	background: var(--semantic-color-background-canvas);
 	color: var(--semantic-color-text-secondary);
-	font: 700 0.5rem / 0.75rem var(--semantic-font-family-code);
+	font: 600 0.5rem / 0.75rem var(--semantic-font-family-ui);
 }
 
 /* In the trigger the mark is small and its name beside it: the letters would only crowd it. */
@@ -282,7 +276,7 @@
 	border-radius: 0.25rem;
 	background: var(--semantic-color-background-fill-secondary);
 	color: var(--semantic-color-text-secondary);
-	font: 0.6875rem / 1rem var(--semantic-font-family-code);
+	font: 0.6875rem / 1rem var(--semantic-font-family-ui);
 	text-align: center;
 }
 
@@ -528,13 +522,6 @@
 		block-size: 2.5rem;
 	}
 
-	.stop[aria-pressed="true"]::after {
-		inset-block: auto -0.25rem;
-		inset-inline: 0.5rem;
-		inline-size: auto;
-		block-size: 3px;
-	}
-
 	.levels {
 		border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 		border-inline-start: 0;
@@ -555,10 +542,10 @@
 	}
 }
 
-/* The Harness filter, above the search. */
+/* The Harness filter, above the search: its words start where the names below do. */
 .filter {
 	display: flex;
-	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium) 0;
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-xx-small) 0;
 }
 
 /* What runs the model, beside its name, muted (Pi, Claude Code…). */
@@ -587,8 +574,7 @@
 	border-radius: var(--semantic-dimension-radius-small);
 	background: var(--semantic-color-background-fill-secondary);
 	color: var(--semantic-color-text-primary);
-	font: 700 0.5625rem / 1 var(--semantic-font-family-code);
-	letter-spacing: -0.03em;
+	font: 600 0.5625rem / 1 var(--semantic-font-family-ui);
 }
 
 /* The company the pointer or the focus is over, or the one browsed, named over its list: on a phone there is no pointer. */

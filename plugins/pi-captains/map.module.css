@@ -11,6 +11,7 @@
 	--pixel-2: var(--ram4-mark-2, var(--action));
 	--pixel-3: var(--ram4-mark-3, var(--action));
 	--edge: var(--semantic-color-border-primary);
+	--frame: var(--semantic-color-border-secondary);
 	--quiet: var(--semantic-color-text-secondary);
 	--row: 28px;
 
@@ -47,7 +48,8 @@
 
 .problem {
 	padding: 8px 12px;
-	border-inline-start: 4px solid var(--semantic-color-text-warning);
+	border-radius: var(--semantic-dimension-radius-large);
+	color: var(--semantic-color-text-warning);
 	background: var(--semantic-color-background-surface);
 }
 
@@ -56,9 +58,9 @@
 	grid-template-columns: minmax(0, 1fr) auto;
 	gap: 10px 14px;
 	align-items: center;
-	padding: 10px 12px 10px 14px;
-	border: 1px solid var(--semantic-color-border-secondary);
-	border-inline-start: 4px solid var(--waits);
+	padding: 12px 16px;
+	border: 1px solid var(--frame);
+	border-radius: var(--semantic-dimension-radius-large);
 	background: var(--semantic-color-background-surface);
 }
 
@@ -66,13 +68,25 @@
 	color: var(--quiet);
 }
 
+/* It waits for the person: the only red here, before its words. */
+.waiting b::before {
+	content: "";
+	display: inline-block;
+	inline-size: 8px;
+	block-size: 8px;
+	margin-inline-end: 8px;
+	border-radius: 50%;
+	background: var(--waits);
+}
+
 .timeline {
 	display: grid;
 	grid-template-columns: auto minmax(0, 1fr) auto;
 	gap: 14px;
-	align-items: end;
-	padding: 8px 12px 10px;
-	border: 1px solid var(--semantic-color-border-secondary);
+	align-items: center;
+	padding: 8px 16px;
+	border: 1px solid var(--frame);
+	border-radius: var(--semantic-dimension-radius-large);
 	background: var(--semantic-color-background-surface);
 }
 
@@ -146,8 +160,8 @@
 	min-inline-size: 5.5em;
 	min-block-size: 2.7em;
 	color: var(--quiet);
-	font-family: var(--semantic-font-family-code);
 	font-size: 12px;
+	font-variant-numeric: tabular-nums;
 	text-align: end;
 }
 
@@ -191,9 +205,9 @@
 .stage {
 	position: relative;
 	min-inline-size: 0;
-	padding-block: 10px 4px;
-	border: 1px solid var(--edge);
-	border-radius: var(--semantic-dimension-radius-small);
+	padding-block: 12px 4px;
+	border: 1px solid var(--frame);
+	border-radius: var(--semantic-dimension-radius-large);
 	background: var(--semantic-color-background-surface);
 	transition: opacity 0.2s;
 }
@@ -209,8 +223,9 @@
 .card b,
 .since,
 .block {
-	font-family: var(--semantic-font-family-code);
+	color: var(--quiet);
 	font-variant-numeric: tabular-nums;
+	font-weight: 500;
 }
 
 .stage > p {
@@ -247,23 +262,9 @@
 	grid-area: 3 / 1;
 }
 
-/* Pixels run along the top of where agents work. */
-.stage[data-works]::before {
-	content: "";
-	position: absolute;
-	inset-block-start: -2px;
-	inset-inline: 0;
-	block-size: 4px;
-	background: repeating-linear-gradient(
-		90deg,
-		var(--block) 0 12px,
-		var(--pixel-1) 12px 20px,
-		var(--pixel-2) 20px 24px,
-		transparent 24px 28px,
-		var(--pixel-3) 28px 32px,
-		transparent 32px 64px
-	);
-	background-size: calc(100% + 64px) 100%;
+/* Where agents work, the frame says it. */
+.stage[data-works] {
+	border-color: var(--action);
 }
 
 /* The room of four cards and "more" always, so the arrows stand still while issues come and go. */
@@ -327,6 +328,7 @@
 	flex: none;
 	inline-size: 8px;
 	block-size: 8px;
+	border-radius: 50%;
 	background: var(--pixel-1);
 }
 
@@ -368,7 +370,7 @@
 .line {
 	fill: none;
 	stroke: var(--edge);
-	stroke-width: 2;
+	stroke-width: 1.5;
 }
 
 .head {
@@ -377,7 +379,7 @@
 
 .lines text {
 	fill: var(--quiet);
-	font: 500 11.5px var(--semantic-font-family-code);
+	font: 400 12px var(--semantic-font-family-ui);
 	paint-order: stroke;
 	stroke: var(--semantic-color-background-canvas);
 	stroke-width: 6px;
@@ -385,7 +387,7 @@
 
 .lines [data-back] .line {
 	stroke: var(--back);
-	stroke-dasharray: 6 4;
+	stroke-dasharray: 4 4;
 }
 
 .lines [data-back] :is(.head, text) {
@@ -437,6 +439,7 @@
 .block {
 	position: absolute;
 	padding-inline: 6px;
+	border-radius: 6px;
 	background: var(--block);
 	color: var(--on-block);
 	font-size: 12px;
@@ -458,8 +461,8 @@
 	/* It may be taller than its row: it lies over the arrows' room below, and moves nothing. */
 	margin-block-end: -58px;
 	padding: 12px 14px;
-	border: 1px solid var(--edge);
-	border-radius: var(--semantic-dimension-radius-small);
+	border: 1px solid var(--frame);
+	border-radius: var(--semantic-dimension-radius-large);
 	background: var(--semantic-color-background-surface);
 }
 
@@ -469,13 +472,14 @@
 
 .followed .why {
 	margin-block-start: 8px;
-	padding: 2px 0 2px 11px;
-	border-inline-start: 4px solid var(--edge);
+	padding: 8px 12px;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
 	color: inherit;
 }
 
 .followed .why[data-waits] {
-	border-color: var(--waits);
+	background: color-mix(in oklab, var(--waits) 14%, transparent);
 }
 
 .acts {
@@ -493,8 +497,8 @@
 .history {
 	min-inline-size: 0;
 	padding: 14px;
-	border: 1px solid var(--edge);
-	border-radius: var(--semantic-dimension-radius-small);
+	border: 1px solid var(--frame);
+	border-radius: var(--semantic-dimension-radius-large);
 	background: var(--semantic-color-background-surface);
 }
 
@@ -517,6 +521,7 @@
 	box-sizing: border-box;
 	inline-size: 10px;
 	block-size: 10px;
+	border-radius: 50%;
 	background: var(--action);
 }
 
@@ -546,7 +551,7 @@
 .history small {
 	display: block;
 	color: var(--quiet);
-	font: 12px var(--semantic-font-family-code);
+	font: var(--semantic-typography-ui-tertiary);
 }
 
 .stages[data-narrow] {
@@ -588,8 +593,8 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-	.stage[data-works]::before {
-		animation: run 0.96s steps(16) infinite;
+	.stage[data-works] {
+		animation: works 1.6s ease-in-out infinite alternate;
 	}
 
 	.card[data-landed]::before {
@@ -602,13 +607,9 @@
 	}
 }
 
-@keyframes run {
+@keyframes works {
 	from {
-		background-position: -64px 0;
-	}
-
-	to {
-		background-position: 0 0;
+		border-color: var(--frame);
 	}
 }
 

@@ -8,12 +8,15 @@ import {
 	type IdOf,
 	idOf,
 	type PiRoamPrincipal,
+	type SessionId,
 	ThingsList,
 	until,
 	type Watchable,
+	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { fauxAssistantMessage, fauxProvider, fauxText, Things } from "@earendil-works/pi-roam/v1/server";
+import { fauxAssistantMessage, fauxProvider, fauxText, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	ids,
 	owner as machineOwner,
@@ -23,7 +26,7 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { getCurrentTools } from "@earendil-works/pi-roam/v1/worker";
-import { DeskKind, type Settings } from "../contract.ts";
+import { DeskKind, type PlanChange, type Settings } from "../contract.ts";
 import { FIRST, type Mine } from "../desk.ts";
 import type { Step } from "../network.ts";
 import { setWorld } from "../world.ts";
@@ -119,6 +122,23 @@ export function outside() {
 		return { status: 404, type: "text/plain", body: Buffer.alloc(0) };
 	};
 	const faux = fauxProvider({ provider: "faux" });
+	/** What the model says to a question. */
+	const reply = (text: string): string => {
+		const posts = JSON.parse(/<posts>\n([\s\S]*)\n<\/posts>/.exec(text)?.[1] ?? "[]") as {
+			id: string;
+			text: string;
+		}[];
+		if (/^Choose/.test(text))
+			return state.choose?.(posts) ?? JSON.stringify(posts.map(({ id }) => ({ id, project: null })));
+		if (/^You proofread/.test(text)) return "[]";
+		if (/^Each "note"/.test(text)) return state.judge?.(posts) ?? "[]";
+		if (/^Suggest/.test(text)) return '["speech recognition", "https://evil.example/x", "WebRTC"]';
+		const tell = posts.map(({ id, text: was }) => ({
+			...{ id, text: `ES ${was}`, quote: null, replies: [], project: "Karaoke", topic: "Audio" },
+			why: "Probá el modelo nuevo en la separación de voces.",
+		}));
+		return state.tell?.(posts) ?? JSON.stringify(tell);
+	};
 	const answer = (given: unknown) => {
 		const { messages } = given as { messages: { role: string; content: unknown }[] };
 		const said = messages.map(({ content }) =>
@@ -126,24 +146,7 @@ export function outside() {
 		);
 		const text = said.at(-1)!;
 		state.heard.push({ system: said.join("\n"), text, tools: getCurrentTools(messages as never).length });
-		const posts = JSON.parse(/<posts>\n([\s\S]*)\n<\/posts>/.exec(text)?.[1] ?? "[]") as {
-			id: string;
-			text: string;
-		}[];
-		if (/^Choose/.test(text))
-			return says(state.choose?.(posts) ?? JSON.stringify(posts.map(({ id }) => ({ id, project: null }))));
-		if (/^You proofread/.test(text)) return says("[]");
-		if (/^Each "note"/.test(text)) return says(state.judge?.(posts) ?? "[]");
-		if (/^Suggest/.test(text)) return says('["speech recognition", "https://evil.example/x", "WebRTC"]');
-		return says(
-			state.tell?.(posts) ??
-				JSON.stringify(
-					posts.map(({ id, text: was }) => ({
-						...{ id, text: `ES ${was}`, quote: null, replies: [], project: "Karaoke", topic: "Audio" },
-						why: "Probá el modelo nuevo en la separación de voces.",
-					})),
-				),
-		);
+		return says(reply(text));
 	};
 	const provider = {
 		...faux.provider,
@@ -157,7 +160,7 @@ export function outside() {
 		heard: (error: unknown) => state.wrong.push(String((error as Error)?.stack ?? error)),
 	};
 	setWorld(world);
-	return { state, world, close: () => setWorld(undefined) };
+	return { state, world, reply, close: () => setWorld(undefined) };
 }
 const says = (text: string) => fauxAssistantMessage([fauxText(text)]);
 
@@ -200,7 +203,33 @@ export async function inside(server: TestServer) {
 		if (before.sources.length === 0 && part.on !== true) await as(who, (own, ctx) => own.refresh({}, ctx));
 	};
 	const looked = (after = 0, who = owner) => mine(({ working, last }) => !working && last > after, "a look", who);
-	return { ...{ pi, desk, owner, as, read, mine, set, looked, asServer }, model };
+	/** As the agent of a session the person made, called `name`. */
+	const agentSets = async (change: PlanChange, name: string) => {
+		const session = await asServer(async (ctx) => {
+			const by = { kind: "person", person: owner.person } as const;
+			return (
+				await makeWorkspace(
+					await ctx.get(Things, {}),
+					SessionWorkspace,
+					{ workspace: pi, name, input: {}, by },
+					ctx,
+				)
+			).workspace;
+		});
+		await server.host.root(
+			async (ctx) => {
+				const held = await (ctx as Root).get(DeskKind.contract, { workspace: session as WorkspaceId, thing: desk });
+				try {
+					await withTicks(held, "setUp")!.setPlan({ change, run: "" }, ctx as Root);
+				} finally {
+					held.release();
+				}
+			},
+			context,
+			{ principal: { kind: "worker", session: session as string as SessionId } },
+		);
+	};
+	return { ...{ agentSets, pi, desk, owner, as, read, mine, set, looked, asServer }, model };
 }
 export const KARAOKE = {
 	...FIRST,

@@ -3,6 +3,7 @@
 
 import {
 	arr,
+	bool,
 	eq,
 	type FacetHost,
 	int,
@@ -19,7 +20,7 @@ import {
 	union,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { Post, Settings } from "./contract.ts";
+import { PlanBefore, Post, Settings } from "./contract.ts";
 import { feedPlugin } from "./plugin.ts";
 
 const OWN = { owner: PersonId, place: WorkspaceId };
@@ -57,7 +58,43 @@ export const Store = feedPlugin.local("store", {
 	},
 });
 
+/** What an agent changed, and how those settings were before. */
+/** `after`: as the agent left them, to know what is still its doing. */
+const HelperChange = obj({
+	...{ id: str(), session: str(), run: str(), name: str(), at: int() },
+	...{ before: PlanBefore, after: PlanBefore },
+});
+export type HelperChange = Static<typeof HelperChange>;
+export const KeptHelpers = obj({ owner: PersonId, on: bool(), changes: arr(HelperChange) });
+/** `on`: the person lets their agents set the feed up. */
+export type KeptHelpers = Static<typeof KeptHelpers>;
+const HelpersTable = feedPlugin.table("helpers", {
+	version: 1,
+	columns: { owner: PersonId, on: bool(), changes: json(arr(HelperChange), { version: 1 }) },
+	key: ["owner"],
+});
+export const HelpersStore = feedPlugin.local("helpers", {
+	version: 1,
+	params: {},
+	members: { all: method(obj({}), arr(KeptHelpers)), keep: method(KeptHelpers) },
+});
+
 export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
+	host.serve(HelpersStore, (_params, self) => {
+		const helpers = self.table(HelpersTable);
+		return {
+			all: (_args, ctx) =>
+				self.tx(async (tx) => {
+					const rows: KeptHelpers[] = [];
+					for await (const row of tx.rows(helpers, query(HelpersTable))) rows.push(row);
+					return rows;
+				}, ctx),
+			keep: async (row, ctx) => {
+				await self.tx(async (tx) => tx.put(helpers, row), ctx);
+				return null;
+			},
+		};
+	});
 	host.serve(Store, (_params, self) => {
 		const settings = self.table(SettingsTable);
 		const marks = self.table(MarksTable);

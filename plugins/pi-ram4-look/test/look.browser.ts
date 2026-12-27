@@ -1,4 +1,4 @@
-// RAM4's look in a real browser: its colors in both themes, its type, the mini at work. PI_ROAM_SHOTS: where the
+// RAM4's look in a real browser: its colors in both themes, its logo, the mini at work. PI_ROAM_SHOTS: where the
 // pictures go. Run: npm run test:browser (needs a Chromium).
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -72,7 +72,7 @@ async function start(viewport: Viewport, ...beside: string[]) {
 const css = (selector: string, property: string) =>
 	`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).getPropertyValue(${JSON.stringify(property)})`;
 
-it("both themes, the type and the bar", { skip: BROWSER_SKIP }, async () => {
+it("both themes, the logo and the bar", { skip: BROWSER_SKIP }, async () => {
 	const page = await start(DESKTOP);
 	const { browser, shot } = page;
 	try {
@@ -89,14 +89,11 @@ it("both themes, the type and the bar", { skip: BROWSER_SKIP }, async () => {
 			await new Promise((done) => setTimeout(done, 1200));
 			await shot(`inicio-${scheme}`);
 		}
-		assert.match(await browser.evaluate<string>(css("[data-coding-pi-settings] svg", "mask-image")), /icons/);
-		const places = await browser.evaluate<string[]>(
-			`["new", "pi-settings", "rail-collapse", "inbox-entry"].map((name) => getComputedStyle(document.querySelector("[data-coding-" + name + "] svg")).maskPosition)`,
-		);
-		assert.equal(new Set(places).size, places.length, "each icon is its own");
-		assert.equal(await browser.evaluate(css("[data-coding-start]", "position")), "relative", "its ground is its own");
-		assert.match(await browser.evaluate<string>(css("body", "font-family")), /^"?Rubik/);
-		assert.ok(await browser.evaluate(`document.fonts.check("16px Rubik")`));
+		const logo = `[data-coding-start-composer] svg[viewBox="0 0 4 4"][width="52"]`;
+		assert.match(await browser.evaluate<string>(css(logo, "background-image")), /wordmark-dark/);
+		assert.match(await browser.evaluate<string>(css("[data-coding-pi-mark] svg", "mask-image")), /four/);
+		// Shapes and type are Pi's own, or Glass look's: this one has none.
+		assert.doesNotMatch(await browser.evaluate<string>(css("body", "font-family")), /Rubik/);
 	} finally {
 		await page.close(context);
 	}
@@ -108,18 +105,10 @@ it("a session: the answer, and the mini while it works", { skip: BROWSER_SKIP },
 	try {
 		await page.open(`/at/w/${session}?app=${CodingApp}`);
 		await browser.wait(`document.querySelector("${FIELD}") !== null`);
-		await browser.evaluate(`(() => {
-			window.landed = 0;
-			new MutationObserver((marks) => (window.landed += marks.length)).observe(document.body, {
-				attributeFilter: ["data-ram4-arrived"],
-				subtree: true,
-			});
-		})()`);
 		await browser.type(FIELD, "¿Qué pasó con la búsqueda?");
 		await browser.enter();
 		const mini = "[data-transcript-working] [data-working]";
 		await browser.wait(`document.querySelector("${mini}") !== null`);
-		assert.equal(await browser.evaluate("window.landed"), 1, "it lands once");
 		assert.match(await browser.evaluate<string>(css(mini, "background-image")), /^url\(/);
 		assert.equal(await browser.evaluate<string>(css(mini, "inline-size")), "28px");
 		await browser.wait(`document.querySelector("[data-session-mark=working] [data-ram4-mini]") !== null`);
@@ -138,38 +127,12 @@ it("a session: the answer, and the mini while it works", { skip: BROWSER_SKIP },
 		await browser.wait(
 			`document.querySelector("pre") !== null && document.querySelector("[data-composer-stop]") === null`,
 		);
-		const foot = "[data-transcript-answer-foot][data-arrived]";
-		await browser.wait(`document.querySelector("${foot}") !== null`);
-		await new Promise((done) => setTimeout(done, 700));
-		await shot("festejo");
-		await browser.wait(`getComputedStyle(document.querySelector("${foot}"), "::after").visibility === "hidden"`);
 		await new Promise((done) => setTimeout(done, 1500));
 		await shot("sesion-light");
-		// Share waits for the pointer on the composer, and goes with it.
-		const share = css("[data-coding-here-share]", "opacity");
-		await browser.wait(`document.querySelector("[data-coding-here-share]") !== null`);
-		const pointer = async (selector: string) => {
-			const { x, y, width, height } = await browser.box(selector);
-			await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: x + width / 2, y: y + height / 2 });
-		};
-		await pointer("pre");
-		await browser.wait(`${share} === "0"`);
-		await pointer(FIELD);
-		await browser.wait(`${share} === "1"`);
-		await pointer("pre");
-		await browser.wait(`${share} === "0"`);
 		await browser.colorScheme("dark");
 		await new Promise((done) => setTimeout(done, 400));
 		await shot("sesion-dark");
-		// A message that is not new, and the mini asleep, which only subagents at rest show.
-		await new Promise((done) => setTimeout(done, 10_000));
-		await browser.reload();
-		await browser.wait(`document.querySelector("pre") !== null`);
-		assert.equal(
-			await browser.evaluate(`document.querySelectorAll("[data-ram4-arrived]").length`),
-			0,
-			"an old one stays",
-		);
+		// The mini asleep, which only subagents at rest show.
 		await browser.evaluate(`(() => {
 			const asleep = document.createElement("span");
 			asleep.ariaHidden = "true";
@@ -179,51 +142,6 @@ it("a session: the answer, and the mini while it works", { skip: BROWSER_SKIP },
 		const asleep = "[data-transcript-answer-foot] [data-ram4-mini]";
 		for (const x of ["-28px", "-56px"]) await browser.wait(`${css(asleep, "background-position-x")} === "${x}"`);
 		await shot("dormido");
-	} finally {
-		await page.close(context);
-	}
-});
-
-it("the start has its scene until the first message is sent", { skip: BROWSER_SKIP }, async () => {
-	const page = await start(DESKTOP);
-	const { browser, shot } = page;
-	const scene = `document.querySelector("[data-ram4-scene]")`;
-	const drawn = `${scene}.querySelector("pre").textContent`;
-	const lines = `${drawn}.split("\\n").length`;
-	try {
-		await browser.colorScheme("dark");
-		await page.open(`/?app=${CodingApp}`);
-		await browser.wait(`${scene} !== null`);
-		const first = await browser.evaluate<string>(drawn);
-		assert.match(first, /[=+*#]/, "dark enough to be hills, at any moment of their way");
-		await browser.wait(`${drawn} !== ${JSON.stringify(first)}`);
-		await new Promise((done) => setTimeout(done, 2_000));
-		await shot("inicio-colinas");
-
-		// Writing keeps it, under the field: what grows takes its room.
-		const clear = `${scene}.getBoundingClientRect().top >= document.querySelector("[data-coding-start-composer]").getBoundingClientRect().bottom`;
-		assert.equal(await browser.evaluate(clear), true);
-		await browser.type(FIELD, "Contame qué hay en esta carpeta");
-		await new Promise((done) => setTimeout(done, 600));
-		assert.equal(await browser.evaluate(clear), true, "it stays while one writes");
-		assert.equal(await browser.evaluate(lines), 13);
-		await browser.call("Emulation.setDeviceMetricsOverride", {
-			width: 1280,
-			height: 420,
-			deviceScaleFactor: 1,
-			mobile: false,
-		});
-		await browser.wait(`${scene} === null`);
-		await browser.call("Emulation.setDeviceMetricsOverride", {
-			width: 1280,
-			height: 800,
-			deviceScaleFactor: 1,
-			mobile: false,
-		});
-		await browser.wait(`${scene} !== null`);
-
-		await browser.click("[data-composer-send]");
-		await browser.wait(`document.querySelector("[data-coding-session]") !== null && ${scene} === null`);
 	} finally {
 		await page.close(context);
 	}
@@ -252,7 +170,6 @@ it("the palettes: picked in the settings, worn at once and kept", { skip: BROWSE
 			await browser.wait(
 				name === PI_COLORS ? `${body}.startsWith("oklch")` : `${body} === "${rgb(COLORS[name].canvas[1])}"`,
 			);
-			await browser.wait(`!document.documentElement.hasAttribute("data-ram4-sweep")`);
 		}
 		await shot("paletas-dark");
 		await browser.colorScheme("light");

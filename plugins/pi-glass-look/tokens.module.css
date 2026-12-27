@@ -1,9 +1,11 @@
 /*
- * Glass brings no color of its own: every one is the theme's, whichever look is on under it. What it adds is light, and
- * how much of what is behind each piece lets through. `test/look.browser.ts` compares every surface with it off and on.
+ * The one look of Pi: its shapes, its type, its room and its motion. It brings no color of its own: every one is the
+ * theme's, whichever palette is on under it (`test/look.browser.ts` compares every surface with it off and on).
  *
- * The root is written five times to win over RAM4's look wherever its sheet lands: with this plugin on, these shapes are
- * the page's; off, nothing of them stays.
+ * Apple's rule for glass is the rule here: only what floats over the page is glass (the rail, the panels, the field,
+ * menus and windows), and what is read stands on a plain ground.
+ *
+ * The root is written five times to win over any other look wherever its sheet lands: off, nothing of it stays.
  */
 @font-face {
 	font-family: "Inter Glass";
@@ -18,47 +20,42 @@
 	--primitive-font-family-sans-serif: var(--glass-type);
 	--primitive-font-family-serif: var(--glass-type);
 
-	--ram4-corner: 14px;
-	--primitive-dimension-radius-100: 10px;
-	--primitive-dimension-radius-200: 14px;
-	--primitive-dimension-radius-300: 18px;
+	/*
+	 * Corners, three and no more: what is pressed, a piece of the page, and what floats. One inside another is the outer
+	 * one's less the air between them, so a floating piece with 8 of air holds rows of 10.
+	 */
+	--glass-round: 10px;
+	--glass-round-piece: 14px;
+	--glass-round-float: 18px;
+	--primitive-dimension-radius-100: var(--glass-round);
+	--primitive-dimension-radius-200: var(--glass-round);
+	--primitive-dimension-radius-300: var(--glass-round-piece);
+
+	/* Titles say it with weight; nothing else is bold. */
+	--semantic-typography-heading-app-1-font-weight: 600;
+	--semantic-typography-heading-app-2-font-weight: 600;
+	--semantic-typography-heading-app-3-font-weight: 600;
+	--semantic-typography-heading-app-4-font-weight: 600;
+	--semantic-typography-heading-app-5-font-weight: 600;
+	--semantic-typography-heading-app-6-font-weight: 600;
 
 	/*
 	 * How much every piece lets through of what is behind it, from 0, firm, to 1: the person's Transparency
-	 * (`amount.ts`), which this is until the page knows it. And how much light there is behind the page: 0 is a plain
-	 * ground.
+	 * (`amount.ts`), which this is until the page knows it.
 	 */
 	--glass-through: 0.15;
-	--glass-ambience: 1;
-
-	/* The page's ground, and the same one with more light: its lightness moves, its hue and its strength don't. */
-	--glass-ground: var(--semantic-color-background-canvas);
-	--glass-glow: oklch(from var(--glass-ground) calc(l + 0.03 * var(--glass-ambience)) c h);
-	--glass-ambient:
-		radial-gradient(52% 62% at 0% 0%, var(--glass-glow), transparent),
-		radial-gradient(46% 58% at 4% 104%, var(--glass-glow), transparent),
-		radial-gradient(50% 56% at 104% -6%, var(--glass-glow), transparent),
-		radial-gradient(58% 52% at 72% 110%, var(--glass-glow), transparent);
 
 	/*
-	 * The rim: the light comes in above, to the left, runs along the edge, gathers inside it and leaves below, to the
-	 * right. Light and shade alone, painted once: where the browser can't bend what is behind, this is what says "glass".
+	 * The edge of a piece: one line, the same all around, and a border: drawn inside as a shadow, whatever stands in the
+	 * piece with a ground of its own would cover it. Its shadow says how high it is, and nothing else does. `rim` is for
+	 * what can't have a border.
 	 */
-	--glass-shade: var(--semantic-color-text-primary);
-	--glass-lit: light-dark(#ffffff, rgb(255 255 255 / 0.55));
-	--glass-side: color-mix(in srgb, var(--glass-shade) 11%, transparent);
-	--glass-back: color-mix(in srgb, var(--glass-shade) 27%, transparent);
-	--glass-rim:
-		inset 0 0 0 0.5px var(--glass-side), inset 1.5px 1.5px 1px -1px var(--glass-lit),
-		inset -1.5px -1.5px 1px -1px var(--glass-back), inset 4px 5px 6px -5px var(--glass-lit),
-		inset -4px -5px 6px -5px var(--glass-back), inset 0 0 7px 1px light-dark(rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.2)),
-		inset 0 0 22px 2px light-dark(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.05));
-	--glass-shadow:
-		0 1px 2px light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.4)), 0 14px 40px -12px
-		light-dark(rgb(0 0 0 / 0.22), rgb(0 0 0 / 0.8));
+	--glass-line: color-mix(in srgb, var(--semantic-color-text-primary) 11%, transparent);
+	--glass-rim: inset 0 0 0 1px var(--glass-line);
+	--glass-shadow: 0 1px 2px light-dark(rgb(0 0 0 / 0.04), rgb(0 0 0 / 0.2));
 	--glass-shadow-high:
-		0 2px 6px light-dark(rgb(0 0 0 / 0.12), rgb(0 0 0 / 0.4)), 0 30px 80px -16px
-		light-dark(rgb(0 0 0 / 0.38), rgb(0 0 0 / 0.95));
+		0 2px 6px light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.24)), 0 16px 40px -8px
+		light-dark(rgb(0 0 0 / 0.18), rgb(0 0 0 / 0.6));
 
 	/*
 	 * How a piece lets through, at 1: the part of what is behind that menus, windows and the bands show, the field, and
@@ -74,8 +71,6 @@
 	--glass-flip: invert(1);
 	--glass-light: 6;
 	--glass-more: 2;
-	/* The same for the lens, from where it starts to give any (`[data-glass-strong]`): each filter there costs a frame. */
-	--glass-lens-more: 1.4;
 
 	--semantic-shadow-popup: var(--glass-shadow-high);
 	--semantic-shadow-sticky: var(--glass-shadow);
@@ -90,7 +85,6 @@
 		--glass-flip: ;
 		--glass-light: 2.2;
 		--glass-more: 0;
-		--glass-lens-more: 0;
 	}
 }
 
@@ -102,22 +96,62 @@
 	--glass-flip: ;
 	--glass-light: 2.2;
 	--glass-more: 0;
-	--glass-lens-more: 0;
+}
+
+/* A computer is read from farther and pressed with a pointer: controls a size under what is read. A phone keeps Pi's. */
+@media (width >= 48rem) and (pointer: fine) {
+	:root:root:root:root:root {
+		--semantic-typography-ui-primary-font-size: 0.875rem;
+		--semantic-typography-ui-primary-line-height: 1.4286;
+		--semantic-typography-ui-label-font-size: 0.875rem;
+		--semantic-typography-ui-label-line-height: 1.4286;
+		--semantic-typography-ui-secondary-font-size: 0.8125rem;
+		--semantic-typography-ui-secondary-line-height: 1.3846;
+		--semantic-typography-heading-app-4-font-size: 1.25rem;
+		--semantic-typography-heading-app-5-font-size: 1.0625rem;
+		--semantic-typography-heading-app-6-font-size: 0.9375rem;
+	}
 }
 
 @media (prefers-contrast: more) {
 	:root:root:root:root:root {
-		--glass-side: var(--semantic-color-border-primary);
+		--glass-line: var(--semantic-color-border-primary);
 	}
 }
 
+/*
+ * Motion says where a thing comes from, and is over before it is waited for. The curves are springs of Motion
+ * (motion.dev, MIT) with no bounce, written as CSS: `spring({ visualDuration, bounce: 0 })`. Nothing here runs for who
+ * asked the system for less motion.
+ */
 @media (prefers-reduced-motion: no-preference) {
-	/* Springs: what is small answers at once, what is large takes a little longer to settle. */
 	:root:root:root:root:root {
-		--glass-touch: 260ms linear(0, 0.35, 0.78, 1.02, 1.06, 1.03, 1, 1);
-		--glass-drop: 380ms linear(0, 0.18, 0.5, 0.78, 0.95, 1.02, 1.03, 1.01, 1, 1);
-		--semantic-transition-movement-popup-duration: 300ms;
-		--semantic-transition-movement-popup-timing-function: linear(0, 0.22, 0.58, 0.86, 1, 1.03, 1.02, 1.01, 1);
-		--semantic-number-scale-popup: 0.94;
+		--glass-settle: linear(
+			0,
+			0.1316,
+			0.3585,
+			0.5628,
+			0.7162,
+			0.8217,
+			0.8906,
+			0.934,
+			0.9607,
+			0.9769,
+			0.9865,
+			0.9922,
+			0.9955,
+			0.9974,
+			0.9985,
+			0.9992,
+			1
+		);
+		--glass-out: cubic-bezier(0.2, 0, 0, 1);
+		--semantic-transition-movement-popup-duration: 200ms;
+		--semantic-transition-movement-popup-timing-function: var(--glass-out);
+		--semantic-transition-movement-indicator-duration: 420ms;
+		--semantic-transition-movement-indicator-timing-function: var(--glass-settle);
+		--semantic-transition-movement-disclosure-duration: 220ms;
+		--semantic-transition-movement-disclosure-timing-function: var(--glass-out);
+		--semantic-number-scale-popup: 0.97;
 	}
 }

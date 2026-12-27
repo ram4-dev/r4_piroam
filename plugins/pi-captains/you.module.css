@@ -62,10 +62,13 @@
 }
 
 /* What Pi and other plugins keep in the window's title row stands over the color too: each gets a ground to read on. */
-:root:has([data-you]) [data-title-bar] :is([data-account], [data-limits-bar]) {
-	padding-inline: 0.75rem;
+:root:has([data-you]) [data-title-bar] :is([data-account], [data-limits-bar], [data-open-pr], [data-plugins-link]) {
 	border-radius: 99px;
 	background: var(--semantic-color-background-surface);
+}
+
+:root:has([data-you]) [data-title-bar] :is([data-account], [data-limits-bar], [data-plugins-link]) {
+	padding-inline: 0.75rem;
 }
 
 /* ── Glass ── */
@@ -885,7 +888,7 @@ button.card.card {
 
 .title h2 {
 	display: inline;
-	font-weight: 700;
+	font-weight: 600;
 	font-size: 1.62rem;
 	line-height: 1.14;
 	letter-spacing: -0.024em;
@@ -1475,10 +1478,29 @@ button.pair > span {
 		inset-inline-end: calc(var(--edge) + var(--side));
 	}
 
+	/* On the window's own row, and as tall as what Pi and the others keep there. */
 	.top {
 		margin: 0;
-		min-block-size: max(var(--title-row-block-size, 0px), 60px);
+		min-block-size: max(var(--title-row-block-size, 0px), 40px);
 		padding-inline: 18px;
+	}
+
+	.screen .top .round.round,
+	.screen .top .both.both {
+		block-size: 32px;
+	}
+
+	.screen .top .round.round {
+		inline-size: 32px;
+	}
+
+	.screen .top .both.both {
+		padding: 2px;
+	}
+
+	.top .round [data-captain-icon] {
+		inline-size: 26px;
+		block-size: 26px;
 	}
 
 	.foot {

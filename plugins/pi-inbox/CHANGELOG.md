@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.8.3]
+
+- El resaltado de lo que falta leer y de lo que te espera es del mismo tono que lo elegido en la barra, también en claro.
+- **Listo** es verde: ya no se confunde con el resaltado de su fila.
+- **Cuentas y carpetas** tiene su propio ícono: había dos engranajes iguales.
+- La caja **Al agente** tiene una línea simple en lugar del borde punteado.
+
+## [0.8.2]
+
+- Al pedirle algo a un agente, la lista no muestra la sesión con la que Feed le pregunta a su modelo.
+
 ## [0.8.0]
 
 - **Hablar con un agente sobre lo que estás viendo,** sin salir de ahí: al pie de cada mail, chat, pull request o falla hay una caja **Al agente**. Lo que escribís ahí no le llega a nadie más. Tecla `a`, o **Pedir a un agente** en la fila.
