@@ -319,6 +319,16 @@ export function bare(text: string): string {
 		.replace(/\s+/g, " ")
 		.trim();
 }
+/** What was masked before, by the rules of now: its marks stay, and what is seen to be one more becomes one. */
+export const bareAgain = (masked: string): string =>
+	masked
+		.split(/(\[(?:link|address|person)\]|#|…)/)
+		.map((piece, at) =>
+			at % 2 === 1
+				? piece
+				: `${/^\s*/.exec(piece)![0]}${bare(piece)}${piece.trim() === "" ? "" : /\s*$/.exec(piece)![0]}`,
+		)
+		.join("");
 const cut = (text: string, most: number): string => {
 	// What is over is never looked at: there is more than enough to fill what goes.
 	const letters = [...bare(text.slice(0, LOOKED))];
