@@ -28,6 +28,7 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { MessagesKind } from "@earendil-works/pi-roam/v1/agent-to-agent";
+import { CodemodeKind } from "@earendil-works/pi-roam/v1/harness";
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import {
 	callerKey,
@@ -356,7 +357,11 @@ export function serveErrands(host: FacetHost<PiRoamPrincipal>): void {
 	);
 }
 
-const rowsOf = async (place: WorkspaceId, kind: typeof MessagesKind | typeof LockKind, root: Root) => {
+const rowsOf = async (
+	place: WorkspaceId,
+	kind: typeof MessagesKind | typeof LockKind | typeof CodemodeKind,
+	root: Root,
+) => {
 	const { list } = await root.get(ThingsList, { workspace: place, kind: kind.name, from: "" });
 	const watch = await list.watch(root);
 	await watch.stop();
@@ -364,7 +369,7 @@ const rowsOf = async (place: WorkspaceId, kind: typeof MessagesKind | typeof Loc
 };
 /**
  * What it reads was written by somebody else, so it begins with nothing: of what a place gives its sessions, only the
- * models. And what doesn't come from a place, the lock itself refuses (reading.worker.ts).
+ * models, and what runs a script of its three tools. And what doesn't come from a place, the lock itself refuses (reading.worker.ts).
  */
 async function lock(session: SessionId, { person }: By, root: Root): Promise<void> {
 	const place = session as WorkspaceId;
@@ -377,10 +382,12 @@ async function lock(session: SessionId, { person }: By, root: Root): Promise<voi
 	const models = await root.get(SessionModels, { workspace: place, agents: "new" });
 	const within = withAbortSignal(AbortSignal.timeout(HEAR_MS), root);
 	const providers = await until(models.providers!, (all) => all.length > 0, within);
+	const scripts = await rowsOf(place, CodemodeKind, root);
 	const shows = withTicks(await root.get(Workspace, { workspace: place }), "hide");
 	if (shows === undefined) throw new Error("inbox: it can't be locked");
 	await shows.setShowsThings({ shown: false }, root);
-	for (const provider of providers) await shows.hideThing({ thing: provider as string as ThingId, shown: true }, root);
+	for (const thing of [...(providers as readonly string[] as readonly ThingId[]), ...scripts])
+		await shows.hideThing({ thing, shown: true }, root);
 	for (const thing of await rowsOf(place, MessagesKind, root)) await shows.hideThing({ thing, shown: false }, root);
 }
 async function unlock(session: SessionId, root: Root): Promise<void> {

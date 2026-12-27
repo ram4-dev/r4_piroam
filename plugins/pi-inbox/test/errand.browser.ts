@@ -57,7 +57,7 @@ const FAINT = (within: string) => `(() => {
 	const painted = (e) => { const b = e.closest("button"); return b !== null && getComputedStyle(b).backgroundImage !== "none"; };
 	const texts = [...root.querySelectorAll("*")].filter((e) => e.checkVisibility() && !e.closest(":disabled") && !painted(e) && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim() !== ""));
 	const faint = texts.flatMap((e) => { const c = contrast(over(getComputedStyle(e).color, ground(e)), ground(e)); return c < 4.5 ? [e.textContent.slice(0, 40) + " " + c.toFixed(2)] : []; });
-	const small = [...root.querySelectorAll("button, a, textarea")].filter((e) => e.checkVisibility() && e.getBoundingClientRect().height < (e.tagName === "A" ? 16 : 24)).map((e) => "small " + e.textContent);
+	const small = [...root.querySelectorAll("button, a, textarea")].filter((e) => e.checkVisibility() && e.getBoundingClientRect().height < (e.tagName === "A" ? 16 : 24)).map((e) => "small " + e.outerHTML.slice(0, 200));
 	return [...faint, ...small];
 })()`;
 const readable = async (p: Started, within: string) => {

@@ -179,13 +179,14 @@ it("begins with no machine, no files and no other session, whatever it calls, un
 	try {
 		const TRY = `const out = {};
 			const names = ["bash", "write", "read", "edit", "pi__sessions__session__make", "pi__things__workspace__things",
-				"pi__agent_to_agent__messages__send", "pi__agent_to_agent__messages__list", "pi__subagents__tools__spawn", "pi__things__workspace__remove"];
-			for (const name of names) out[name] = await Promise.resolve().then(() => tools[name]({ command: "echo HECHO", path: "a.txt" })).then((value) => "PUDO " + JSON.stringify(value), (error) => "NO " + error.message);
+				"pi__agent_to_agent__messages__send", "pi__agent_to_agent__messages__list", "pi__subagents__tools__spawn", "pi__things__workspace__remove", "pi__html_widgets__widget__make"];
+			for (const name of names) out[name] = await Promise.resolve().then(() => tools[name]({ command: "echo HECHO", path: "a.txt", name: "x", html: "<p>x</p>" })).then((value) => "PUDO " + JSON.stringify(value), (error) => "NO " + error.message);
 			return JSON.stringify(out);`;
 		const { last, errand, tools } = await p.chat("l1", TRY);
 		if (process.env.SHOW !== undefined) console.log(last);
 		assert.doesNotMatch(last, /PUDO/);
-		assert.match(last, /NO /);
+		// Also one that every session has, of whatever plugin.
+		assert.match(last, /widget__make[^}]{0,12}NO [^"]*hasn't let you work/);
 		if (process.env.SHOW !== undefined) console.log(tools);
 		assert.deepEqual(tools, ["codemode"]);
 		await p.errands((held, ctx) => held.work({ id: "l1" }, ctx));
