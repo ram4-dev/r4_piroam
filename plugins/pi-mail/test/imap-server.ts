@@ -12,15 +12,36 @@ export function certificates(...names: string[]) {
 	const run = (...args: string[]) => execFileSync("openssl", args, { cwd: at, stdio: "pipe" });
 	const made = (name: string) => readFileSync(join(at, name), "utf8");
 	try {
-		const key = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes"];
-		run("req", "-x509", ...key, "-keyout", "ca.key", "-out", "ca.pem", "-days", "30", "-subj", "/CN=Test CA");
+		const key = [
+			"-newkey",
+			"ec",
+			"-pkeyopt",
+			"ec_paramgen_curve:prime256v1",
+			"-pkeyopt",
+			"ec_param_enc:named_curve",
+			"-nodes",
+		];
+		run(
+			"req",
+			"-x509",
+			"-sha256",
+			...key,
+			"-keyout",
+			"ca.key",
+			"-out",
+			"ca.pem",
+			"-days",
+			"30",
+			"-subj",
+			"/CN=Test CA",
+		);
 		run("req", ...key, "-keyout", "s.key", "-out", "s.csr", "-subj", "/CN=test");
 		execFileSync("sh", ["-c", `printf 'subjectAltName=${names.map((name) => `DNS:${name}`).join(",")}' > ext`], {
 			cwd: at,
 		});
 		run(
 			...["x509", "-req", "-in", "s.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial"],
-			...["-out", "s.pem", "-days", "30", "-extfile", "ext"],
+			...["-out", "s.pem", "-days", "30", "-sha256", "-extfile", "ext"],
 		);
 		return { ca: made("ca.pem"), key: made("s.key"), cert: made("s.pem") };
 	} finally {
