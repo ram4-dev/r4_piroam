@@ -13,11 +13,11 @@ Opus 5.6 (medium), dos repeticiones. Puntos sobre 10:
 | Encargo vago (`sharpen`) | 10 y 10 | 8 y 9 | Poco: el encargo pide probar las alternativas y elegir por lo medido |
 
 - El collie leyó sola la skill que correspondía en las seis corridas.
-- **Cuesta más:** la lista, en cada pedido, y leer la skill cuando la usa.
+- **Cuesta más:** 277 tokens en cada pedido, por la lista, y leer la skill cuando la usa.
 
 **Cuánto creerle: es una señal, no una prueba.** Son dos corridas por caso. Los puntos se escribieron antes de correr, pero los escribió quien adaptó las skills, así que premian lo que ellas piden. Sin skills el collie ya trabaja bien: donde más se nota es al partir. `captain`, `issue-dispatch` y `deploy` no se midieron.
 
-Entre la primera corrida de `partir` y las demás se agregó una línea a `plan-issues` (en qué idioma escribir). Después de medir se acortó la lista.
+Entre la primera corrida de `partir` y las demás se agregó una línea a `plan-issues` (en qué idioma escribir). Después de medir se acortó la lista, de 391 tokens a 277. Con la corta se corrió solo `partir`, una vez: leyó la skill y sacó 10. Las otras dos no, porque el cupo de la cuenta estaba alto.
 
 ## Correrlas
 
