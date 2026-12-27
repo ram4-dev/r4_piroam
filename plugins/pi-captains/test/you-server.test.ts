@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, Workspace, withTicks } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
-import { person } from "@earendil-works/pi-roam/v1/testing";
+import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
+import { person, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import { deliver, mayWrite } from "../you-post.ts";
 import { MOST_PIECES, MOST_TALK } from "../you-store.ts";
 import { type Aboard, asServer, captain, close, one, open, owner, restart, start, t } from "./world.ts";
@@ -352,6 +353,14 @@ describe("the owner's chat", () => {
 	});
 });
 
+/** All the collie was told, by whoever it was. */
+const said = () =>
+	asServer(async (ctx) => {
+		const conversation = await ctx.get(AgentConversation, { session: one.captain, conversation: ROOT_CONVERSATION });
+		const { items } = await withTicks(conversation, "read")!.entries({ limit: 100, order: "ascending" }, ctx);
+		return items.map((each) => JSON.stringify(each));
+	});
+
 describe("what a person says", () => {
 	beforeEach(() => open());
 	afterEach(shut);
@@ -384,6 +393,31 @@ describe("what a person says", () => {
 			(await heard(2)).map(({ data }) => data.text),
 			["Publicar", "Y avisame."],
 		);
+	});
+
+	it("is read by itself, once, where a restart left it in the collie's queue", async () => {
+		// The clock of the tests of a flock's reports: a short minute.
+		await shut();
+		process.env.RAM4_COLLIES_MINUTE_MS = "400";
+		try {
+			await open();
+			await say("Uno", "a");
+			await say("Dos", "b");
+			await allSent("both sent");
+			await restart();
+			const all = await heard(2);
+			assert.deepEqual(
+				all.map(({ data }) => data.text),
+				["Uno", "Dos"],
+			);
+			assert.deepEqual(await inStore((store, ctx) => store.unread({ logbook: one.logbook }, ctx)), []);
+			// Many of those minutes later: neither what they wrote nor the word that it waits comes again.
+			await new Promise((resolve) => setTimeout(resolve, 6_000));
+			assert.equal((await heard(2)).length, 2);
+			assert.equal((await said()).filter((text) => /it was left unread/.test(text)).length, 1);
+		} finally {
+			delete process.env.RAM4_COLLIES_MINUTE_MS;
+		}
 	});
 
 	it("is let go of from the oldest answered, and goes with the logbook", async () => {

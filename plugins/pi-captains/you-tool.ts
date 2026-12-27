@@ -40,7 +40,7 @@ import { sendFiles, trying } from "./you-send.ts";
 export const DESCRIPTION = `Puts one piece in your owner's own chat.
 The same \`id\` changes a piece in its place: a job is one card.
 Prefer a picture, a video or a number to words. Titles of up to 6 words, text of up to 20, in their language, no jargon, no ids or paths.
-\`decision\` and \`question\` wait on top until answered; ask one thing.`;
+\`decision\`, \`question\` and \`choice\` wait on top until answered, and ring their phone: ask one thing, and nowhere else.`;
 
 /** When to show and when not: read before every request, beside the rest of what a collie is told. */
 export const RULES = `Your owner has a chat of their own and seldom reads this one: there they see only what you \`show\`. Most turns show nothing.
@@ -93,7 +93,8 @@ export const showTool = (own: () => Held | undefined) =>
 			const kept = await sendFiles(chat, read.piece, api.env, context);
 			const put = () => chord(async (ctx) => (await ctx.get(You, chat)).show({ piece, kept }, ctx), context);
 			const { answer } = await trying(put, context);
-			const text = answer === null ? "Shown." : `Shown. They answered it already: "${answer.what}".`;
+			const said = answer?.what === "" ? "that they won't" : `"${answer?.what}"`;
+			const text = answer === null ? "Shown." : `Shown. They answered it already: ${said}.`;
 			return { output: [{ type: "text", text }] };
 		},
 	});

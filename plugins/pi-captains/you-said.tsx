@@ -11,7 +11,9 @@ export function OwnerSaidView({ entry }: { readonly entry: { readonly data: Said
 	return (
 		<div data-you-owner-said="">
 			{title === "" ? null : <small>{t("about", `«${title}»`)}</small>}
-			<p style={{ margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{text}</p>
+			<p style={{ margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+				{text === "" ? t("told", "") : text}
+			</p>
 		</div>
 	);
 }

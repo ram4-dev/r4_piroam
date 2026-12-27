@@ -169,7 +169,7 @@ export function Pair({ said, busy }: { readonly said: Exchange; readonly busy: b
 	return (
 		<>
 			<span>
-				<b>{t("me")}</b> {said.text}
+				<b>{t("me")}</b> {said.text === "" ? t("told", "") : said.text}
 			</span>
 			<span data-waits={reply === undefined ? "" : undefined}>
 				<Sign d="M6 5v7h11M13 8l4 4-4 4" /> {answer}

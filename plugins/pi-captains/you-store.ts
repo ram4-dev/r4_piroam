@@ -23,13 +23,14 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, ThingRecords } from "@earendil-works/pi-roam/v1/server";
 import { LogbookId } from "./contract.ts";
+import { OwedDesk } from "./owed-contract.ts";
 import { captainsPlugin } from "./plugin.ts";
-import { type Exchange, type Piece, type PieceRow, YouStore } from "./you-contract.ts";
+import { type Ask, type Exchange, type Piece, type PieceRow, YouStore } from "./you-contract.ts";
 import { diskIn } from "./you-disk.ts";
 import { CHAT, choicesOf, cut, groupOf, isSameMatter, LIMITS, pieceWords, talkWords } from "./you-pieces.ts";
-import { deliver } from "./you-post.ts";
+import { deliver, sentAs } from "./you-post.ts";
 import { shelfOf } from "./you-shelf.ts";
-import { type Book, Files, newestPieces, newestTalk, Pieces, Talk } from "./you-tables.ts";
+import { Asks, type Book, Files, newestPieces, newestTalk, Pieces, Sent, Talk } from "./you-tables.ts";
 
 /** What each collie keeps. */
 export const MOST_PIECES = 500;
@@ -61,6 +62,19 @@ const exchange = ({ id, how, piece, title, text, person, name, at, sent, reply }
 	...{ id, how, piece, title, text, person, name, at, sent, reply },
 });
 const TALK_READS = ["id", "how", "piece", "title", "text", "person", "name", "at", "sent", "reply"] as const;
+
+const askRow = ({ logbook, key, id, captain, question, why, choices, request, state }: Ask): Ask => ({
+	...{ logbook, key, id, captain, question, why, choices, request, state },
+});
+const ASK_READS = ["logbook", "key", "id", "captain", "question", "why", "choices", "request", "state"] as const;
+/** What Pi's Inbox shows of a piece that asks: nobody answers there to other words than these. */
+const askedIn = (piece: Piece) => ({
+	question: piece.title ?? "",
+	why: piece.text ?? "",
+	choices: [...choicesOf(piece)],
+});
+const isAsked = ({ question, why, choices }: Ask, now: ReturnType<typeof askedIn>) =>
+	JSON.stringify([question, why, choices]) === JSON.stringify([now.question, now.why, now.choices]);
 
 /** A page of `rows` with all of `words`, and where the next one starts. */
 async function pageOf<R, T>(
@@ -99,6 +113,8 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 		const pieces = self.table(Pieces);
 		const talk = self.table(Talk);
 		const files = self.table(Files);
+		const asks = self.table(Asks);
+		const sent = self.table(Sent);
 		const records = self.get(ThingRecords, {});
 		const runtime = self.registry(ServerRuntime);
 		let opened: ReturnType<typeof diskIn> | undefined;
@@ -143,7 +159,13 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 						await runtime.value.host.root((root) => deliver(line.captain, exchange(said), root), ctx);
 						await self.tx(async (tx) => {
 							tx.update(talk, { logbook: said.logbook, id: said.id }, { sent: true });
+							tx.put(sent, { logbook: said.logbook, id: sentAs(said) });
 						}, ctx);
+						// Whether it was read is looked at with what else the collie has to see to.
+						await runtime.value.host.root(
+							async (root) => (await root.get(OwedDesk, { thing: said.logbook })).poke(root),
+							ctx,
+						);
 						failed = 0;
 					} catch (error) {
 						ctx.abortSignal?.throwIfAborted();
@@ -167,6 +189,9 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 				tx.deleteWhere(files, (row) => eq(row.logbook, logbook));
 				tx.deleteWhere(pieces, (row) => eq(row.logbook, logbook));
 				tx.deleteWhere(talk, (row) => eq(row.logbook, logbook));
+				// Pi closes what was asked from a place that is gone.
+				tx.deleteWhere(asks, (row) => eq(row.logbook, logbook));
+				tx.deleteWhere(sent, (row) => eq(row.logbook, logbook));
 				return null;
 			}, ctx);
 		/** Runs `write`, whose rows then go with the logbook; refused, with nothing left, for one that is gone. */
@@ -215,6 +240,39 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 			tx.put(talk, written);
 			tx.start(post, { logbook, captain, person }, { key: `${logbook}:${person}` });
 		};
+		const asksOf = (tx: Tx, { logbook, id }: Book & { readonly id: string }) =>
+			tx.rows(
+				asks,
+				query(Asks).where((row) => and(eq(row.logbook, logbook), eq(row.id, id))),
+			);
+		/** Has what piece `id` asks now, `next`, asked in Pi's Inbox once, and nothing it asked before. */
+		const askOnly = async (
+			tx: Tx,
+			{ logbook, id }: Book & { readonly id: string },
+			next?: { readonly captain: SessionId; readonly piece: Piece },
+		) => {
+			const now = next === undefined ? undefined : askedIn(next.piece);
+			let has = false;
+			for await (const ask of asksOf(tx, { logbook, id })) {
+				const { key, state } = ask;
+				if (state === "closing") continue;
+				if (now !== undefined && isAsked(ask, now)) has = true;
+				else if (state === "new" || state === "over") tx.delete(asks, { logbook, key });
+				else tx.update(asks, { logbook, key }, { state: "closing" });
+			}
+			if (next === undefined || now === undefined || has) return;
+			const { captain } = next;
+			tx.put(asks, { ...now, logbook, key: uuidv7(), id, captain, request: "", state: "new", open: true });
+		};
+		type Answers = { readonly what: string; readonly person: PersonId; readonly name: string };
+		/** The answer of `row`, for good, and on its way to the collie. */
+		const answered = async (tx: Tx, told: Told, row: PieceRow, { what, person, name }: Answers, gone: string[]) => {
+			const { logbook } = told;
+			const { id, title = "" } = row.piece;
+			const answer = { what, person, name, at: epochNow() };
+			tx.update(pieces, { logbook, id }, { answer, rev: uuidv7(), waits: false, seen: true, later: false });
+			await add(tx, told, { how: "answer", piece: id, title, text: what, person, name }, gone);
+		};
 		const pieceIn = async (tx: Tx, key: Book & { readonly id: string }) => {
 			const row = await tx.get(pieces, { logbook: key.logbook, id: key.id });
 			if (row === undefined) throw invalid("args", `collies: there is no piece "${key.id}" any more`);
@@ -248,7 +306,7 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 					const rows = before === undefined ? all : all.where((row) => lt(row.id, before));
 					return pageOf(tx.rows(talk, rows), past, { row: exchange, said: talkWords, place: ({ id }) => id });
 				}, ctx),
-			show: ({ logbook, piece }, ctx) =>
+			show: ({ logbook, piece, captain }, ctx) =>
 				keptWith(
 					logbook,
 					() =>
@@ -279,9 +337,15 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 							const same = before !== undefined && isSameMatter(before.piece, piece);
 							const answer = same ? before.answer : null;
 							const now = epochNow();
+							const waits = groupOf({ piece, answer }) === "waits";
+							await askOnly(
+								tx,
+								{ logbook, id },
+								waits && captain !== undefined ? { captain, piece } : undefined,
+							);
 							tx.put(pieces, {
 								...{ logbook, id, piece, answer, rev: uuidv7(), seen: false },
-								waits: groupOf({ piece, answer }) === "waits",
+								waits,
 								bornAt: before?.bornAt ?? now,
 								changedAt: now,
 								later: same && before.later,
@@ -324,6 +388,7 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 				commit(async (tx, gone) => {
 					const row = await tx.get(pieces, { logbook, id });
 					tx.delete(pieces, { logbook, id });
+					await askOnly(tx, { logbook, id });
 					gone.push(...(await shelf.release(tx, logbook, [row?.piece], { pieces: [id] })));
 					return null;
 				}, ctx),
@@ -335,21 +400,17 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 							const { logbook } = told;
 							if (await wasSaid(tx, { ...told, person })) return { kind: "taken" as const };
 							const row = await pieceIn(tx, { logbook, id });
-							if (row.answer !== null) return { kind: "already" as const, answer: row.answer };
+							if (row.answer !== null) {
+								// Theirs too, by Pi's request, or by a click on another device.
+								const isTheirs = row.answer.person === person && row.answer.what === choice;
+								return isTheirs ? { kind: "taken" as const } : { kind: "already" as const, answer: row.answer };
+							}
 							// They said yes to what they had in front of them, and to nothing else.
 							if (row.rev !== rev) return { kind: "changed" as const };
 							if (!choicesOf(row.piece).includes(choice))
 								throw invalid("args", `collies: "${choice}" is none of the answers of "${id}"`);
-							const answer = { what: choice, person, name, at: epochNow() };
-							const now = { answer, rev: uuidv7(), waits: false, seen: true, later: false };
-							tx.update(pieces, { logbook, id }, now);
-							const title = row.piece.title ?? "";
-							await add(
-								tx,
-								{ ...told, person },
-								{ how: "answer", piece: id, title, text: choice, person, name },
-								gone,
-							);
+							await askOnly(tx, { logbook, id });
+							await answered(tx, { ...told, person }, row, { what: choice, person, name }, gone);
 							return { kind: "taken" as const };
 						}, ctx),
 					ctx,
@@ -372,6 +433,80 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 						}, ctx),
 					ctx,
 				),
+			asks: self.queries(
+				asks,
+				{ map: askRow, reads: ASK_READS },
+				{
+					open: (_args: Record<never, never>) =>
+						query(Asks)
+							.where((row) => eq(row.open, true))
+							.orderBy((row) => row.key, "asc"),
+				},
+			),
+			askOf: ({ logbook, id, rev, choice }, ctx) =>
+				self.tx(async (tx) => {
+					const row = await tx.get(pieces, { logbook, id });
+					if (row === undefined || row.answer !== null || row.rev !== rev) return null;
+					if (!choicesOf(row.piece).includes(choice)) return null;
+					for await (const ask of asksOf(tx, { logbook, id })) if (ask.state === "open") return askRow(ask);
+					return null;
+				}, ctx),
+			askBegins: ({ logbook, key }, ctx) =>
+				self.tx(async (tx) => {
+					const ask = await tx.get(asks, { logbook, key });
+					if (ask?.state === "new") tx.update(asks, { logbook, key }, { state: "raising" });
+					return ask !== undefined;
+				}, ctx),
+			askRaised: ({ logbook, key, request }, ctx) =>
+				self.tx(async (tx) => {
+					const ask = await tx.get(asks, { logbook, key });
+					const state = ask?.state === "raising" ? "open" : ask?.state;
+					if (state !== undefined) tx.update(asks, { logbook, key }, { request, state });
+					return null;
+				}, ctx),
+			settleAsk: ({ logbook, key, settled }, ctx) =>
+				commit(async (tx, gone) => {
+					const ask = await tx.get(asks, { logbook, key });
+					if (ask === undefined) return null;
+					const { id, captain, state } = ask;
+					const row = await tx.get(pieces, { logbook, id });
+					const waits = state !== "closing" && row !== undefined && row.answer === null;
+					if (waits && settled.kind === "over") {
+						tx.update(asks, { logbook, key }, { state: "over", open: false });
+						return null;
+					}
+					tx.delete(asks, { logbook, key });
+					if (!waits || settled.kind === "over") return null;
+					const { person, name } = settled;
+					const told = { logbook, captain, person, requestId: `ask:${key}` };
+					const what = settled.kind === "answered" ? settled.text : "";
+					await answered(tx, told, row, { what, person, name }, gone);
+					const why = settled.kind === "declined" ? (settled.why ?? "") : "";
+					if (why !== "") {
+						const said = {
+							how: "say" as const,
+							piece: id,
+							title: row.piece.title ?? "",
+							text: why,
+							person,
+							name,
+						};
+						await add(tx, { ...told, requestId: `why:${key}` }, said, gone);
+					}
+					return null;
+				}, ctx),
+			unread: ({ logbook }, ctx) =>
+				self.tx(async (tx) => {
+					const ids: string[] = [];
+					const its = query(Sent).where((row) => eq(row.logbook, logbook));
+					for await (const { id } of tx.rows(sent, its)) ids.push(id);
+					return ids;
+				}, ctx),
+			read: ({ logbook, ids }, ctx) =>
+				self.tx(async (tx) => {
+					for (const id of ids) tx.delete(sent, { logbook, id });
+					return null;
+				}, ctx),
 			later: ({ logbook, id, later }, ctx) =>
 				self.tx(async (tx) => {
 					tx.update(pieces, { logbook, id }, { later });

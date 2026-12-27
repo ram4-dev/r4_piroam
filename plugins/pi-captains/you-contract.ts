@@ -60,6 +60,7 @@ export const Piece = obj({
 });
 export type Piece = Static<typeof Piece>;
 
+/** `what`: "" where they chose not to answer. */
 export const Answer = obj({ what: str(), person: PersonId, name: str(), at: EpochMs });
 export type Answer = Static<typeof Answer>;
 
@@ -89,6 +90,7 @@ export const Exchange = obj({
 	/** The piece it is about, and what that was called then; `CHAT` and "": none in particular. */
 	piece: str(),
 	title: str(),
+	/** Of an answer, "": they chose not to give one. */
 	text: str(),
 	person: PersonId,
 	name: str(),
@@ -174,6 +176,29 @@ const BOOK = { logbook: LogbookId };
 /** Who said something, and to which session. */
 const SPEAKER = { captain: SessionId, person: PersonId, name: str() };
 
+/** One question of a chat, as Pi's Inbox has it. */
+export const Ask = obj({
+	logbook: LogbookId,
+	key: str(),
+	id: str(),
+	captain: SessionId,
+	question: str(),
+	why: str(),
+	choices: arr(str()),
+	request: str(),
+	/** `raising`: Pi may have it already; `over`: closed there with no answer, and not asked again; `closing`: to close. */
+	state: oneOf("new", "raising", "open", "over", "closing"),
+});
+export type Ask = Static<typeof Ask>;
+const BY = { person: PersonId, name: str() };
+export const AskSettled = union([
+	obj({ kind: lit("answered"), ...BY, text: str() }),
+	obj({ kind: lit("declined"), ...BY, why: opt(str()) }),
+	obj({ kind: lit("over") }),
+]);
+export type AskSettled = Static<typeof AskSettled>;
+const ASK = { ...BOOK, key: str() };
+
 /** Every collie's chat, for this server's code: it checks no caller. */
 export const YouStore = captainsPlugin.local("you-store", {
 	version: 1,
@@ -183,12 +208,25 @@ export const YouStore = captainsPlugin.local("you-store", {
 		talk: queries(Exchange, { newest: obj(BOOK) }),
 		pastPieces: method(obj({ ...BOOK, past: Past }), PastPieces),
 		pastTalk: method(obj({ ...BOOK, past: Past }), PastTalk),
-		show: method(obj({ ...BOOK, piece: Piece }), Shown),
+		/** `captain`: the session that asks its owner, where the piece does. */
+		show: method(obj({ ...BOOK, piece: Piece, captain: opt(SessionId) }), Shown),
 		reply: method(obj({ ...BOOK, about: str(), piece: Piece })),
 		settle: method(obj({ ...BOOK, ...SETTLE })),
 		drop: method(obj({ ...BOOK, id: str() })),
 		answer: method(obj({ ...BOOK, ...SPEAKER, ...ANSWER }), Answered),
 		say: method(obj({ ...BOOK, ...SPEAKER, ...SAY })),
+		/** Those something is to be done about. */
+		asks: queries(Ask, { open: obj({}) }),
+		/** The one an answer as given goes through; `null`: none, or the answer can't be taken as it is. */
+		askOf: method(obj({ ...BOOK, id: str(), rev: str(), choice: str() }), union([Ask, nul()])),
+		/** Whether it is still to be asked; from here on Pi may have it. */
+		askBegins: method(obj(ASK), bool()),
+		askRaised: method(obj({ ...ASK, request: str() })),
+		/** What became of it in Pi: once, whoever says it first. */
+		settleAsk: method(obj({ ...ASK, settled: AskSettled })),
+		/** What Pi took and the collie may not have read. */
+		unread: method(obj(BOOK), arr(str())),
+		read: method(obj({ ...BOOK, ids: arr(str()) })),
 		later: method(obj({ ...BOOK, ...LATER })),
 		seen: method(obj({ ...BOOK, ...SEEN })),
 		/** The logbook is gone for good. */

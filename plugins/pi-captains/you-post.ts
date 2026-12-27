@@ -24,10 +24,13 @@ export function saidText({ how, piece, title, text }: Pick<Exchange, "how" | "pi
 	const tag = how === "answer" ? "owner-answer" : "owner-message";
 	const about = piece === CHAT ? "" : ` piece="${escaped(piece)}" title="${escaped(title)}"`;
 	return (
-		`<${tag}${about}>${escaped(text)}</${tag}>\n` +
+		`<${tag}${about}>${text === "" ? "(they chose not to answer)" : escaped(text)}</${tag}>\n` +
 		`They wrote it in their own chat, where they see only what you show: answer with show, kind text, about "${piece}".`
 	);
 }
+
+/** The id Pi keeps that message under (`CollieEar`). */
+export const sentAs = ({ id, person }: Pick<Exchange, "id" | "person">) => `inputs:person:${person}:you:${id}`;
 
 /** Puts it in front of the collie; safe to repeat: the harness takes each once. */
 export async function deliver(captain: SessionId, said: Exchange, root: Root): Promise<void> {

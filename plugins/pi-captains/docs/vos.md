@@ -11,6 +11,7 @@ La app de las capturas es inventada.
 - **Pasar y volver:** deslizá hacia los costados, sobre la imagen o sobre el vidrio. En la computadora, las flechas.
 - **Qué va primero:** lo que te espera, después lo que salió mal, después lo que hay para mirar. Arriba del texto dice cuántas quedan ("Te espera · 1 de 3").
 - **Contestar:** con los botones. Hay unos segundos para deshacer, más si gasta plata o no se puede volver atrás. Recién entonces le llega al collie.
+- **Desde el Inbox de Pi:** lo que espera tu respuesta también está ahí, una sola vez. Contestado en un lado, se cierra en el otro. Si lo rechazás ahí, en **Vos** queda como «Preferiste no contestar» y el collie se entera. A los 7 días Pi lo saca del Inbox, y en **Vos** sigue esperando. Si el collie cambia la pregunta, la vieja se cierra y aparece la nueva.
 - **Después:** deslizá hacia abajo o tocá el reloj. Va al final y vuelve la próxima vez.
 - **El detalle:** deslizá hacia arriba o tocá el título. Están lo que hablaron de esa pieza y el último informe de la sesión que la hizo.
 - **Escribir:** el campo está siempre abajo y dice sobre qué es. Al tocarlo podés pasar a «Otra cosa». Lo que dejás a medio escribir queda con su pieza.
@@ -42,6 +43,7 @@ Los colores salen del tema de Pi y de tu paleta. Con [Glass look](../../pi-glass
 | `you-pieces.ts` | Qué es una pieza, cómo se lee lo que manda el modelo, y en qué orden se miran |
 | `you-contract.ts`, `you.ts`, `you-store.ts` | El contrato, quién puede qué, y dónde se guarda |
 | `you-media.ts`, `you-send.ts`, `you-shelf.ts`, `you-disk.ts`, `you-route.ts` | Los archivos: cuáles se aceptan, cómo viajan, dónde quedan y cómo los pide la página |
+| `you-asks.ts` | El pedido de Pi de cada cosa que espera respuesta: lo abre, lo cierra, y decide quién contestó primero |
 | `you-tool.ts` | La herramienta `show` del collie, y la red para una respuesta que se olvidó de mostrar |
 | `you-deck.ts` | El mazo: el orden mientras mirás, y dónde entra lo que llega |
 | `you-screen.tsx`, `you-top.tsx`, `you-covers.tsx` | La pantalla, que junta todo; lo de arriba; y cuánto tapa el vidrio |

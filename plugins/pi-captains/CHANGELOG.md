@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.22.0]
+
+- What waits for your answer in **You** is in Pi's Inbox too, once, so your phone tells you. Answer it in either: it closes in the other, and the collie hears it once. Turned down in the Inbox, it stops waiting in **You**, and the collie is told. What went wrong and what is there to look at stay in **You** alone.
+- If what a question asks changes, the one in the Inbox is closed and the new one takes its place: nobody says yes to the words from before.
+- What you wrote just as Pi restarted no longer stays in the collie's queue until somebody writes again: after a minute at rest the collie is told to read it. Your message goes once.
+
 ## [0.21.0]
 
 - **A chat of your own with each collie.** It opens on **You**, where you see only what the collie shows you, one piece at a time: a decision with its buttons, images to choose from, a video, a job that moves on, something that went wrong. Your answer reaches the collie as your message. **Flock**, one tap away, is the chat there was, with the reports, the notices and the steps. This device remembers which of the two you left.

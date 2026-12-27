@@ -1,9 +1,22 @@
 // What the server keeps of the owners' chats: their pieces, what was said, and which files the pieces show.
 
-import { bool, EpochMs, eq, int, json, nul, PersonId, query, str, union } from "@earendil-works/pi-roam/v1";
+import {
+	arr,
+	bool,
+	EpochMs,
+	eq,
+	int,
+	json,
+	nul,
+	PersonId,
+	query,
+	SessionId,
+	str,
+	union,
+} from "@earendil-works/pi-roam/v1";
 import { LogbookId } from "./contract.ts";
 import { captainsPlugin } from "./plugin.ts";
-import { Answer, type Exchange, Piece, Reply } from "./you-contract.ts";
+import { Answer, type Ask, type Exchange, Piece, Reply } from "./you-contract.ts";
 
 export const Pieces = captainsPlugin.table("you-pieces", {
 	version: 1,
@@ -59,6 +72,36 @@ export const Files = captainsPlugin.table("you-files", {
 	},
 	key: ["logbook", "kept"],
 	indexes: { by_kept: ["kept"] },
+});
+
+/** What waits in a chat, as it is asked in Pi's Inbox (`you-asks.ts`). */
+export const Asks = captainsPlugin.table("you-asks", {
+	version: 1,
+	columns: {
+		logbook: LogbookId,
+		/** Of this question alone: the piece may ask another later. */
+		key: str(),
+		/** The piece's. */
+		id: str(),
+		captain: SessionId,
+		question: str(),
+		why: str(),
+		choices: json(arr(str()), { version: 1 }),
+		/** Pi's; "": not known yet. */
+		request: str(),
+		state: str<Ask["state"]>(),
+		/** Something is to be done about it still. */
+		open: bool(),
+	},
+	key: ["logbook", "key"],
+	indexes: { by_id: ["logbook", "id"], by_open: ["open", "key"] },
+});
+
+/** What Pi took for a collie and it may not have read: it waits in its queue (`owed-desk.ts`). */
+export const Sent = captainsPlugin.table("you-sent", {
+	version: 1,
+	columns: { logbook: LogbookId, id: str() },
+	key: ["logbook", "id"],
 });
 
 export type Book = { readonly logbook: LogbookId };

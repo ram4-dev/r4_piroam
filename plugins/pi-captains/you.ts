@@ -14,11 +14,18 @@ import {
 	invalid,
 	type PiRoamPrincipal,
 } from "@earendil-works/pi-roam/v1";
-import { callerOfPrincipal, givesTo, ThingCleanups, ThingRecords } from "@earendil-works/pi-roam/v1/server";
+import {
+	callerOfPrincipal,
+	givesTo,
+	ServerRuntime,
+	ThingCleanups,
+	ThingRecords,
+} from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { type LogbookId, LogbookKind } from "./contract.ts";
 import { Books } from "./logbook.ts";
 import { captainsPlugin } from "./plugin.ts";
+import { answerAsk, runner, serveYouAsks } from "./you-asks.ts";
 import { You, YouStore } from "./you-contract.ts";
 import { MOST_KEPT } from "./you-media.ts";
 import { inOrder, readPiece, refusal } from "./you-pieces.ts";
@@ -39,11 +46,13 @@ const admitReader: Admit<typeof You, PiRoamPrincipal> = ({ workspace, thing }, p
 export function serveYou(host: FacetHost<PiRoamPrincipal>): void {
 	serveYouStore(host);
 	serveYouRoute(host);
+	serveYouAsks(host);
 	host.serve(
 		You,
 		({ workspace, thing: logbook }, principal, _admitted, self) => {
 			const store = self.get(YouStore, {});
 			const book = Books.at(self, logbook);
+			const runtime = self.registry(ServerRuntime);
 			const checkCollie = () => {
 				const { captain } = book.value.value;
 				if (principal.kind !== "worker" || captain === null || principal.session !== captain)
@@ -89,7 +98,9 @@ export function serveYou(host: FacetHost<PiRoamPrincipal>): void {
 						kept[at] === undefined ? file : { ...file, kept: kept[at] },
 					);
 					const piece = files === undefined ? read.piece : { ...read.piece, files };
-					if (about === undefined) return store.show({ logbook, piece }, ctx);
+					const { captain } = book.value.value;
+					if (about === undefined)
+						return store.show({ logbook, piece, ...(captain === null ? {} : { captain }) }, ctx);
 					await store.reply({ logbook, about, piece }, ctx);
 					return { answer: null };
 				},
@@ -105,7 +116,14 @@ export function serveYou(host: FacetHost<PiRoamPrincipal>): void {
 					checkCollie();
 					return store.settle({ logbook, ...ended }, ctx);
 				},
-				answer: async (given, ctx) => store.answer({ ...given, ...(await speaker(ctx)) }, ctx),
+				answer: async (given, ctx) => {
+					const who = await speaker(ctx);
+					// Asked in Pi's Inbox too, there it is decided who answered first.
+					const ask = await store.askOf({ logbook, id: given.id, rev: given.rev, choice: given.choice }, ctx);
+					if (ask !== null)
+						await answerAsk(ask, { choice: given.choice, person: principal }, runner(runtime, ctx));
+					return store.answer({ ...given, ...who }, ctx);
+				},
 				say: async (given, ctx) => store.say({ ...given, ...(await speaker(ctx)) }, ctx),
 				later: async (given, ctx) => {
 					await speaker(ctx);
