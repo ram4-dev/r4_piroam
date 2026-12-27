@@ -460,6 +460,8 @@ for (const language of ["es", "en"] as const)
 			await has("[data-mail-open]");
 			await browser.evaluate(`${q("[data-mail-open]")}.click()`);
 			await rows(6);
+			// Just back on the network: what it says of it, over the list, goes, and every row moves up.
+			await gone("[data-mail-trouble]");
 			assert.ok(await browser.evaluate(fits), "the list fits a phone");
 			await shot("15-celular-bandeja");
 			await row("Tu resumen de diciembre");
