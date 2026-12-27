@@ -22,6 +22,16 @@ export type Shown = {
 	readonly chosen: string | undefined;
 	/** How much of the field the page's own parts cover at its foot, in pixels. */
 	readonly foot: number;
+	/** And at its head, where that is always there. */
+	readonly head?: number;
+};
+
+/** How it goes where it isn't the page itself. */
+export type Ways = {
+	/** The least between two frames, in milliseconds. */
+	readonly every?: number;
+	/** It can't be scrolled: made smaller as more come, so that all of it is seen. */
+	readonly fits?: boolean;
 };
 
 /** Where nobody walks, only a tail wags and a sheep bites: so often is enough. */
@@ -56,10 +66,14 @@ export class Stage {
 	#request = 0;
 	#last = 0;
 	#cost = 0;
+	#heldTo = 0;
 	/** What the names are, read once as they change: where each stands is set at every frame. */
 	#names: readonly { readonly element: HTMLElement; readonly id: string; readonly width: number }[] = [];
 
-	constructor(elements: Elements, sheets: Sheets, onField: () => void) {
+	readonly #ways: Ways;
+
+	constructor(elements: Elements, sheets: Sheets, onField: () => void, ways: Ways = {}) {
+		this.#ways = ways;
 		this.#elements = elements;
 		this.#onField = onField;
 		this.#drawing = new Drawing(elements.canvas, sheets);
@@ -90,7 +104,7 @@ export class Stage {
 			const element = each as HTMLElement;
 			return { element, id: element.dataset.lobbyName ?? "", width: element.offsetWidth };
 		});
-		if (late) this.#resize(true);
+		if (late || (this.#ways.fits === true && !this.#isInView())) this.#resize(true);
 		else this.#draw();
 	}
 
@@ -102,6 +116,11 @@ export class Stage {
 		if (shown.foot !== before.foot) this.#resize();
 		else this.#draw();
 		this.#run();
+	}
+
+	/** Draws nothing for so long: what goes on over it has the page's time. */
+	hold(ms: number): void {
+		this.#heldTo = performance.now() + ms;
 	}
 
 	/** Who is at a point of the window. */
@@ -125,9 +144,22 @@ export class Stage {
 		return side;
 	}
 
+	/** Whether all of the field is in view as it is drawn. */
+	#isInView(): boolean {
+		const { width, height } = this.#size();
+		const { field } = this.#world;
+		const least = this.#scale + 1;
+		return field.width * this.#scale <= width + least && Math.ceil(field.depth / 2) * this.#scale <= height + least;
+	}
+
 	#size(): View {
 		const { clientWidth: width, clientHeight: height } = this.#elements.field;
-		return { width: Math.max(1, width), height: Math.max(1, height), top: 0, bottom: this.#shown.foot };
+		return {
+			width: Math.max(1, width),
+			height: Math.max(1, height),
+			top: this.#shown.head ?? 0,
+			bottom: this.#shown.foot,
+		};
 	}
 
 	#resize(anew = false): void {
@@ -213,8 +245,13 @@ export class Stage {
 
 	readonly #frame = (now: number): void => {
 		this.#request = requestAnimationFrame(this.#frame);
+		if (now < this.#heldTo) {
+			this.#last = now;
+			return;
+		}
 		const passed = now - this.#last;
-		if (passed < (this.#world.moves ? (this.#cost > SLOW_MS ? 28 : 0) : CALM_MS)) return;
+		if (passed < (this.#world.moves ? Math.max(this.#ways.every ?? 0, this.#cost > SLOW_MS ? 28 : 0) : CALM_MS))
+			return;
 		this.#last = now;
 		const start = performance.now();
 		for (let left = Math.min(passed / 1000, 0.12); left > 0; left -= STEP) this.#world.step(Math.min(left, STEP));

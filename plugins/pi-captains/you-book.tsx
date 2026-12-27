@@ -397,6 +397,27 @@ export function Detail({
 	);
 }
 
+/** A session of the flock, pressed in the field: what it does, its newest report, and the way to it. */
+export function SheepSheet({
+	doing,
+	workspace,
+	onClose,
+}: {
+	readonly doing: Doing;
+	readonly workspace: WorkspaceId;
+	readonly onClose: () => void;
+}) {
+	return (
+		<SheetFrame onClose={onClose} title={doing.name}>
+			<div className={styles.book} data-you-sheep={doing.place}>
+				<SheepFace look={doing.sheep} />
+				{doing.why === undefined ? null : <p>{doing.why}</p>}
+				<Maker doing={doing} workspace={workspace} />
+			</div>
+		</SheetFrame>
+	);
+}
+
 /** What each key does. */
 export function KeysSheet({ onClose }: { readonly onClose: () => void }) {
 	const { t } = useMessages(youMessages);
