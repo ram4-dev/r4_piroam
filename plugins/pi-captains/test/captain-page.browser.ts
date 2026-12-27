@@ -20,6 +20,7 @@ import {
 	TEST_MODEL_PROVIDER,
 	testModelProvider,
 } from "@earendil-works/pi-roam/v1/testing";
+import { toFlock } from "./issue-page.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 /** Other plugins to run beside this one, their folders separated by `:`. */
@@ -114,6 +115,9 @@ it("makes a captain from the sidebar and shows it with its crew", { skip: BROWSE
 		await shot("make");
 		const anchor = await browser.evaluate<string>(`document.querySelector("[data-captain-make-icon] svg").innerHTML`);
 		await browser.click("[data-things-make-go]");
+		// The owner's chat first; empty, as the collie has shown nothing.
+		await browser.wait(`document.querySelector("[data-you=ready] [data-you-calm]") !== null`);
+		await toFlock(browser);
 		await browser.wait(`document.querySelector("[data-captain-screen] [data-coding-session]") !== null`);
 		await browser.wait(`document.body.innerText.includes("Login is ready for you to look at.")`);
 		await browser.click("[data-captain-tab=crew]");

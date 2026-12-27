@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.22.0]
+
+- What waits for your answer in **You** is in Pi's Inbox too, once. Answer it in either: it closes in the other, and the collie hears it once. Turned down in the Inbox, it stops waiting in **You**, and the collie is told. What went wrong and what is there to look at stay in **You** alone.
+- If what a question asks changes, the one in the Inbox is closed and the new one takes its place: nobody says yes to the words from before.
+- Told that something waits for you, the collie ends its turn with that question: the mobile app tells you of a turn that ended, by its last words, and not of what is in the Inbox.
+- What the collie says besides, as it ends a turn that showed something, is on the piece it showed last ("It also said: …"), whole in its detail and in what you talked about. A piece you had seen comes again. Only a plain goodbye ("Done.") and the very words of a piece of that turn don't count.
+- What it said in **Flock** alone stays unread until you open it there, whatever it shows later.
+- What you wrote and could not be taken is told to you with its words, also if you had left the chat, to write it again or discard it.
+- What you wrote just as Pi restarted no longer stays in the collie's queue until somebody writes again: after a minute at rest the collie is told to read it. Your message goes once.
+
+## [0.21.0]
+
+- **A chat of your own with each collie.** It opens on **You**, where you see only what the collie shows you, one piece at a time: a decision with its buttons, images to choose from, a video, a job that moves on, something that went wrong. Your answer reaches the collie as your message. **Flock**, one tap away, is the chat there was, with the reports, the notices and the steps. This device remembers which of the two you left.
+- The collie shows with `show`, only what you asked for, have to decide, or should know went wrong. It shows data, never code. Images and videos are copied to the Pi and stay private.
+- With nothing pending you see how everything goes: the flock on its hill, each session with the sheep and the words the **Flock** tab has for it. One that waits for you is there though the collie showed nothing of it.
+- If the collie answers you and shows nothing, its last words come to your chat. What it says to its flock's chat alone stays unread there, and **You** says so.
+- What you write or answer is kept on your device until the server has it, over a cut or a reload too, and goes once.
+- What waits for you, and what went wrong and you didn't see, stays however much comes after.
+- A collie made before finds its chat empty, and nothing is sent to it.
+- See [docs/vos.md](docs/vos.md).
+
 ## [0.20.1]
 
 - Tells Inbox 0.8.0 which session is each collie's, to ask it for something from there.

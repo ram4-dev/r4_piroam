@@ -369,6 +369,9 @@ for (const [name, viewport] of [
 			try {
 				const home = await makeCaptain(page, [ANSWER]);
 				await page.open(`/at/w/${home}?app=${CodingApp}`);
+				// A collie opens on its owner's chat: to the one with its flock.
+				await browser.wait(`document.querySelector("[data-you-flock], [data-captain-screen] > header") !== null`);
+				await browser.evaluate(`document.querySelector("[data-you-flock]")?.click()`);
 				await shows("Al final:");
 				await browser.type("[data-composer-field] [contenteditable]", "Un borrador");
 				await browser.click(LINK);

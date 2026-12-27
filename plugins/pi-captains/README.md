@@ -10,7 +10,8 @@ Antes se llamaban **Captains** y su rebaño, **tripulación**. Por dentro siguen
 - El botón al lado de **+** abre [el Lobby](#el-lobby): todos tus collies en un campo, con sus ovejas.
 - **+** en la sección crea un collie: nombre, para qué es, máquina, carpeta y modelo. Con misión arranca solo; sin misión, contásela en el chat.
 - La **máquina** es donde el collie y su rebaño leen archivos y corren comandos. Sin carpeta elegida, cada sesión usa una carpeta temporal nueva ahí. La conversación y la bitácora se guardan siempre en el Pi. Las máquinas sin conexión no se pueden elegir.
-- Al abrirlo ves su chat y, al costado, un panel con cuatro pestañas: **Issues**, **Rebaño**, **Memoria** (sus páginas) y **Ajustes** (sus instrucciones, el tamaño del rebaño y sus automatizaciones).
+- Al abrirlo ves **Vos**: solo lo que el collie te muestra, de a una cosa por pantalla, y le contestás ahí. [Cómo se usa](docs/vos.md).
+- **Rebaño**, arriba, lleva a su otro chat, con los informes, los avisos y sus pasos. Al costado tiene un panel con cuatro pestañas: **Issues**, **Rebaño**, **Memoria** (sus páginas) y **Ajustes** (sus instrucciones, el tamaño del rebaño y sus automatizaciones).
 - Los issues van en una sola lista, vengan de donde vengan: arriba los que te necesitan (bloqueados, con fallas o en revisión), después los que están en curso y los que esperan. Los hechos quedan plegados.
 - Al tocar un issue, se abre en ese mismo panel: estado, qué lo frena, la sesión que lo trabaja con su último informe, y sus PRs. El botón de la esquina lo pasa a pantalla completa y de vuelta; la flecha o **Atrás** vuelven a la lista.
 - En **Rebaño**, cada sesión es una oveja que muestra qué hace, con su estado en palabras al lado ([cuál es cuál](#las-ovejas-del-rebaño)).
@@ -21,6 +22,19 @@ Antes se llamaban **Captains** y su rebaño, **tripulación**. Por dentro siguen
 - También se lo podés pedir a cualquier agente. Necesita rol **Editor** en el lugar donde va el collie, y el dueño es quien creó la sesión de ese agente. Si no hay una sola persona clara, por ejemplo en una sesión que abrió otro agente, se rechaza.
 
 ![Crear un collie: el avatar grande, con los 14 collies y sus colores, en claro y en oscuro](docs/avatar.webp)
+
+## Vos
+
+![Una decisión, elegir un logo en oscuro y cómo va todo, en un celular; y las pantallas nuevas en una computadora](docs/vos.webp)
+
+El collie pone ahí solo lo que le pediste o esperás, lo que tenés que decidir y lo que salió mal. Los informes, la coordinación y los avisos quedan en **Rebaño**. Son dos vistas de un mismo collie, con una sola memoria: lo que contestás en una lo sabe en la otra. Más en [El chat del dueño](docs/vos.md).
+
+- Si el collie dijo algo solo en **Rebaño**, queda sin leer ahí. **Vos** te lo dice, con un punto en ese botón, y no lo marca como leído.
+- Lo que escribís o contestás queda en tu equipo hasta que le llega al servidor, también si se corta la conexión o recargás. Se manda una sola vez.
+- Un collie que ya tenías lo abre vacío. Nada se le manda ni lo despierta.
+- Lo que espera tu respuesta (una decisión, una pregunta, elegir entre imágenes) aparece también en el Inbox de Pi, una sola vez. Lo contestás en cualquiera de los dos y se cierra en el otro. Lo que salió mal y lo que hay para mirar quedan solo en **Vos**, con la marca de sin leer del collie y un punto en el botón **Vos** desde **Rebaño**.
+- La app del celular avisa cuando el collie termina de trabajar, con sus últimas palabras; no mira el Inbox. Por eso, si algo espera tu respuesta, el collie termina con esa pregunta.
+- Si Pi se reinicia justo cuando le escribís, tu mensaje le llega solo, en un par de minutos y sin repetirse.
 
 ## Informes pendientes
 

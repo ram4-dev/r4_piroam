@@ -240,6 +240,9 @@ for (const language of ["es", "en"] as const) {
 
 			// In the captain's panel, its own, which open here; its message in the chat is the automation's.
 			await browser.click(`[data-captain="${place}"] [data-coding-row]`);
+			// A collie opens on its owner's chat: to the one with its flock.
+			await browser.wait(`document.querySelector("[data-you-flock], [data-captain-screen] > header") !== null`);
+			await browser.evaluate(`document.querySelector("[data-you-flock]")?.click()`);
 			await has("[data-automation-message]");
 			await browser.settled("[data-captain-logbook]");
 			await browser.click("[data-captain-tab=setup]");

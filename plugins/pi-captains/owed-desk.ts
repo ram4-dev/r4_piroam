@@ -42,6 +42,7 @@ import { captainsPlugin } from "./plugin.ts";
 import { isOver, NO_TURNS, type Review, Turns } from "./reviews.ts";
 import { processOf, signsOf, stoppedNow } from "./signs-desk.ts";
 import { Pendings } from "./waiting.ts";
+import { YouStore } from "./you-contract.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 
@@ -77,6 +78,9 @@ const failing = new Map<string, number>();
 /** Since when a collie rests with a message of these in its queue: Pi may leave it there after a restart. */
 const leftAt = new Map<string, number>();
 
+/** The same of what a person wrote in their own chat, and how often it was told since. */
+const unreadAt = new Map<string, { readonly at: number; readonly times: number }>();
+
 let wake: ((desk: { home: WorkspaceId; thing: string }) => void) | undefined;
 /** The clock looks at a collie soon after `pokeOwed`, while it runs. */
 export function onOwed(fn: NonNullable<typeof wake>): () => void {
@@ -111,6 +115,7 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 	const book = Books.at(self, thing);
 	const runtime = self.registry(ServerRuntime);
 	const turns = Reviews.at(self, thing);
+	const you = self.get(YouStore, {});
 	const pendings = Pendings.at(self, thing);
 	const reviewing = () => turns.value.value.reviews;
 	/** Ends the reviews `over` says; nothing is written where there is none. */
@@ -205,7 +210,8 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 
 	const look = async (home: WorkspaceId, now: EpochMs, ctx: Root): Promise<number | null> => {
 		const { rows, held } = value.value.value;
-		if (rows.length === 0 && held.length === 0 && reviewing().length === 0) return null;
+		const written = await you.unread({ logbook: thing }, ctx);
+		if (rows.length + held.length + reviewing().length + written.length === 0) return null;
 		const { captain, owner, reports } = book.value.value;
 		if (captain === null) return null;
 		const things = await ctx.get(Things, {});
@@ -223,6 +229,10 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 		const works = (session: SessionId) => ["working", "needs-you"].includes(here.get(session)?.attention ?? "none");
 		const busy = works(captain);
 		const stopped = own !== undefined && stoppedNow(own);
+		const mail =
+			written.length === 0 || own === undefined
+				? null
+				: await writtenTo(captain, written, { busy, stopped, now }, ctx);
 		// Its session reported again while an older version of the plugin was in use, which sent it on by itself.
 		const newerSent = (row: OwedKept) =>
 			row.after === null && reports.some(({ session, at }) => session === row.session && at > row.at);
@@ -264,7 +274,8 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 			if (!busy && !stopped) await tellHeld(captain, kept.held, ctx);
 		}
 		if (reviewing().length > 0) waits.push(every);
-		else if (kept.rows.length === 0 && kept.held.length === 0) return null;
+		else if (kept.rows.length === 0 && kept.held.length === 0) return mail?.wait ?? null;
+		if (mail !== null) waits.push(mail.wait);
 		for (const { state, until } of kept.rows) {
 			if (state === "date" && until !== null) waits.push(until - now);
 			if (state === "session") waits.push((kept.every || DEFAULT_EVERY) * MINUTE);
@@ -320,7 +331,8 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 			}
 		}
 
-		if (own !== undefined)
+		// Told now of what a person wrote, it is told of its flock another time.
+		if (own !== undefined && mail?.told !== true)
 			waits.push(await again(captain, open, { on: kept.every > 0, busy, stopped, down, now }, ctx));
 		// Whether those arrived is looked at again.
 		if (value.value.value.rows.some(({ after }) => after !== null)) waits.push(5 * MINUTE);
@@ -330,6 +342,58 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 	/** Whether the collie's process runs, or it needs none now. */
 	const isUp = async (captain: SessionId, busy: boolean, ctx: Root): Promise<boolean> =>
 		!busy || processOf(await runtime.value.runner(ctx), captain).process === "up";
+
+	/**
+	 * Asked for its messages, its process starts, goes on with its work and reads what waits in its queue. One that can't
+	 * start is tried again.
+	 */
+	const lift = async (captain: SessionId, now: EpochMs, ctx: Root): Promise<number> => {
+		const turn = turnToStart(now);
+		if (turn > 0) return turn;
+		await fatesOf(captain, [], ctx).catch(() => ctx.abortSignal?.throwIfAborted());
+		return 2 * MINUTE;
+	};
+
+	/**
+	 * What a person wrote in their own chat (`ids`) and may wait in the collie's queue, where a restart of Pi may leave
+	 * it: at rest it should have read it. A word from here gets the queue going; what they wrote isn't sent again.
+	 */
+	const writtenTo = async (
+		captain: SessionId,
+		ids: readonly string[],
+		{ busy, stopped, now }: Record<"busy" | "stopped", boolean> & { readonly now: EpochMs },
+		ctx: Root,
+	): Promise<{ readonly wait: number; readonly told: boolean } | null> => {
+		const wait = (ms: number) => ({ wait: ms, told: false });
+		if (!(await isUp(captain, busy, ctx))) return wait(await lift(captain, now, ctx));
+		const fates = await fatesOf(captain, [...ids], ctx);
+		const read = fates.flatMap(({ id, fate }) => (fate === "queued" ? [] : [id]));
+		if (read.length > 0) await you.read({ logbook: thing, ids: read }, ctx);
+		const left = unreadAt.get(thing);
+		unreadAt.delete(thing);
+		if (read.length === ids.length) return null;
+		if (busy) return wait(BUSY_MS);
+		if (stopped) return wait(MINUTE);
+		const { at, times } = left ?? { at: now, times: 0 };
+		const due = at + (times === 0 ? MINUTE : (value.value.value.every || DEFAULT_EVERY) * MINUTE);
+		if (now < due || times >= AGAIN_MOST) {
+			unreadAt.set(thing, { at, times });
+			return wait(now < due ? due - now : REST_MS);
+		}
+		await asServer(async (root) => {
+			await (await root.get(SessionControl, { session: captain })).send(
+				{
+					text: "Your owner wrote to you in their own chat, and it was left unread. You have it now: answer it there.",
+					author: { kind: "plugin", plugin: captainsPlugin.name, name: "Collies" },
+					requestId: `unread:${uuidv7()}`,
+					whenBusy: "followUp",
+				},
+				root,
+			);
+		}, ctx);
+		unreadAt.set(thing, { at: now, times: times + 1 });
+		return { wait: MINUTE, told: true };
+	};
 
 	/** One message for all that waited while it was stopped. Cut off, the same ones are placed once. */
 	const tellHeld = async (captain: SessionId, held: OwedAll["held"], ctx: Root): Promise<void> => {
@@ -364,14 +428,7 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 		// Only a look sends these, one at a time: one Pi didn't take by now was cut off.
 		const cut = (row: OwedKept) => row.carriers.some(({ id, sent }) => !sent && id.startsWith(AGAIN));
 		if (!open.some(cut) && next(open) > 0) return next(open);
-		if (down) {
-			const turn = turnToStart(now);
-			if (turn > 0) return turn;
-			// Asked for its messages, its process starts, goes on with its work and reads what waits in its queue. One that
-			// can't start is tried again.
-			await fatesOf(captain, [], ctx).catch(() => ctx.abortSignal?.throwIfAborted());
-			return 2 * MINUTE;
-		}
+		if (down) return lift(captain, now, ctx);
 		if (busy || stopped) leftAt.delete(thing);
 		if (busy) return BUSY_MS;
 		// Stopped, it stays so until somebody writes to it. Pi doesn't say who stopped it: a person is taken for granted.
@@ -752,6 +809,10 @@ export function serveOwedDesk(host: FacetHost<PiRoamPrincipal>): void {
 		const owed = owedOf(self, thing as IdOf<typeof LogbookKind>);
 		const signs = signsOf(self, thing as IdOf<typeof LogbookKind>);
 		return {
+			poke: () => {
+				owed.poke();
+				return Promise.resolve(null);
+			},
 			look: async (at, ctx) => {
 				const [first, second] = [
 					await owed.look(at, ctx),

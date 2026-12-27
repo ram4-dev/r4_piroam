@@ -187,6 +187,9 @@ it("in a captain it covers its panel too, as an issue does", { skip: NO_CAPTAINS
 		const { Captain } = await import(pathToFileURL(`${CAPTAINS}/contract.ts`).href);
 		const home = await page.place(Captain);
 		await page.open(`/at/w/${home}?app=${CodingApp}`);
+		// A collie opens on its owner's chat: to the one with its flock.
+		await browser.wait(`document.querySelector("[data-you-flock], [data-captain-screen] > header") !== null`);
+		await browser.evaluate(`document.querySelector("[data-you-flock]")?.click()`);
 		await browser.wait(`document.querySelector("[data-captain-screen] ${FIELD}") !== null`);
 		await browser.type(FIELD, "Half a thought");
 		await page.add("Files");

@@ -13,3 +13,7 @@ export function plainStart(text: string, most = 240): string {
 		.trim();
 	return words.length > most ? `${words.slice(0, most).trimEnd()}…` : words;
 }
+
+/** The same of a text that may be code alone: then it is the code. */
+export const plainOrCode = (text: string, most?: number): string =>
+	plainStart(text, most) || plainStart(text.replace(/^\s*```.*$/gm, " "), most);

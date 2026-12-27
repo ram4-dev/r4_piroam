@@ -81,6 +81,9 @@ async function start(viewport: Viewport) {
 		...{ page, browser, session, width },
 		open: async (workspace: WorkspaceId) => {
 			await page.open(`/at/w/${workspace}?app=${CodingApp}`);
+			// A collie opens on its owner's chat: to the one with its flock.
+			await browser.wait(`document.querySelector("[data-you-flock], [data-composer-field]") !== null`);
+			await browser.evaluate(`document.querySelector("[data-you-flock]")?.click()`);
 			await browser.wait(`document.querySelector("[data-composer-field]") !== null`);
 			await browser.wait(`document.querySelector("${BAR}") !== null`);
 		},

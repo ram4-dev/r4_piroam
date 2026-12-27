@@ -153,6 +153,8 @@ export const OwedDesk = captainsPlugin.local("owed-desk", {
 	members: {
 		/** Does all that is due at `now`; how long until the next, `null`: there is nothing to look after. */
 		look: method(obj({ home: WorkspaceId, now: EpochMs }), union([int(), nul()])),
+		/** Something was sent to it: looked at soon. */
+		poke: method(),
 	},
 });
 
