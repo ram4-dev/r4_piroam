@@ -4,6 +4,7 @@ import { it } from "node:test";
 import type { PersonId } from "@earendil-works/pi-roam/v1";
 import type { Incoming, IncomingSource } from "../incoming.ts";
 import type { Label } from "../labels.ts";
+import { refusesQuiet } from "../model-request.ts";
 import type { Sent } from "../private.ts";
 import { type Asks, Cut, DAILY, dayOf, type Keep, NotSent, nameOf, Sorter } from "../sorter.ts";
 import type { Kept, Lesson, Setting, Spent, Told } from "../sorter-store.ts";
@@ -519,4 +520,25 @@ it("the same message under another name of its conversation is the same", async 
 it("names what it keeps without a way back to it", () => {
 	assert.notEqual(nameOf("a", "bc"), nameOf("ab", "c"));
 	assert.match(nameOf("whatsapp", "549"), /^[\w-]{43}$/);
+});
+
+it("only what says that the parameter isn't taken is asked again without it", () => {
+	const sent = JSON.stringify({ from: "Ana", text: "reasoning_effort is not supported por la obra" });
+	for (const failed of [
+		"400 Unrecognized request argument supplied: reasoning_effort",
+		"reasoning_effort: Extra inputs are not permitted",
+		"Unsupported parameter: 'reasoning_effort' is not supported with this model.",
+		"This model does not support reasoning effort",
+	])
+		assert.equal(refusesQuiet(400, failed, '{"from":"Ana","text":"te escribo por la obra"}'), true, failed);
+	for (const failed of [
+		'{"model":"x","reasoning_effort":"none","messages":[{"role":"user","content":"hola"}]}',
+		"Content Exists Risk",
+		"Blocked by content policy: reasoning_effort is not supported por la obra",
+		"Bad request, unsupported: Ana reasoning_effort is not supported por la obra",
+		"reasoning_effort=none was read",
+		"Invalid API key",
+	])
+		assert.equal(refusesQuiet(400, failed, sent), false, failed);
+	assert.equal(refusesQuiet(500, "Unsupported parameter: reasoning_effort", sent), false);
 });

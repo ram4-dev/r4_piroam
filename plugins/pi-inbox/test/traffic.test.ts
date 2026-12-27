@@ -663,6 +663,27 @@ run(
 	() => (SILENT.on ? "" : "news"),
 );
 
+run("a refusal of what a message says, though it copies the request whole, is never asked again", async (p) => {
+	await p.link();
+	await p.on();
+	let n = 0;
+	for (const error of [
+		'Content Exists Risk. Request: {"reasoning_effort":"none","messages":[{"role":"user","content":"x"}]}',
+		"Invalid request: reasoning_effort none, user said: te escribo por la obra de la esquina",
+		"Input rejected by the safety system (unsupported). reasoning_effort=none",
+	]) {
+		n += 1;
+		Object.assign(p.ai.state, { status: 400, error });
+		await p.sorting((held, ctx) => held.turn({}, ctx));
+		await p.on();
+		const said = `te escribo por la obra de la esquina número ${["uno", "dos", "tres"][n - 1]}`;
+		await p.out.arrive(message(`549118880000${n}@s.whatsapp.net`, said, { id: `RE${n}` }));
+		await p.until(error, () => p.ai.got.length === n);
+		await wait(1_200);
+		assert.equal(p.ai.got.length, n, error);
+	}
+});
+
 run("off wins over an on that was pressed before, however they cross", async (p) => {
 	await p.link();
 	for (const gap of [0, 2, 10, 40]) {
