@@ -303,9 +303,9 @@
 }
 
 /*
- * The rows, one drawing for the three services. What is read recedes; what isn't is in full, with its dot, and what needs
- * the person has the only red there is in it. No row has a ground of its own: only the one under the pointer and the open
- * one do. In two lines; in one where there is room (`@container`, below).
+ * The rows, one drawing for the three services. One scale tells them apart before anything is read: what is read
+ * recedes, what isn't is lit and in full, and what needs the person is lit the most, with the only red there is in its
+ * dot. In two lines; in one where there is room (`@container`, below).
  */
 .list {
 	container: inbox / inline-size;
@@ -364,19 +364,51 @@
 	-webkit-tap-highlight-color: transparent;
 }
 
-/* The whole of it, with what is done with it: one ground, not a piece for each. */
 @media (hover: hover) {
-	.item:hover {
+	.row:hover,
+	.item:hover > .row {
 		background: var(--semantic-color-background-fill-ghost-neutral-hover);
 	}
 }
 
+/*
+ * Lit in the theme's own action, as the row in use of the bar is, so all that is lit in Pi is of one tone. A quiet text on
+ * that ground is only a little greyer than the rest. What needs the person is the same, one step up.
+ */
 .row:is([data-unread], [data-waits]) {
 	--read: var(--full);
+	--quiet: color-mix(in oklab, var(--semantic-color-text-primary) 60%, var(--semantic-color-text-secondary));
+	--light: 9%;
+	--dark: 13%;
+
+	background: light-dark(
+		color-mix(in srgb, var(--mark) var(--light), transparent),
+		color-mix(in srgb, var(--mark) var(--dark), transparent)
+	);
 }
 
-.item:has(> .row[aria-current]) {
+.row[data-waits] {
+	--quiet: color-mix(in oklab, var(--semantic-color-text-primary) 75%, var(--semantic-color-text-secondary));
+	--light: 20%;
+	--dark: 28%;
+}
+
+.item:hover > .row[data-unread] {
+	--light: 13%;
+	--dark: 18%;
+}
+
+.item:hover > .row[data-waits] {
+	--light: 25%;
+	--dark: 34%;
+}
+
+.row[aria-current],
+.item:hover > .row[aria-current] {
+	--quiet: color-mix(in oklab, var(--semantic-color-text-primary) 60%, var(--semantic-color-text-secondary));
+
 	background: var(--semantic-color-background-fill-ghost-neutral-active);
+	box-shadow: inset 0 0 0 1px var(--mark);
 }
 
 .dot {
@@ -516,6 +548,11 @@ b.told {
 	color: color-mix(in oklab, var(--semantic-color-text-primary) 45%, var(--semantic-color-text-secondary));
 }
 
+/* On a lit row those two have a ground over another: in full. */
+.row:is([data-unread], [data-waits]) :is(.many, .chip) {
+	color: var(--full);
+}
+
 /* What needs the person says how to be done with it, always in sight and as tall as its row. */
 .item[data-ready] {
 	--ready: 3.75rem;
@@ -534,17 +571,25 @@ b.told {
 	padding: 0;
 	border: 0;
 	border-radius: var(--semantic-dimension-radius-small);
-	background: none;
-	color: var(--semantic-color-text-secondary);
+	/* Its own color, never the row's: what is done, not what waits. Over a plain ground, or the page's would dull it. */
+	--tint: 14%;
+
+	background: color-mix(
+		in srgb,
+		var(--semantic-color-text-positive) var(--tint),
+		var(--semantic-color-background-surface)
+	);
+	color: var(--semantic-color-text-positive);
 	font: var(--semantic-typography-ui-secondary);
 	font-size: 0.75rem;
+	font-weight: 500;
 	cursor: pointer;
+	transition: background-color 100ms;
 }
 
 @media (hover: hover) {
 	.ready:hover {
-		background: var(--semantic-color-background-fill-ghost-neutral-active);
-		color: var(--semantic-color-text-primary);
+		--tint: 22%;
 	}
 }
 

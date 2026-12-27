@@ -86,15 +86,15 @@
 	list-style: none;
 }
 
-/* A collie's face is what tells it apart: a little larger than an icon, on a row like the others. Its flock's names still
+/* A collie's face is what tells it apart: far larger than an icon, its row as tall as it needs. Its flock's names still
  * start under its own. */
 [data-captains] {
-	--face: 2rem;
+	--face: 4rem;
 }
 
 [data-captains] [data-captain] > div:has(> :first-child [data-captain-icon]) {
 	grid-template-columns: var(--face) minmax(0, 1fr) fit-content(40%);
-	min-block-size: calc(var(--face) + 0.375rem);
+	min-block-size: calc(var(--face) + 0.5rem);
 }
 
 [data-captains] [data-captain] > div > :first-child:has([data-captain-icon]),
@@ -125,18 +125,18 @@
 }
 
 [data-captains] [data-captain] svg[data-captain-icon] {
-	inline-size: 1.25rem;
-	block-size: 1.25rem;
+	inline-size: 2.75rem;
+	block-size: 2.75rem;
 }
 
 [data-captains] .crew {
 	--rail-step: calc(var(--face) + var(--semantic-dimension-space-control-gap-large));
 }
 
-/* A crew session's sheep stands under its collie's face, in that same column: the names start where they did. As large as
- * a row lets it: its helmet, glasses or bell are told apart in the panel and the Lobby. */
+/* A crew session's sheep stands under its collie's face, at that column's end: the names start where they did. A little
+ * smaller than in the panel, the least at which a helmet, glasses and a bell are told apart, on a row hardly taller. */
 [data-captains] .crew {
-	--sheep: 28px;
+	--sheep: 36px;
 }
 
 [data-captains] [data-captain-crew] {

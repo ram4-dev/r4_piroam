@@ -45,7 +45,11 @@
 	 */
 	--glass-through: 0.15;
 
-	/* The edge of a piece: one line, the same all around. Its shadow says how high it is, and nothing else does. */
+	/*
+	 * The edge of a piece: one line, the same all around, and a border: drawn inside as a shadow, whatever stands in the
+	 * piece with a ground of its own would cover it. Its shadow says how high it is, and nothing else does. `rim` is for
+	 * what can't have a border.
+	 */
 	--glass-line: color-mix(in srgb, var(--semantic-color-text-primary) 11%, transparent);
 	--glass-rim: inset 0 0 0 1px var(--glass-line);
 	--glass-shadow: 0 1px 2px light-dark(rgb(0 0 0 / 0.04), rgb(0 0 0 / 0.2));

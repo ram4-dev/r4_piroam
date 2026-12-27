@@ -3,7 +3,7 @@
 ## [0.2.0]
 
 - One look for all of Pi, and this plugin has it whole: shapes, type, icons, controls, room and motion. RAM4 look, beside it, is the brand: palettes, logo and collie. Two looks no longer cross on a page.
-- Glass is only what floats: the rail, the panels, the field, menus and windows. Each has one line around it and one shadow, where it had seven inner ones, and the page behind is plain: no lights, so no brown corners in the dark theme and no bands in the light one.
+- Glass is only what floats: the rail, the panels, the field, menus and windows. Each has one line all around, over whatever is in it, and one shadow, where it had seven inner ones, and the page behind is plain: no lights, so no brown corners in the dark theme and no bands in the light one.
 - No lens: only Chromium drew it. Safari, Chrome and the Mac app now show the same.
 - Three corners in all of Pi, for what is pressed, for a piece of the page and for what floats, where there were eight.
 - Every icon is Lucide's, of one line, in Pi and in the plugins. `npm run audit` says when one is missing.

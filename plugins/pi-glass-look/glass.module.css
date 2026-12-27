@@ -80,12 +80,12 @@
 	& [data-base-ui-portal] [data-side]:not([role="presentation"], [role="tooltip"], [aria-hidden]),
 	& [data-base-ui-portal] :is([role="dialog"], [role="alertdialog"]):not([data-side]),
 	& [data-composer] {
-		border: 0;
+		border: 1px solid var(--glass-line);
 		border-radius: var(--glass-round-float);
 		background: var(--glass-face);
 		-webkit-backdrop-filter: var(--glass-behind);
 		backdrop-filter: var(--glass-behind);
-		box-shadow: var(--glass-rim), var(--glass-shadow-high);
+		box-shadow: var(--glass-shadow-high);
 	}
 
 	/* A menu holds rows with 4 of air: its corner is theirs and that. */
@@ -95,7 +95,7 @@
 	}
 
 	& [data-composer] {
-		box-shadow: var(--glass-rim), var(--glass-shadow);
+		box-shadow: var(--glass-shadow);
 	}
 
 	& [data-glass-tint] {
@@ -147,10 +147,10 @@
 	& [data-captain-side]:not([data-whole]),
 	& [data-pr-dock="beside"] {
 		overflow: hidden;
-		border: 0;
+		border: 1px solid var(--glass-line);
 		border-radius: var(--glass-round-float);
 		background: var(--glass-face);
-		box-shadow: var(--glass-rim);
+		box-shadow: none;
 	}
 
 	& [data-captain-side]:not([data-whole]) {

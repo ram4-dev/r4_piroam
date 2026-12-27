@@ -2,8 +2,8 @@
 
 ## [0.8.1]
 
-- La lista se lee sola: las filas ya no tienen fondo propio. Lo que falta leer lo dicen su punto y la letra más marcada; lo que te espera, el punto rojo. Solo se pintan la fila bajo el mouse y la abierta.
-- **Listo** es un botón callado en su columna, no un bloque al lado de cada fila.
+- El resaltado de lo que falta leer y de lo que te espera es del mismo tono que lo elegido en la barra, también en claro.
+- **Listo** es verde: ya no se confunde con el resaltado de su fila.
 - **Cuentas y carpetas** tiene su propio ícono: había dos engranajes iguales.
 - La caja **Al agente** tiene una línea simple en lugar del borde punteado.
 

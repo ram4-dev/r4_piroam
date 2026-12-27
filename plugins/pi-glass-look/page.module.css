@@ -288,7 +288,8 @@
 		flex-flow: row wrap;
 		align-items: center;
 		gap: 0.25rem;
-		padding: 0.5rem;
+		/* With its border, 8. */
+		padding: calc(0.5rem - 1px);
 
 		& > :not([data-composer-field], [data-composer-footer]) {
 			flex: 1 0 100%;

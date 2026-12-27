@@ -2,7 +2,7 @@
 
 ## [0.22.2]
 
-- In the sidebar a collie and its flock are on rows like all others: its face is 32 px, a sheep 28, where they were 56 and 36.
+- In the sidebar a collie's face is a little larger: 64 px, where it was 56.
 - The map takes the page's own corners, lines and type: no heavy frames, no code type, round marks. What waits for you says it with one red dot, and where agents work the frame does.
 - The memory's pieces and a session's row in **Flock** follow the theme's corners.
 

@@ -2,7 +2,7 @@
 
 ## [0.7.1]
 
-- Las filas sin leer ya no tienen fondo propio: lo dicen su punto y la letra más marcada, igual que en Inbox.
+- El resaltado de lo que falta leer es del mismo tono que en Inbox y en la barra.
 
 ## [0.7.0]
 

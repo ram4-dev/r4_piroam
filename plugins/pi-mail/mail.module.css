@@ -458,6 +458,36 @@
 	min-inline-size: 0;
 }
 
+/* Not read yet: the whole row says it, not only its dot. In the same tone as in the Inbox. */
+.row[data-unread] {
+	--unread: var(--semantic-color-text-information);
+	--light: 9%;
+	--dark: 13%;
+
+	background: light-dark(
+		color-mix(in srgb, var(--unread) var(--light), transparent),
+		color-mix(in srgb, var(--unread) var(--dark), transparent)
+	);
+}
+
+.row[data-unread]:hover,
+.item:hover > .row[data-unread] {
+	--light: 13%;
+	--dark: 18%;
+}
+
+/* What needs the person's attention: the same, one step up. */
+.row[data-waits] {
+	--light: 20%;
+	--dark: 28%;
+}
+
+.row[data-waits]:hover,
+.item:hover > .row[data-waits] {
+	--light: 25%;
+	--dark: 34%;
+}
+
 .item + .item {
 	margin-block-start: 0.125rem;
 }
@@ -498,6 +528,18 @@
 	color: color-mix(in oklab, var(--semantic-color-text-primary) 45%, var(--semantic-color-text-secondary));
 	font-size: 0.75rem;
 	line-height: 1.25rem;
+}
+
+/*
+ * On that ground a quiet text is read badly: it is only a little greyer than the rest, and still 4.5 to 1 in every
+ * palette, under the pointer too. An account's color is left in its letter's edge.
+ */
+.row[data-unread] :is(.many, .start, .when, .label, .letter) {
+	color: color-mix(in oklab, var(--semantic-color-text-primary) 60%, var(--semantic-color-text-secondary));
+}
+
+.row[data-waits] :is(.many, .start, .when, .label, .letter) {
+	color: color-mix(in oklab, var(--semantic-color-text-primary) 80%, var(--semantic-color-text-secondary));
 }
 
 .choiceOf {

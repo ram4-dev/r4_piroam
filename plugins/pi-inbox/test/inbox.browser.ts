@@ -387,7 +387,7 @@ for (const look of ["ram4", "pi"] as const)
 				await p.waits(5);
 				const point = (x: number, y: number) =>
 					p.browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
-				/** No row has a ground but the open one; what each is, its dot and its words say, every text at 4.5 to 1. */
+				/** Three grounds, and in each every text at 4.5 to 1. */
 				const distinct = async (where: string, levels: readonly string[]) => {
 					await new Promise((resolve) => setTimeout(resolve, 250));
 					const rows = await p.browser.evaluate<Drawn[]>(DRAWN);
@@ -405,23 +405,29 @@ for (const look of ["ram4", "pi"] as const)
 							`${where}: one ground, ${level}`,
 						);
 					}
+					assert.equal(
+						new Set(levels.map((level) => of(level)[0]!.ground)).size,
+						levels.length,
+						`${where}: grounds`,
+					);
 					if (levels.length === 0) return;
-					const raised = (level: string) => of(level)[0]!.raised;
-					for (const level of ["attention", "unread", "read"])
-						assert.equal(raised(level), 1, `${where}: no ground, ${level}`);
-					if (levels.includes("open")) assert.ok(raised("open") > 1.1, `${where}: the open one`);
-					const [attention, unread, read] = [of("attention")[0]!, of("unread")[0]!, of("read")[0]!];
-					for (const level of ["attention", "unread"])
-						assert.ok(
-							of(level).every(({ dot, weight }) => dot !== "" && Number(weight) >= 600),
-							`${where}: ${level}`,
-						);
+					const [unread, read] = [of("unread")[0]!, of("read")[0]!];
 					assert.ok(
-						of("read").every(({ dot, weight }) => dot === "" && Number(weight) < 500),
+						of("unread").every(({ dot, weight }) => dot && Number(weight) >= 600),
+						`${where}: unread`,
+					);
+					assert.ok(
+						of("read").every(({ dot, weight }) => !dot && Number(weight) < 600),
 						`${where}: read`,
 					);
 					assert.ok(unread.name > read.name, `${where}: ${unread.name} over ${read.name}`);
-					assert.notEqual(attention.dot, unread.dot, `${where}: what needs the person has a dot of its own`);
+					// What needs the person is the same scale, one step up: it isn't a sign besides.
+					const raised = (level: string) => of(level)[0]!.raised;
+					assert.ok(
+						of("attention").every(({ dot, weight }) => dot && Number(weight) >= 600),
+						`${where}: attention`,
+					);
+					assert.ok(raised("attention") > raised("unread") + 0.1 && raised("unread") > 1.1, `${where}: raised`);
 				};
 				const schemes = ["dark", "light"] as const;
 				const sizes = [
