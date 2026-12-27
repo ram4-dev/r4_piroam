@@ -138,7 +138,7 @@ export async function sortOne(
 	};
 	const which = JSON.stringify([choice.provider, choice.model]);
 	let said = await ask(!LOUD.has(which));
-	if (!LOUD.has(which) && refusesQuiet(said.status, said.failed)) {
+	if (!LOUD.has(which) && refusesQuiet(said.status, said.failed, text)) {
 		LOUD.add(which);
 		said = await ask(false);
 	}

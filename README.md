@@ -14,7 +14,7 @@ Necesitan Pi Roam 1.10.0 o posterior.
 | --- | --- |
 | [Collies](plugins/pi-captains/README.md) | Agentes de larga vida que dirigen un rebaño de sesiones y siguen el trabajo como issues |
 | [Verdicts](plugins/pi-verdicts/README.md) | El veredicto del verifier, como check obligatorio en GitHub |
-| [Balancer](plugins/pi-balancer/README.md) | Elige en qué máquina se abre cada sesión. Lee la config de rstack |
+| [Balancer](plugins/pi-balancer/README.md) | Elige en qué máquina se abre cada sesión, y si ninguna tiene lugar la deja en cola. Lee la config de rstack |
 | [Automations](plugins/pi-automations/README.md) | Mensajes y sesiones que arrancan solos, a una hora o cada tanto |
 | [GitHub PRs](plugins/pi-github-prs/README.md) | Leer, revisar y mergear una PR al lado del chat |
 | [Harnesses](plugins/pi-antigravity/README.md) | Usar Claude Code, Codex, OpenCode o Antigravity en una sesión de Pi |
@@ -33,7 +33,7 @@ Necesitan Pi Roam 1.10.0 o posterior.
 | [Modelos por fecha](plugins/pi-model-order/README.md) | Ordena los modelos del más nuevo al más viejo |
 | [Visuals](plugins/pi-visuals/README.md) | Los agentes contestan con gráficos, flujos y comparaciones dentro del chat, y con menos texto |
 | [Dino](plugins/pi-dino/README.md) | El juego del dinosaurio, con ranking público |
-| [Batalla](plugins/pi-battle/README.md) | Batallas cortas por turnos contra otra persona de tu Pi o contra la máquina; el nivel sale de tus tokens. **Viene apagado** |
+| [Batalla](plugins/pi-battle/README.md) | Batallas cortas por turnos contra otra persona de tu Pi, gente de otros Pis o la máquina; el nivel sale de tus tokens. **Viene apagado** |
 | [Recordatorios](plugins/pi-recordatorios/README.md) | Mensajes programados desde la terminal. Automations lo reemplaza |
 
 En su propio repo: [Mobile](https://github.com/ram4-dev/pi-roam-mobile), junto con la app.

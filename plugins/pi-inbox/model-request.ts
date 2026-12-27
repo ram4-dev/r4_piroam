@@ -24,6 +24,25 @@ export function quiet(payload: unknown, model: { readonly api: string; readonly 
 	if (payload === null || typeof payload !== "object" || THINKS.some((key) => key in payload)) return undefined;
 	return { ...payload, reasoning_effort: "none" };
 }
-/** Whether it was refused for what `quiet` says: nothing was done of it, and it may be asked without. */
-export const refusesQuiet = (status: number, failed: string): boolean =>
-	(status === 400 || status === 422) && /reasoning|effort/i.test(failed);
+const NOT_TAKEN =
+	"unrecogni[sz]ed|unknown|unsupported|unexpected|invalid|not (?:supported|allowed|permitted|recogni[sz]ed|valid)|(?:does not|doesn't|cannot|can't) (?:support|accept|take)|extra (?:input|field|parameter)s?";
+const REFUSES = new RegExp(
+	`(?:${NOT_TAKEN})[^\\n]{0,60}\\breasoning[_ .-]?effort|\\breasoning[_ .-]?effort\\b[^\\n]{0,60}(?:${NOT_TAKEN})`,
+	"i",
+);
+/** It gives back what it was sent, or it is about what the message says. */
+const OF_THE_WORDS =
+	/\\?"(?:messages|content|role)\\?"\s*:|content|policy|risk|safety|moderat|filter|prohibited|sensitive/i;
+const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+/** Three words in a row of `sent`, anywhere in `failed`. */
+function repeats(failed: string, sent: string): boolean {
+	const all = ` ${wordsOf(failed).join(" ")} `;
+	const words = wordsOf(sent);
+	return words.some((_, at) => at + 3 <= words.length && all.includes(` ${words.slice(at, at + 3).join(" ")} `));
+}
+/**
+ * Whether it was refused only for what `quiet` says, so that it may be asked once more without. In doubt it isn't: a
+ * message goes out once, and an answer that copies the request names that parameter too.
+ */
+export const refusesQuiet = (status: number, failed: string, sent: string): boolean =>
+	(status === 400 || status === 422) && REFUSES.test(failed) && !OF_THE_WORDS.test(failed) && !repeats(failed, sent);

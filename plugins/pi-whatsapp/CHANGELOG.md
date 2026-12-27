@@ -6,6 +6,8 @@
 
 ## [0.3.1]
 
+## [0.3.2]
+
 - Con **Ordenar con IA** prendido en Inbox 0.6.0, le pasa lo que no leíste desde ese momento, menos los chats silenciados o archivados. Apagado, nada cambia.
 
 ## [0.3.0]
