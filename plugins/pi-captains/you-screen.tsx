@@ -217,18 +217,33 @@ function Chat({
 	// ── Going through them ──
 	const place = placeOf(deck);
 	const strip = alone === undefined ? deck.ids : [front];
-	// The one in front stays in front as others come and go around it.
 	const order = strip.join("\n");
-	// biome-ignore lint/correctness/useExhaustiveDependencies: `order`: only then may it have moved.
-	useLayoutEffect(() => {
+	/** Puts the one in front there, at once: as others come and go around it, and when it was named and not scrolled to. */
+	const align = () => {
 		const at = reel.current;
-		if (at !== null) at.scrollTo({ left: strip.indexOf(front) * at.clientWidth, behavior: "instant" });
-	}, [order]);
-	const turnTo = (id: string, smooth = true) => {
+		const to = strip.indexOf(front);
+		if (at !== null && Math.round(at.scrollLeft / at.clientWidth) !== to)
+			at.scrollTo({ left: to * at.clientWidth, behavior: "instant" });
+	};
+	/** Goes up as one is named. As they are scrolled through, the reel is ahead of what is drawn, and nothing holds it. */
+	const [named, setNamed] = useState(0);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: only then may it be elsewhere.
+	useLayoutEffect(align, [order, named]);
+	const aligned = useRef(align);
+	aligned.current = align;
+	// The page puts every scroller back where it was as a window over it closes. Here the one in front says where.
+	useEffect(() => {
+		const at = reel.current;
+		if (at === null) return;
+		const watch = new MutationObserver(() => at.dataset.restoring === undefined && aligned.current());
+		watch.observe(at, { attributeFilter: ["data-restoring"] });
+		return () => watch.disconnect();
+	}, []);
+	const turnTo = (id: string) => {
 		const at = reel.current;
 		const to = deck.ids.indexOf(id);
 		if (at === null || to < 0 || alone !== undefined) return;
-		at.scrollTo({ left: to * at.clientWidth, behavior: smooth && !still ? "smooth" : "instant" });
+		at.scrollTo({ left: to * at.clientWidth, behavior: still ? "instant" : "smooth" });
 	};
 	const turn = (by: number) => turnTo(deck.ids[Math.min(deck.ids.length - 1, Math.max(0, place + by))] ?? END);
 	const arrive = (id: string) => {
@@ -242,10 +257,15 @@ function Chat({
 		setElsewhere(false);
 		setDeck((now) => ({ ...now, front: id }));
 	};
-	const see = (one: PieceRow, smooth = true) => {
+	const goTo = (id: string) => {
+		arrive(id);
+		setNamed((now) => now + 1);
+	};
+	/** `atOnce`: named and not scrolled to, as from a window that closes. */
+	const see = (one: PieceRow, atOnce = false) => {
 		const { id } = one.piece;
 		if (deck.ids.includes(id)) {
-			if (alone === undefined) return turnTo(id, smooth);
+			if (alone === undefined) return atOnce ? goTo(id) : turnTo(id);
 			setDeck((now) => ({ ...now, front: id }));
 			return setAlone(undefined);
 		}
@@ -292,13 +312,14 @@ function Chat({
 			},
 		});
 		if (alone !== undefined) return;
-		const go = () => {
-			const { front: now, given: all, turn: onward } = latest.current;
-			if (now === id && all.has(id)) onward(1);
+		const after = deck.ids[deck.ids.indexOf(id) + 1] ?? END;
+		const go = (atOnce: boolean) => {
+			const { front: now, given: all, goTo: jump, turnTo: turnOn } = latest.current;
+			if (now === id && all.has(id)) (atOnce ? jump : turnOn)(after);
 		};
 		setTimeout(() => {
-			if (over.isOpen()) next.current ??= go;
-			else go();
+			if (over.isOpen()) next.current ??= () => go(true);
+			else go(false);
 		}, NEXT_MS);
 	};
 	const leave = () => {
@@ -320,8 +341,8 @@ function Chat({
 		});
 	};
 	// For what is pressed or comes later than it was drawn.
-	const latest = useRef({ front, given, turn, see });
-	latest.current = { front, given, turn, see };
+	const latest = useRef({ front, given, turnTo, goTo, see });
+	latest.current = { front, given, turnTo, goTo, see };
 
 	// ── Talking ──
 	const [elsewhere, setElsewhere] = useState(false);
@@ -448,8 +469,9 @@ function Chat({
 			<div
 				className={styles.reel}
 				data-writing={writing ? "" : undefined}
-				onScroll={({ currentTarget: { scrollLeft, clientWidth } }) => {
-					if (clientWidth > 0) arrive(strip[Math.round(scrollLeft / clientWidth)] ?? front);
+				onScroll={({ currentTarget: { scrollLeft, clientWidth, dataset } }) => {
+					if (clientWidth > 0 && dataset.restoring === undefined)
+						arrive(strip[Math.round(scrollLeft / clientWidth)] ?? front);
 				}}
 				ref={reel}
 			>
@@ -566,7 +588,7 @@ function Chat({
 					face={face}
 					onClose={sheet.close}
 					onSee={(one) => {
-						next.current = () => latest.current.see(one, false);
+						next.current = () => latest.current.see(one, true);
 						sheet.close();
 					}}
 					reads={reads}
