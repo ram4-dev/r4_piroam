@@ -24,10 +24,10 @@
 	--primitive-dimension-radius-300: 18px;
 
 	/*
-	 * The two numbers to turn. How much every piece lets through of what is behind it: 1 is twice as much, 0 is firm. And
-	 * how much light there is behind the page: 0 is a plain ground.
+	 * The two numbers to turn. How much every piece lets through of what is behind it: 0 is firm. And how much light there
+	 * is behind the page: 0 is a plain ground.
 	 */
-	--glass-through: 0.5;
+	--glass-through: 0.15;
 	--glass-ambience: 1;
 
 	/* The page's ground, and the same one with more light: its lightness moves, its hue and its strength don't. */

@@ -91,10 +91,8 @@ export function automatic(bends: boolean) {
 /** How much scrolling a look is (ms), and at least how many frames. Short flicks add up to one. */
 const WINDOW = 400;
 const ENOUGH = 5;
-/** With no scroll for this long (ms), nothing moves. A frame counts if there was one this lately: the still ones
- * at the end of a gesture are quick, and would hide the slow. */
+/** With no scroll for this long (ms), nothing moves. */
 const QUIET = 250;
-const MOVING = 100;
 const PACE_FRAMES = 10;
 
 /**
@@ -104,7 +102,8 @@ const PACE_FRAMES = 10;
 export function gather() {
 	const kept: number[] = [];
 	return (gap: number, sinceScroll: number): number | undefined => {
-		if (sinceScroll < MOVING) kept.push(gap);
+		// Only what scrolled while it was drawn: the still frames after a gesture are quick, and would hide the slow ones.
+		if (sinceScroll < gap) kept.push(gap);
 		const whole = kept.length >= ENOUGH && kept.reduce((sum, each) => sum + each, 0) >= WINDOW;
 		return whole ? middle(kept.splice(0)) : undefined;
 	};

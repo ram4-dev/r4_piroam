@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.5]
+
+- The glass is almost firm: every piece lets through less than a third of what it did.
+- What stands over or under the field (a notice, a plugin's line) has a ground of its own: the chat could be read through it. Over the field the chat fades out again, as without glass, and no line is half read under the tabs.
+- Automatic notices slow scrolling in short gestures and in very long frames too, which it missed.
+
 ## [0.1.4]
 
 - Glass no longer changes any color: grounds, words, accents and states are those of the look under it, RAM4's with any of its palettes or Pi's own. Behind the page there is only a little more light, of the same tone.
