@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.2]
+
+- Un solo peso para lo que se destaca, el mismo que en el resto de Pi.
+
 ## [0.3.1]
 
 - Una falla se abre en Inbox 0.8.0, con el enlace a la automatización.

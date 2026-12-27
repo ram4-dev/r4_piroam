@@ -43,7 +43,7 @@ export function PaletteHold() {
 	return null;
 }
 
-/** Puts `palette` on the page. Over another one, it is swept in from the side, where the browser can. */
+/** Puts `palette` on the page. Over another one it fades in, where the browser can. */
 function wear(palette: PaletteName): void {
 	const root = document.documentElement;
 	const worn = root.getAttribute(PALETTE_MARK);
@@ -53,11 +53,10 @@ function wear(palette: PaletteName): void {
 		put();
 		return;
 	}
-	root.setAttribute("data-ram4-sweep", "");
-	const sweep = document.startViewTransition(put);
+	const fade = document.startViewTransition(put);
 	// Skipped by another one, or by a hidden page: the palette is on all the same.
-	sweep.ready.catch(() => {});
-	sweep.finished.finally(() => root.removeAttribute("data-ram4-sweep")).catch(() => {});
+	fade.ready.catch(() => {});
+	fade.finished.catch(() => {});
 }
 
 /**

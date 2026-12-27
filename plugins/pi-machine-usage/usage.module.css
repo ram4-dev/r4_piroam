@@ -1,4 +1,4 @@
-/* The sidebar's Machines and a machine's detail. Every color is the theme's, and every corner is square. */
+/* The sidebar's Machines and a machine's detail. Every color and every corner is the theme's. */
 
 .section {
 	min-inline-size: 0;
@@ -14,7 +14,7 @@
 	min-block-size: var(--semantic-dimension-size-medium);
 	padding-block: 0;
 	padding-inline: var(--rail-row-start, 0) var(--rail-row-end, 0);
-	border-radius: 0;
+	border-radius: var(--semantic-dimension-radius-small);
 }
 
 .section .head {
@@ -157,10 +157,6 @@
 }
 
 .detail {
-	--semantic-dimension-radius-default: 0;
-	--semantic-dimension-radius-small: 0;
-	--semantic-dimension-radius-medium: 0;
-
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-large);
@@ -169,25 +165,19 @@
 	font-variant-numeric: tabular-nums;
 }
 
-/* The dialog around it, which Pi draws, and its close button. */
-[data-sheet-frame]:has(.detail),
-[data-sheet-frame]:has(.detail) [data-sheet-close] {
-	border-radius: 0;
-}
-
 .detail :is(p, ul, dl, dd, figure) {
 	margin: 0;
 }
 
 .off,
 .lowLines {
-	padding-inline-start: var(--semantic-dimension-space-padding-small);
-	border-inline-start: 3px solid var(--semantic-color-border-primary);
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
 }
 
 .lowLines {
 	list-style: none;
-	border-color: var(--semantic-color-text-negative);
 	color: var(--semantic-color-text-negative);
 }
 
@@ -232,7 +222,7 @@
 	position: relative;
 	block-size: 7rem;
 	padding-inline-end: var(--axis);
-	border-block: 1px solid var(--semantic-color-border-secondary);
+	border-block-end: 1px solid var(--semantic-color-border-secondary);
 }
 
 /* The middle line. */
@@ -241,7 +231,8 @@
 	position: absolute;
 	inset-block-start: 50%;
 	inset-inline: 0 var(--axis);
-	border-block-start: 1px dashed var(--semantic-color-border-secondary);
+	border-block-start: 1px solid var(--semantic-color-border-secondary);
+	opacity: 0.5;
 }
 
 .plot:has(.empty)::before {

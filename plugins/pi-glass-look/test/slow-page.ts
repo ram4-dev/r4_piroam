@@ -11,7 +11,7 @@ export function slowPage(frame: (worn: Step, scrolls: boolean, at: number) => nu
 	let jobs: Job[] = [];
 	let frames: (() => void)[] = [];
 	let hear: ((event: { target: unknown }) => void) | undefined;
-	let worn: Step = "lens";
+	let worn: Step = "frost";
 	const steps: Step[] = [];
 	class Chat {
 		matches = () => true;
@@ -48,9 +48,9 @@ export function slowPage(frame: (worn: Step, scrolls: boolean, at: number) => nu
 	};
 	const real = Object.fromEntries(Object.keys(fakes).map((name) => [name, Reflect.get(globalThis, name)]));
 	wear(fakes);
-	const stop = watchFrames(false, (step) => {
+	const stop = watchFrames((step) => {
 		worn = step;
-		if ((steps.at(-1) ?? "lens") !== step) steps.push(step);
+		if ((steps.at(-1) ?? "frost") !== step) steps.push(step);
 	});
 	/** Frames for so long, as a browser draws them: the scroll is told first, then who asked for the frame. */
 	const runs = (ms: number, scrolls: boolean) => {

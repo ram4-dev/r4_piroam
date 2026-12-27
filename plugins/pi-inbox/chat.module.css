@@ -1,4 +1,4 @@
-/* Apart from the box that answers a person: under it, with a ground and a border of its own, and its name always there. */
+/* Apart from the box that answers a person: under it, with a ground and a line of its own, and its name always there. */
 .chat {
 	position: relative;
 	flex: none;
@@ -12,8 +12,8 @@
 	box-sizing: border-box;
 	inline-size: 100%;
 	padding: 0.5rem 0.625rem;
-	border: 1.5px dashed var(--semantic-color-text-secondary);
-	border-radius: 0.875rem;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-large);
 	background: var(--semantic-color-background-fill-secondary);
 }
 
@@ -75,7 +75,7 @@
 	gap: 0.25rem;
 	max-inline-size: 60%;
 	margin-inline-end: 0.25rem;
-	font-weight: 700;
+	font-weight: 600;
 	overflow-wrap: anywhere;
 }
 
@@ -84,9 +84,9 @@
 	flex: none;
 	min-block-size: 2rem;
 	padding: 0.25rem 0.75rem;
-	border: 1px solid var(--semantic-color-text-secondary);
-	border-radius: 999px;
-	background: var(--semantic-color-background-page, transparent);
+	border: 1px solid transparent;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-surface);
 	color: inherit;
 	font: inherit;
 	cursor: pointer;
@@ -100,7 +100,7 @@
 .idea:hover:enabled,
 .one:hover,
 .small:hover {
-	border-color: var(--semantic-color-text-primary);
+	border-color: var(--semantic-color-border-secondary);
 }
 
 .plain {
@@ -188,7 +188,7 @@
 }
 
 .one[aria-pressed="true"] {
-	font-weight: 700;
+	font-weight: 600;
 	text-decoration: underline;
 }
 
@@ -217,7 +217,7 @@
 }
 
 .warns {
-	font-weight: 700;
+	font-weight: 600;
 }
 
 .told {
@@ -239,10 +239,10 @@
 	box-sizing: border-box;
 	inline-size: min(100%, 28rem);
 	block-size: min(34rem, 62dvh);
-	border: 1.5px dashed var(--semantic-color-text-secondary);
-	border-radius: 0.875rem;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-large);
 	background: var(--semantic-color-background-page, Canvas);
-	box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 35%);
+	box-shadow: var(--semantic-shadow-popup);
 	overflow: hidden;
 }
 
@@ -289,7 +289,7 @@
 .letting p {
 	flex-basis: 100%;
 	margin: 0;
-	font-weight: 700;
+	font-weight: 600;
 }
 
 .go {
@@ -308,7 +308,7 @@
 .write {
 	min-block-size: 2.75rem;
 	padding: 0.5rem 0.75rem;
-	border: 1px solid var(--semantic-color-text-secondary);
+	border: 1px solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-small);
 	background: var(--semantic-color-background-page, transparent);
 	color: var(--semantic-color-text-secondary);

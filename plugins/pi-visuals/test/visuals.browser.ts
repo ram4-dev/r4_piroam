@@ -266,7 +266,9 @@ for (const [name, viewport] of [
 			assert.doesNotMatch(line, /\d,\d/);
 			assert.equal(
 				await browser.evaluate(`getComputedStyle(document.querySelector("[data-ram4-visual]")).borderRadius`),
-				"0px",
+				await browser.evaluate(
+					`(() => { const probe = document.createElement("i"); probe.style.borderRadius = "var(--semantic-dimension-radius-large)"; document.body.append(probe); const radius = getComputedStyle(probe).borderRadius; probe.remove(); return radius; })()`,
+				),
 			);
 			await browser.reload();
 			await page.shown();

@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "ram4.battle",
-	"version": "0.3.0",
+	"version": "0.3.1",
 	"title": "Battle",
 	"description": "A short turn-based battle, two creatures each: against another person of this Pi, of another one, or the machine. The level comes from the tokens you used this week. While somebody plays, Pi's server connects to pokeapi.co for the creatures.",
 	"default": "off",

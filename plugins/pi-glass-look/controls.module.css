@@ -1,0 +1,170 @@
+/*
+ * What people press and fill in, for all of Pi and its plugins: one corner, one weight, one height along a row. What is
+ * chosen has a ground; what is pressed gives a little. Elanor's parts are named by the stable start of their classes and
+ * their `data-` marks.
+ */
+
+:root:root:root:root {
+	/* A control in a bar, alike along it. A finger's zone. */
+	--glass-control: 1.75rem;
+	--glass-finger: 2.75rem;
+}
+
+:root:root:root:root {
+	& :is(button, a)[data-hierarchy] {
+		border-radius: var(--glass-round);
+		box-shadow: none;
+		font-style: normal;
+		font-weight: 500;
+	}
+
+	& :is(button, a)[data-hierarchy="tertiary"]:not([data-icon-button]) {
+		font-weight: 400;
+	}
+
+	/* With a ground, as tall as a field; its words well clear of its ends. */
+	& :is(button, a):is([data-hierarchy="primary"], [data-hierarchy="secondary"]):not([data-icon-button]) {
+		min-block-size: 2rem;
+		padding-inline: 0.75rem;
+
+		&[data-density="compact"] {
+			min-block-size: var(--glass-control);
+			padding-inline: 0.625rem;
+		}
+
+		&[data-icon-start] {
+			padding-inline-start: 0.5rem;
+		}
+	}
+
+	/* The second choice is a quiet fill, not an outline beside the first. */
+	& :is(button, a)[data-hierarchy="secondary"][data-semantic="neutral"]:not([data-icon-button]) {
+		--button-fill: var(--semantic-color-background-fill-secondary);
+		--button-fill-hover: var(--semantic-color-background-fill-secondary-hover);
+		--button-fill-active: var(--semantic-color-background-fill-secondary-active);
+
+		color: var(--semantic-color-text-on-secondary-fill);
+	}
+
+	/* The one round thing to press: Send, the act of the page. */
+	& button[data-hierarchy][data-composer-send] {
+		border-radius: 50%;
+	}
+
+	& [data-composer-send]:not([disabled], [data-disabled]) {
+		background: var(--semantic-color-background-fill-primary);
+		color: var(--semantic-color-text-on-primary-fill);
+	}
+
+	/* A choice of a few: its seat slides to the one chosen. */
+	& [role="group"]:has(> button[data-pressed]) {
+		position: relative;
+		isolation: isolate;
+		gap: 4px;
+		padding: 2px;
+		border-radius: var(--glass-round);
+		anchor-scope: --glass-seat;
+
+		& > button {
+			min-block-size: 1.5rem;
+			padding-block: 0;
+			padding-inline: 0.625rem;
+			border-radius: 8px;
+			background: transparent;
+			color: var(--semantic-color-text-secondary);
+			white-space: nowrap;
+		}
+
+		& > button:is(:hover, [data-pressed]):not([data-disabled]) {
+			color: var(--semantic-color-text-primary);
+		}
+
+		& > button[data-pressed] {
+			anchor-name: --glass-seat;
+			font-weight: 500;
+		}
+
+		@supports (anchor-scope: --glass-seat) {
+			&::before {
+				content: "";
+				position: absolute;
+				position-anchor: --glass-seat;
+				z-index: -1;
+				inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+				border-radius: 8px;
+				background: var(--semantic-color-background-canvas);
+				box-shadow: 0 1px 2px light-dark(rgb(0 0 0 / 0.12), rgb(0 0 0 / 0.4));
+				pointer-events: none;
+			}
+		}
+
+		@supports not (anchor-scope: --glass-seat) {
+			& > button[data-pressed] {
+				background: var(--semantic-color-background-canvas);
+			}
+		}
+	}
+
+	/* A search over a list is a line of the list's own: the caret says that one writes in it. */
+	& [data-providers-models] :has(> input):focus-within {
+		border-color: var(--semantic-color-border-secondary);
+		box-shadow: none;
+		outline: none;
+	}
+
+	/* What opens: rows with a little air around them, the one under the pointer lit. */
+	& [role="menu"] > :is([role^="menuitem"], [role="group"] > *),
+	& [role="option"] {
+		border-radius: var(--glass-round);
+	}
+
+	& [role^="menuitem"] + [role^="menuitem"],
+	& [role="option"] + [role="option"] {
+		margin-block-start: 2px;
+	}
+
+	& [role="menu"] [role="separator"] {
+		margin-block: 4px;
+	}
+
+	/* A hint: few words, in full contrast. */
+	& [role="tooltip"] {
+		padding: 0.25rem 0.5rem;
+		border: 0;
+		border-radius: 8px;
+		background: var(--semantic-color-text-primary);
+		color: var(--semantic-color-background-canvas);
+		font: 500 0.75rem / 1.4 var(--semantic-font-family-ui);
+	}
+
+	/* A decision is read together: its two ends meet at the end. */
+	& [data-things-confirm] :has(> [data-things-confirm-go]) {
+		justify-content: flex-end;
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	:root:root:root:root {
+		& :is(button, a)[data-hierarchy] {
+			transition:
+				scale 150ms ease-out,
+				background-color 150ms ease-out;
+
+			&:active:not([disabled], [data-disabled], [aria-disabled="true"]) {
+				scale: 0.96;
+				translate: none;
+			}
+		}
+
+		& [role="group"]:has(> button[data-pressed])::before {
+			transition:
+				left 420ms var(--glass-settle),
+				right 420ms var(--glass-settle);
+		}
+
+		/* A full row doesn't shrink: its ground tells the press. */
+		& :is([data-coding-rail], [role="menu"], [role="listbox"]) :is(button, a)[data-hierarchy]:active {
+			scale: none;
+		}
+	}
+}

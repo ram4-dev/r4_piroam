@@ -6,16 +6,6 @@
  */
 
 :root:root:root {
-	/* Type and corners. */
-	--primitive-font-family-sans-serif: "Rubik", "Helvetica Neue", "Arial", sans-serif;
-	--primitive-font-family-serif: "Rubik", "Helvetica Neue", "Arial", sans-serif;
-	--primitive-font-family-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, "Menlo", "Consolas", monospace;
-	/* Every corner of Pi, here alone. Round is only what is so by what it is: a choice of one, a face, a dot. */
-	--ram4-corner: 0px;
-	--primitive-dimension-radius-100: var(--ram4-corner);
-	--primitive-dimension-radius-200: var(--ram4-corner);
-	--primitive-dimension-radius-300: var(--ram4-corner);
-
 	/* What stands beside the main view, a shade off it: most of the way to a panel. */
 	--ram4-side: color-mix(in oklab, var(--ram4-canvas) 20%, var(--ram4-panel));
 
@@ -98,8 +88,8 @@
 
 	/* The quiet fills. */
 	--semantic-color-background-fill-secondary: var(--ram4-raised);
-	--semantic-color-background-fill-secondary-hover: color-mix(in oklab, var(--ram4-raised) 90%, var(--ram4-action));
-	--semantic-color-background-fill-secondary-active: color-mix(in oklab, var(--ram4-raised) 80%, var(--ram4-action));
+	--semantic-color-background-fill-secondary-hover: color-mix(in srgb, var(--ram4-raised) 92%, var(--ram4-action));
+	--semantic-color-background-fill-secondary-active: color-mix(in srgb, var(--ram4-raised) 86%, var(--ram4-action));
 	--semantic-color-text-on-secondary-fill: var(--ram4-text);
 	--semantic-color-background-fill-secondary-information: color-mix(
 		in oklab,
@@ -153,11 +143,6 @@
 	--semantic-color-logo-symbol-4: var(--ram4-mark-4);
 	--semantic-color-logo-wordmark: var(--ram4-text);
 	--semantic-color-logo-monochrome: var(--ram4-text);
-
-	--semantic-shadow-popup: 0 12px 32px -8px
-		light-dark(color-mix(in oklab, var(--ram4-action) 28%, transparent), rgb(0 0 0 / 0.7));
-	--semantic-shadow-sticky: 0 6px 16px -4px
-		light-dark(color-mix(in oklab, var(--ram4-action) 18%, transparent), rgb(0 0 0 / 0.5));
 
 	accent-color: var(--ram4-action);
 }

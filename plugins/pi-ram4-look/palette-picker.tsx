@@ -41,7 +41,7 @@ export function PalettePicker({ label, description }: PreferenceControlProps) {
 	);
 }
 
-/** Pi, small: its rail with the row in use, what the reader said, an answer, the stroke and the ground. */
+/** Pi, small: its rail with the row in use, an answer and the action. */
 function Sample({ palette }: { readonly palette: (typeof PALETTES)[number] }) {
 	return (
 		<span aria-hidden className={styles.sample} {...{ [PALETTE_MARK]: palette }}>
@@ -51,12 +51,10 @@ function Sample({ palette }: { readonly palette: (typeof PALETTES)[number] }) {
 				<i />
 			</span>
 			<span className={styles.page}>
-				<i data-said="" />
-				<i data-stroke="" />
+				<i data-answer="" />
 				<i data-answer="" />
 				<i data-action="" />
 			</span>
-			<span className={styles.ground} />
 		</span>
 	);
 }

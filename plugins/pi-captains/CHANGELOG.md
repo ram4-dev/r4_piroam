@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.22.3]
+
+- In the sidebar a collie's face is a little larger: 64 px, where it was 56.
+- The map takes the page's own corners, lines and type: no heavy frames, no code type, round marks. What waits for you says it with one red dot, and where agents work the frame does.
+- The memory's pieces and a session's row in **Flock** follow the theme's corners.
+
 ## [0.22.2]
 
 - Feed can tell a person's collie from any other session, so that it may set their feed up.
