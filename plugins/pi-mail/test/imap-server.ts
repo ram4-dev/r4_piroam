@@ -201,6 +201,8 @@ export async function imapServer({ gmail = false, capabilities = FULL, certs, us
 		cut: undefined as { on: RegExp; when: "before" | "after" } | undefined,
 		/** Refuses a command. */
 		no: undefined as RegExp | undefined,
+		/** Folders its person hides from programs. */
+		hidden: new Set<string>(),
 		/** What it answers to a search by a header, whatever was asked: a server that takes no notice of it. */
 		finds: undefined as ((all: readonly Mail[]) => Mail[]) | undefined,
 		sent: 0,
@@ -441,7 +443,7 @@ export async function imapServer({ gmail = false, capabilities = FULL, certs, us
 						return ok();
 					}
 					if (gmail) say('* LIST (\\HasChildren \\Noselect) "/" "[Gmail]"');
-					for (const { name, use } of boxes)
+					for (const { name, use } of boxes.filter((each) => !state.hidden.has(each.name)))
 						say(`* ${command} (\\HasNoChildren${use === "" ? "" : ` ${use}`}) "/" ${lit(encoded(name))}`);
 					return ok();
 				case "CREATE":

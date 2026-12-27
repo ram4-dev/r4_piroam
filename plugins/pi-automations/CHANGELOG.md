@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.2]
+
+- La sesión con la que Inbox ordena los mensajes ya no aparece al elegir a quién escribirle.
+
 ## [0.3.1]
 
 - Una falla se abre en Inbox 0.8.0, con el enlace a la automatización.

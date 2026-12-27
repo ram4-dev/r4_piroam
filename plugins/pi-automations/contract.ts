@@ -293,9 +293,20 @@ export const AutomationsHere = automationsPlugin.selection("automations-here", {
 	depth: "here",
 	sort: [{ by: "summary", field: "next", dir: "asc" }],
 });
-/** Whom a message may go to: captains by their place, and sessions. */
+/** The Inbox's own place, by name (this works without that plugin): what is in it sorts messages, and nobody writes to it. */
+export const INBOX_ENGINE = "ram4.inbox.engine" as KindName;
+/** Whom a message may go to: captains by their place, and sessions; and that place, to leave out what is in it. */
 export const Targets = automationsPlugin.selection("targets", {
-	kinds: [CaptainPlace, SessionWorkspace],
+	kinds: [CaptainPlace, SessionWorkspace, { name: INBOX_ENGINE }],
 	depth: "below",
 	sort: [{ by: "touchedAt", dir: "desc" }],
 });
+/** Of those, the ones a message can go to. */
+export function reachable<R extends { readonly row: string; readonly parent: string; readonly kind: string }>(
+	rows: readonly R[],
+): (R & { readonly row: WorkspaceId })[] {
+	const engines = new Set(rows.filter(({ kind }) => kind === INBOX_ENGINE).map(({ row }) => row));
+	return rows.filter(
+		(each): each is R & { readonly row: WorkspaceId } => !engines.has(each.row) && !engines.has(each.parent),
+	);
+}

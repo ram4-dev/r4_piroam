@@ -25,7 +25,7 @@ import {
 import { type FormEvent, useState } from "react";
 import styles from "./automations.module.css";
 import { CaptainPlace } from "./captains.ts";
-import { AutomationKind, type Card, type Plan, Targets } from "./contract.ts";
+import { AutomationKind, type Card, type Plan, reachable, Targets } from "./contract.ts";
 import { type Draft, type Times, UNITS, type Unit } from "./draft.ts";
 import { messages } from "./messages.ts";
 import { nextRuns, parseCron, shortestGap, type When, wallOf } from "./schedule.ts";
@@ -133,7 +133,7 @@ export function AutomationForm({
 	const makeIn = useMakeIn();
 	const action = useAction(held?.can.edit);
 	const targets = useSelection(Targets, { workspace });
-	const rows = targets.kind === "ready" ? targets.rows : [];
+	const rows = targets.kind === "ready" ? reachable(targets.rows) : [];
 	const captains = new Map(rows.filter((row) => row.kind === CaptainPlace.name).map((row) => [row.row, row.name]));
 	const options = [...rows]
 		// A captain's own session goes by its place.

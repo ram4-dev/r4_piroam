@@ -3,7 +3,7 @@ import { matchesWords, PI_WORKSPACE, type SessionId, uuidv7, type WorkspaceId } 
 import { ErrorLine, SearchField, useAction, useSelection } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import { useCall, useT } from "./calls.ts";
-import { PrSessions } from "./contract.ts";
+import { askable, PrSessions } from "./contract.ts";
 import styles from "./panel.module.css";
 import { Act } from "./parts.tsx";
 
@@ -26,10 +26,9 @@ export function AskSession({
 	if (list.kind === "loading") return <p>{t("askLoading")}</p>;
 	if (list.kind === "unavailable") return <ErrorLine text={list.why ?? t("askUnavailable")} />;
 	if (list.kind === "failed") return <ErrorLine text={list.error} />;
-	const first = list.rows.filter(({ row }) => row === current);
-	const rows = [...first, ...list.rows.filter(({ row }) => row !== current)].filter(({ name }) =>
-		matchesWords(name, query),
-	);
+	const all = askable(list.rows);
+	const first = all.filter(({ row }) => row === current);
+	const rows = [...first, ...all.filter(({ row }) => row !== current)].filter(({ name }) => matchesWords(name, query));
 	const picked = rows.find(({ row }) => row === chosen);
 	return (
 		<form

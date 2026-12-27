@@ -146,3 +146,9 @@ it("a long message made to be slow to read isn't", () => {
 		for (const mail of [true, false]) ruled(one({ mail, subject: piece.repeat(5_000), text: piece.repeat(50_000) }));
 	assert.ok(performance.now() - from < 2_000);
 });
+
+it("words that could be Roman figures and aren't, go as they are", () => {
+	const text = "Mi mamá vi que di un mix civil, clic en mil y vivid";
+	assert.equal(bare(text), text);
+	assert.equal(bare("quedamos en el piso VI"), "quedamos en el piso #");
+});

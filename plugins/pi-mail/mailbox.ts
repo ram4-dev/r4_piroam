@@ -377,6 +377,9 @@ export class Mailbox {
 			// As they are now: it may have been moved to a new one.
 			const listed = await client.list();
 			if (listed.length === 0) throw new MailError("server");
+			// Gmail lets its person hide «All Mail» here: one that was archived is then in no folder there is to look in.
+			if (client.capabilities.has("X-GM-EXT-1") && !listed.some(({ specialUse }) => specialUse === "\\All"))
+				whole = false;
 			for (const { path, flags } of listed) {
 				if (path === trash || flags.has("\\Noselect") || flags.has("\\NonExistent")) continue;
 				await this.#in(client, path, async () => {

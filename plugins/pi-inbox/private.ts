@@ -135,6 +135,14 @@ const FIGURE_WORD = new RegExp(
 	].join("|")})+$`,
 );
 const isFigure = (word: string): boolean => word.length <= 64 && FIGURE_WORD.test(word);
+/** A number in Roman figures, as they are written; and what is a word all the same. */
+const ROMAN = /^(?=.{2})m{0,3}(?:cm|cd|d?c{0,4})(?:xc|xl|l?x{0,4})(?:ix|iv|v?i{0,4})$/;
+const NOT_ROMAN: ReadonlySet<string> = new Set(["mi", "di", "vi", "mix", "dix"]);
+const isRoman = (word: string): boolean => {
+	const letters = flat(word);
+	// In capitals, «VI» is a six.
+	return ROMAN.test(letters) && (!NOT_ROMAN.has(letters) || (letters !== "mi" && /^\p{Lu}+$/u.test(word)));
+};
 /** These are said of anything as well: alone, they are no figure. */
 const LOOSELY: ReadonlySet<string> = new Set([
 	...["un", "una", "uno", "one", "once", "cien", "mil", "um", "primer", "primero", "primera", "segundo", "segunda"],
@@ -269,7 +277,7 @@ function pieceOf(piece: string): string {
 	if (core.startsWith("@")) return as(SOMEBODY);
 	if (/[@\\/._=:]/.test(core) && /\p{L}/u.test(core)) return as(core.includes("@") ? ADDRESS : LINK);
 	const parts = core.split(/['-]/);
-	if (/\p{N}/u.test(core) || parts.length > 2 || !parts.every(isWord)) return as(FIGURE);
+	if (/\p{N}/u.test(core) || parts.length > 2 || parts.some(isRoman) || !parts.every(isWord)) return as(FIGURE);
 	const figures = parts.map(flat);
 	if (figures.every(isFigure) && !(figures.length === 1 && LOOSELY.has(figures[0]!))) return as(FIGURE);
 	return as(core);
@@ -296,6 +304,10 @@ export function bare(text: string): string {
 		let end = at;
 		while (end < pieces.length && /^\p{L}[.,;:!?]*$/u.test(pieces[end]!)) end += 1;
 		if (end - at >= 4) {
+			said.push(FIGURE);
+			at = end;
+		} else if (end - at >= 2 && pieces.slice(at, end).every((each) => /^[IVXLCDM][.,;:!?]*$/.test(each))) {
+			// A Roman figure, spelt.
 			said.push(FIGURE);
 			at = end;
 		} else said.push(pieces[at++]!);

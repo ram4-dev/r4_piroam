@@ -491,16 +491,44 @@ run(
 		await p.until("out", () => p.ai.got.length === 1);
 		const { takenNow } = await import(join(PLUGINS, "pi-balancer/taken.ts"));
 		const owner = await server.client(p.wa.owner, context);
-		const listed = (selection: string) =>
+		const rowsOf = (selection: string) =>
 			owner.root(async (ctx) => {
 				const held = await ctx.get(SelectionList, { screen: "test.lists", selection, workspace: p.wa.pi });
 				const watch = await held.list.watch(ctx);
 				const { rows } = watch.value;
 				await watch.stop();
-				return rows.map(({ row }) => row as string);
+				return rows as readonly { row: string; parent: string; kind: string }[];
 			}, context);
+		const listed = async (selection: string) => (await rowsOf(selection)).map(({ row }) => row);
 		// What lists every session there is, to choose one by hand, has it: so these lists do answer.
 		assert.ok((await listed("ram4.github-prs.sessions")).includes(session));
+		// Whoever chooses from one is never offered it, nor its place; and is, any other.
+		const by = { kind: "person", person: p.wa.owner.person };
+		const { workspace: plain } = await server.host.root(
+			async (ctx) =>
+				makeWorkspace(
+					await ctx.get(Things, {}),
+					SessionWorkspace,
+					{ workspace: p.wa.pi, name: "Otra", input: { shared: true, model: null }, by } as never,
+					ctx,
+				),
+			context,
+		);
+		const { askable } = await import(join(PLUGINS, "pi-github-prs/contract.ts"));
+		const { reachable } = await import(join(PLUGINS, "pi-automations/contract.ts"));
+		for (const [selection, choose] of [
+			["ram4.github-prs.sessions", askable],
+			["ram4.automations.targets", reachable],
+		] as const) {
+			const rows = await rowsOf(selection);
+			assert.ok(rows.some(({ row }) => row === session) && rows.some(({ row }) => row === place), selection);
+			const offered = (choose(rows) as { row: string }[]).map(({ row }) => row);
+			assert.deepEqual(
+				[session, place, plain].map((each) => offered.includes(each)),
+				[false, false, true],
+				selection,
+			);
+		}
 		const seen: string[] = [];
 		for (const [, names] of LISTS)
 			for (const name of names) {
@@ -542,7 +570,9 @@ run(
 		await assert.rejects(owner.root((ctx) => ctx.get(Asking, { session: session as never }), context));
 	},
 	undefined,
-	{ beside: ["pi-github-prs", ...LISTS.map(([name]) => name).filter((name) => name !== "pi-inbox")] },
+	{
+		beside: ["pi-github-prs", "pi-automations", ...LISTS.map(([name]) => name).filter((name) => name !== "pi-inbox")],
+	},
 );
 
 run("no agent of this Pi reaches its session, and what is written there asks no model", async (p) => {

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.7.1]
+
+- Con Gmail, si «Todos los mensajes» está oculto para otros programas, un mail archivado ya no se toma por borrado.
+
 ## [0.7.0]
 
 - Desde Inbox 0.8.0 podés hablar con un agente sobre un mail: lee esa conversación y sus archivos, nada más de tu cuenta, y te deja la respuesta acá como borrador.
