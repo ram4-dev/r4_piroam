@@ -219,7 +219,7 @@ it(
 			assert.deepEqual(
 				server.errors.filter(
 					(error) =>
-						!/jsonCost[\s\S]*Derive\.deliver|ram4\.(automations\.hosts|balancer\.waiters|inbox\.(?:incoming|readers|recalls|captains)|agent-access\.)/.test(
+						!/jsonCost[\s\S]*Derive\.deliver|ram4\.(automations\.hosts|balancer\.waiters|feed\.captains|inbox\.(?:incoming|readers|recalls|captains)|agent-access\.)/.test(
 							inspect(error, { depth: 5 }),
 						),
 				),

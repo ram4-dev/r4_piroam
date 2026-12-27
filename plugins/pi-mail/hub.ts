@@ -337,7 +337,10 @@ export class Hub {
 		return { account, who: from, name: last[0]?.from ?? "", out: quiet, last };
 	}
 	/** Of what the Inbox keeps, what was deleted and what is left out (`inbox-recall.contract.ts`). */
-	async keptOf(owner: PersonId, kept: readonly Answered[]): Promise<{ gone: string[]; out: string[] }> {
+	async keptOf(
+		owner: PersonId,
+		kept: readonly Answered[],
+	): Promise<{ gone: string[]; out: string[]; unsent: string[] }> {
 		const mark = (what: string) => markOf("mail", what);
 		// Those they have, by what Pi keeps of them and not by what is open now.
 		const accounts = new Set(
@@ -345,18 +348,26 @@ export class Hub {
 		);
 		const messages = new Set(kept.map(({ message }) => message));
 		const deleted = new Set<string>();
+		const leaving = new Set<string>();
 		for (const open of this.#mine(owner, this.#root)) {
 			const nameOf = (name: string) => mark(`${plain(open.row.address)} ${name}`);
 			const { gone, seek } = this.#index.deleted(open.acc, (name) => messages.has(nameOf(name)));
 			for (const name of gone) deleted.add(nameOf(name));
+			for (const name of this.#index.leaving(open.acc)) leaving.add(nameOf(name));
 			if (seek.length > 0) open.box.seek(seek);
 		}
 		const quiet = new Set(this.silenced(owner).map(mark));
+		const told = new Set(
+			this.#mine(owner, this.#root)
+				.flatMap(({ acc }) => this.#index.always(acc))
+				.map(mark),
+		);
 		return {
 			gone: kept
 				.filter(({ account, message }) => !accounts.has(account) || deleted.has(message))
 				.map(({ id }) => id),
 			out: kept.filter(({ who }) => quiet.has(who)).map(({ id }) => id),
+			unsent: kept.filter(({ who, message }) => told.has(who) || leaving.has(message)).map(({ id }) => id),
 		};
 	}
 	/** Whether the person wrote to `who` from any account, or `who` has written to one for long. */

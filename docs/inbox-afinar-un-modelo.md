@@ -25,7 +25,7 @@ Son estimaciones para decidir cuándo probar, no promesas.
 **Ajustes del Inbox** → **Exportar (JSONL)** da una respuesta por línea:
 
 ```json
-{"format":"ram4.inbox.feedback/1","answered":"2027-01-04T12:00:00.000Z","came":"2027-01-04T11:20:00.000Z","service":"mail","sender":3,"message":{"from":"Lucía Paz (cliente.example)","subject":"Contrato","text":"¿Lo podés mirar antes del #?"},"words":"text","decided":"not_important","by":{"rule":"none","reason":"","version":"0.7.1"},"answer":"important"}
+{"format":"ram4.inbox.feedback/1","answered":"2027-01-04T12:00:00.000Z","came":"2027-01-04T11:20:00.000Z","service":"mail","sender":3,"message":{"from":"Lucía Paz (cliente.example)","subject":"Contrato","text":"¿Lo podés mirar antes del #?"},"words":"text","decided":"not_important","by":{"rule":"none","reason":"","version":"0.9.0"},"answer":"important"}
 ```
 
 | Campo | Para afinar |
