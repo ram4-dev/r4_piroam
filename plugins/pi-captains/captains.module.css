@@ -119,6 +119,11 @@
 	color: var(--semantic-color-text-primary);
 }
 
+/* The fold's button is as its face, whatever a look makes of buttons: what shows of it is where the focus is. */
+:root:root:root [data-captains] [data-captain] > div > button:first-child:has([data-captain-icon]) {
+	border-radius: 12%;
+}
+
 [data-captains] [data-captain] svg[data-captain-icon] {
 	inline-size: 2.375rem;
 	block-size: 2.375rem;
@@ -175,9 +180,15 @@ span[data-flock-sheep] {
 	pointer-events: none;
 }
 
+/* Round, as in the owner's chat: some looks make every button round, and a square face would stand out of it. */
 .bar [data-captain-change-icon] {
 	--face: 2.25rem;
+	--face-round: 50%;
+	--face-fit: 82%;
 
+	inline-size: var(--face);
+	block-size: var(--face);
+	border-radius: 50%;
 	margin-inline: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small);
 }
 
