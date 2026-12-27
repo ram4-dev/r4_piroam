@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.1]
+
+- El aspecto **Como Pi** ahora lo es: toma los colores de tu paleta y la letra de Pi, en vez de los suyos. Claro, Tenue y Negro quedan como estaban.
+
 ## [0.2.0]
 
 - **Anda con proveedores compatibles,** como nan. Usa el que ya cargaste en tu Pi, sin pedirte la clave otra vez. Si no contesta, deja de esperar y descansa diez minutos.

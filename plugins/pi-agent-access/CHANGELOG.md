@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.3]
+
+- Un solo peso para lo que se destaca, el mismo que en el resto de Pi.
+
 ## [0.2.2]
 
 - Con Inbox encendido, cada borrador y cada respuesta de un lector se ven ahí, con su tarjeta. El «!» de la entrada de Correo desaparece mientras tanto.

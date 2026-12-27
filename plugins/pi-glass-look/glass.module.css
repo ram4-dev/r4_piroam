@@ -1,0 +1,263 @@
+/*
+ * The material. Glass is only what floats: the rail, the panels, the field over its chat, what a button opens, and
+ * windows. Each is one ground, one line around it and one shadow. Pi's pieces are named by their `data-` marks and
+ * roles: where a version of Pi changes one, that detail is Pi's again.
+ */
+
+:root:root:root:root {
+	/* What has to hide something paints this over it, and meets the page with no seam. */
+	--glass-page: var(--semantic-color-background-canvas);
+
+	/* Without transparency: the same pieces, firm. */
+	&[data-glass="solid"] {
+		--glass-through: 0;
+	}
+}
+
+/*
+ * What a piece is made of: its own color, the one it has without glass (`--glass-own`), and how much it lets through
+ * (`--glass-lets`), which `--glass-through` turns for all of them at once. As weak as a rule can be, so every case below
+ * wins.
+ */
+:where(
+		[data-base-ui-portal] :is([data-side], [role="dialog"], [role="alertdialog"]),
+		[data-composer],
+		[data-glass-sample],
+		[data-coding-sidebar],
+		[data-captain-side],
+		[data-pr-dock],
+		[data-glass-tint]
+	) {
+	--glass-own: var(--semantic-color-background-surface);
+	--glass-lets: var(--glass-piece-lets);
+	--glass-most: var(--glass-cap);
+	--glass-asks: calc(var(--glass-lets) * var(--glass-through));
+	--glass-face: color-mix(
+		in srgb,
+		var(--glass-own) calc(100% - 100% * min(var(--glass-asks), var(--glass-most))),
+		transparent
+	);
+	--glass-boost: max(1, var(--glass-asks) / var(--glass-most));
+	--glass-gain: var(--glass-flip)
+		brightness(calc((var(--glass-light) + var(--glass-more) * var(--glass-through)) * var(--glass-boost)))
+		var(--glass-flip);
+	--glass-behind: blur(20px) var(--glass-gain);
+}
+
+/* Windows, what a button opens to be read, and what is beside the page are of the page's color. */
+:where(
+		[data-base-ui-portal] :is([role="dialog"], [role="alertdialog"]),
+		[data-coding-sidebar],
+		[data-captain-side],
+		[data-pr-dock],
+		[data-glass-tint="window"]
+	) {
+	--glass-own: var(--semantic-color-background-canvas);
+}
+
+:where([data-composer], [data-glass-sample], [data-glass-tint="field"]) {
+	--glass-lets: var(--glass-field-lets);
+}
+
+/* Behind a window the page is dimmed already: its light would only make the window darker. */
+:where([data-base-ui-portal] :is([role="dialog"], [role="alertdialog"]):not([data-side])) {
+	--glass-behind: blur(20px);
+}
+
+:where([data-coding-sidebar], [data-captain-side], [data-pr-dock]) {
+	--glass-lets: var(--glass-rail-lets);
+	--glass-most: 1;
+}
+
+/* A rail that isn't pinned comes out over the page, and has all of it behind: it is a menu then. */
+:where([data-coding-sidebar][data-collapsed]) {
+	--glass-lets: var(--glass-piece-lets);
+	--glass-most: var(--glass-cap);
+}
+
+:root:root:root:root {
+	/* What opens, windows and the field. */
+	& [data-base-ui-portal] [data-side]:not([role="presentation"], [role="tooltip"], [aria-hidden]),
+	& [data-base-ui-portal] :is([role="dialog"], [role="alertdialog"]):not([data-side]),
+	& [data-composer] {
+		border: 1px solid var(--glass-line);
+		border-radius: var(--glass-round-float);
+		background: var(--glass-face);
+		-webkit-backdrop-filter: var(--glass-behind);
+		backdrop-filter: var(--glass-behind);
+		box-shadow: var(--glass-shadow-high);
+	}
+
+	/* A menu holds rows with 4 of air: its corner is theirs and that. */
+	& [data-base-ui-portal] [data-side]:not([role="presentation"], [role="tooltip"], [role="dialog"], [aria-hidden]) {
+		border-radius: var(--glass-round-piece);
+		scrollbar-width: none;
+	}
+
+	& [data-composer] {
+		box-shadow: var(--glass-shadow);
+	}
+
+	& [data-glass-tint] {
+		flood-color: var(--glass-face);
+	}
+
+	&[data-glass="solid"]
+		:is([data-base-ui-portal] :is([data-side], [role="dialog"], [role="alertdialog"]), [data-composer]) {
+		--glass-behind: none;
+	}
+
+	/* Before a chat's first message there is nothing behind the field. */
+	& [data-coding-start-composer] [data-composer],
+	/* Where the computer can't keep up: what stays on the page goes firm; what opens for a moment doesn't. */
+		&[data-glass="still"]
+		[data-composer] {
+		--glass-lets: 0;
+		--glass-behind: none;
+	}
+}
+
+/* ── The rail and the panels: the same glass, with only the page's ground behind ── */
+
+:root:root:root:root {
+	& [data-coding-app="desktop"] [data-coding-sidebar] {
+		margin-block: 8px;
+		margin-inline-start: var(--glass-rail-out, 8px);
+	}
+
+	/*
+	 * Some hold it in a frame as wide as it is, with the grip and the page after the frame: that one makes the room too,
+	 * or the rail would lie over the page's edge and the grip inside the rail.
+	 */
+	& [data-coding-app="desktop"] > :has(> [data-coding-sidebar]:not([data-collapsed])) {
+		margin-inline-end: var(--glass-rail-out, 8px);
+	}
+
+	& [data-coding-sidebar][data-collapsed] {
+		-webkit-backdrop-filter: var(--glass-behind);
+		backdrop-filter: var(--glass-behind);
+	}
+
+	/* The edge that brings it out reaches to where it is: a pointer that crosses no gap doesn't send it back. */
+	& [data-coding-sidebar-edge]:not(:focus-visible) {
+		inline-size: var(--glass-rail-out, 8px);
+	}
+
+	& [data-coding-sidebar],
+	& [data-captain-side]:not([data-whole]),
+	& [data-pr-dock="beside"] {
+		overflow: hidden;
+		border: 1px solid var(--glass-line);
+		border-radius: var(--glass-round-float);
+		background: var(--glass-face);
+		box-shadow: none;
+	}
+
+	& [data-captain-side]:not([data-whole]) {
+		overflow-y: auto;
+		margin-block-end: 8px;
+		margin-inline-end: 8px;
+		scrollbar-width: none;
+	}
+
+	/* The panel's inside takes its ground from it: once is enough. Its tabs stay, so they hide what goes under. */
+	& [data-captain-side] [data-captain-logbook] {
+		background: none;
+	}
+
+	& [data-captain-side]:not([data-whole]) [data-captain-logbook] > :first-child {
+		background: linear-gradient(var(--glass-face), var(--glass-face)), var(--glass-page);
+	}
+
+	& [data-coding-splitter]:not(:hover, :focus-visible) {
+		background: transparent;
+	}
+}
+
+/* ── The field over its chat ── */
+
+:root:root:root:root {
+	/* The chat goes on under it, to the window's edge. `--glass-dock` is its height, once measured (`place-glass.ts`). */
+	& [data-transcript] ~ *:has([data-main-foot]) {
+		position: relative;
+		z-index: 3;
+		margin-block-start: calc(-1 * var(--glass-dock, 0px));
+		pointer-events: none;
+	}
+
+	& [data-transcript] ~ * [data-main-foot] > * {
+		pointer-events: auto;
+	}
+
+	& [data-transcript-scroller] > [data-selectable] {
+		padding-block-end: calc(var(--transcript-dock-overlap, 0px) + var(--glass-dock, 0px) + 12px);
+	}
+
+	& [data-transcript] :has(> [data-transcript-to-end]) {
+		padding-block-end: calc(12px + var(--transcript-dock-overlap, 0px) + var(--glass-dock, 0px));
+	}
+
+	/* Below its middle the chat goes out: half a line under a window's edge is noise. */
+	& [data-transcript] ~ * [data-main-foot]::after {
+		content: "";
+		position: absolute;
+		z-index: -1;
+		inset-block: 40% 0;
+		inset-inline: -100vw;
+		background: linear-gradient(transparent, var(--glass-page) 60%);
+		pointer-events: none;
+	}
+
+	& [data-main-foot] > :not([data-composer])::before {
+		background: var(--glass-page);
+	}
+
+	/* Anything else beside the field is firm: with no ground of its own, the chat would be read through it. */
+	& [data-main-foot] > :not([data-composer], :has([data-coding-here], [data-subagents-bar])) {
+		border-radius: var(--glass-round-piece);
+		background: var(--glass-page);
+	}
+}
+
+/* ── The top of what scrolls ── */
+
+:root:root:root:root {
+	/*
+	 * What is read goes on under the tabs, and fades out there as it does at the field: no line of it is cut in two. Where
+	 * Pi has no list to show (it loads, it failed, a message that is gone), what it says instead stays below them.
+	 */
+	& [data-pane-group]:has(> [data-pane="transcript"] [data-transcript-scroller]) {
+		--glass-head: var(--tab-height, 36px);
+	}
+
+	& [data-pane-group] > [data-pane="transcript"] {
+		margin-block-start: calc(-1 * var(--glass-head, 0px));
+	}
+
+	/* What it says over the list: it looks for a message, or a chat couldn't be marked as read. */
+	& [data-pane-group] :is([data-transcript] > [role="status"], [data-notice]:has(+ [data-transcript])) {
+		margin-block-start: var(--glass-head, 0px);
+	}
+
+	& [data-pane-group] [data-transcript-scroller] {
+		scroll-padding-block-start: calc(var(--glass-head, 0px) + 24px);
+	}
+
+	& [data-pane-group] [data-transcript-scroller] > [data-selectable] {
+		padding-block-start: calc(var(--glass-head, 0px) + 32px);
+	}
+
+	& [data-pane-group]:has(> [data-pane="transcript"] [data-transcript-scroller]) > [data-pane-tabs] {
+		z-index: 2;
+		background: transparent;
+
+		&::before {
+			content: "";
+			position: absolute;
+			z-index: -1;
+			inset: 0 0 -24px;
+			background: linear-gradient(var(--glass-page) calc(100% - 28px), transparent);
+			pointer-events: none;
+		}
+	}
+}

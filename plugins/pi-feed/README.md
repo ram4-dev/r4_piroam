@@ -84,4 +84,4 @@ Con uno propio, como nan, le pregunta una sesión del Feed, porque Pi solo le da
 
 ## Desarrollo
 
-`npm run check`, `npm test` y `CHROMIUM_BIN=… npm run test:browser`. La letra es [Libre Franklin](assets/LICENSE-LibreFranklin) (OFL).
+`npm run check`, `npm test` y `CHROMIUM_BIN=… npm run test:browser`.

@@ -142,12 +142,21 @@ it("a desktop, dark: the rows, the fold, and what is measured", { skip: BROWSER_
 		);
 		await pause(600);
 		await shot("escritorio-oscuro-detalle");
+		// Its corners are the theme's: with every one of the theme's square, none here is round but what is so by what it is.
 		assert.equal(
-			await browser.evaluate(
-				`[...document.querySelectorAll("${DETAIL} *, ${SECTION} *")].filter((each) => getComputedStyle(each).borderTopLeftRadius !== "0px").map((each) => each.outerHTML.slice(0, 80)).join()`,
-			),
+			await browser.evaluate(`(() => {
+				const root = document.documentElement.style;
+				const sizes = [100, 200, 300].map((size) => "--primitive-dimension-radius-" + size);
+				for (const size of sizes) root.setProperty(size, "0px", "important");
+				const round = [...document.querySelectorAll("${DETAIL} *, ${SECTION} *")].filter((each) => {
+					const radius = Number.parseFloat(getComputedStyle(each).borderTopLeftRadius);
+					return radius > 0 && radius < Math.min(each.offsetWidth, each.offsetHeight) / 2;
+				});
+				for (const size of sizes) root.removeProperty(size);
+				return round.map((each) => each.outerHTML.slice(0, 80)).join();
+			})()`),
 			"",
-			"every corner is square",
+			"every corner is the theme's",
 		);
 		await browser.escape();
 		await browser.wait(`${count(DETAIL)} === 0`);

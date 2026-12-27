@@ -1,10 +1,17 @@
 # Changelog
 
-## [0.8.3]
+## [0.8.4]
 
 - Ordenar con IA tapa también los números romanos.
 - Un proveedor que no acepta apagar el razonamiento se entiende aunque lo diga de otra forma. Uno que bloquea un mensaje no lo recibe dos veces.
 - Al pedirle algo a un agente, la lista no muestra las sesiones internas de ningún plugin.
+
+## [0.8.3]
+
+- El resaltado de lo que falta leer y de lo que te espera es del mismo tono que lo elegido en la barra, también en claro.
+- **Listo** es verde: ya no se confunde con el resaltado de su fila.
+- **Cuentas y carpetas** tiene su propio ícono: había dos engranajes iguales.
+- La caja **Al agente** tiene una línea simple en lugar del borde punteado.
 
 ## [0.8.2]
 

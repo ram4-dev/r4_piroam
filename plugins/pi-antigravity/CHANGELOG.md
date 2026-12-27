@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.2]
+
+- In the model picker, everything starts at the same edge, the provider in use has a ground instead of a bar beside it, and the search has no colored line under it.
+
 ## [0.4.1]
 - Opening a session no longer runs the harnesses' commands on every machine: they are asked the first time, and after that when the picker or a harness's settings open.
 

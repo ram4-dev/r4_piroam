@@ -1,8 +1,12 @@
 # Changelog
 
-## [0.7.1]
+## [0.7.2]
 
 - Con Gmail, si «Todos los mensajes» está oculto para otros programas, un mail archivado ya no se toma por borrado.
+
+## [0.7.1]
+
+- El resaltado de lo que falta leer es del mismo tono que en Inbox y en la barra.
 
 ## [0.7.0]
 

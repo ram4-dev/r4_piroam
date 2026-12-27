@@ -1,6 +1,6 @@
 /*
  * The drawings in the chat. Colors are the theme's own tokens (Elanor's), so they follow each person's theme and
- * palette; corners are square. It answers to its own width, not the window's: a chat beside a panel is as narrow as a
+ * palette, and its corners too. It answers to its own width, not the window's: a chat beside a panel is as narrow as a
  * phone.
  */
 
@@ -15,8 +15,8 @@
 	inline-size: 100%;
 	margin: 0;
 	padding: var(--semantic-dimension-space-padding-large);
-	border: 1px solid var(--edge);
-	border-radius: 0;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-large);
 	background: var(--semantic-color-background-surface);
 	color: var(--ink);
 	font: var(--semantic-typography-ui-secondary);

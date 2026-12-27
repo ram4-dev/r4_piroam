@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0]
+
+- Only the brand: the seven palettes, the logo and the mini collie. Its square corners, leaning titles, strokes by hand, pixels, icons, typefaces and hills are gone. Shapes, type and motion are Glass look's, or Pi's own without it.
+- The row in use and your messages are quiet fills of the palette, no longer a full block. Code follows the theme.
+- Share, the figures and an older answer's buttons are always in sight: nothing to press waits for the pointer to come near.
+- The palettes in Preferences are plain samples, each in its own colors, and one changes into another with a fade.
+
 ## [0.5.3]
 
 - Writing and reading a long chat is light again: one rule made the browser work out the style of the whole session at every new row and every key. Share still shows with the pointer on the composer.

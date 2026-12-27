@@ -3,8 +3,8 @@
  * where it doesn't for a while, and comes back after a rest. It changes only while nothing moves, so nobody sees it.
  */
 
-/** `lens`: glass bends what is behind it. `frost`: it only frosts it. `still`: what stays on the page is firm. */
-export const STEPS = ["lens", "frost", "still"] as const;
+/** `frost`: what floats frosts what is behind it. `still`: what stays on the page is firm. */
+export const STEPS = ["frost", "still"] as const;
 export type Step = (typeof STEPS)[number];
 
 /** The gap between frames (ms) that is too long. At 60 a second it is 16.7. Code is the heaviest to scroll: sooner. */
@@ -34,9 +34,8 @@ export const middle = (list: readonly number[]): number =>
 
 const long = ({ gap, code }: Look): boolean => gap > (code ? SLOW_WITH_CODE : SLOW);
 
-/** Decides the step, by what it is told. Times are in ms, from any start. `bends`: whether the browser has the lens. */
-export function automatic(bends: boolean) {
-	const steps: readonly Step[] = bends ? STEPS : ["lens", "still"];
+/** Decides the step, by what it is told. Times are in ms, from any start. */
+export function automatic() {
 	let at = 0;
 	let looks: Look[] = [];
 	/** Just gone down: from where, and how slow it was there. */
@@ -45,7 +44,7 @@ export function automatic(bends: boolean) {
 	let back = Number.POSITIVE_INFINITY;
 	let raised = Number.NEGATIVE_INFINITY;
 	let innocent = Number.NEGATIVE_INFINITY;
-	const step = () => steps[at] ?? "lens";
+	const step = () => STEPS[at] ?? "frost";
 	return {
 		step,
 		/** When the next step up is due. */
@@ -70,9 +69,9 @@ export function automatic(bends: boolean) {
 			}
 			const usual = pace > SLOWEST_PACE ? 0 : pace;
 			const slow = looks.filter((each) => long(each) && each.gap > usual * OVER_PACE);
-			if (slow.length < SLOW_LOOKS || time < innocent || at === steps.length - 1) return step();
+			if (slow.length < SLOW_LOOKS || time < innocent || at === STEPS.length - 1) return step();
 			before = { at, gap: middle(slow.map(({ gap }) => gap)) };
-			at = slow.some(({ code }) => code) ? steps.length - 1 : at + 1;
+			at += 1;
 			looks = [];
 			rest = time - raised < SOON ? Math.min(rest * 2, LONGEST_REST) : REST;
 			back = time + rest;
@@ -113,8 +112,8 @@ export function gather() {
 }
 
 /** Watches every scroll of a chat, and puts the step that `automatic` says. Returns what stops it. */
-export function watchFrames(bends: boolean, put: (step: Step) => void): () => void {
-	const says = automatic(bends);
+export function watchFrames(put: (step: Step) => void): () => void {
+	const says = automatic();
 	const gathers = gather();
 	let looking = false;
 	let request = 0;
