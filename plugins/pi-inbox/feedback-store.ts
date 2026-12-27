@@ -31,6 +31,15 @@ const Settings = inboxPlugin.table("feedback-setting", {
 	columns: { ...own, ask: bool(), most: int(), days: int() },
 	key: ["person"],
 });
+/** Whether the answers go as examples: to whom they agreed, and what the last measure said (`Result`, as JSON). */
+const AGREED = { on: bool(), provider: str(), host: str(), result: str() };
+export const Agreed = obj(AGREED);
+export const NOT_AGREED = { on: false, provider: "", host: "", result: "" } as const;
+const Agreements = inboxPlugin.table("feedback-examples", {
+	version: 1,
+	columns: { ...own, ...AGREED },
+	key: ["person"],
+});
 export const FeedbackStore = inboxPlugin.local("feedback-store", {
 	version: 1,
 	params: {},
@@ -39,6 +48,8 @@ export const FeedbackStore = inboxPlugin.local("feedback-store", {
 		setting: method(obj(own), Setting),
 		set: method(obj({ ...own, setting: Setting })),
 		all: method(obj(own), arr(Answer)),
+		agreed: method(obj(own), Agreed),
+		agree: method(obj({ ...own, agreed: Agreed })),
 		one: method(obj({ ...own, id: str() }), obj({ row: opt(Answer) })),
 		/** Of these, the words go and nothing is raised any more: the rest of each stays as it is by then. */
 		strip: method(obj({ ...own, rows: arr(obj({ id: str(), kept: str() })) })),
@@ -51,6 +62,7 @@ export function serveFeedbackStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(FeedbackStore, (_params, self) => {
 		const answers = self.table(Answers);
 		const settings = self.table(Settings);
+		const agreements = self.table(Agreements);
 		return {
 			people: (_args, ctx) =>
 				self.tx(async (tx) => {
@@ -63,6 +75,15 @@ export function serveFeedbackStore(host: FacetHost<PiRoamPrincipal>): void {
 					const { person: _, ...setting } = (await tx.get(settings, { person })) ?? { person, ...DEFAULTS };
 					return setting;
 				}, ctx),
+			agreed: ({ person }, ctx) =>
+				self.tx(async (tx) => {
+					const { person: _, ...agreed } = (await tx.get(agreements, { person })) ?? { person, ...NOT_AGREED };
+					return agreed;
+				}, ctx),
+			agree: async ({ person, agreed }, ctx) => {
+				await self.tx(async (tx) => tx.put(agreements, { person, ...agreed }), ctx);
+				return null;
+			},
 			set: async ({ person, setting }, ctx) => {
 				await self.tx(async (tx) => tx.put(settings, { person, ...setting }), ctx);
 				return null;

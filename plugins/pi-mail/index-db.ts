@@ -868,6 +868,10 @@ export class Index {
 	silenced(acc: number): string[] {
 		return this.#all<{ who: string }>("select who from quiet where acc = ?", acc).map(({ who }) => who);
 	}
+	/** Of whom the person always wants to be told. */
+	always(acc: number): string[] {
+		return this.#all<{ who: string }>("select who from always where acc = ?", acc).map(({ who }) => who);
+	}
 	/** Whom to know a mail by: who filled in the form, or who it is from. */
 	whoOf({ id, addr }: Row): string {
 		return this.#get<{ who: string }>("select who from trace where msg = ?", id)?.who ?? plain(addr);

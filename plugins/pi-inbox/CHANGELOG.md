@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0]
+
+- **Tus respuestas como ejemplos para la IA,** en **Ajustes del Inbox**. Apagado hasta que veas cuáles saldrían, a quién, y digas que sí. Con cada mensaje a clasificar van hasta 6: las más parecidas, tantas de sí como de no, y primero donde se había equivocado. Siempre tapadas.
+- **Se corta con un toque.** Una respuesta que borrás, o un chat que silenciás, deja de salir en el momento.
+- **Un engaño no aprende el truco:** con un mensaje de un desconocido o de un grupo no va ningún ejemplo.
+- **Medir si ayudan:** compara 30 de tus respuestas sin ejemplos y con ejemplos. Si hay pocas, dice que todavía no alcanza.
+
 ## [0.8.4]
 
 - Ordenar con IA tapa también los números romanos.

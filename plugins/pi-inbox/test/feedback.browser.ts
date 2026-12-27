@@ -8,7 +8,10 @@ import { fileURLToPath } from "node:url";
 import { type Ctx, BACKGROUND_CONTEXT as context, LocaleChoice } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { BROWSER_SKIP, DESKTOP, openPage, owner, PHONE, SHOTS } from "@earendil-works/pi-roam/v1/testing";
+import { Sorting } from "../contract.ts";
 import { Feedback } from "../feedback.contract.ts";
+import { FeedbackStore } from "../feedback-store.ts";
+import { deepseek, endpoint, MODEL } from "./deepseek.ts";
 
 const PLUGINS = fileURLToPath(new URL("../../", import.meta.url));
 const at = (name: string) => join(PLUGINS, name);
@@ -372,3 +375,87 @@ for (const scheme of ["dark", "light"] as const)
 			await p.shot(`celular-${scheme}-respuestas`, "[data-inbox-kept]");
 		});
 	});
+
+for (const [language, viewport, scheme] of [
+	["es", WIDE, "dark"],
+	["en", PHONE, "light"],
+] as const)
+	it(
+		`as examples only once they saw which would go, and off with one press (${language})`,
+		{
+			skip: BROWSER_SKIP,
+		},
+		async () => {
+			const ai = await deepseek(() => "news");
+			const p = await start(language, viewport, scheme);
+			await p.during(async () => {
+				await p.open();
+				await before(p);
+				const name = `ejemplos-${language}`;
+				const open = async () => {
+					await p.open();
+					await p.press("[data-inbox-settings-open]");
+					await p.has("[data-inbox-examples=off]");
+				};
+				await open();
+				// With nobody to send them to, there is nothing to agree to.
+				await p.has("[data-inbox-examples-no-ai]");
+				await p.press("[data-inbox-examples-see]");
+				await p.has("[data-inbox-pool='3']");
+				assert.equal(await p.browser.evaluate(q("[data-inbox-examples-yes]")), null);
+				const provider = await endpoint(p.server, p.pi, p.page.as, ai.host);
+				const to = { provider, model: MODEL, host: ai.host, zone: "UTC" };
+				const as = <T>(fn: (ctx: Ctx) => Promise<T>) =>
+					p.server.client(p.page.as, context).then((client) => client.root((ctx) => fn(ctx as Ctx), context));
+				await as(async (ctx) => {
+					const held = await ctx.get(Sorting, {});
+					await held.turn({ to }, ctx);
+					held.release();
+				});
+				await open();
+				await p.has(`[data-inbox-examples-to='${ai.host}']`);
+				assert.equal(await p.browser.evaluate(q("[data-inbox-examples-yes]")), null, "not before they see them");
+				await p.press("[data-inbox-examples-see]");
+				await p.has("[data-inbox-examples-yes]");
+				assert.equal(await p.browser.evaluate(fits), true);
+				await p.clear("[data-inbox-examples]");
+				await p.browser.evaluate(`${q("[data-inbox-examples]")}.scrollIntoView({ block: "start" })`);
+				await p.shot(`${name}-ver`, "[data-inbox-examples-see]");
+				await p.press("[data-inbox-examples-yes]");
+				await p.has("[data-inbox-examples=on]");
+				// Few: it says so, and draws no number.
+				await p.press("[data-inbox-measure]");
+				await p.has("[data-inbox-measure-short=few]");
+				assert.equal(await p.browser.evaluate(q("[data-inbox-measured]")), null);
+				await p.press("[data-inbox-examples-off]");
+				await p.has("[data-inbox-examples=off]");
+				const arm = { right: 21, lost: 6, extra: 3, none: 0 };
+				const result = {
+					at: Date.now(),
+					model: MODEL,
+					count: 30,
+					without: arm,
+					with: { ...arm, right: 27, lost: 2, extra: 1 },
+				};
+				await p.server.host.root(async (ctx) => {
+					const agreed = {
+						on: true,
+						provider,
+						host: ai.host,
+						result: JSON.stringify({ ...result, verdict: "better" }),
+					};
+					await (await ctx.get(FeedbackStore, {})).agree({ person: p.page.as.person, agreed }, ctx);
+				}, context);
+				await p.open();
+				await p.press("[data-inbox-settings-open]");
+				await p.has("[data-inbox-measured=better]");
+				assert.equal(await p.browser.evaluate(fits), true);
+				await p.clear("[data-inbox-examples]");
+				await p.browser.evaluate(`${q("[data-inbox-examples]")}.scrollIntoView({ block: "start" })`);
+				await p.shot(`${name}-medido`, "[data-inbox-examples-see]");
+				await p.press("[data-inbox-examples-off]");
+				await p.has("[data-inbox-examples=off]");
+			});
+			ai.close();
+		},
+	);

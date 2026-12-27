@@ -45,7 +45,10 @@ const OFF: Omit<SortingState, "beat"> = {
 };
 
 /** Gives the one that sorts, while there is one. */
-export function serveSorting(host: FacetHost<PiRoamPrincipal>): () => Sorter | undefined {
+export function serveSorting(
+	host: FacetHost<PiRoamPrincipal>,
+	beside: NonNullable<ConstructorParameters<typeof Sorter>[0]["beside"]>,
+): () => Sorter | undefined {
 	serveSorterStore(host);
 	// Nobody but who it is made for sees it, and the Pi's owner, who sees all.
 	workspaceServer(host, EnginePlace, { making: async () => ({ private: true }) });
@@ -78,13 +81,14 @@ export function serveSorting(host: FacetHost<PiRoamPrincipal>): () => Sorter | u
 						.catch(() => undefined),
 				heard: (error) => world().heard?.(error),
 				settleMs: world().settle ?? SETTLE_MS,
-				ask: ({ person, provider, model, host: agreed }, sent, signal, may) =>
+				beside,
+				ask: ({ person, provider, model, host: agreed }, sent, signal, may, besides) =>
 					runtime.value.host.root(
 						async (root) => {
 							// They may have lost it since.
 							if (!(await mayUse(person, place, root))) throw new NotSent("login");
 							const of = { person, choice: { provider, model }, host: agreed, place };
-							return sortOne(of, sent, signal, may, root);
+							return sortOne(of, sent, signal, may, root, besides);
 						},
 						withAbortSignal(signal, ctx),
 					),

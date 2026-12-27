@@ -5,7 +5,7 @@ import { inboxPlugin } from "./plugin.ts";
 
 /**
  * `text`: what sorting would send of it is kept. Without words: it is about codes or ways in (`private`), the person left
- * them out (`out`), it was deleted since (`gone`), they always wants to hear of who writes, so it is never sent (`always`), or there are none that could
+ * them out (`out`), it was deleted since (`gone`), they always want to hear of who writes, so it is never sent (`always`), or there are none that could
  * go (`none`).
  */
 export const KEPT = ["text", "private", "out", "gone", "always", "none"] as const;

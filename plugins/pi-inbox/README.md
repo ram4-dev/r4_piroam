@@ -89,6 +89,22 @@ Apagado hasta que lo prendas, con el botón de la estrella al lado de los filtro
 - **Se puede equivocar.** Lo que saca de atención sigue en la lista, sin leer y con el motivo.
 - **Qué se guarda:** una palabra por mensaje («pregunta», «charla»), un mes. Ni el texto ni quién lo mandó.
 
+### Con tus respuestas como ejemplos
+
+Apagado por separado. Se prende en **Ajustes del Inbox** → **Usarlas como ejemplos para la IA**, después de ver cuáles saldrían y a quién.
+
+| | |
+| --- | --- |
+| Qué sale | Con cada mensaje a clasificar, hasta 6 de [tus respuestas](#qué-se-guarda) y tu sí o no: remitente, asunto y primeras palabras, ya tapados. Unas 1.200 letras como mucho. Una misma puede salir muchas veces |
+| Cuáles | Las más parecidas, tantas de sí como de no, y primero donde se había equivocado. Las que des después se suman solas |
+| A quién | Al mismo proveedor y la misma dirección que aceptaste. Si cambian, dejan de salir hasta que aceptes de nuevo |
+| Cuáles no salen | Las que no tienen texto, de chats silenciados o archivados, de remitentes en **Siempre** o **Nunca**, las borradas, y las que le hablan a la IA o dicen cómo clasificar |
+| Con qué mensajes no van | Con los de un desconocido ni los de un grupo, donde escribe cualquiera: así, un engaño marcado como importante no hace subir a otro |
+| Cuánto gasta | Cuenta en el mismo tope de 300 mensajes y 3 centavos por día. Cada mensaje cuesta más, así que el tope puede llegar antes |
+
+- **Justo antes de mandar** se vuelve a mirar: si una de las elegidas ya no puede salir, el mensaje va sin ejemplos.
+- **Medir si ayudan:** aparta tus 30 respuestas más nuevas y pregunta dos veces por cada una. Hacen falta 100 con texto, y al menos 8 sí y 8 no entre las apartadas; si no, dice que todavía no alcanza. Usa 60 preguntas del tope del día. Dice que ayudan solo si la diferencia no parece azar y no se pierden más importantes.
+
 **Con qué proveedor.** Con cualquiera de los que Pi trae, también uno compatible (Compatible endpoint). Usa el que ya está cargado en Ajustes, Modelos, sin pedirte la clave.
 
 **Quién pregunta.** Una sesión propia de Inbox, que se crea al prenderlo y se borra al apagarlo. No tiene herramientas ni conversación: cada mensaje va solo y no queda escrito ahí. Ningún agente de Pi la ve ni puede escribirle, leerla o frenarla. No aparece en la barra, en Inbox ni en los conteos de sesiones. Solo pueden encontrarla el dueño y quien sea Admin de todo el Pi, por ejemplo al elegir a mano una sesión en GitHub PRs o en Automatizaciones.
@@ -137,7 +153,7 @@ Qué avisos pasaste a **Listo**, por su identificador, en tus preferencias. Lo q
 
 **Qué no cuenta como borrado.** Un mail movido o archivado, un mensaje viejo que ya no entra en la copia de Pi, una copia a medias, sin conexión o que se está rehaciendo. Antes de darlo por borrado, Correo lo busca en todas las carpetas del servidor; si no puede, no borra nada y vuelve a probar. Volver a vincular WhatsApp tampoco borra; desvincularlo desde Pi, sí.
 
-Solo las lee quien contestó: ni otra persona del Pi ni un agente. **Un agente con terminal en el equipo donde corre Pi podría leer esos datos:** no le des esa máquina. Hoy no salen a ningún lado: se juntan para mejorar la clasificación.
+Solo las lee quien contestó: ni otra persona del Pi ni un agente. **Un agente con terminal en el equipo donde corre Pi podría leer esos datos:** no le des esa máquina. No salen a ningún lado, salvo que [las prendas como ejemplos](#con-tus-respuestas-como-ejemplos).
 
 Lo que [no garantiza](#ordenar-con-ia) al tapar vale también acá.
 
