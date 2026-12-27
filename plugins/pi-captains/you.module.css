@@ -150,8 +150,8 @@
 
 /* Where one is: the theme's full block. */
 .screen :is(.both [aria-selected="true"], .write fieldset [aria-pressed="true"]) {
-	background: var(--ram4-block, var(--semantic-color-background-fill-selected));
-	color: var(--ram4-onBlock, var(--semantic-color-icon-on-selected-fill));
+	background: var(--ram4-block, var(--semantic-color-background-fill-primary));
+	color: var(--ram4-onBlock, var(--semantic-color-text-on-primary-fill));
 }
 
 /* ── The pieces, going by ── */
@@ -180,7 +180,7 @@
 
 .slide {
 	/* What is drawn on a full color, and what is a little of it. */
-	--on: var(--ram4-onBlock, var(--semantic-color-icon-on-selected-fill));
+	--on: var(--ram4-onBlock, var(--semantic-color-text-on-primary-fill));
 	--veil: color-mix(in srgb, var(--on) 12%, transparent);
 	/* The glass over a slide: its words (`--covered`), what is around them, and the field below. */
 	--cover: calc(var(--covered, 190px) + 125px + env(safe-area-inset-bottom));
@@ -200,8 +200,8 @@
  */
 .ground,
 .mini {
-	--base: var(--ram4-block, var(--semantic-color-background-fill-selected));
-	--words: var(--ram4-onBlock, var(--semantic-color-icon-on-selected-fill));
+	--base: var(--ram4-block, var(--semantic-color-background-fill-primary));
+	--words: var(--ram4-onBlock, var(--semantic-color-text-on-primary-fill));
 	--turn: 0;
 	--full: oklch(from var(--base) l min(c, 0.19) calc(h + var(--turn)));
 	--at-1: 12% 8%;
@@ -602,7 +602,7 @@ button.card.card {
 /* ── Nothing left: the flock on its hill ── */
 
 .field {
-	--hill: var(--ram4-block, var(--semantic-color-background-fill-selected));
+	--hill: var(--ram4-block, var(--semantic-color-background-fill-primary));
 	--sky: var(--semantic-color-background-canvas);
 
 	position: absolute;
@@ -655,9 +655,9 @@ button.card.card {
 	inline-size: 74px;
 	block-size: 74px;
 	border-radius: 50%;
-	background: color-mix(in oklab, var(--ram4-onBlock, var(--semantic-color-icon-on-selected-fill)) 92%, var(--hill));
+	background: color-mix(in oklab, var(--ram4-onBlock, var(--semantic-color-text-on-primary-fill)) 92%, var(--hill));
 	box-shadow: 0 0 60px 16px
-		color-mix(in oklab, var(--ram4-onBlock, var(--semantic-color-icon-on-selected-fill)) 45%, transparent);
+		color-mix(in oklab, var(--ram4-onBlock, var(--semantic-color-text-on-primary-fill)) 45%, transparent);
 }
 
 /* What stands on it is placed in the part the glass leaves free. */
@@ -904,8 +904,8 @@ button.card.card {
 	block-size: 26px;
 	padding: 4px;
 	border-radius: 50%;
-	background: var(--ram4-block, var(--semantic-color-background-fill-selected));
-	color: var(--ram4-onBlock, var(--semantic-color-icon-on-selected-fill));
+	background: var(--ram4-block, var(--semantic-color-background-fill-primary));
+	color: var(--ram4-onBlock, var(--semantic-color-text-on-primary-fill));
 	stroke-width: 3;
 }
 
@@ -1221,8 +1221,8 @@ button.pair > span {
 }
 
 .book .tabs button[aria-selected="true"] {
-	background: var(--ram4-block, var(--semantic-color-background-fill-selected));
-	color: var(--ram4-onBlock, var(--semantic-color-icon-on-selected-fill));
+	background: var(--ram4-block, var(--semantic-color-background-fill-primary));
+	color: var(--ram4-onBlock, var(--semantic-color-text-on-primary-fill));
 }
 
 .day {
@@ -1356,7 +1356,7 @@ button.pair > span {
 	color: var(--key, inherit);
 	padding: 2px 8px;
 	border-radius: 7px;
-	background: var(--semantic-color-background-fill-ghost-neutral-active);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, currentcolor 38%, transparent);
 	font: 600 0.8rem var(--semantic-font-family-ui);
 	text-align: center;
 }
