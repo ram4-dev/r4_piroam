@@ -29,9 +29,9 @@ const NAMESPACE = agentKind(LogbookKind.name);
 
 export default defineFacet((host, self) => {
 	captainMakeTool(self);
-	serveSkillList(host);
 	host.serve(CaptainToolSets, { compose: (table) => table.map(({ value }) => value) });
 	contribute(host, captainsPlugin.id("harness"), (self) => serveHarness(self, self.registry(CaptainToolSets)));
+	serveSkillList(host);
 });
 
 function serveHarness(self: FacetSelf, given: RegistryValue<readonly CaptainToolSet[]>): void {

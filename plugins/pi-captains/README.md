@@ -238,9 +238,9 @@ Presupuestos y metas (`/goal`, `/swarm`), Slack, promover una sesión existente 
 
 `npm install --ignore-scripts`, `npm run check`, `npm test`, `npm run test:browser` (con `CHROMIUM_BIN`). `npm run vendor` rehace `vendor/motion.js`, la parte de [Motion](https://motion.dev) que usa el mapa: Pi no admite plugins que carguen código después, y así nadie tiene que instalar nada. `npm run icons` regenera `lucide/icons.ts` desde `lucide-static`, y `npm run emojis`, `emoji/emojis.ts` desde `emojibase-data`. Los collies son `collies/*.webp`, de 320 px y fondo transparente; uno nuevo se suma también en `avatar.ts`, `avatar.module.css` y `messages.ts`. Las ovejas son `sheep/*.webp`: dibujos de 84 px ampliados 4 veces sin suavizar, en WebP sin pérdida; cuál va la decide `sheep.ts`. Necesita Node 26.15.1 o posterior.
 
-**Las skills** son `skills/*.md`. Al cambiar una, `npm run skills` rehace `skills/texts.ts`. `skills/origin.json` dice de qué commit de rstack salieron: `npm run skills -- --check` avisa cuáles cambiaron allá, y el CI lo muestra como aviso en cada PR. Se adaptan a mano; después, `npm run skills -- --seen` anota el commit nuevo. Pi solo lista skills que están en la máquina, y un plugin no puede sumar las suyas: por eso `skills.ts` las agrega al final de esa lista.
-
 El **Lobby** va por partes: `lobby-moves.ts` es la regla de las dos tablas; `lobby-field.ts`, dónde va cada cosa y los caminos; `lobby-world.ts`, quién está dónde, sin dibujar nada; `lobby-draw.ts`, el dibujo; `lobby-stage.ts`, el reloj y el tamaño. Sus tres hojas están en `lobby/`: 14 collies y 14 ovejas en 4 × 4 bloques de 512 × 320, cada uno con 8 columnas (4 de andar, parado, 2 de descanso, echado) y 5 filas (de frente a de espaldas; la izquierda es el espejo).
+
+**Las skills** son `skills/*.md`. Al cambiar una, `npm run skills` rehace `skills/texts.ts`. `skills/origin.json` dice de qué commit de rstack salieron: `npm run skills -- --check` avisa cuáles cambiaron allá, y el CI lo muestra como aviso en cada PR. Se adaptan a mano; después, `npm run skills -- --seen` anota el commit nuevo. Pi solo lista skills que están en la máquina, y un plugin no puede sumar las suyas: por eso `skills.ts` las agrega al final de esa lista.
 
 ## Licencia
 

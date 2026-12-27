@@ -308,6 +308,16 @@ export const messages = captainsPlugin.messages({
 		limit: "Flock size",
 		limitHint:
 			"How many sessions it may have at once. With the Balancer set up it doesn't count: CPU and memory decide.",
+		skills: "Skills",
+		skillsAll: "Collies' skills",
+		skillsAllHint:
+			"What it knows of leading from the start, on any machine. It reads one when it needs it; its flock doesn't get them.",
+		skill_captain: "Lead a project from the first look at its repositories to the merge",
+		"skill_plan-issues": "Size a request and split it into issues",
+		"skill_issue-dispatch": "Hand an issue out and have its pull request verified",
+		skill_deploy: "Publish or deploy as each repository does, with your OK",
+		skill_recall: "Rebuild where a piece of work stands before taking it up again",
+		skill_sharpen: "Make a brief deeper before it is sent",
 		board: "Close issues on merge",
 		boardHint:
 			"When a pull request is merged, its issue is closed and the collie hears which session it may release. It asks where it isn't sure, and archives nothing. GitHub is looked at every 3 minutes.",
@@ -342,16 +352,6 @@ export const messages = captainsPlugin.messages({
 		sheep_dormida: "Stopped",
 		sheep_pastando: "Free for more work",
 		neverReported: "Quiet, no report yet",
-		skills: "Skills",
-		skillsAll: "Collies' skills",
-		skillsAllHint:
-			"What it knows of leading from the start, on any machine. It reads one when it needs it; its flock doesn't get them.",
-		skill_captain: "Lead a project from the first look at its repositories to the merge",
-		"skill_plan-issues": "Size a request and split it into issues",
-		"skill_issue-dispatch": "Hand an issue out and have its pull request verified",
-		skill_deploy: "Publish or deploy as each repository does, with your OK",
-		skill_recall: "Rebuild where a piece of work stands before taking it up again",
-		skill_sharpen: "Make a brief deeper before it is sent",
 		lobby: "Lobby",
 		lobbyField: (collies: number, sheep: number) =>
 			`A field with ${collies === 1 ? "one collie" : `${collies} collies`} and ${sheep === 1 ? "one sheep" : `${sheep} sheep`}. The list of collies says the same.`,
@@ -626,6 +626,16 @@ export const messages = captainsPlugin.messages({
 		limit: "Tamaño del rebaño",
 		limitHint:
 			"Cuántas sesiones puede tener a la vez. Con el Balanceador configurado no cuenta: deciden la CPU y la memoria.",
+		skills: "Skills",
+		skillsAll: "Skills de los collies",
+		skillsAllHint:
+			"Lo que sabe de dirigir desde que se crea, en cualquier máquina. Lee una cuando la necesita; su rebaño no las recibe.",
+		skill_captain: "Llevar un proyecto, desde la primera mirada a sus repos hasta el merge",
+		"skill_plan-issues": "Dimensionar un pedido y partirlo en issues",
+		"skill_issue-dispatch": "Repartir un issue y hacer verificar su PR",
+		skill_deploy: "Publicar o desplegar como lo hace cada repo, con tu OK",
+		skill_recall: "Reconstruir en qué quedó un trabajo antes de retomarlo",
+		skill_sharpen: "Afilar un encargo antes de mandarlo",
 		board: "Cerrar issues al mergear",
 		boardHint:
 			"Cuando se mergea una PR, se cierra su issue y el collie se entera de qué sesión puede liberar. Si no es seguro, pregunta. No archiva nada. Mira GitHub cada 3 minutos.",
@@ -660,16 +670,6 @@ export const messages = captainsPlugin.messages({
 		sheep_dormida: "Detenida",
 		sheep_pastando: "Libre para más trabajo",
 		neverReported: "Quieta, sin informes todavía",
-		skills: "Skills",
-		skillsAll: "Skills de los collies",
-		skillsAllHint:
-			"Lo que sabe de dirigir desde que se crea, en cualquier máquina. Lee una cuando la necesita; su rebaño no las recibe.",
-		skill_captain: "Llevar un proyecto, desde la primera mirada a sus repos hasta el merge",
-		"skill_plan-issues": "Dimensionar un pedido y partirlo en issues",
-		"skill_issue-dispatch": "Repartir un issue y hacer verificar su PR",
-		skill_deploy: "Publicar o desplegar como lo hace cada repo, con tu OK",
-		skill_recall: "Reconstruir en qué quedó un trabajo antes de retomarlo",
-		skill_sharpen: "Afilar un encargo antes de mandarlo",
 		lobby: "Lobby",
 		lobbyField: (collies: number, sheep: number) =>
 			`Un campo con ${collies === 1 ? "un collie" : `${collies} collies`} y ${sheep === 1 ? "una oveja" : `${sheep} ovejas`}. La lista de collies dice lo mismo.`,
