@@ -141,7 +141,7 @@ export class Desk {
 	}
 	#failed(owner: PersonId, trouble: Trouble): void {
 		try {
-			this.#shelf.setState(owner, { trouble });
+			this.#shelf.setState(owner, trouble === "disk" ? { trouble } : { trouble, last: now() });
 			if (trouble !== "disk") return;
 		} catch (error) {
 			this.#heard(error);
