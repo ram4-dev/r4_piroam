@@ -314,6 +314,7 @@ function Section({ workspace, route }: ThingViewProps<typeof DeskKind, readonly 
 				// Gone to, it was seen: the link itself takes one there.
 				if (href !== undefined && inside !== true) return void doIt(row, "done").catch(() => undefined);
 				place.current = scrollerOf(whole.current)?.scrollTop ?? 0;
+				setCall((before) => ({ ...before, of: "" }));
 				setLook((before) => before + 1);
 				route.go({ kind: "open", source, id, ...(reach === undefined ? {} : { reach }) });
 			}}

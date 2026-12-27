@@ -53,9 +53,10 @@ const FAINT = (within: string) => `(() => {
 	const contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
 	const ground = (element) => { const all = []; for (let at = element; at !== null; at = at.parentElement) all.unshift(getComputedStyle(at).backgroundColor); return all.reduce((under, color) => over(color, under), matchMedia("(prefers-color-scheme: dark)").matches ? [20, 20, 25] : [255, 255, 255]); };
 	const root = document.querySelector(${JSON.stringify(within)});
+	// The hours in Pi's own transcript are as Pi's sessions have them, in each look.
 	// Pi's own buttons, as a look paints them: that look answers for them.
 	const painted = (e) => { const b = e.closest("button"); return b !== null && getComputedStyle(b).backgroundImage !== "none"; };
-	const texts = [...root.querySelectorAll("*")].filter((e) => e.checkVisibility() && !e.closest(":disabled") && !painted(e) && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim() !== ""));
+	const texts = [...root.querySelectorAll("*")].filter((e) => e.checkVisibility() && !e.closest(":disabled") && !e.closest("[data-inbox-chat-said] time") && !painted(e) && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim() !== ""));
 	const faint = texts.flatMap((e) => { const c = contrast(over(getComputedStyle(e).color, ground(e)), ground(e)); return c < 4.5 ? [e.textContent.slice(0, 40) + " " + c.toFixed(2)] : []; });
 	const small = [...root.querySelectorAll("button, a, textarea:not([aria-hidden])")].filter((e) => !e.closest("[data-inbox-chat-said]") && e.checkVisibility() && e.getBoundingClientRect().height < (e.tagName === "A" ? 16 : 24)).map((e) => "small " + e.outerHTML.slice(0, 200));
 	return [...faint, ...small];
@@ -69,6 +70,7 @@ const readable = async (p: Started, within: string) => {
 	assert.ok(await p.browser.evaluate(fits), "it fits");
 };
 const CHAT = "[data-inbox-chat]";
+
 const BOX = `${CHAT} [contenteditable]`;
 /** Written with the keyboard's own events, in the box that has the focus. */
 const type = async (p: Started, text: string) => {
@@ -160,7 +162,7 @@ it(
 				assert.match(ai.got.at(-1)!.raw, /¿Qué fecha tiene\?/);
 				assert.equal(sentBy(p.letters.icloud), 0, "what is said to an agent goes to nobody else");
 				await readable(p, "[role=dialog]");
-				await p.shot("chat-3-hablando", CHAT);
+				await p.shot("chat-3-hablando", "[role=dialog]");
 				// Escape makes it small, and all of it is there again; also after leaving and coming back.
 				await p.browser.evaluate(`${q("[data-inbox-chat-said] [contenteditable]")}.focus()`);
 				await leave(p);
@@ -222,12 +224,8 @@ it(
 				ai.refuse.why = "";
 				await p.browser.size(PHONE);
 				await readable(p, CHAT);
-				assert.ok((await p.browser.evaluate<number>(`${q(CHAT)}.getBoundingClientRect().height`)) < 190);
-				await p.shot("chat-6-celular-plegado", CHAT);
 				ai.state.scripts.push(DRAFT("Dale, el lunes."));
-				// Made narrow, it is a line until it is pressed; and with a finger, Enter is another line: its button sends.
-				await p.press("[data-inbox-chat-write]");
-				await inBox(p);
+				// With a finger, Enter is another line: its button sends.
 				await p.browser.wait(`${q(BOX)}.innerText.includes("Decime qué hago")`);
 				await p.press(`${CHAT} button[type=submit]`);
 				await p.browser.wait(`${q(theirs)}?.value === "Dale, el lunes."`);
@@ -239,7 +237,7 @@ it(
 					(await p.browser.evaluate<number>(`${q("[role=dialog]")}.getBoundingClientRect().top / innerHeight`)) >
 						0.3,
 				);
-				await p.shot("chat-4-celular", CHAT);
+				await p.shot("chat-4-celular", "[role=dialog]");
 				assert.equal(p.out.sent.length, out, "nothing went by WhatsApp");
 				await p.press("[data-inbox-chat-small]");
 				// Done with, it reads no more and is told no more; the talk is there all the same.
@@ -258,6 +256,15 @@ it(
 				await p.press("[data-inbox-who-one='Collie Web']");
 				await p.has("[data-inbox-chat-able]");
 				await readable(p, CHAT);
+				// Opened to be read, it is a line until it is pressed.
+				await p.press("[data-inbox-back]");
+				await p.press("[data-inbox-row='Asado del sábado']");
+				await p.has("[data-inbox-chat-write]");
+				await readable(p, CHAT);
+				assert.ok((await p.browser.evaluate<number>(`${q(CHAT)}.getBoundingClientRect().height`)) < 190);
+				await p.shot("chat-6-celular-plegado", CHAT);
+				await p.press("[data-inbox-chat-write]");
+				await inBox(p);
 			});
 		} finally {
 			ai.close();
@@ -327,7 +334,7 @@ for (const [look, language, extra] of [
 						});
 						await readable(p, "[role=dialog]");
 					}
-					await p.shot(`chat-5-${look}`, CHAT);
+					await p.shot(`chat-5-${look}`, "[role=dialog]");
 					// Told more, and this time it fails.
 					ai.state.status = 402;
 					await p.browser.evaluate(`${q("[data-inbox-chat-said] [contenteditable]")}.focus()`);

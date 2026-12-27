@@ -151,7 +151,9 @@ export function AgentChat(props: AskerProps) {
 			.catch((failed) => setError(why(failed)));
 	}, [written, id, take, why]);
 	const keys = (event: KeyboardEvent) => {
-		if (event.key !== "Escape" || event.defaultPrevented || !open) return;
+		if (event.key !== "Escape" || !open) return;
+		// A list that is open over it is closed first; before Pi's composer, which would stop the agent.
+		if (document.querySelector("[role=listbox], [role=menu]") !== null) return;
 		event.preventDefault();
 		event.stopPropagation();
 		setOpen(false);
@@ -162,10 +164,10 @@ export function AgentChat(props: AskerProps) {
 			aria-label={t("chat")}
 			className={styles.chat}
 			data-inbox-chat={talking ? (open ? "open" : "small") : "new"}
-			onKeyDown={keys}
+			onKeyDownCapture={keys}
 			ref={root}
 		>
-			{drafted ? (
+			{drafted && !open ? (
 				<output className={styles.told} data-inbox-chat-drafted="">
 					{t("chatDrafted")}
 					<IconButton

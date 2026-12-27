@@ -125,6 +125,7 @@ export async function start(plugins: readonly string[], language: "es" | "en" = 
 		...{ out, letters, page, browser, server, pi, provider, asServer, has, seen },
 		gone: (selector: string) => browser.wait(`${q(selector)} === null`),
 		press: async (selector: string) => {
+			if (process.env.TRACE !== undefined) console.log("press", selector);
 			await has(selector);
 			await browser.evaluate(`${q(selector)}.click()`);
 		},
