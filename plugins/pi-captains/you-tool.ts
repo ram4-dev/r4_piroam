@@ -33,14 +33,14 @@ import { CaptainToolSets } from "./contract.worker.ts";
 import { plainStart } from "./plain.ts";
 import { captainsPlugin } from "./plugin.ts";
 import { OwnerSaid, SAID_MAX, type SaidData, You } from "./you-contract.ts";
-import { KINDS, readPiece, refusal, STAGES } from "./you-pieces.ts";
+import { choicesOf, KINDS, readPiece, refusal, STAGES } from "./you-pieces.ts";
 import { sendFiles, trying } from "./you-send.ts";
 
 /** The rule and the tool in one text: it is sent with every request, so each word of it is paid for each time. */
 export const DESCRIPTION = `Puts one piece in your owner's own chat.
 The same \`id\` changes a piece in its place: a job is one card.
 Prefer a picture, a video or a number to words. Titles of up to 6 words, text of up to 20, in their language, no jargon, no ids or paths.
-\`decision\`, \`question\` and \`choice\` wait on top until answered, and ring their phone: ask one thing, and nowhere else.`;
+\`decision\`, \`question\` and \`choice\` wait on top until answered, and in Pi's Inbox: ask one thing, and nowhere else.`;
 
 /** When to show and when not: read before every request, beside the rest of what a collie is told. */
 export const RULES = `Your owner has a chat of their own and seldom reads this one: there they see only what you \`show\`. Most turns show nothing.
@@ -94,7 +94,12 @@ export const showTool = (own: () => Held | undefined) =>
 			const put = () => chord(async (ctx) => (await ctx.get(You, chat)).show({ piece, kept }, ctx), context);
 			const { answer } = await trying(put, context);
 			const said = answer?.what === "" ? "that they won't" : `"${answer?.what}"`;
-			const text = answer === null ? "Shown." : `Shown. They answered it already: ${said}.`;
+			const text =
+				answer === null
+					? choicesOf(read.piece).length > 0
+						? "Shown; it waits for them. If you end here, end with the question: their phone shows your last words."
+						: "Shown."
+					: `Shown. They answered it already: ${said}.`;
 			return { output: [{ type: "text", text }] };
 		},
 	});

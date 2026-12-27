@@ -2,8 +2,9 @@
 
 ## [0.22.0]
 
-- What waits for your answer in **You** is in Pi's Inbox too, once, so your phone tells you. Answer it in either: it closes in the other, and the collie hears it once. Turned down in the Inbox, it stops waiting in **You**, and the collie is told. What went wrong and what is there to look at stay in **You** alone.
+- What waits for your answer in **You** is in Pi's Inbox too, once. Answer it in either: it closes in the other, and the collie hears it once. Turned down in the Inbox, it stops waiting in **You**, and the collie is told. What went wrong and what is there to look at stay in **You** alone.
 - If what a question asks changes, the one in the Inbox is closed and the new one takes its place: nobody says yes to the words from before.
+- Told that something waits for you, the collie ends its turn with that question: the mobile app tells you of a turn that ended, by its last words, and not of what is in the Inbox.
 - What you wrote just as Pi restarted no longer stays in the collie's queue until somebody writes again: after a minute at rest the collie is told to read it. Your message goes once.
 
 ## [0.21.0]
