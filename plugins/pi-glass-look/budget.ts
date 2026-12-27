@@ -93,7 +93,7 @@ export function automatic(bends: boolean) {
 
 /** How much scrolling a look is (ms), and at least how many frames. Short flicks add up to one. */
 const WINDOW = 400;
-const ENOUGH = 5;
+const ENOUGH = 4;
 /** With no scroll for this long (ms), nothing moves. */
 const QUIET = 250;
 const PACE_FRAMES = 6;
@@ -106,7 +106,7 @@ export function gather() {
 	const kept: number[] = [];
 	return (gap: number, sinceScroll: number): number | undefined => {
 		// Only what scrolled while it was drawn: the still frames after a gesture are quick, and would hide the slow ones.
-		if (sinceScroll < gap) kept.push(gap);
+		if (sinceScroll <= gap + 1) kept.push(gap);
 		const whole = kept.length >= ENOUGH && kept.reduce((sum, each) => sum + each, 0) >= WINDOW;
 		return whole ? middle(kept.splice(0)) : undefined;
 	};
@@ -163,8 +163,8 @@ export function watchFrames(bends: boolean, put: (step: Step) => void): () => vo
 		const code = target.querySelector("pre, [data-code-snippet]") !== null;
 		frames(
 			(gaps) => {
-				// The first two bring what was there before.
-				const gap = gaps.length > 2 ? gathers(gaps.at(-1) ?? 0, performance.now() - moved) : undefined;
+				// The first one began before the scroll.
+				const gap = gaps.length > 1 ? gathers(gaps.at(-1) ?? 0, performance.now() - moved) : undefined;
 				if (gap !== undefined) says.look({ gap, code });
 				return !quiet();
 			},
