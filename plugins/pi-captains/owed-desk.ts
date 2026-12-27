@@ -22,7 +22,7 @@ import { LogbookKind, type Outcome } from "./contract.ts";
 import { lines } from "./lines.ts";
 import { Books, nameOf, sessionsIn } from "./logbook.ts";
 import { MINUTE } from "./minute.ts";
-import { againText, dueNow, firstLines, fitting, isWanted } from "./owed.ts";
+import { AGAIN_MOST, againText, dueNow, firstLines, fitting, isWanted } from "./owed.ts";
 import {
 	type Attend,
 	type Attended,
@@ -72,6 +72,8 @@ const AGAIN = `inputs:plugin:${captainsPlugin.name}:owed:`;
 /** Of each collie, one look at a time; and how often in a row it could not be told. */
 const looking = lines<string>();
 const failing = new Map<string, number>();
+/** Since when a collie rests with a message of these in its queue: Pi may leave it there after a restart. */
+const leftAt = new Map<string, number>();
 
 let wake: ((desk: { home: WorkspaceId; thing: string }) => void) | undefined;
 /** The clock looks at a collie soon after `pokeOwed`, while it runs. */
@@ -351,6 +353,7 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 			await fatesOf(captain, [], ctx).catch(() => ctx.abortSignal?.throwIfAborted());
 			return 2 * MINUTE;
 		}
+		if (busy || stopped) leftAt.delete(thing);
 		if (busy) return BUSY_MS;
 		// Stopped, it stays so until somebody writes to it. Pi doesn't say who stopped it: a person is taken for granted.
 		if (stopped) return MINUTE;
@@ -365,12 +368,22 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 			}
 			return all.rows.filter(({ run, state }) => state === "open" && runs.includes(run));
 		}, ctx)) as OwedKept[];
-		// What waits in its queue it will read by itself.
+		// What waits in its queue it reads by itself, but at rest it should have by now: told again, it reads both.
+		if (queued.length === 0) leftAt.delete(thing);
+		else if (!leftAt.has(thing)) leftAt.set(thing, now);
+		const rests = now - (leftAt.get(thing) ?? now) >= MINUTE;
+		const isLeft = (row: OwedKept) =>
+			rests && queued.includes(row.run) && row.times < AGAIN_MOST && now - row.last >= every;
 		const ready = wanted(rows.filter(({ run }) => !queued.includes(run)));
-		if (ready.length === 0) return every;
-		const isFirst = (row: OwedKept) => row.got === null;
-		const due = fitting(dueNow(ready, every, now).due, isFirst);
-		if (due.length === 0) return next(ready);
+		const left = rows.filter(isLeft);
+		if (ready.length + left.length === 0) return rests ? every : MINUTE;
+		const isFirst = (row: OwedKept) => row.got === null && !queued.includes(row.run);
+		const soonest = dueNow(ready, every, now).due;
+		const due = fitting(
+			rows.filter((row) => left.includes(row) || soonest.includes(row)),
+			isFirst,
+		);
+		if (due.length === 0) return queued.length > 0 && !rests ? Math.min(MINUTE, next(ready)) : next(ready);
 		const id = uuidv7();
 		const text = againText(due, now, isFirst);
 		await change((all) => {
@@ -378,7 +391,11 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 				if (!due.some(({ run }) => run === row.run)) continue;
 				row.carriers = [...row.carriers, { id: `${AGAIN}${id}`, sent: false }];
 				// The first time is not again.
-				Object.assign(row, { times: row.got === null ? 0 : row.times + 1, last: now, soon: false });
+				Object.assign(row, {
+					times: due.some((each) => each.run === row.run && isFirst(each)) ? 0 : row.times + 1,
+					last: now,
+					soon: false,
+				});
 			}
 		}, ctx);
 		try {
