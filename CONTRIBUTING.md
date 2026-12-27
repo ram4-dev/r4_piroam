@@ -83,6 +83,22 @@ El CI corre solo el comando de la raíz, así que contá en la descripción:
 
 Entra con el CI en verde y después de una revisión. Si trabajás con un agente, [AGENTS.md](AGENTS.md) tiene las reglas en corto.
 
+## Publicar una versión
+
+Una versión es un tag `vX.Y.Z` sobre `main`, con todos los plugins, y la rama `stable` movida ahí. La publica el dueño cuando quiere:
+
+```sh
+node scripts/release.mjs          # qué saldría; no cambia nada
+gh workflow run release.yml       # la publica
+```
+
+También con **Run workflow**, en [Actions](https://github.com/ram4-dev/rstack-pi-roam-plugins/actions/workflows/release.yml).
+
+- **El número sale solo**, del cambio más grande entre los plugins desde la anterior: si uno pasó de 0.3.1 a 0.4.0, sube el del medio. Un plugin nuevo, también. Si ninguno cambió de versión, no sale nada.
+- **Las notas son los `CHANGELOG.md`** de los plugins que cambiaron. Si a uno le falta la entrada de su versión, el CI frena la PR.
+- **Un cambio incompatible**, como quitar un plugin o pasar uno de 1.x a 2.0.0, pide confirmar el número: `gh workflow run release.yml -f confirm=v2.0.0`.
+- **Una versión mala se arregla con otra.** No se vuelve atrás: Pi no abre con un plugin viejo lo que guardó uno nuevo. Revertí el cambio en una PR, subí la versión del plugin y publicá.
+
 ## Un plugin nuevo
 
 Pi arma la base, con sus tests:

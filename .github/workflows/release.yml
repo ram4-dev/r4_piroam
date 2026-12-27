@@ -1,0 +1,59 @@
+name: Release
+
+# A mano, sobre lo que hay en main. Qué saldría: `node scripts/release.mjs`.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Solo si trae un cambio incompatible, la versión que confirmás (ej. v2.0.0)
+
+permissions:
+  contents: write
+  checks: read
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.15.1
+      - name: El CI de ese commit está en verde
+        run: |
+          sha=$(git rev-parse HEAD)
+          for _ in $(seq 40); do
+            result=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?check_name=check" \
+              --jq '[.check_runs[] | select(.app.slug == "github-actions")][0].conclusion // ""')
+            case "$result" in
+              success) exit 0 ;;
+              '') sleep 15 ;;
+              *) echo "::error::No se publica: el CI de $sha terminó en $result."; exit 1 ;;
+            esac
+          done
+          echo "::error::No se publica: el CI de $sha no terminó en 10 minutos."
+          exit 1
+      - name: Publicar
+        id: release
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          node scripts/release.mjs --publish ${CONFIRM:+--confirm "$CONFIRM"}
+      # También si la corrida anterior sacó el tag y no llegó hasta acá.
+      - name: Las notas en GitHub
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          gh release view "$VERSION" > /dev/null 2>&1 && exit 0
+          git tag -l --format='%(contents:body)' "$VERSION" |
+            gh release create "$VERSION" --verify-tag --latest --title "$VERSION" --notes-file -
