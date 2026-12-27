@@ -45,7 +45,7 @@ La regla es una consulta (`WAITS`, `copy.ts`), sin IA. Lo que ya estaba leído a
 
 ## Para otra bandeja
 
-`source.web.ts` es todo el trato: filas, filtros, un chat para leer y contestar, y las acciones. Importa solo de Pi, y quien lo usa se queda con una copia. Con `instead`, WhatsApp saca su entrada de la barra mientras la otra esté a la vista. Pregunta como quien mira la página: no hay un camino nuevo hacia los chats.
+`source.web.ts` es todo el trato: filas, filtros, un chat para leer y contestar, y las acciones. Importa solo de Pi, y quien lo usa se queda con una copia. Con `instead`, WhatsApp saca su entrada de la barra mientras la otra esté a la vista, también si se desvinculó: lo dice con `needs` (`needs.web.ts`, copia del de Inbox). Pregunta como quien mira la página: no hay un camino nuevo hacia los chats.
 
 El contrato del escritorio está en su versión 2, que solo suma. La 1 se sigue aceptando: una página abierta con 0.1.2 no se queda esperando.
 

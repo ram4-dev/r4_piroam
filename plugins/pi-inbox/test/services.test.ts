@@ -29,6 +29,12 @@ it("looks for WhatsApp where 0.2.0 already is, and for Mail in the same way", ()
 	assert.deepEqual([MAIL.Registry.name, MAIL.Registry.version], ["ram4.mail.source", 1]);
 });
 
+it("what they need is said in the same way by the three", () => {
+	const copy = (folder: string) => readFileSync(new URL(`../../${folder}/needs.web.ts`, import.meta.url), "utf8");
+	assert.ok(copy("pi-inbox").includes("export type SourceNeed"));
+	for (const folder of ["pi-mail", "pi-whatsapp"]) assert.equal(copy(folder), copy("pi-inbox"));
+});
+
 const SOURCES = [
 	[MAIL, MailSource, "pi-mail"],
 	[CAPTAINS, CaptainsSource, "pi-captains"],
