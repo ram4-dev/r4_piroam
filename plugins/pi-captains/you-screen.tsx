@@ -75,8 +75,6 @@ const SPENDS_MS = 5_000;
 /** An answer is seen as given before the next piece comes. */
 const NEXT_MS = 900;
 const NOTICE_MS = 7_000;
-/** By then it is at the piece it was turned to. */
-const TURNS_MS = 700;
 const STEADY_MS = 1_500;
 /** Away for so long, they come back: what waits is first again. */
 const AWAY_MS = 10 * 60_000;
@@ -327,31 +325,8 @@ function Chat({
 		const at = reel.current;
 		const to = deck.ids.indexOf(id);
 		if (at === null || to < 0 || alone !== undefined) return;
-		// Its snapping pulls it back to where it was if anything is laid out on the way: it waits, and then it is there.
-		at.style.scrollSnapType = "none";
 		at.scrollTo({ left: to * at.clientWidth, behavior: still ? "instant" : "smooth" });
-		clearTimeout(turning.current);
-		turning.current = setTimeout(() => {
-			at.style.removeProperty("scroll-snap-type");
-			const { front: now, ids, goTo: jump } = latest.current;
-			if (now !== id && ids.includes(id)) jump(id);
-		}, TURNS_MS);
 	};
-	const turning = useRef<ReturnType<typeof setTimeout>>(undefined);
-	useEffect(() => {
-		// A finger takes it from there.
-		const stop = () => {
-			clearTimeout(turning.current);
-			reel.current?.style.removeProperty("scroll-snap-type");
-		};
-		addEventListener("pointerdown", stop);
-		addEventListener("wheel", stop, { passive: true });
-		return () => {
-			stop();
-			removeEventListener("pointerdown", stop);
-			removeEventListener("wheel", stop);
-		};
-	}, []);
 	const turn = (by: number) => turnTo(deck.ids[Math.min(deck.ids.length - 1, Math.max(0, place + by))] ?? END);
 	const arrive = (id: string) => {
 		if (id === deck.front || alone !== undefined) return;
@@ -441,8 +416,8 @@ function Chat({
 		});
 	};
 	// For what is pressed or comes later than it was drawn.
-	const latest = useRef({ front, ids: deck.ids, given, turnTo, goTo, see });
-	latest.current = { front, ids: deck.ids, given, turnTo, goTo, see };
+	const latest = useRef({ front, given, turnTo, goTo, see });
+	latest.current = { front, given, turnTo, goTo, see };
 
 	// ── Talking ──
 	const [elsewhere, setElsewhere] = useState(false);
@@ -564,6 +539,8 @@ function Chat({
 		{
 			turn: (by) => {
 				turn(by);
+				// Its own snapping comes back once it is there.
+				setTimeout(() => reel.current?.style.removeProperty("scroll-snap-type"), still ? 0 : 420);
 			},
 			up: () => row !== undefined && detail(row),
 			down: leave,

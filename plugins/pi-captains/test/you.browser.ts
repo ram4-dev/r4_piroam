@@ -179,6 +179,8 @@ it(
 			await browser.wait('document.querySelector("[data-you-notice]")?.innerText.includes("When do I tell them?")');
 			assert.equal(await front(browser), "pay");
 			assert.deepEqual((await marks(browser)).slice(0, 3), ["pay", "logo", "when"]);
+			// It drops in: a press where it was a moment before is a press of nothing.
+			await browser.settled("[data-you-notice]");
 			await browser.click("[data-you-notice]");
 			await inFront(browser, "when");
 			await browser.wait('document.querySelector("[data-you-notice]") === null');
