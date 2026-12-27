@@ -1,0 +1,31 @@
+{
+	"repo": "ram4-dev/rstack",
+	"commit": "c9cc4b69e84227f7f603a92fa0cb9a47aa51b0ad",
+	"skills": {
+		"captain": {
+			"skills/captain/SKILL.md": "59ce7db7d0353c00cc19bdd1a6ffdbd166fadf9d",
+			"skills/captain/plantillas/proyecto.md": "37564d1ca42147b0848cc32e1264128733ed5230",
+			"skills/captain/plantillas/reglas.md": "59bce3af6ebef74870f0fd843a42114106550a42",
+			"skills/captain/plantillas/tripulacion.md": "978743fb259fdf92e1d0f50bb55834e04b0a1cab",
+			"skills/issue-worker/roles.md": "92e9e34949be550d843be17a661e449de4c1074c",
+			"skills/issue-worker/perfil.md": "697abba087df23e54aa3c90944bfeab7a6cd96f2"
+		},
+		"plan-issues": {
+			"skills/plan-issues/SKILL.md": "0f4f1c34cc138f295307b11a2e8a448d9a77c52f"
+		},
+		"issue-dispatch": {
+			"skills/issue-dispatch/SKILL.md": "670e44e632965669b0c59fc8baf026ec48a80a5d",
+			"agents/verifier.md": "f8d25bd753f2c161a9db10eb1f456020ea92e328",
+			"docs/harness/pi-roam.md": "cd0efbf6ab7110cea0f47762cbea1b1dae51d665"
+		},
+		"deploy": {
+			"skills/deploy/SKILL.md": "43d76a3295828bd0dec8c0a657e6d5dd7bb60dff"
+		},
+		"recall": {
+			"skills/recall/SKILL.md": "960a04784fc4c433391f3b9490129bec2847dd77"
+		},
+		"sharpen": {
+			"skills/sharpen/SKILL.md": "2a03402b704012a626e9351b4db9c05cfd3afd20"
+		}
+	}
+}

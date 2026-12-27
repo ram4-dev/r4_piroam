@@ -14,6 +14,7 @@ import { LobbyPage } from "./lobby-page.tsx";
 import { lobbyRoute } from "./lobby-route.ts";
 import { LOGBOOK_READ, LogbookSettings } from "./logbook-panel.tsx";
 import { messages } from "./messages.ts";
+import { SKILLS_PART } from "./skills-panel.tsx";
 import { SOURCE } from "./source.tsx";
 import { CaptainsSource } from "./source.web.ts";
 
@@ -26,6 +27,7 @@ export default defineFacet((host, self) => {
 				.map(({ value }) => value)
 				.sort((a, b) => a.order - b.order),
 	});
+	self.contribute(CaptainPanelParts, [SKILLS_PART]);
 	workspacePage(self, Captain, {
 		title: messages.message("captain"),
 		icon: CaptainIcon,

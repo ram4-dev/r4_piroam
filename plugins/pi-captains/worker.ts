@@ -17,6 +17,7 @@ import { captainMakeTool } from "./make-tool.ts";
 import { captainsPlugin } from "./plugin.ts";
 import { captainPrompt, crewPrompt, githubPrompt } from "./prompt.ts";
 import { ReportTask, reportHooks } from "./reports.ts";
+import { serveSkillList, skillTools } from "./skills.ts";
 import { captainTools } from "./tools.ts";
 import { issuesPrompt } from "./wiki-marks.ts";
 import { fileText, memoryPrompt, pinnedPrompt, revOf, rulesPrompt, usedPrompt } from "./wiki-prompt.ts";
@@ -28,6 +29,7 @@ const NAMESPACE = agentKind(LogbookKind.name);
 
 export default defineFacet((host, self) => {
 	captainMakeTool(self);
+	serveSkillList(host);
 	host.serve(CaptainToolSets, { compose: (table) => table.map(({ value }) => value) });
 	contribute(host, captainsPlugin.id("harness"), (self) => serveHarness(self, self.registry(CaptainToolSets)));
 });
@@ -56,6 +58,7 @@ function serveHarness(self: FacetSelf, given: RegistryValue<readonly CaptainTool
 				tools: [
 					...captainTools(held.thing, named, () => rulesSeen),
 					...wikiTools(held.thing, named),
+					...skillTools(held, named),
 					...sets.flatMap(({ tools }) => tools(named)),
 				],
 				tasks: TASKS,
