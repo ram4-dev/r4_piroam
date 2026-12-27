@@ -3,20 +3,14 @@
 // Nothing the flock does shows here but what the collie put in it (`show`), and nothing that comes takes the place of
 // what they look at.
 
-import { ImageViewer, type ImageViewerItem } from "@earendil-works/elanor-react";
-import { bool, formatTime, num, type SessionId, sessionOf, uuidv7, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { bool, formatTime, type SessionId, sessionOf, uuidv7, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
-	ChatBubbleIcon,
-	ChevronLeftIcon,
-	ChevronRightIcon,
 	ErrorLine,
 	NotAvailable,
 	plugin,
-	SearchIcon,
 	useAction,
 	useHeld,
 	useMessages,
-	usePageSlot,
 	useSelection,
 	useSheet,
 } from "@earendil-works/pi-roam/v1/web";
@@ -35,19 +29,22 @@ import { collieIn, collieOf } from "./avatar.ts";
 import { CaptainSessions, type LogbookId } from "./contract.ts";
 import { CaptainOwnIcon } from "./icon.tsx";
 import { captainsPlugin } from "./plugin.ts";
-import { useRowRoom } from "./row-room.ts";
 import { useLogbook, useLogbookId } from "./use-logbook.ts";
 import styles from "./you.module.css";
 import { Detail, Everything, KeysSheet, type Reads, type Tab } from "./you-book.tsx";
 import { type Exchange, type Piece, type PieceRow, You } from "./you-contract.ts";
+import { useCovers } from "./you-covers.tsx";
 import { type Deck, dealt, deckOf, END, placeOf, putBack, putOff } from "./you-deck.ts";
 import { Field, worksOf } from "./you-field.tsx";
 import { Addresses, YouFiles } from "./you-file.ts";
 import { useKeys, useMoves } from "./you-gestures.ts";
+import { useHeard } from "./you-heard.ts";
 import { useHold } from "./you-hold.ts";
 import { youMessages } from "./you-messages.ts";
 import { groupOf } from "./you-pieces.ts";
 import { Picture, Stage } from "./you-stage.tsx";
+import { Top, Turn } from "./you-top.tsx";
+import { useViewer } from "./you-viewer.tsx";
 import { useVoice } from "./you-voice.ts";
 import { type Acts, Calm, Marks, Words } from "./you-words.tsx";
 import { Write } from "./you-write.tsx";
@@ -55,12 +52,6 @@ import { Write } from "./you-write.tsx";
 const READ = ["pieces", "talk"] as const;
 const BOOK = ["icon", "captain", "book"] as const;
 const NO_TICKS = [] as const;
-/** The answers up to here, by when they came, were seen on this device; 0: it was never opened here. */
-const Heard = plugin(captainsPlugin.name).pageSlot<number>("you-heard", {
-	initial: 0,
-	stored: { version: 1, schema: num() },
-});
-
 /** Whether a collie shows its owner's chat, and not the one with its flock: as it was left on this device. */
 export const YouOpen = plugin(captainsPlugin.name).pageSlot<boolean>("you-open", {
 	initial: true,
@@ -622,77 +613,6 @@ function May({ captain, onMay }: { readonly captain: SessionId; readonly onMay: 
 	return null;
 }
 
-/** The top of the window: the collie, the two chats, what was said and the search. */
-function Top({
-	face,
-	name,
-	unread,
-	onHome,
-	onFlock,
-	onBook,
-}: {
-	readonly face: ReactNode;
-	readonly name: string;
-	readonly unread: boolean;
-	readonly onHome: () => void;
-	readonly onFlock: () => void;
-	readonly onBook: (tab: Tab) => void;
-}) {
-	const { t } = useMessages(youMessages);
-	const [bar, room] = useRowRoom();
-	const round = { className: `${styles.glass} ${styles.round}`, "data-glass-tint": "field" } as const;
-	return (
-		<header className={styles.top} ref={bar} style={{ paddingInlineStart: room.start, paddingInlineEnd: room.end }}>
-			<button aria-label={`${name}. ${t("going")}`} {...round} data-you-home="" onClick={onHome} type="button">
-				{face}
-			</button>
-			<div className={`${styles.glass} ${styles.both}`} data-glass-tint="field" role="tablist">
-				<button aria-selected="true" role="tab" type="button">
-					{t("you")}
-				</button>
-				<button aria-selected="false" data-you-flock="" onClick={onFlock} role="tab" type="button">
-					{t("flock")}
-				</button>
-			</div>
-			<span className={styles.gap} />
-			<button aria-label={t("talked")} {...round} data-you-talk="" onClick={() => onBook("talk")} type="button">
-				<ChatBubbleIcon />
-				{unread ? <i data-you-unread="" /> : null}
-			</button>
-			<button aria-label={t("find")} {...round} data-you-find="" onClick={() => onBook("pieces")} type="button">
-				<SearchIcon />
-			</button>
-		</header>
-	);
-}
-
-function Turn({
-	at,
-	name,
-	disabled,
-	onPress,
-}: {
-	readonly at: "start" | "end";
-	readonly name: string;
-	readonly disabled: boolean;
-	readonly onPress: () => void;
-}) {
-	return (
-		<button
-			aria-label={name}
-			className={`${styles.glass} ${styles.round} ${styles.turn}`}
-			data-glass-tint="field"
-			data-at={at}
-			data-you-turn={at}
-			disabled={disabled}
-			onClick={onPress}
-			type="button"
-		>
-			{at === "start" ? <ChevronLeftIcon /> : <ChevronRightIcon />}
-		</button>
-	);
-}
-
 /** What just happened, in one line that goes away by itself. */
 function useNotice() {
 	const [notice, setNotice] = useState<Notice>();
@@ -704,87 +624,6 @@ function useNotice() {
 	}, []);
 	useEffect(() => () => clearTimeout(timer.current), []);
 	return [notice, tell] as const;
-}
-
-/** Whether there are answers they didn't see. One about the piece in front is seen there; any other is told as it comes. */
-function useHeard(
-	book: LogbookId,
-	talk: readonly Exchange[],
-	front: string | undefined,
-	onReply: (said: Exchange) => void,
-): readonly [() => void, boolean] {
-	const [heard, setHeard] = usePageSlot(Heard, book);
-	const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
-	const before = useRef<ReadonlySet<string>>(undefined);
-	const replied = talk.filter(({ reply, how }) => reply !== null && how === "say");
-	const told = talk.filter(({ reply }) => reply !== null);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: only what came, and what is in front.
-	useEffect(() => {
-		const known = before.current;
-		before.current = new Set(told.map(({ id }) => id));
-		// Nothing said before this device was here is news to it.
-		if (heard === 0) setHeard(Date.now());
-		const here = replied.filter(({ id, piece }) => piece === front && !seen.has(id)).map(({ id }) => id);
-		if (here.length > 0) setSeen(new Set([...seen, ...here]));
-		const came = known === undefined ? undefined : told.find(({ id, piece }) => !known.has(id) && piece !== front);
-		if (came !== undefined) onReply(came);
-	}, [talk, front]);
-	const unread = heard > 0 && replied.some(({ id, reply }) => (reply?.at ?? 0) > heard && !seen.has(id));
-	return [useCallback(() => setHeard(Date.now()), [setHeard]), unread];
-}
-
-/**
- * How much of each piece the glass covers, so what matters of it stays in sight: known before it comes, from copies of
- * the words of the two beside the one in front, drawn where nobody sees them. `short`: while they write.
- */
-function useCovers(strip: readonly string[], place: number, wordsOf: (id: string) => ReactNode) {
-	const [sizes, setSizes] = useState<ReadonlyMap<string, number>>(new Map());
-	const near = strip.length === 1 ? strip : strip.slice(Math.max(0, place - 1), place + 2);
-	const measure = useCallback((id: string, height: number) => {
-		setSizes((now) => (now.get(id) === height ? now : new Map(now).set(id, height)));
-	}, []);
-	const covers = new Map(
-		strip.flatMap((id) => {
-			const height = sizes.get(id);
-			return height === undefined ? [] : [[id, { "--covered": `${height}px` } as Record<string, string>] as const];
-		}),
-	);
-	const copies = (
-		<div aria-hidden="true" className={styles.copies} inert>
-			{near.map((id) => (
-				<Copy id={id} key={id} onSize={measure}>
-					{wordsOf(id)}
-				</Copy>
-			))}
-		</div>
-	);
-	return [covers, copies] as const;
-}
-
-function Copy({
-	id,
-	onSize,
-	children,
-}: {
-	readonly id: string;
-	readonly onSize: (id: string, height: number) => void;
-	readonly children: ReactNode;
-}) {
-	const box = useRef<HTMLDivElement>(null);
-	useLayoutEffect(() => {
-		const element = box.current;
-		if (element === null) return;
-		const measure = () => element.offsetHeight > 0 && onSize(id, element.offsetHeight);
-		measure();
-		const sized = new ResizeObserver(measure);
-		sized.observe(element);
-		return () => sized.disconnect();
-	}, [id, onSize]);
-	return (
-		<div className={styles.words} ref={box}>
-			{children}
-		</div>
-	);
 }
 
 /** The addresses of the files, asked of the chat as it is held now. */
@@ -801,54 +640,6 @@ function useRequests(you: Plain): Addresses {
 			}),
 		[],
 	);
-}
-
-/** The pictures of a piece as large as the window, over everything; Back closes it. */
-function useViewer(addresses: Addresses) {
-	const sheet = useSheet();
-	const handle = useMemo(() => ImageViewer.createHandle<ImageViewerItem>(), []);
-	const show = (piece: Piece, at: number) => {
-		const files = piece.files ?? [];
-		void Promise.all(
-			files.map(async ({ kept, label }): Promise<ImageViewerItem | undefined> => {
-				if (kept === undefined) return undefined;
-				const image = new Image();
-				image.src = await addresses.of(kept);
-				await image.decode();
-				return {
-					src: image.src,
-					alt: label ?? piece.title ?? "",
-					width: image.naturalWidth,
-					height: image.naturalHeight,
-				};
-			}),
-		).then(
-			(all) => {
-				const pictures = all.filter((each) => each !== undefined);
-				const chosen = all[at];
-				if (chosen !== undefined)
-					handle.open({ pictures, index: pictures.indexOf(chosen) }, document.activeElement);
-			},
-			// One that can't be read says so where it stands.
-			() => undefined,
-		);
-	};
-	const element = (
-		<ImageViewer.Root
-			handle={handle}
-			onOpenChange={(open) => (open ? sheet.open("viewer") : sheet.close())}
-			open={sheet.isOpen("viewer")}
-		>
-			<ImageViewer.Popup>
-				<ImageViewer.Picture />
-				<ImageViewer.Count />
-				<ImageViewer.Close />
-				<ImageViewer.Previous />
-				<ImageViewer.Next />
-			</ImageViewer.Popup>
-		</ImageViewer.Root>
-	);
-	return { show, element };
 }
 
 const LESS_MOTION = "(prefers-reduced-motion: reduce)";

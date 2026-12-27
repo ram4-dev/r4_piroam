@@ -40,9 +40,9 @@ Los colores salen del tema de Pi y de tu paleta. Con [Glass look](../../pi-glass
 | `you-media.ts`, `you-send.ts`, `you-shelf.ts`, `you-disk.ts`, `you-route.ts` | Los archivos: cuáles se aceptan, cómo viajan, dónde quedan y cómo los pide la página |
 | `you-tool.ts` | La herramienta `show` del collie, y la red para una respuesta que se olvidó de mostrar |
 | `you-deck.ts` | El mazo: el orden mientras mirás, y dónde entra lo que llega |
-| `you-screen.tsx` | La pantalla, que junta todo |
+| `you-screen.tsx`, `you-top.tsx`, `you-covers.tsx` | La pantalla, que junta todo; lo de arriba; y cuánto tapa el vidrio |
 | `you-stage.tsx`, `you-words.tsx`, `you-field.tsx` | La pieza, lo que se dice de ella sobre el vidrio, y la loma |
-| `you-write.tsx`, `you-book.tsx` | Dónde escribís, y las ventanas |
-| `you-gestures.ts`, `you-hold.ts`, `you-voice.ts`, `you-file.ts` | El dedo y las teclas, deshacer, la voz y las direcciones de los archivos |
+| `you-write.tsx`, `you-book.tsx`, `you-viewer.tsx`, `you-said.tsx` | Dónde escribís, las ventanas, las imágenes en grande, y cómo se lee lo tuyo en el chat del rebaño |
+| `you-gestures.ts`, `you-hold.ts`, `you-voice.ts`, `you-heard.ts`, `you-file.ts` | El dedo y las teclas, deshacer, la voz, lo que ya viste y las direcciones de los archivos |
 
 `npm run test:browser` prueba el recorrido entero; `YOU_BESIDE` dice qué looks poner al lado.
