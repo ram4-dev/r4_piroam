@@ -80,9 +80,10 @@ export function GlassRows({ label, description }: PreferenceControlProps) {
 			/>
 			{/* This window covers the page: here is what the glass does to a text that goes by behind it. */}
 			<li aria-hidden="true" className={styles.stage}>
-				{[0, 1, 2].map((line) => (
-					<p key={line}>{Array(4).fill(t("behind")).join(" ")}</p>
+				{[4, 1, 4].map((times, line) => (
+					<p key={line === 0 ? "first" : line}>{Array(times).fill(t("behind")).join(" ")}</p>
 				))}
+				<i />
 				<span data-glass-sample="">{t("over")}</span>
 			</li>
 			<SwitchRow

@@ -111,6 +111,15 @@
 	color: var(--semantic-color-text-link);
 }
 
+/* Something full of color, as the row in use: it tells more than words. */
+.stage > i {
+	position: absolute;
+	inset-block: 30px 12px;
+	inset-inline: 62% 8%;
+	border-radius: 12px;
+	background: var(--semantic-color-background-fill-primary);
+}
+
 .stage > span {
 	position: absolute;
 	inset: 14px 16%;
