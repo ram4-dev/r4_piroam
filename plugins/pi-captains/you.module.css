@@ -931,6 +931,22 @@ button.card.card {
 	margin-block-start: 3px;
 }
 
+.words p[data-asked] {
+	display: -webkit-box;
+	overflow: hidden;
+	white-space: pre-line;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 4;
+}
+
+/* Of what Pi asks there may be ten, and long. */
+.buttons[data-many] {
+	flex-direction: column;
+	flex-wrap: nowrap;
+	max-block-size: min(38svh, 320px);
+	overflow-y: auto;
+}
+
 .screen .buttons > button {
 	flex: 1 1 auto;
 	min-block-size: 50px;

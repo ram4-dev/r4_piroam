@@ -7,6 +7,7 @@ import {
 	type Admit,
 	allow,
 	type Ctx,
+	constant,
 	contribute,
 	deny,
 	type FacetHost,
@@ -20,13 +21,14 @@ import {
 	ServerRuntime,
 	ThingCleanups,
 	ThingRecords,
+	Things,
 } from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { type LogbookId, LogbookKind } from "./contract.ts";
 import { Books } from "./logbook.ts";
 import { captainsPlugin } from "./plugin.ts";
-import { answerAsk, runner, serveYouAsks } from "./you-asks.ts";
-import { You, YouStore } from "./you-contract.ts";
+import { answerAsk, ownAsked, runner, serveYouAsks } from "./you-asks.ts";
+import { OwnAsked, You, YouStore } from "./you-contract.ts";
 import { MOST_KEPT } from "./you-media.ts";
 import { inOrder, readPiece, refusal } from "./you-pieces.ts";
 import { mayWrite } from "./you-post.ts";
@@ -139,6 +141,24 @@ export function serveYou(host: FacetHost<PiRoamPrincipal>): void {
 			};
 		},
 		{ admit: admitReader },
+	);
+	host.serve(
+		OwnAsked,
+		({ thing: logbook }, principal, _admitted, self) => {
+			const book = Books.at(self, logbook);
+			const runtime = self.registry(ServerRuntime);
+			return {
+				open: async (_args, ctx) => {
+					const { captain, owner } = book.value.value;
+					if (principal.kind !== "worker" || captain === null || principal.session !== captain)
+						throw forbidden("collies: only the collie itself reads what it asked");
+					const run = runner(runtime, ctx);
+					const person = owner ?? (await run(async (root) => (await root.get(Things, {})).owner({}, root)));
+					return run((root) => ownAsked(captain, root), { kind: "person", person, name: "" });
+				},
+			};
+		},
+		{ admit: (_params, principal) => constant(principal.kind === "worker" ? READS : NOT_THERE) },
 	);
 	// Alive while the server is: what was not sent when it stopped goes on as it starts.
 	contribute(host, captainsPlugin.id("you-kept"), (self) => {

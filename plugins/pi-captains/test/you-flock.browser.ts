@@ -2,7 +2,7 @@
 // same words. SHEEP_LOOK names the folders of the looks to wear, by ":". Run: npm run test:browser (needs a Chromium).
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, Request, RequestInbox, withTicks } from "@earendil-works/pi-roam/v1";
 import { BROWSER_SKIP, DESKTOP } from "@earendil-works/pi-roam/v1/testing";
 import { You } from "../you-contract.ts";
 import { APP, BESIDE, FLOCK, flockGithub, startFlock } from "./flock.ts";
@@ -64,6 +64,30 @@ it("says of each session what the flock's tab says", { skip: BROWSER_SKIP }, asy
 				assert.ok(seen.says !== "" && says.startsWith(seen.says), `${name}: "${seen.says}", not "${says}"`);
 			}
 		}
+		// It asks something there, and says so; answered, and with another that only its collie left for them, it asks nothing:
+		// what is up to them is said, in its collie's words.
+		const calm = `document.querySelector("[data-you-calm]").innerText`;
+		await browser.wait(`${calm} === "A session of the flock waits for you"`);
+		const sessions = await page.lead((book, ctx) => book.listCrew({}, ctx));
+		const left = sessions.find(({ name }) => /portada/.test(name))!.session;
+		const report = { session: left, state: "owner" as const, note: "The titles, to choose one" };
+		await page.lead((book, ctx) => book.attend({ reports: [report] }, ctx));
+		await server.host.root(
+			async (ctx) => {
+				const { rows } = await (await ctx.get(RequestInbox, {})).actionablePage({ limit: 100 }, ctx);
+				for (const { request } of rows)
+					await withTicks(await ctx.get(Request, { request }), "respond")!.answer(
+						{ answer: { text: "Pesos" } },
+						ctx,
+					);
+			},
+			context,
+			{ principal: page.as },
+		);
+		await browser.wait(`${calm} === "Something in the flock is up to you"`);
+		await browser.wait(
+			`${WORKS}.some((work) => work.innerText.includes("Waits for you: The titles, to choose one"))`,
+		);
 		assert.deepEqual(
 			browser.errors.filter((each) => !each.includes('reads "tracker"')),
 			[],

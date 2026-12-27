@@ -264,6 +264,17 @@ export const YouStore = captainsPlugin.local("you-store", {
 	},
 });
 
+/** One thing the collie asked its owner by itself, with Pi's own tools, that is open still. */
+export const Asked = obj({ request: str(), question: str(), at: EpochMs });
+/** Those of the collie of logbook `thing`, for its own session alone: Pi tells it their ids and no words. */
+export const OwnAsked = captainsPlugin.remote("own-asked", {
+	version: 1,
+	params: { thing: LogbookId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: { open: method(obj({}), arr(Asked)) },
+});
+
 /** What a person said, as the collie's transcript keeps it beside their name. */
 export type SaidData = Pick<Exchange, "id" | "how" | "piece" | "title" | "text">;
 export const OwnerSaid = captainsPlugin.entry<SaidData>("said");
