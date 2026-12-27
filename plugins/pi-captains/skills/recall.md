@@ -1,6 +1,6 @@
 ---
 name: recall
-description: "Rebuild where a piece of work stands from your pages, issues, flock, conversation and GitHub. For \"where were we\", \"catch me up\", or before you take up something you left."
+description: "Rebuild where work stands. For \"where were we\", or before you take up something you left."
 ---
 
 # Recall

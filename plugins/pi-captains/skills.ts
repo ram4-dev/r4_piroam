@@ -28,7 +28,7 @@ import {
 import { type LogbookId, LogbookKind } from "./contract.ts";
 import { captainsPlugin } from "./plugin.ts";
 import { TEXTS } from "./skills/texts.ts";
-import { CollieSkills, SKILLS, SkillName } from "./skills-contract.ts";
+import { CollieSkills, SKILLS } from "./skills-contract.ts";
 
 /** The key of Pi's list of skills (its plugin `pi.prompt`). */
 const PI_LIST = "skills";
@@ -44,7 +44,7 @@ export function withOwn(listed: string | undefined, off: readonly string[], tool
 	if (own.length === 0) return listed;
 	return [
 		...(listed === undefined ? [] : [listed, ""]),
-		`Skills of yours as a collie. When a task matches one, read it before you begin, with \`tools.${tool}({ name })\` in a script (no file has it):`,
+		`Your skills as a collie, in no file. When a task matches one, first read it in a script: \`tools.${tool}({ name })\`.`,
 		...own.map((name) => `- ${name}: ${TEXTS[name].description}`),
 	].join("\n");
 }
@@ -102,14 +102,18 @@ export function skillTools(
 		defineTool({
 			name: named(READ_SKILL),
 			scope: "main",
-			description: "Gives the text of one of your skills as a collie, whole, by its `name` in the list of them.",
-			parameters: obj({ name: SkillName }),
+			description:
+				"Gives the text of one of your skills as a collie, whole, by its `name` in the list of them. No list: you have none.",
+			// Its names are the list's to tell: here they would show those switched off too.
+			parameters: obj({ name: str({ min: 1, max: 100 }) }),
 			structuredOutputSchema: str(),
 			replay: "safe",
 			execute: async ({ name }, _api, context) => {
-				if ((await offOf(workspace, thing, context)).includes(name))
-					throw new Error(`collies: your owner switched the skill "${name}" off`);
-				const { text } = TEXTS[name];
+				const skill = SKILLS.find((each) => each === name);
+				if (skill === undefined) throw new Error(`collies: you have no skill "${name}" of your own`);
+				if ((await offOf(workspace, thing, context)).includes(skill))
+					throw new Error(`collies: your owner switched the skill "${skill}" off`);
+				const { text } = TEXTS[skill];
 				return { output: [{ type: "text", text }], structuredOutput: text };
 			},
 		}),

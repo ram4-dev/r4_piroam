@@ -172,7 +172,7 @@ Todo collie sabe dirigir desde que se crea, sin instalar nada en ninguna máquin
 | `sharpen` | Hacer más profundo un encargo antes de mandarlo |
 
 - **Quién manda:** primero lo que decís vos, después las instrucciones del collie, y después la skill.
-- **Cuánto cuestan:** unos 250 tokens por pedido, una línea por skill. El texto entero lo lee cuando la usa, con `read_skill`.
+- **Cuánto cuestan:** unos 270 tokens por pedido, una línea por skill. El texto entero lo lee cuando la usa, con `read_skill`.
 - **El rebaño no las recibe.** Sus sesiones tienen las de su máquina.
 - **Si la máquina del collie ya tiene una con el mismo nombre,** vale esa y la nuestra no aparece.
 - **Apagarlas:** en **Ajustes → Skills**, todas o de a una. Vienen encendidas.

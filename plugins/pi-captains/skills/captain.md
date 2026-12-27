@@ -1,6 +1,6 @@
 ---
 name: captain
-description: "Lead a project from request to merge: first look at its repositories, what must pass before a merge, what to tell your owner. For when you take on a project or repository."
+description: "Lead a project from request to merge. For when you take on a project or repository."
 ---
 
 # Leading a project

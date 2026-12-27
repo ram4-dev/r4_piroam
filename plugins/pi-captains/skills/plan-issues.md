@@ -1,6 +1,6 @@
 ---
 name: plan-issues
-description: "Size a request and split it into issues that can be built, tested and merged each on its own. For a feature, a bug or a plan that is no issue yet."
+description: "Size a request and split it into issues. For a feature, bug or plan that is no issue yet."
 ---
 
 # Sizing and splitting work

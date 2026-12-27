@@ -1,6 +1,6 @@
 ---
 name: issue-dispatch
-description: "Hand an issue to a worker, have an independent verifier check its pull request, and deal with failures and usage limits. For before you start work on an issue, or when one reports."
+description: "Hand an issue to a worker, have its pull request verified, deal with failures and usage limits. For before you start an issue, or when one reports."
 ---
 
 # Handing out issues

@@ -1,6 +1,6 @@
 ---
 name: sharpen
-description: "Make a task deeper, not bigger, and rewrite its brief. For before you send one that is vague, open-ended or matters much."
+description: "Make a brief deeper, not bigger. For before you send one that is vague or matters much."
 ---
 
 # Sharpen

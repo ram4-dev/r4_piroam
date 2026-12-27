@@ -14,6 +14,7 @@ import { CASES, type Case } from "./casos.ts";
 const { values: asked } = parseArgs({
 	options: {
 		solo: { type: "string" },
+		variantes: { type: "string", default: "con,sin" },
 		repeticiones: { type: "string", default: "2" },
 		modelo: { type: "string", default: "claude-opus-5-6" },
 		esfuerzo: { type: "string", default: "medium" },
@@ -120,6 +121,7 @@ try {
 		for (const each of CASES)
 			for (const variant of VARIANTS) {
 				const key = [each.id, variant, rep, model.model, model.effort].join("/");
+				if (!asked.variantes.split(",").includes(variant)) continue;
 				if (done.has(key) || (asked.solo !== undefined && !asked.solo.split(",").includes(each.id))) continue;
 				if (
 					usd >= Number(asked.tope) ||

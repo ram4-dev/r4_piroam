@@ -1,6 +1,6 @@
 ---
 name: deploy
-description: "Publish or deploy what was merged: how this repository does it, what would go out, your owner's OK, whether it runs, the way back. For when something has to reach its users."
+description: "Publish or deploy as the repository does: what goes out, your owner's OK, whether it runs, the way back."
 ---
 
 # Publishing and deploying
