@@ -10,6 +10,7 @@ import {
 	editor,
 	type IdOf,
 	int,
+	type KindName,
 	lit,
 	method,
 	nul,
