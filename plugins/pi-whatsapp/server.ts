@@ -39,9 +39,11 @@ import { ASK_MS, answer, asking } from "./ai.ts";
 import { ChatId, DeskKind } from "./contract.ts";
 import { isGroup, phoneOf } from "./copy.ts";
 import { Hub, type Keep } from "./hub.ts";
+import { IncomingSources } from "./inbox.contract.ts";
 import { world } from "./line.ts";
 import { messages } from "./messages.ts";
 import { whatsappPlugin } from "./plugin.ts";
+import { serveRecall } from "./recall.ts";
 import { Store, serveStore } from "./store.ts";
 import { WhatsappError } from "./trouble.ts";
 import { shows } from "./words.ts";
@@ -72,6 +74,7 @@ export default defineFacet((host) => {
 		if (hub === undefined) throw new WhatsappError("network");
 		return hub;
 	};
+	const recalled = serveRecall(host, running);
 	contribute(host, whatsappPlugin.id("hub"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		self.onLive(async (ctx) => {
@@ -81,6 +84,7 @@ export default defineFacet((host) => {
 			const changed = () => {
 				timer ??= setTimeout(() => {
 					timer = undefined;
+					recalled();
 					asServer(async (root) => (await root.get(Pulse, {})).up({}, root)).catch(() => undefined);
 				}, BEAT_MS);
 			};
@@ -229,6 +233,15 @@ export default defineFacet((host) => {
 		},
 	});
 	serveRoutes(host, running);
+	// Only while the person has the Inbox sort.
+	contribute(host, whatsappPlugin.id("incoming"), (self) => {
+		self.contribute(IncomingSources, {
+			id: "whatsapp",
+			unread: async (person, since) => running().unreadSince(person, since),
+			one: async (person, { conversation, message }) => running().unreadOne(person, conversation, message),
+			known: async (person, who) => running().saved(person, who),
+		});
+	});
 });
 
 /** A name with any letter, as a piece of an address. */

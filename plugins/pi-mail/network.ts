@@ -18,6 +18,8 @@ export type World = {
 	/** Other times than a person's for what is sent (`letters.ts`), and who hears each step of it. */
 	readonly pace?: Readonly<Record<string, number | readonly number[]>>;
 	readonly step?: (step: string) => void;
+	/** How long one that left a folder waits before it is looked for in the others (`index-db.ts`). */
+	readonly lost?: number;
 };
 const TEST = Symbol.for("ram4.mail.test-world");
 export const world = (): World => ((globalThis as Record<symbol, unknown>)[TEST] as World | undefined) ?? {};

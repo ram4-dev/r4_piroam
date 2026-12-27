@@ -1,0 +1,251 @@
+// The desk on the server: it hears who calls and hands on to `desk.ts`, winds its clock, and serves its pictures.
+
+import {
+	BACKGROUND_CONTEXT,
+	type Caller,
+	type Context,
+	type Ctx,
+	contribute,
+	defineFacet,
+	type FacetHost,
+	forbidden,
+	int,
+	invalid,
+	method,
+	obj,
+	type PersonId,
+	type PiRoamPrincipal,
+	reportError,
+	type WorkspaceId,
+	withAbortSignal,
+} from "@earendil-works/pi-roam/v1";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
+import {
+	callerKey,
+	fileResponse,
+	Http,
+	type HttpRequest,
+	type HttpResponse,
+	ServerRuntime,
+	Things,
+	thingAs,
+	thingServer,
+} from "@earendil-works/pi-roam/v1/server";
+import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
+import { DeskKind } from "./contract.ts";
+import { Desk } from "./desk.ts";
+import { zoneKnown } from "./hours.ts";
+import { MIMES, NAME } from "./media.ts";
+import { messages } from "./messages.ts";
+import { type AsProvider, askModel } from "./model.ts";
+import { feedPlugin } from "./plugin.ts";
+import { send } from "./send.ts";
+import { Store, serveStore } from "./store.ts";
+import { FeedError } from "./trouble.ts";
+import { world } from "./world.ts";
+
+type Root = Ctx<PiRoamPrincipal>;
+const MEDIA = "/x/ram4.feed/media";
+const PACE = { first: 45_000, every: 60_000 };
+
+/** Goes up when there is something to read again; it says nothing of what. */
+const Pulse = feedPlugin.local("pulse", { version: 1, params: {}, members: { beat: int(), up: method(obj({})) } });
+
+export default defineFacet((host) => {
+	serveStore(host);
+	host.serve(Pulse, (_params, self) => {
+		const beat = self.writable(0);
+		return {
+			beat: self.derive([beat], ([value]) => value),
+			up: async () => {
+				beat.set(beat.value + 1);
+				return null;
+			},
+		};
+	});
+	let desk: Desk | undefined;
+	const addresses = new Addresses();
+	const running = (): Desk => {
+		if (desk === undefined) throw forbidden("feed: starting", { message: messages.message("starting") });
+		return desk;
+	};
+	contribute(host, feedPlugin.id("clock"), (self) => {
+		const runtime = self.registry(ServerRuntime);
+		const asProvider: AsProvider = thingAs(self, ModelProvider);
+		self.onLive(async (ctx) => {
+			const asServer = <T>(fn: (root: Root) => Promise<T>, within: Context = ctx) =>
+				runtime.value.host.root(fn, within);
+			// What is kept is kept, also as this stops.
+			const store = <T>(fn: (kept: Awaited<ReturnType<typeof storeOf>>, root: Root) => Promise<T>) =>
+				asServer(async (root) => fn(await storeOf(root), root), BACKGROUND_CONTEXT);
+			const ours = new Desk({
+				cacheDir: runtime.value.cacheDir,
+				keep: {
+					settings: () => store((kept, root) => kept.settings({}, root)),
+					change: (row) => store(async (kept, root) => void (await kept.change(row, root))),
+					marks: (owner) => store((kept, root) => kept.marks({ owner }, root)),
+					mark: (row) => store(async (kept, root) => void (await kept.mark(row, root))),
+					unmark: (owner, id, mark) =>
+						store(async (kept, root) => void (await kept.unmark({ owner, id, mark }, root))),
+				},
+				ask: ({ owner, place, value: { model } }, asked, signal) =>
+					asServer(
+						async (root) => {
+							// Its person may have lost the place since, and with it the models paid for there.
+							if (model === null || !(await mayMake(owner, place, root))) throw new FeedError("noModel");
+							return askModel(model, place, asProvider, asked, signal, root);
+						},
+						withAbortSignal(signal, ctx),
+					),
+				changed: () => {
+					asServer(async (root) => (await root.get(Pulse, {})).up({}, root), BACKGROUND_CONTEXT).catch(
+						() => undefined,
+					);
+				},
+			});
+			let clock: NodeJS.Timeout | undefined;
+			try {
+				await ours.start();
+				desk = ours;
+				await asServer(async (root) => (await root.get(Pulse, {})).up({}, root));
+				const { first, every } = world().pace ?? PACE;
+				const tick = () => {
+					try {
+						ours.due();
+					} catch (error) {
+						reportError("feed: the clock", error, ctx);
+					}
+					clock = setTimeout(tick, every);
+				};
+				clock = setTimeout(tick, first);
+				await new Promise<void>((resolve) => {
+					if (ctx.abortSignal?.aborted === true) resolve();
+					ctx.abortSignal?.addEventListener("abort", () => resolve(), { once: true });
+				});
+			} finally {
+				if (desk === ours) desk = undefined;
+				clearTimeout(clock);
+				await ours.stop();
+			}
+		});
+	});
+
+	thingServer(host, DeskKind, {
+		implement: ({ workspace, caller, self }) => {
+			const pulse = self.get(Pulse, {});
+			const runtime = self.registry(ServerRuntime);
+			const me = (): PersonId => personOf(caller);
+			return {
+				mine: () =>
+					self.derive([pulse.beat], ([beat]) => ({
+						...{ ready: desk !== undefined, beat },
+						...(desk !== undefined && caller.kind === "person" ? desk.mine(caller.person) : NOTHING),
+					})),
+				order: async (tab) => running().order(me(), tab),
+				posts: async ({ ids }) => running().posts(me(), ids),
+				media: async ({ names, again }, ctx) => {
+					me();
+					return addresses.of(names, again, ctx as Root);
+				},
+				mark: async ({ id, mark, on }) => {
+					await running().mark(me(), id, mark, on);
+					return null;
+				},
+				look: async () => {
+					running().looked(me());
+					return null;
+				},
+				refresh: async () => running().refresh(me()),
+				aside: async () => running().aside(me()),
+				follow: async ({ handle, on }) => {
+					await running().follow(me(), handle, on);
+					return null;
+				},
+				settings: async () => running().about(me()),
+				change: async (settings) => {
+					if (!zoneKnown(settings.zone)) throw invalid("args", "feed: no such time zone");
+					await running().change(me(), workspace, settings);
+					return null;
+				},
+				check: async ({ line }) => {
+					me();
+					return running().check(line);
+				},
+				suggest: async () => running().suggest(me()),
+				send: async ({ id, words, place, request }, ctx) => {
+					const owner = me();
+					const [post] = id === "" ? [] : await running().posts(owner, [id]);
+					if (words.trim() === "" || (id !== "" && post === undefined))
+						throw invalid("args", "feed: nothing to send");
+					const session = await send(runtime.value.host, { post, words, place, request }, ctx);
+					if (post !== undefined) await running().mark(owner, id, "sent", true);
+					return { session: session as string as WorkspaceId };
+				},
+			};
+		},
+	});
+	serveMedia(host, () => desk);
+});
+
+const NOTHING = {
+	...{ set: false, working: false, last: 0, next: 0, trouble: null, failed: [], fresh: 0, theme: "auto" as const },
+};
+const storeOf = (root: Root) => root.get(Store, {});
+function personOf(caller: Caller): PersonId {
+	if (caller.kind !== "person") throw forbidden("feed: a person's only", { message: messages.message("noSignIn") });
+	return caller.person;
+}
+/** Whether `person` may open sessions in `place`, which is what it takes to use its models. */
+async function mayMake(person: PersonId, place: WorkspaceId, root: Root): Promise<boolean> {
+	const asked = { workspace: place, thing: place, callerKey: callerKey({ kind: "person", person, name: "" }) };
+	return (await (await root.get(Things, {})).answerOf(asked, root))?.ticks.includes("make") === true;
+}
+
+/**
+ * Where a page finds files of the person's: a picture carries no sign-in of its own, so its address does, for a day and
+ * for that file alone. The same one is given for some hours, or a browser would bring all again each time it opens.
+ */
+class Addresses {
+	readonly #given = new Map<string, { readonly url: string; readonly at: number }>();
+	async of(names: readonly string[], again: boolean, ctx: Root): Promise<string[]> {
+		const { principal } = ctx;
+		if (principal?.kind !== "person" || principal.signIn === undefined)
+			throw forbidden("feed: a person's only", { message: messages.message("noSignIn") });
+		const { signIn } = principal;
+		const signIns = await ctx.get(SignIns, {});
+		const at = Date.now();
+		if (this.#given.size > MOST_GIVEN) this.#given.clear();
+		return Promise.all(
+			names.map(async (name) => {
+				if (!NAME.test(name)) return "";
+				const key = `${signIn} ${name}`;
+				const had = this.#given.get(key);
+				if (had !== undefined && at - had.at < GIVEN_MS && !again) return had.url;
+				const { url } = await signIns.urlToken({ signIn, path: `${MEDIA}/${name}`, lasts: "day" }, ctx);
+				this.#given.set(key, { url, at });
+				return url;
+			}),
+		);
+	}
+}
+const GIVEN_MS = 6 * 3_600_000;
+const MOST_GIVEN = 10_000;
+
+function serveMedia(host: FacetHost<PiRoamPrincipal>, running: () => Desk | undefined): void {
+	const file = async ({ params }: HttpRequest, ctx: Ctx): Promise<HttpResponse> => {
+		const { principal } = ctx as Root;
+		if (principal?.kind !== "person") return { kind: "error", status: 403 };
+		const name = params.name ?? "";
+		// Its own folder and nobody else's: a name of another's is not found.
+		const path = running()?.file(principal.person, name);
+		if (path === undefined) return { kind: "error", status: 404 };
+		const mime = MIMES[name.split(".")[1] as keyof typeof MIMES];
+		const answer = await fileResponse(path, { inline: true, ranges: true, mime });
+		if (answer.kind !== "bytes") return answer;
+		// Pi's own word is `no-store`; a file here never changes under its name.
+		return { ...answer, headers: { ...answer.headers, "Cache-Control": "private, max-age=604800, immutable" } };
+	};
+	contribute(host, feedPlugin.id("routes"), (self) => {
+		self.contribute(Http, { routes: { [`GET ${MEDIA}/:name`]: { handler: file } } });
+	});
+}

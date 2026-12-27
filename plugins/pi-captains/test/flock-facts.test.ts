@@ -24,7 +24,15 @@ it("says of each session its role, how its report came and its issues, as they c
 	const session = await start(one, { role: "verifier" });
 	const other = await start(two);
 	const reported = (facts: readonly FlockFact[]) => facts.some(({ report }) => report === "answered");
-	assert.deepEqual(await factsWhen(one, reported), [{ session, role: "verifier", report: "answered", issues: [] }]);
+	const [first] = await factsWhen(one, reported);
+	assert.equal(first?.pending?.kind, "open", "its collie has not seen to it yet");
+	const done = async () =>
+		(await as(one, (book, ctx) => book.attend({ reports: [{ session, state: "done", note: "ok" }] }, ctx)))[0]!.ok;
+	while (!(await done())) await new Promise((resolve) => setTimeout(resolve, 100));
+	const free = (facts: readonly FlockFact[]) => facts[0]?.pending === null;
+	assert.deepEqual(await factsWhen(one, free), [
+		{ session, role: "verifier", report: "answered", issues: [], pending: null },
+	]);
 	assert.deepEqual(
 		(await factsWhen(two, reported)).map((each) => each.session),
 		[other],
@@ -37,7 +45,7 @@ it("says of each session its role, how its report came and its issues, as they c
 	await factsWhen(one, on("done"));
 	await restart();
 	assert.deepEqual(await factsWhen(one, on("done")), [
-		{ session, role: "verifier", report: "answered", issues: ["done"] },
+		{ session, role: "verifier", report: "answered", issues: ["done"], pending: null },
 	]);
 });
 

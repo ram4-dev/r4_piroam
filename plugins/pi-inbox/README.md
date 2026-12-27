@@ -6,9 +6,12 @@ Una sola lista con todos tus avisos: tu correo, tus chats de WhatsApp, lo que te
 
 ## Uso
 
-- **En la barra:** una entrada, **Inbox**. El número rojo son las conversaciones que necesitan tu atención. Correo, WhatsApp y la bandeja de Pi dejan de mostrar la suya.
+- **En la barra:** una entrada, **Inbox**. El número rojo es lo que necesita tu atención: conversaciones, y cuentas con un problema. Correo, WhatsApp y la bandeja de Pi dejan de mostrar la suya, pase lo que pase con sus cuentas.
 - **La lista:** todo junto. Arriba, lo que necesita tu atención; debajo, el resto, de lo más nuevo a lo más viejo. Cada fila dice de qué servicio y cuenta es.
+- **Cuentas y carpetas:** el engranaje junto a la búsqueda. Lleva a Enviados y las otras carpetas, a tus cuentas de correo (ver, agregar la primera u otra), a todos tus chats y al teléfono vinculado.
 - **Listo:** saca una fila de atención con un toque, y se deshace. **Marcar todo como listo** las saca a todas, después de confirmar.
+- **¿Era importante?** Después de **Listo** en algo marcado, lo pregunta en el mismo aviso. Si no contestás, se va sola. Al marcar varios juntos no pregunta. Si a un remitente le contestaste tres veces lo mismo, pregunta una de cada cinco.
+- **Esto era importante:** para lo que no se marcó. Está entre las opciones de la fila y al pie del mensaje abierto. Queda anotado y sube a **Necesitan tu atención** hasta que toques **Listo**, aunque ya lo hayas leído.
 - **Más opciones:** mantené apretada una fila o deslizala a la izquierda; con el mouse, botón derecho.
 - **Cómo se lee:** lo no leído tiene fondo, un punto y negrita; lo leído queda en gris; lo abierto, con un borde. Lo que necesita tu atención resalta más que todo, con el punto rojo y el motivo.
 - **Filtrar:** el botón junto a la búsqueda. Mientras hay un filtro, la lista lo dice y ofrece **Ver todo**. Al volver a entrar no queda ninguno.
@@ -38,6 +41,42 @@ Una sola lista con todos tus avisos: tu correo, tus chats de WhatsApp, lo que te
 - **Repetido:** tres o más avisos del mismo remitente se ven como uno; tocalo para ver cada uno.
 - **Lo mismo dicho dos veces** aparece una vez: la pregunta de una sesión gana a que haya contestado.
 
+## Ordenar con IA
+
+Apagado hasta que lo prendas, con el botón de la estrella al lado de los filtros. Antes de prenderlo dice qué se manda y a quién.
+
+| | |
+| --- | --- |
+| Qué sale | De cada mensaje nuevo sin leer: remitente (en un mail, nombre y dominio), asunto y primeras palabras, hasta 240 letras. Una sola vez |
+| Qué va tapado siempre | Todo número (`#`), enlace, dirección de correo y @usuario, también en el asunto y en el nombre. Solo salen palabras comunes; lo que no parece una palabra también se tapa |
+| Qué no se manda | Un mensaje que habla de códigos, claves, ingresar, verificar o recuperar, o que responde a otro que habla de eso. Un número dictado con palabras, una palabra suelta que no es de uso común, o uno en otro alfabeto. Un enlace dicho con palabras. Un mail donde algo parece una cita y no se sabe dónde empieza, y una respuesta de más de un párrafo: el segundo podría ser de otro |
+| Qué no sale nunca | Adjuntos, contactos, ubicaciones, lo citado de un mail, el nombre del grupo, los chats silenciados o archivados, y lo que llegó antes de prenderlo o mientras el plugin no estaba |
+| A quién | Al modelo que elijas entre los proveedores de tu Pi. El panel muestra la dirección exacta; si cambia o manda a otra, no se manda nada |
+| Tope por día | 300 mensajes y 3 centavos de dólar; de una sola conversación, 60 |
+
+**Qué no garantiza.** Un secreto puede salir si está escrito de una forma que no reconoce, aunque el mensaje lo anuncie. También una firma o un domicilio. Lo demás del mensaje sale como está escrito: si alguien cuenta algo privado en sus primeras palabras, sale. De un mail se quitan las firmas más comunes, no todas.
+
+**Lo que cuesta taparlo.** Lo que no se manda sigue con las reglas de siempre. Suele ser un aviso de acceso o un código, y a veces algo importante.
+
+- **Primero las reglas:** los remitentes en **Siempre** o **Nunca** y las reacciones como «jaja» u «ok» no se mandan. **Siempre** y **Nunca** ganan también sobre lo ya ordenado.
+- **Espera 20 segundos** antes de mirar uno nuevo, por si el siguiente dice de qué se trataba.
+- **Justo antes de mandar** se vuelve a mirar: si lo leíste, lo silenciaste o lo archivaste, no sale.
+- **Vos ganás:** **Esto era importante** y **No es importante** (mantené apretada la fila, o botón derecho) corrigen y se recuerdan para ese remitente y ese tipo de mensaje.
+- **Un aviso urgente de un desconocido** (algo que falla, vence, se debe o te piden) se muestra con «fijate que sea real». En WhatsApp, desconocido es un número que no guardaste. «Aviso de seguridad» a secas, solo si Gmail comprobó quién lo manda y ya te escribía hace tiempo.
+- **Si falla,** tarda o no hay saldo, siguen las reglas de siempre y lo dice una vez, arriba de la lista.
+- **Se puede equivocar.** Lo que saca de atención sigue en la lista, sin leer y con el motivo.
+- **Qué se guarda:** una palabra por mensaje («pregunta», «charla»), un mes. Ni el texto ni quién lo mandó.
+
+**Con qué proveedor.** Con cualquiera de los que Pi trae, también uno compatible (Compatible endpoint). Usa el que ya está cargado en Ajustes, Modelos, sin pedirte la clave.
+
+**Quién pregunta.** Una sesión propia de Inbox, que se crea al prenderlo y se borra al apagarlo. No tiene herramientas ni conversación: cada mensaje va solo y no queda escrito ahí. Ningún agente de Pi la ve ni puede escribirle, leerla o frenarla. No aparece en la barra, en Inbox ni en los conteos de sesiones. Solo pueden encontrarla el dueño y quien sea Admin de todo el Pi, por ejemplo al elegir a mano una sesión en GitHub PRs o en Automatizaciones.
+
+**Si Pi se actualiza en ese momento,** el mensaje que ya salió no se manda otra vez: sigue con las reglas de siempre. Si lo que se actualiza es Inbox, los que todavía esperaban su turno quedan igual, sin salir. Los que llegan después se ordenan como siempre.
+
+La sesión ocupa unos 110 a 140 MB de memoria mientras trabaja y se apaga sola a los 5 minutos sin mensajes.
+
+**Si Pi no sabe el precio** del modelo, cuenta uno alto (0,35 dólares por millón de entrada). El tope de 3 centavos puede llegar entonces antes que el de 300 mensajes.
+
 ## Lo que piden los agentes no se pierde
 
 Sigue estando en la bandeja de Pi: acá solo se muestra. El botón de Pi se oculta mientras Inbox puede mostrar **todos** los pedidos. Si algo falla, vuelve solo. Los ya contestados están ahí: **Agentes** → **La bandeja de Pi**, o Cmd+K.
@@ -48,15 +87,39 @@ En el menú del celular compartido con Radius, la bandeja de Pi se ve siempre.
 
 | Dice | Qué hacer |
 | --- | --- |
-| Correo o WhatsApp te necesita | **Abrir**. Mientras tanto vuelve a su entrada de la barra |
-| WhatsApp no tiene conexión | Nada: se ve lo que ya estaba, y vuelve a intentar |
+| Una cuenta rechazó tu contraseña | **Volver a ingresar**: abre el formulario de esa cuenta |
+| Un mail no salió, o no se sabe si salió | **Ver** |
+| El servidor rechazó un cambio, o el mail salió desde otra dirección | **Entendido** |
+| WhatsApp se desvinculó, o está abierto en otro lado | **Vincular de nuevo** o **Probar ahora** |
+| Una cuenta no tiene conexión | Nada: se ve lo que ya estaba, y vuelve a intentar. **Probar ahora** no espera |
+| El Inbox no se pudo mostrar | Usá Correo y WhatsApp desde la barra. Si al volver a entrar se ve, salen solos |
 | Lo que piden tus agentes no se pudo leer acá | Abrí la bandeja de Pi |
 
 ## Qué se guarda
 
-Qué avisos pasaste a **Listo**, por su identificador, en tus preferencias. Ningún mensaje, ni lo que buscás. Los agentes no tienen ninguna herramienta de Inbox.
+Qué avisos pasaste a **Listo**, por su identificador, en tus preferencias. Lo que buscás, no. Los agentes no tienen ninguna herramienta de Inbox.
 
-**Si lo apagás,** todo vuelve a como estaba, sin recargar.
+**Tus respuestas a «¿Era importante?»,** en los datos de Pi y en su copia de seguridad:
+
+| | |
+| --- | --- |
+| De cada una | Cómo estaba marcado y por qué regla, qué contestaste, la hora y el servicio |
+| Del mensaje | Lo que se le mandaría a la IA, [ya tapado](#ordenar-con-ia): quién lo manda, el asunto y las primeras palabras, hasta 240 letras. También con la IA apagada: el servidor lo lee para guardarlo y no sale de tu Pi |
+| Nunca | El mensaje original, ni adjuntos |
+| Sin palabras | Lo que no se le mandaría: si habla de claves o accesos, si no se sabe dónde empieza una cita, si no hay nada para clasificar, o si el remitente está en **Siempre**. Tampoco un chat silenciado o archivado, ni un remitente en **Nunca** |
+| Se borra solo | Si borrás el mensaje, su chat o su cuenta, si lo anulan, o si después silenciás el chat o elegís **Nunca**: se van sus palabras y qué conversación era, y baja de atención. Queda tu sí o no, para contar los aciertos |
+| Mientras está en atención | De lo que marcaste con **Esto era importante**, qué conversación es: en WhatsApp, el número. Se borra al tocar **Listo** |
+| Cuánto | 2.000 respuestas o un año, lo que pase antes. Se cambia en **Ajustes del Inbox** |
+
+**Cuánto tarda.** Desde Pi, unos segundos; un mail, cuando ya no se puede deshacer. Desde el teléfono, unos minutos si Correo o WhatsApp tienen conexión; un mail que borrás de otra carpeta, hasta una hora.
+
+**Qué no cuenta como borrado.** Un mail movido o archivado, un mensaje viejo que ya no entra en la copia de Pi, una copia a medias, sin conexión o que se está rehaciendo. Antes de darlo por borrado, Correo lo busca en todas las carpetas del servidor; si no puede, no borra nada y vuelve a probar. Volver a vincular WhatsApp tampoco borra; desvincularlo desde Pi, sí.
+
+Solo las lee quien contestó: ni otra persona del Pi ni un agente. **Un agente con terminal en el equipo donde corre Pi podría leer esos datos:** no le des esa máquina. Hoy no salen a ningún lado: se juntan para mejorar la clasificación.
+
+Lo que [no garantiza](#ordenar-con-ia) al tapar vale también acá.
+
+**Si lo apagás,** o si falla, Correo y WhatsApp vuelven a la barra, sin recargar.
 
 ## Instalar
 
@@ -64,7 +127,7 @@ Qué avisos pasaste a **Listo**, por su identificador, en tus preferencias. Ning
 pi-roam plugin install ./pi-inbox
 ```
 
-Necesita Correo 0.5.0 (0.6.2 para que **Listo** también lo marque como leído) y WhatsApp 0.2.1 o posteriores. Si falta uno, muestra los demás; uno más viejo sigue en su propia entrada, y la lista lo dice.
+Necesita Correo 0.5.0 (0.6.2 para que **Listo** también lo marque como leído; 0.6.3 para que nunca vuelva a la barra) y WhatsApp 0.2.1 (0.3.1 para que diga qué le pasó) o posteriores. Si falta uno, muestra los demás; uno más viejo sigue en su propia entrada, y la lista lo dice.
 
 ## Desarrollo
 

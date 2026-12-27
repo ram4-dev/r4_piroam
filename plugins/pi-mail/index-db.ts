@@ -7,6 +7,8 @@ import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";
 import { gotAt, plain } from "./addresses.ts";
+import type { Own } from "./decode.ts";
+import { world } from "./network.ts";
 import { FORM, marksOf, tracesIn, type Verdict, verdictOf } from "./sender.ts";
 import { type By, judged, type Signs } from "./signs.ts";
 
@@ -219,6 +221,30 @@ end;
 `;
 };
 /**
+ * And of 0.6.4, for the Inbox to say what needs the person (`inbox.contract.ts`): whether each mail was proved to be from
+ * who it says and answers another, and only its sender's own words, with what they answer apart.
+ */
+const besideOwn = (where: "main" | "temp") => `
+create table ${where}.facts (msg integer primary key, proved int not null, answers int not null);
+create table ${where}.own (msg integer primary key, text text not null, sure int not null, near text not null);
+create ${where === "temp" ? "temp" : ""} trigger ${where === "temp" ? "" : "main."}own_gone after delete on main.msg begin
+	delete from facts where msg = old.id;
+	delete from own where msg = old.id;
+end;
+`;
+/**
+ * And for the Inbox to know what was deleted (`inbox-recall.contract.ts`): what left a folder, and whether the server was
+ * asked for it in all the others and had it in none (`gone`). Until then it may only have been moved.
+ */
+const besideLost = (where: "main" | "temp") => `
+create table ${where}.lost (acc int not null, msgid text not null, at int not null, gone int not null default 0, primary key (acc, msgid)) without rowid;
+`;
+/** A move may be seen by its two ends, one after the other. */
+const LOST_MS = 60_000;
+/** One that couldn't be looked for everywhere waits so long. */
+const AGAIN_MS = 3_600_000;
+const LOST_KEPT_MS = 1_100 * 86_400_000;
+/**
  * Why a conversation needs attention, or doesn't. `written`: the person wrote to them before; `reply`: in a thread of
  * theirs; `gmail`: Gmail marks it as important; `always`, `quiet`: the person said so of who wrote.
  */
@@ -231,6 +257,12 @@ export type Case = {
 	readonly by: By;
 	/** Whatever else is said of it. */
 	readonly important: boolean;
+};
+/** One that isn't read, for the Inbox. */
+export type Fresh = Pick<Row, "id" | "thread" | "at" | "msgid" | "addr"> & {
+	readonly who: string;
+	readonly said: Said;
+	readonly older: boolean;
 };
 export type Waits = {
 	readonly all: ReadonlyMap<string, Row>;
@@ -290,6 +322,9 @@ export class Index {
 		this.#add(["heed", "always", "risen", "risen_gone", "heed_gone"], besideNow, () =>
 			this.#db.prepare("insert into heed (acc, at) select n, ? from acc").run(now - LATE_MS),
 		);
+		this.#add(["facts", "own", "own_gone"], besideOwn, () => undefined);
+		this.#add(["lost"], besideLost, () => undefined);
+		this.#run("delete from lost where at < ?", now - LOST_KEPT_MS);
 	}
 	#add(names: readonly string[], shape: (where: "main" | "temp") => string, fill: () => void): void {
 		const there = () =>
@@ -428,6 +463,7 @@ export class Index {
 			this.#run("delete from act where acc = ?", acc);
 			this.#run("delete from calm where acc = ?", acc);
 			this.#run("delete from quiet where acc = ?", acc);
+			this.#run("delete from lost where acc = ?", acc);
 			this.#wrote.delete(acc);
 			this.#run("delete from since where acc = ?", acc);
 			this.#run("delete from heed where acc = ?", acc);
@@ -597,8 +633,68 @@ export class Index {
 	gone(ids: readonly number[]): void {
 		if (ids.length > 0)
 			this.batch(() => {
-				for (const id of ids) this.#drop(id);
+				for (const id of ids) {
+					const { acc, msgid = "" } = this.row(id) ?? {};
+					if (acc !== undefined && msgid !== "") this.#lose(acc, msgid);
+					this.#drop(id);
+				}
 			});
+	}
+	#lose(acc: number, msgid: string): void {
+		this.#run("insert or ignore into lost (acc, msgid, at) values (?, ?, ?)", acc, msgid, Date.now());
+	}
+	/**
+	 * Of the mails that `wanted` names (their own name, or their row's), those that are surely deleted: in the trash and
+	 * nowhere else, or in no folder of the server. `seek`: it has to be asked.
+	 */
+	deleted(acc: number, wanted: (name: string) => boolean): { gone: string[]; seek: string[] } {
+		const gone = new Set<string>();
+		const elsewhere = (msgid: string) =>
+			msgid !== "" &&
+			this.#get(
+				"select 1 from msg join folder on folder.id = msg.folder where msg.acc = ? and msgid = ? and deleted = 0 and role <> 'trash' limit 1",
+				...[acc, msgid],
+			) !== undefined;
+		// One on its way there can still be taken back: its folder is the old one until then.
+		for (const { id, msgid } of this.#all<Pick<Row, "id" | "msgid">>(
+			"select msg.id, msgid from msg join folder on folder.id = msg.folder where msg.acc = ? and role = 'trash'",
+			acc,
+		)) {
+			const name = msgid || String(id);
+			if (wanted(name) && !elsewhere(msgid)) gone.add(name);
+		}
+		// Marked to be deleted, and hidden: a program that moves one leaves it so as well.
+		for (const { msgid } of this.#all<Pick<Row, "msgid">>(
+			"select msgid from msg where acc = ? and deleted = 1 and msgid <> ''",
+			acc,
+		))
+			if (wanted(msgid)) this.#lose(acc, msgid);
+		const seek: string[] = [];
+		for (const { msgid, at, gone: sure } of this.#all<{ msgid: string; at: number; gone: number }>(
+			"select msgid, at, gone from lost where acc = ?",
+			acc,
+		)) {
+			if (!wanted(msgid) || gone.has(msgid)) continue;
+			if (elsewhere(msgid)) this.#run("delete from lost where acc = ? and msgid = ?", acc, msgid);
+			else if (sure === 1) gone.add(msgid);
+			else if (at <= Date.now() - (world().lost ?? LOST_MS)) seek.push(msgid);
+		}
+		return { gone: [...gone], seek };
+	}
+	/** The newest one there is in a folder, by its own name; `""`: none. */
+	newest(folder: number): string {
+		return (
+			this.#get<{ msgid: string }>(
+				"select msgid from msg where folder = ? and deleted = 0 and msgid <> '' order by uid desc limit 1",
+				folder,
+			)?.msgid ?? ""
+		);
+	}
+	/** The server was asked for it everywhere: it is nowhere, it is somewhere, or it couldn't be known. */
+	sought(acc: number, msgid: string, found: boolean | undefined): void {
+		if (found === true) this.#run("delete from lost where acc = ? and msgid = ?", acc, msgid);
+		else if (found === false) this.#run("update lost set gone = 1 where acc = ? and msgid = ?", acc, msgid);
+		else this.#run("update lost set at = ? where acc = ? and msgid = ?", Date.now() + AGAIN_MS, acc, msgid);
 	}
 	/** Those with no beginning read yet, newest first. */
 	count(folder: number): number {
@@ -610,6 +706,25 @@ export class Index {
 			folder,
 			newest,
 		);
+	}
+	/** Whether it answers another: it says so, or there are others in its conversation. */
+	answers({ id, acc, thread, subject }: Row): boolean {
+		return (
+			/^\s*(?:re|rv|fw|fwd|enc|res|aw|tr|sv)\s*(?:\[\d+\])?\s*:/i.test(subject) ||
+			// Not asked yet: it could.
+			this.#get<{ answers: number }>("select answers from facts where msg = ?", id)?.answers !== 0 ||
+			this.#get("select 1 from msg where acc = ? and thread = ? and id <> ? limit 1", acc, thread, id) !== undefined
+		);
+	}
+	setOwn(all: ReadonlyMap<number, Own>): void {
+		this.batch(() => {
+			for (const [id, { text, sure, near }] of all)
+				if (this.row(id) !== undefined)
+					this.#run(
+						"insert or replace into own (msg, text, sure, near) values (?, ?, ?, ?)",
+						...[id, text, sure ? 1 : 0, near],
+					);
+		});
 	}
 	setStarts(starts: ReadonlyMap<number, string>): void {
 		this.batch(() => {
@@ -653,6 +768,11 @@ export class Index {
 			where by <> excluded.by or copied <> excluded.copied`,
 			...[id, signs.sort, signs.reply, by, copied ? 1 : 0],
 		);
+		if (signs.proved !== undefined)
+			this.#run(
+				"insert or replace into facts (msg, proved, answers) values (?, ?, ?)",
+				...[id, signs.proved ? 1 : 0, signs.answers === true ? 1 : 0],
+			);
 		if (signs.traces === undefined) return;
 		this.#run(
 			"insert into trace (msg, who, traces) values (?, ?, ?) on conflict (msg) do update set who = excluded.who, traces = excluded.traces where who <> excluded.who or traces <> excluded.traces",
@@ -744,6 +864,10 @@ export class Index {
 			this.#get(`select 1 from ${table} where acc = ? and who = ?`, acc, plain(who)) !== undefined;
 		return among("quiet") ? "never" : among("always") ? "always" : "";
 	}
+	/** Of whom the person never wants to be told. */
+	silenced(acc: number): string[] {
+		return this.#all<{ who: string }>("select who from quiet where acc = ?", acc).map(({ who }) => who);
+	}
 	/** Whom to know a mail by: who filled in the form, or who it is from. */
 	whoOf({ id, addr }: Row): string {
 		return this.#get<{ who: string }>("select who from trace where msg = ?", id)?.who ?? plain(addr);
@@ -815,6 +939,68 @@ export class Index {
 			}
 		this.#often = undefined;
 		return [...found.values()];
+	}
+	/**
+	 * What isn't read in `inbox` and came at `from` or later, all of it, newest first; `only`: that one, by its own name.
+	 * Left out: the person's own, what was put aside, and what is still being asked about (`sign`) or read (`own`), of
+	 * which `older` says that it is there.
+	 */
+	fresh(acc: number, inbox: readonly number[], from: number, only?: string): readonly Fresh[] {
+		const month = Date.now() - WAITS_MS;
+		const name = only === undefined ? "" : "and (msg.msgid = ?4 or cast(msg.id as text) = ?4)";
+		return inbox
+			.flatMap((place) =>
+				this.#all<Omit<Fresh, "older" | "said"> & { older: number }>(
+					`select msg.id, msg.thread, msg.at, msg.msgid, msg.addr, trace.who, exists (
+						select 1 from msg old where old.place = msg.place and old.thread = msg.thread and old.seen = 0 and old.deleted = 0
+						and (old.at < ?2 or not exists (select 1 from own mine where mine.msg = old.id)) and old.at > max(?3, coalesce(calm.at, 0))
+					) older
+					from msg join trace on trace.msg = msg.id join own on own.msg = msg.id left join sign on sign.msg = msg.id
+					left join calm on calm.acc = msg.acc and calm.thread = msg.thread
+					where place = ?1 and deleted = 0 and seen = 0 and msg.at >= ?2 and msg.at > coalesce(calm.at, 0)
+					and coalesce(by, '') <> 'own' ${name}`,
+					...[place, from, month, ...(only === undefined ? [] : [only])],
+				),
+			)
+			.sort((a, b) => b.at - a.at)
+			.map((each) => ({ ...each, older: each.older === 1, said: this.said(acc, each.who) }));
+	}
+	/** The last ones of a conversation in `inbox` that others wrote, read or not, up to `until`; newest first. */
+	last(acc: number, inbox: readonly number[], thread: string, until: number): readonly Fresh[] {
+		return inbox
+			.flatMap((place) =>
+				this.#all<Omit<Fresh, "older" | "said">>(
+					`select msg.id, msg.thread, msg.at, msg.msgid, msg.addr, trace.who
+					from msg join trace on trace.msg = msg.id join own on own.msg = msg.id left join sign on sign.msg = msg.id
+					where msg.place = ? and msg.thread = ? and msg.deleted = 0 and msg.at <= ? and coalesce(by, '') <> 'own'
+					order by msg.at desc limit 5`,
+					...[place, thread, until],
+				),
+			)
+			.sort((a, b) => b.at - a.at)
+			.map((each) => ({ ...each, older: false, said: this.said(acc, each.who) }));
+	}
+	/** Of one of those, what the Inbox may look at. */
+	ownOf(id: number): Own & { readonly proved: boolean } {
+		const own = this.#get<{ text: string; sure: number; near: string }>(
+			"select text, sure, near from own where msg = ?",
+			id,
+		);
+		const proved = this.#get<{ proved: number }>("select proved from facts where msg = ?", id)?.proved === 1;
+		return { text: own?.text ?? "", sure: own?.sure === 1, near: own?.near ?? "", proved };
+	}
+	/**
+	 * Whether the person wrote to `who` from that account, or `who` has written for long: on three days at least, over two
+	 * weeks or more, before `at`, and not to where what nobody wants goes. One old mail says nothing.
+	 */
+	known(acc: number, who: string, at: number): boolean {
+		if (this.#wroteTo(acc).has(who)) return true;
+		const { days, over } = this.#get<{ days: number; over: number | null }>(
+			`select count(distinct at / 86400000) days, max(at) - min(at) over from msg join folder on folder.id = place
+			where msg.acc = ? and lower(addr) = ? and at < ? and deleted = 0 and role not in ('junk', 'trash')`,
+			...[acc, who, at],
+		)!;
+		return days >= 3 && (over ?? 0) >= 14 * 86_400_000;
 	}
 	/** How many mails, and conversations, of each who writes: only counted if somebody new did. */
 	#often: ReadonlyMap<string, { readonly mails: number; readonly threads: number }> | undefined;

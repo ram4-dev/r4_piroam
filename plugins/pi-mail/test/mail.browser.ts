@@ -308,7 +308,8 @@ for (const language of ["es", "en"] as const)
 			await rows(6);
 			await browser.click("[data-mail-place]");
 			await has("[data-mail-option=Familia]");
-			assert.equal(await browser.evaluate(`${q(PLACE)}.ariaExpanded`), "true");
+			// Its options are there from when it was opened before: open is what its button says, a moment after.
+			await browser.wait(`${q(PLACE)}.ariaExpanded === "true"`);
 			await new Promise((resolve) => setTimeout(resolve, 400));
 			await browser.screenshot(join(SHOTS, `${language}-08-carpetas.png`));
 			await browser.escape();
@@ -350,9 +351,13 @@ for (const language of ["es", "en"] as const)
 						await browser.call("Input.dispatchMouseEvent", {
 							...{ type, x: box.x + x, y: box.y + y, button: "left", clickCount: 1 },
 						});
-					asked = (await browser.evaluate(
-						`document.body.innerText.includes("seguridad-cuentas.invalid/entrar")`,
-					)) as boolean;
+					// The frame tells the page of the press, which then asks: a moment for it, before the next one.
+					for (let looks = 0; looks < 10 && !asked; looks += 1) {
+						asked = (await browser.evaluate(
+							`document.body.innerText.includes("seguridad-cuentas.invalid/entrar")`,
+						)) as boolean;
+						if (!asked) await new Promise((resolve) => setTimeout(resolve, 20));
+					}
 				}
 			assert.ok(asked, "the false link is told before it opens");
 			await new Promise((resolve) => setTimeout(resolve, 400));
@@ -455,6 +460,8 @@ for (const language of ["es", "en"] as const)
 			await has("[data-mail-open]");
 			await browser.evaluate(`${q("[data-mail-open]")}.click()`);
 			await rows(6);
+			// Just back on the network: what it says of it, over the list, goes, and every row moves up.
+			await gone("[data-mail-trouble]");
 			assert.ok(await browser.evaluate(fits), "the list fits a phone");
 			await shot("15-celular-bandeja");
 			await row("Tu resumen de diciembre");

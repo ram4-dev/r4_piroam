@@ -1,0 +1,205 @@
+/* What the person answers: the question in the notice, and the Inbox's settings. */
+.asked {
+	display: flex;
+	flex-basis: 100%;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: 600;
+}
+
+.asked > button {
+	min-inline-size: 3.5rem;
+}
+
+.missed {
+	flex: none;
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.screen {
+	container: feedback / inline-size;
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+	box-sizing: border-box;
+	inline-size: 100%;
+	max-inline-size: 60rem;
+	padding: var(--semantic-dimension-space-padding-medium);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.bar,
+.head,
+.choice,
+.sure,
+.said {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.head,
+.choice {
+	justify-content: space-between;
+}
+
+.head,
+.sure {
+	flex-wrap: wrap;
+}
+
+.name,
+.title,
+.line,
+.who,
+.words,
+.small,
+.marked {
+	margin: 0;
+}
+
+.name {
+	font: var(--semantic-typography-heading-app-5);
+}
+
+.title {
+	color: var(--semantic-color-text-primary);
+	font: inherit;
+	font-weight: 700;
+}
+
+.part {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.part + .part {
+	padding-block-start: var(--semantic-dimension-space-gap-large);
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.line,
+.small,
+.marked {
+	color: var(--semantic-color-text-secondary);
+}
+
+.line {
+	max-inline-size: 44rem;
+}
+
+.strong {
+	color: var(--semantic-color-text-primary);
+	font-weight: 600;
+}
+
+.counts {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+}
+
+.counts > div {
+	padding: 0.625rem 0.75rem;
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+.counts dt {
+	color: var(--semantic-color-text-primary);
+}
+
+.counts dd {
+	margin: 0;
+	color: var(--semantic-color-text-primary);
+	font-size: 1.375rem;
+	font-variant-numeric: tabular-nums;
+	font-weight: 700;
+	line-height: 1.4;
+}
+
+.counts dd.small {
+	color: var(--semantic-color-text-primary);
+	font: inherit;
+}
+
+.limits {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-large);
+}
+
+.limit {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.answers {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.one {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: 0.75rem;
+}
+
+.one + .one {
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.what {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.who {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	column-gap: var(--semantic-dimension-space-gap-small);
+}
+
+.words {
+	overflow-wrap: anywhere;
+}
+
+.one[data-wrong] .marked {
+	color: var(--semantic-color-text-primary);
+	font-weight: 600;
+}
+
+@container feedback (min-width: 40rem) {
+	.counts {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
+
+	.one {
+		flex-direction: row;
+		align-items: center;
+		gap: var(--semantic-dimension-space-gap-large);
+	}
+
+	.said {
+		flex: none;
+	}
+}

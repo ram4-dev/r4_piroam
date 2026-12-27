@@ -10,7 +10,7 @@ import { type SheepMove, sheepMove } from "./lobby-moves.ts";
 import { messages } from "./messages.ts";
 import { captainsPlugin } from "./plugin.ts";
 import type { Sheep } from "./sheep.ts";
-import { type SessionRow, saysOf, seenOf, useFlock } from "./use-flock.ts";
+import { type SessionRow, saysOf, seenOf, useFlock, useNames } from "./use-flock.ts";
 import { useLogbook } from "./use-logbook.ts";
 
 /** Whose lists the Lobby's are: what "Show more" gets here doesn't make the sidebar's longer. */
@@ -75,6 +75,7 @@ export const FlockFeed = memo(function FlockFeed({ row, asking, onFlock }: Props
 				: sessions.rows.filter(({ name }) => name !== row.name),
 		[logbook, sessions, crew, row.name],
 	);
+	const nameOf = useNames(all);
 	const sheep = useMemo(
 		() =>
 			all.map((each): LobbySheep => {
@@ -83,12 +84,12 @@ export const FlockFeed = memo(function FlockFeed({ row, asking, onFlock }: Props
 					id: each.row,
 					name: each.name,
 					look: seen?.sheep,
-					says: seen === undefined ? t("notKnown") : saysOf(seen, each, t),
+					says: seen === undefined ? t("notKnown") : saysOf(seen, each, t, nameOf),
 					role: typeof facts === "string" ? null : (facts.get(each.row)?.role ?? null),
 					unread: markOf(each) === "unread",
 				};
 			}),
-		[all, asking, facts, t],
+		[all, asking, facts, t, nameOf],
 	);
 	// Made just now, it has no session yet: nothing is wrong with it.
 	const status = captain === null ? "idle" : own === undefined ? undefined : markOf(own);
