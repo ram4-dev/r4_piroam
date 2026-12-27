@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { it } from "node:test";
 import { idOf, ThingsList, until, Workspace, type WorkspaceId, withTicks } from "@earendil-works/pi-roam/v1";
 import { SessionDefaultsKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { BROWSER_SKIP, PHONE, within } from "@earendil-works/pi-roam/v1/testing";
+import { BROWSER_SKIP, PHONE, SHOTS, within } from "@earendil-works/pi-roam/v1/testing";
 import { setWorld } from "../world.ts";
 import { ALL, ANA, during, fits, message, PLUGINS, q, type Started, start, WIDE } from "./browser-world.ts";
 import { deepseek, endpoint, MODEL } from "./deepseek.ts";
@@ -61,13 +61,20 @@ const FAINT = (within: string) => `(() => {
 	const small = [...root.querySelectorAll("button, a, textarea:not([aria-hidden])")].filter((e) => !e.closest("[data-inbox-chat-said]") && e.checkVisibility() && e.getBoundingClientRect().height < (e.tagName === "A" ? 16 : 24)).map((e) => "small " + e.outerHTML.slice(0, 200));
 	return [...faint, ...small];
 })()`;
-const readable = async (p: Started, within: string) => {
-	// What never ends, as a sign that somebody works, isn't waited for.
-	await p.browser.wait(
+/** What never ends, as a sign that somebody works, isn't waited for. */
+const still = (p: Started, within: string) =>
+	p.browser.wait(
 		`${q(within)} !== null && !${q(within)}.getAnimations({ subtree: true }).some((each) => each.effect?.getComputedTiming().endTime !== Infinity && each.playState === "running")`,
 	);
+const readable = async (p: Started, within: string) => {
+	await still(p, within);
 	assert.deepEqual(await p.browser.evaluate(FAINT(within)), []);
 	assert.ok(await p.browser.evaluate(fits), "it fits");
+};
+const shot = async (p: Started, name: string, within: string) => {
+	await p.browser.evaluate("document.activeElement?.blur()");
+	await still(p, within);
+	await p.browser.screenshot(join(SHOTS, `${name}.png`));
 };
 const CHAT = "[data-inbox-chat]";
 
@@ -117,7 +124,7 @@ it(
 				await p.has(BOX);
 				await p.browser.wait(`${q("[data-inbox-gives]")}.innerText.includes("1 mensaje")`);
 				await readable(p, CHAT);
-				await p.shot("chat-1-plegado", CHAT);
+				await shot(p, "chat-1-plegado", CHAT);
 				// All of it is in sight, and may be made less, before it goes.
 				await p.press("[data-inbox-gives]");
 				await p.browser.wait(`${q("[data-inbox-given]")}?.innerText.includes("pudiste")`);
@@ -141,7 +148,7 @@ it(
 				assert.equal(sentBy(p.letters.icloud), 0, "nothing went");
 				await p.has("[data-inbox-errand-state=answered]");
 				await readable(p, CHAT);
-				await p.shot("chat-2-borrador", CHAT);
+				await shot(p, "chat-2-borrador", CHAT);
 				const now = await sessions(p);
 				assert.deepEqual(
 					now.filter((name) => !before.includes(name)),
@@ -149,8 +156,8 @@ it(
 				);
 				await p.press("[data-inbox-chat-open]");
 				await p.browser.wait(`${q("[data-inbox-chat-said]")}.innerText.includes("Te lo dejé en la caja")`);
-				await p.has("[data-inbox-chat-reads]");
-				await p.has("[data-inbox-chat-locked]");
+				await p.has("[data-inbox-chat-cut]");
+				await p.has("[data-inbox-chat-work]");
 				// And one goes on right there.
 				await p.has(`[data-inbox-chat-said] [contenteditable]`);
 				await p.browser.evaluate(`${q("[data-inbox-chat-said] [contenteditable]")}.focus()`);
@@ -162,7 +169,7 @@ it(
 				assert.match(ai.got.at(-1)!.raw, /¿Qué fecha tiene\?/);
 				assert.equal(sentBy(p.letters.icloud), 0, "what is said to an agent goes to nobody else");
 				await readable(p, "[role=dialog]");
-				await p.shot("chat-3-hablando", "[role=dialog]");
+				await shot(p, "chat-3-hablando", "[role=dialog]");
 				// Escape makes it small, and all of it is there again; also after leaving and coming back.
 				await p.browser.evaluate(`${q("[data-inbox-chat-said] [contenteditable]")}.focus()`);
 				await leave(p);
@@ -177,9 +184,9 @@ it(
 				await readable(p, "[role=dialog]");
 				await p.press("[data-inbox-chat-work-yes]");
 				await p.gone("[data-inbox-chat-letting]");
-				await p.gone("[data-inbox-chat-locked]");
+				await p.gone("[data-inbox-chat-work]");
 				await p.press("[data-inbox-chat-cut]");
-				await p.gone("[data-inbox-chat-reads]");
+				await p.gone("[data-inbox-chat-cut]");
 			});
 		} finally {
 			ai.close();
@@ -237,7 +244,7 @@ it(
 					(await p.browser.evaluate<number>(`${q("[role=dialog]")}.getBoundingClientRect().top / innerHeight`)) >
 						0.3,
 				);
-				await p.shot("chat-4-celular", "[role=dialog]");
+				await shot(p, "chat-4-celular", "[role=dialog]");
 				assert.equal(p.out.sent.length, out, "nothing went by WhatsApp");
 				await p.press("[data-inbox-chat-small]");
 				// Done with, it reads no more and is told no more; the talk is there all the same.
@@ -248,7 +255,7 @@ it(
 				await menu(p, row);
 				await p.press("[data-inbox-choice=ask]");
 				await p.press("[data-inbox-chat-open]");
-				await p.gone("[data-inbox-chat-reads]");
+				await p.gone("[data-inbox-chat-cut]");
 				// Another one, looked for by name.
 				await p.press("[data-inbox-chat-again]");
 				await p.press("[data-inbox-who]");
@@ -262,7 +269,9 @@ it(
 				await p.has("[data-inbox-chat-write]");
 				await readable(p, CHAT);
 				assert.ok((await p.browser.evaluate<number>(`${q(CHAT)}.getBoundingClientRect().height`)) < 190);
-				await p.shot("chat-6-celular-plegado", CHAT);
+				assert.ok(await p.browser.evaluate(`${q(CHAT)}.getBoundingClientRect().bottom <= innerHeight`));
+				await p.gone("[data-inbox-note]");
+				await shot(p, "chat-6-celular-plegado", CHAT);
 				await p.press("[data-inbox-chat-write]");
 				await inBox(p);
 			});
@@ -334,7 +343,7 @@ for (const [look, language, extra] of [
 						});
 						await readable(p, "[role=dialog]");
 					}
-					await p.shot(`chat-5-${look}`, "[role=dialog]");
+					await shot(p, `chat-5-${look}`, "[role=dialog]");
 					// Told more, and this time it fails.
 					ai.state.status = 402;
 					await p.browser.evaluate(`${q("[data-inbox-chat-said] [contenteditable]")}.focus()`);

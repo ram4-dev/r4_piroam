@@ -149,7 +149,8 @@ export const messages = inboxPlugin.messages({
 		chatFiles: (names: string) => `Files it may open: ${names}`,
 		chatReading: "It may read this conversation until you put it aside.",
 		chatCut: "Stop it",
-		chatLocked: "It only reads this: no terminal, files or other sessions.",
+		chatOnlyReads: "It only reads this conversation, until you put it aside. It can't touch your machine.",
+		chatLocked: "It has only what you say here. It can't touch your machine.",
 		chatWork: "Let it work on the machine",
 		chatWorkWarns:
 			"This was written by somebody from outside. Let it work, and the agent can run commands, change files and write to other sessions, as any session of yours.",
@@ -334,7 +335,8 @@ export const messages = inboxPlugin.messages({
 		chatFiles: (names: string) => `Archivos que puede abrir: ${names}`,
 		chatReading: "Puede leer esta conversación hasta que la des por lista.",
 		chatCut: "Cortar",
-		chatLocked: "Solo lee esto: sin terminal, archivos ni otras sesiones.",
+		chatOnlyReads: "Solo lee esta conversación, hasta que la des por lista. No toca tu máquina.",
+		chatLocked: "Solo tiene lo que le digas acá. No toca tu máquina.",
 		chatWork: "Dejarlo trabajar en la máquina",
 		chatWorkWarns:
 			"Este mensaje es de afuera. Si lo dejás trabajar, el agente puede correr comandos, cambiar archivos y escribirles a otras sesiones, como cualquier sesión tuya.",

@@ -106,6 +106,16 @@ export async function start(plugins: readonly string[], language: "es" | "en" = 
 		source:
 			"const e=console.error;console.error=(...a)=>e(...a.map((x)=>x?.error?(x.error.stack??JSON.stringify(x.error))+' '+String(x.error.cause??''):x instanceof Error?x.stack+' '+String(x.cause??''):typeof x==='object'?JSON.stringify(x):x))",
 	});
+	if (process.env.TRACE !== undefined)
+		for (const name of ["wait", "evaluate"] as const) {
+			const own = browser[name].bind(browser) as (...all: unknown[]) => Promise<unknown>;
+			Object.assign(browser, {
+				[name]: (...all: unknown[]) => {
+					console.log(name, String(all[0]).slice(0, 160).replace(/\s+/g, " "));
+					return own(...all);
+				},
+			});
+		}
 	const asServer = <T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>) => server.host.root(fn, context);
 	const pi = await asServer(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx));
 	const provider = await testModelProvider(server, { workspace: pi, by: page.as }, context);

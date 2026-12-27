@@ -190,6 +190,13 @@ it("told more in its own session it works again; and the draft it leaves is take
 	w.facts.set("s1", "working");
 	await w.keeper.look();
 	assert.deepEqual([states(w), w.keeper.one(RAMA.person, "e1")!.seen], [["e1 working"], false]);
+	w.facts.set("s1", "idle");
+	await w.keeper.look();
+	await w.keeper.see(RAMA.person, "e1", true);
+	// It failed so soon that nobody saw it work.
+	w.facts.set("s1", "failed");
+	await w.keeper.look();
+	assert.deepEqual([states(w), w.keeper.one(RAMA.person, "e1")!.seen], [["e1 failed"], false]);
 	await w.keeper.write("r-s1", "Hola");
 	await w.keeper.write("r-other", "No");
 	assert.equal(await w.keeper.take(OTRA.person, "e1"), "");

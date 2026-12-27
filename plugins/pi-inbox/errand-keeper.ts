@@ -204,6 +204,9 @@ export class ErrandKeeper {
 					if (ended && errand.own && now !== undefined)
 						await this.#put(person, { ...now, state: "working", ended: 0, seen: false, over: false });
 				}
+				// Told more, it failed between two looks.
+				if (how === "failed" && errand.own && errand.state === "answered")
+					await this.#put(person, { ...this.one(person, id)!, state: "failed", ended: now, seen: false });
 				if (how === "working" || ended) continue;
 				const end = async (state: "answered" | "failed" | "stopped") => {
 					this.#lost.delete(id);

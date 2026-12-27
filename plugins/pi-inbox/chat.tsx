@@ -512,20 +512,7 @@ function Talk({
 							<ExpandMoreIcon />
 						</IconButton>
 					</header>
-					{reading === "" ? null : (
-						<p className={styles.access} data-inbox-chat-reads="">
-							{t("chatReading")}
-							<button
-								className={styles.plain}
-								data-inbox-chat-cut=""
-								onClick={() => does(errands.cut(id))}
-								type="button"
-							>
-								{t("chatCut")}
-							</button>
-						</p>
-					)}
-					{!locked ? null : letting ? (
+					{letting && locked ? (
 						<div className={styles.letting} data-inbox-chat-letting="">
 							<p>{t("chatWorkWarns")}</p>
 							<Button
@@ -540,17 +527,29 @@ function Talk({
 								{t("chatWorkNo")}
 							</Button>
 						</div>
-					) : (
-						<p className={styles.access} data-inbox-chat-locked="">
-							{t("chatLocked")}
-							<button
-								className={styles.plain}
-								data-inbox-chat-work=""
-								onClick={() => setLetting(true)}
-								type="button"
-							>
-								{t("chatWork")}
-							</button>
+					) : reading === "" && !locked ? null : (
+						<p className={styles.access} data-inbox-chat-access="">
+							{t(locked ? (reading === "" ? "chatLocked" : "chatOnlyReads") : "chatReading")}{" "}
+							{reading === "" ? null : (
+								<button
+									className={styles.plain}
+									data-inbox-chat-cut=""
+									onClick={() => does(errands.cut(id))}
+									type="button"
+								>
+									{t("chatCut")}
+								</button>
+							)}
+							{!locked ? null : (
+								<button
+									className={styles.plain}
+									data-inbox-chat-work=""
+									onClick={() => setLetting(true)}
+									type="button"
+								>
+									{t("chatWork")}
+								</button>
+							)}
 						</p>
 					)}
 					<ErrorLine text={error} />
