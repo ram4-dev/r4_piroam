@@ -3,6 +3,7 @@
  * of the one in front; and for a moment, what just happened. Every color is the theme's. The glass is the glass look's
  * (`pi-glass-look`), all of it from its tokens; without that look the same pieces are firm.
  */
+/* It fills the main area as the collie's other screen does, its header in the window's title row. */
 [data-coding-hosted]:has([data-you]) {
 	--hosted-gutter: 0px;
 
@@ -44,6 +45,13 @@
 	cursor: pointer;
 	touch-action: manipulation;
 	-webkit-tap-highlight-color: transparent;
+}
+
+/* What Pi and other plugins keep in the window's title row stands over the color too: each gets a ground to read on. */
+:root:has([data-you]) [data-title-bar] :is([data-account], [data-limits-bar]) {
+	padding-inline: 0.75rem;
+	border-radius: 99px;
+	background: var(--semantic-color-background-surface);
 }
 
 /* ── Glass ── */
@@ -1461,6 +1469,19 @@ button.pair > span {
 	.dog {
 		scale: 1.3;
 		transform-origin: bottom;
+	}
+}
+
+/* Where the limits leave that row no room for both, ours goes under it. */
+@media (48rem <= width < 75rem) {
+	:root:has([data-title-bar] [data-limits-bar]) .screen .top {
+		margin-block-start: var(--title-row-block-size, 0px);
+		/* biome-ignore lint/complexity/noImportantStyles: over the room it writes on itself. */
+		padding-inline: 18px !important;
+	}
+
+	:root:has([data-title-bar] [data-limits-bar]) .screen .medium {
+		inset-block-start: calc(78px + var(--title-row-block-size, 0px));
 	}
 }
 
