@@ -19,6 +19,8 @@ La app de las capturas es inventada.
 - **Si llega algo mientras mirás otra cosa,** aparece un aviso chico y nada se mueve.
 - **Sin conexión,** lo que escribiste dice «Mandando» y sale solo cuando vuelve, aunque recargues. Se manda una sola vez.
 - **Si el collie dijo algo solo en Rebaño,** ahí queda sin leer: ese botón lleva un punto y, sin nada pendiente, dice «Hay algo sin leer en Rebaño», con el botón para ir.
+- **«Dijo además: …»** es lo que agregó al terminar una vuelta en la que te mostró algo. Va en la última pieza, entero en su detalle, y en «Lo que hablamos». Si ya la habías visto, vuelve a aparecer.
+- **Si algo tuyo no se pudo mandar,** queda abajo con su texto, también si habías salido, para volver a escribirlo o descartarlo.
 - **Si no pudo contestarte,** lo dice en vez de «Te lee enseguida».
 - **Con nada pendiente** ves el rebaño en su loma, cada oveja tan arriba como su trabajo. Cada una dice lo mismo que en la pestaña **Rebaño**: «Trabajando», «En revisión», «Espera a…». Si una sesión te espera, aparece aunque el collie no te haya mostrado nada de ella.
 

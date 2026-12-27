@@ -277,10 +277,13 @@ export function groupOf({ piece, answer }: Told): Group {
 	return piece.kind === "job" ? "state" : "look";
 }
 
-/** Whether it stays whatever comes after it: it waits for its owner, or went wrong and they didn't see it. */
+/**
+ * Whether it stays whatever comes after it: it waits for its owner, or they didn't see that it went wrong or what the
+ * collie said besides.
+ */
 export function isKept(row: Pick<PieceRow, "piece" | "answer" | "seen">): boolean {
 	const group = groupOf(row);
-	return group === "waits" || (group === "trouble" && !row.seen);
+	return group === "waits" || (!row.seen && (group === "trouble" || row.piece.also !== undefined));
 }
 
 /**
@@ -301,6 +304,8 @@ export function inOrder(rows: readonly PieceRow[]): PieceRow[] {
 
 /** All a search for words looks through. */
 export const pieceWords = ({ piece, answer }: Told): string =>
-	[piece.title, piece.text, piece.short, piece.value, ...choicesOf(piece), answer?.what].filter(Boolean).join(" ");
+	[piece.title, piece.text, piece.also, piece.short, piece.value, ...choicesOf(piece), answer?.what]
+		.filter(Boolean)
+		.join(" ");
 export const talkWords = ({ title, text, reply }: Pick<Exchange, "title" | "text" | "reply">): string =>
 	[title, text, reply?.piece.title, reply?.piece.text].filter(Boolean).join(" ");

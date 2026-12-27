@@ -65,6 +65,13 @@ export const Told = captainsPlugin.table("you-told", {
 	key: ["logbook"],
 });
 
+/** When it last said something there that is not in its owner's: a later run that shows something doesn't count for it. */
+export const Alone = captainsPlugin.table("you-alone", {
+	version: 1,
+	columns: { logbook: LogbookId, at: int() },
+	key: ["logbook"],
+});
+
 /** The files a collie sent, by what is in them (`you-disk.ts`): its own to show, whoever else has the same. */
 export const Files = captainsPlugin.table("you-files", {
 	version: 1,

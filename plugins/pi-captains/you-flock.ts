@@ -87,3 +87,10 @@ export function goesOn({ row, doing }: Work): boolean {
 	const stage = row?.piece.stage;
 	return doing === undefined ? stage === "doing" || stage === "testing" : !STILL.has(doing.sheep);
 }
+
+type Stage = NonNullable<PieceRow["piece"]["stage"]>;
+/** Of a work whose session isn't here, by how far it got. */
+const LOOKS: Readonly<Record<Stage, Sheep>> = {
+	...{ idea: "dormida", doing: "casco", testing: "lentes", ready: "pastando", live: "esquilada", stuck: "negra" },
+};
+export const lookOf = (stage: Stage): Sheep => LOOKS[stage];

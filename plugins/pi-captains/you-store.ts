@@ -25,12 +25,23 @@ import { ServerRuntime, ThingRecords } from "@earendil-works/pi-roam/v1/server";
 import { LogbookId } from "./contract.ts";
 import { OwedDesk } from "./owed-contract.ts";
 import { captainsPlugin } from "./plugin.ts";
-import { type Ask, type Exchange, type Piece, type PieceRow, YouStore } from "./you-contract.ts";
+import { ALSO_MAX, type Ask, type Exchange, type Piece, type PieceRow, YouStore } from "./you-contract.ts";
 import { diskIn } from "./you-disk.ts";
 import { CHAT, choicesOf, cut, groupOf, isKept, isSameMatter, LIMITS, pieceWords, talkWords } from "./you-pieces.ts";
 import { deliver, sentAs } from "./you-post.ts";
 import { shelfOf } from "./you-shelf.ts";
-import { Asks, type Book, Files, newestPieces, newestTalk, Pieces, Sent, Talk, Told as ToldAt } from "./you-tables.ts";
+import {
+	Alone,
+	Asks,
+	type Book,
+	Files,
+	newestPieces,
+	newestTalk,
+	Pieces,
+	Sent,
+	Talk,
+	Told as ToldAt,
+} from "./you-tables.ts";
 
 /** What each collie keeps. */
 export const MOST_PIECES = 500;
@@ -38,6 +49,8 @@ export const MOST_TALK = 1_000;
 /** What a holder of the chat gets live, besides all that waits. */
 export const LIVE = 50;
 const PAGE = 30;
+/** Whose the collie's own words are in the talk. */
+const NOBODY = "" as PersonId;
 const TIDY_MS = 10 * 60_000;
 /** The waits before another try to send: doubled from the first up to the longest, for as long as it takes. */
 const FIRST_MS = 1_000;
@@ -116,6 +129,7 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 		const asks = self.table(Asks);
 		const sent = self.table(Sent);
 		const toldAt = self.table(ToldAt);
+		const aloneAt = self.table(Alone);
 		const records = self.get(ThingRecords, {});
 		const runtime = self.registry(ServerRuntime);
 		let opened: ReturnType<typeof diskIn> | undefined;
@@ -194,6 +208,7 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 				tx.deleteWhere(asks, (row) => eq(row.logbook, logbook));
 				tx.deleteWhere(sent, (row) => eq(row.logbook, logbook));
 				tx.delete(toldAt, { logbook });
+				tx.delete(aloneAt, { logbook });
 				return null;
 			}, ctx);
 		/** Runs `write`, whose rows then go with the logbook; refused, with nothing left, for one that is gone. */
@@ -214,7 +229,10 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 
 		type Said = Pick<Exchange, "how" | "piece" | "title" | "text" | "person" | "name">;
 		type Told = Book & { readonly captain: SessionId; readonly person: PersonId; readonly requestId: string };
-		const wasSaid = async (tx: Tx, { logbook, person, requestId }: Told) => {
+		const wasSaid = async (
+			tx: Tx,
+			{ logbook, person, requestId }: Pick<Told, "logbook" | "person" | "requestId">,
+		) => {
 			const same = query(Talk).where((row) =>
 				and(eq(row.logbook, logbook), eq(row.person, person), eq(row.request, requestId)),
 			);
@@ -223,7 +241,7 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 		/** Writes it down and has it sent, both or neither. */
 		const add = async (tx: Tx, { logbook, captain, person, requestId }: Told, said: Said, gone: string[]) => {
 			const goes = await leaving(tx.rows(talk, newestTalk({ logbook })), MOST_TALK, {
-				done: ({ reply }) => reply !== null,
+				done: ({ reply, how }) => reply !== null || how === "also",
 				waits: ({ sent }) => !sent,
 			});
 			if (goes !== undefined) {
@@ -275,6 +293,35 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 			tx.update(pieces, { logbook, id }, { answer, rev: uuidv7(), waits: false, seen: true, later: false });
 			await add(tx, told, { how: "answer", piece: id, title, text: what, person, name }, gone);
 		};
+		/** What the collie said besides, on the piece it showed last and in the talk; once for each run. */
+		const besides = async (
+			tx: Tx,
+			{ logbook, id, run, text }: Book & { readonly id: string; readonly run: string; readonly text: string },
+			gone: string[],
+		) => {
+			const request = `also:${run}`;
+			if (await wasSaid(tx, { logbook, person: NOBODY, requestId: request })) return;
+			const row = id === CHAT ? undefined : await tx.get(pieces, { logbook, id });
+			if (row !== undefined) {
+				const both = row.piece.also === undefined || row.seen ? text : `${row.piece.also}\n\n${text}`;
+				const piece = { ...row.piece, also: both.length > ALSO_MAX ? text : both };
+				const now = { piece, seen: false };
+				// One that waits is answered as it was shown: it is the same one still.
+				const rev = groupOf(row) === "waits" ? row.rev : uuidv7();
+				tx.update(pieces, { logbook, id }, { ...now, rev, waits: isKept({ ...row, ...now }) });
+			}
+			const goes = await leaving(tx.rows(talk, newestTalk({ logbook })), MOST_TALK, {
+				done: ({ reply, how }) => reply !== null || how === "also",
+				waits: ({ sent }) => !sent,
+			});
+			if (goes !== undefined) {
+				tx.delete(talk, { logbook, id: goes.id });
+				gone.push(...(await shelf.release(tx, logbook, [goes.reply?.piece], { talk: [goes.id] })));
+			}
+			const about = { piece: row === undefined ? CHAT : id, title: row?.piece.title ?? "" };
+			const told = { person: NOBODY, name: "", at: epochNow(), sent: true, reply: null };
+			tx.put(talk, { logbook, id: uuidv7(), how: "also", ...about, text, request, ...told });
+		};
 		const pieceIn = async (tx: Tx, key: Book & { readonly id: string }) => {
 			const row = await tx.get(pieces, { logbook: key.logbook, id: key.id });
 			if (row === undefined) throw invalid("args", `collies: there is no piece "${key.id}" any more`);
@@ -299,6 +346,11 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 				{ map: ({ at }): number => at, reads: ["at"] },
 				{ one: ({ logbook }: Book) => query(ToldAt).where((row) => eq(row.logbook, logbook)) },
 			),
+			alone: self.queries(
+				aloneAt,
+				{ map: ({ at }): number => at, reads: ["at"] },
+				{ one: ({ logbook }: Book) => query(Alone).where((row) => eq(row.logbook, logbook)) },
+			),
 			pastPieces: ({ logbook, past }, ctx) =>
 				self.tx((tx) => {
 					const all = newestPieces({ logbook });
@@ -313,16 +365,19 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 					const rows = before === undefined ? all : all.where((row) => lt(row.id, before));
 					return pageOf(tx.rows(talk, rows), past, { row: exchange, said: talkWords, place: ({ id }) => id });
 				}, ctx),
-			show: ({ logbook, piece, captain }, ctx) =>
+			show: ({ logbook, piece: given, captain }, ctx) =>
 				keptWith(
 					logbook,
 					() =>
 						commit(async (tx, gone) => {
-							const { id } = piece;
+							const { id } = given;
 							const before = await tx.get(pieces, { logbook, id });
 							// Nothing new, so nothing to look at again.
-							if (before !== undefined && JSON.stringify(before.piece) === JSON.stringify(piece))
+							const { also, ...was } = before?.piece ?? {};
+							if (before !== undefined && JSON.stringify(was) === JSON.stringify(given))
 								return { answer: before.answer };
+							// What was said besides and they didn't see stays on it.
+							const piece = also === undefined || before?.seen === true ? given : { ...given, also };
 							await shelf.claim(tx, logbook, piece);
 							const goes =
 								before !== undefined
@@ -372,21 +427,27 @@ export function serveYouStore(host: FacetHost<PiRoamPrincipal>): void {
 						`about: your owner wrote nothing about "${about}"; leave it out to show a text of its own`,
 					);
 				}, ctx),
-			settle: ({ logbook, said, text, at }, ctx) =>
-				self.tx(async (tx) => {
-					tx.put(toldAt, { logbook, at });
-					if (text === "") return null;
+			settle: ({ logbook, said, text, at, before, also }, ctx) =>
+				commit(async (tx, gone) => {
 					const settled = new Set<string>();
+					let isReply = false;
 					for await (const row of tx.rows(talk, newestTalk({ logbook }))) {
 						// The newest on each piece speaks for those before it.
-						if (!said.includes(row.id) || settled.has(row.piece)) continue;
+						if (text === "" || !said.includes(row.id) || settled.has(row.piece)) continue;
 						settled.add(row.piece);
 						const on = row.piece === CHAT ? undefined : await tx.get(pieces, { logbook, id: row.piece });
 						// Answered, or by what became of the piece itself.
 						if (row.reply !== null || (on !== undefined && on.changedAt > row.at)) continue;
 						const piece: Piece = { id: "", kind: "text", text: cut(text, LIMITS.plain) };
 						tx.update(talk, { logbook, id: row.id }, { reply: { piece, at: epochNow() } });
+						isReply = true;
 					}
+					if (also !== undefined && !isReply) await besides(tx, { logbook, ...also }, gone);
+					// What came before this run is counted by itself: this one's says nothing of it.
+					const last = (await tx.get(toldAt, { logbook }))?.at ?? 0;
+					if (before > last) tx.put(aloneAt, { logbook, at: before });
+					// Cut short here, the rest is in the other chat alone.
+					if (isReply ? cut(text, LIMITS.plain) === text : also?.cut !== true) tx.put(toldAt, { logbook, at });
 					return null;
 				}, ctx),
 			drop: ({ logbook, id }, ctx) =>

@@ -57,6 +57,8 @@ export const Piece = obj({
 	value: opt(str()),
 	series: opt(arr(obj({ label: str(), value: num() }))),
 	url: opt(str()),
+	/** What the collie said besides as that run ended, whole, as it wrote it: put by the server alone. */
+	also: opt(str()),
 });
 export type Piece = Static<typeof Piece>;
 
@@ -85,8 +87,8 @@ export const Reply = obj({ piece: Piece, at: EpochMs });
 export const Exchange = obj({
 	/** A later one sorts after it. */
 	id: str(),
-	/** They took one of a piece's answers, or wrote. */
-	how: oneOf("answer", "say"),
+	/** They took one of a piece's answers, or wrote; `also`: the collie's own words, besides what it showed. */
+	how: oneOf("answer", "say", "also"),
 	/** The piece it is about, and what that was called then; `CHAT` and "": none in particular. */
 	piece: str(),
 	title: str(),
@@ -135,7 +137,19 @@ const UPLOAD = {
 /** `again`: it is to be sent from its start, as the server was not there for the parts before. */
 export const Uploaded = union([obj({ kind: oneOf("more", "again") }), obj({ kind: lit("kept"), kept: str() })]);
 const Kept = str({ min: 1, max: 100 });
-const SETTLE = { said: arr(str(), { max: 100 }), text: str({ max: SAID_MAX }), at: EpochMs };
+/** The most kept of what a collie says besides. */
+export const ALSO_MAX = 20_000;
+const SETTLE = {
+	/** When the last thing it said before this run was said; 0: nothing. */
+	before: int(),
+	/** What it said besides, of the piece shown last; `run`: which run, once each. `cut`: there was more. */
+	also: opt(obj({ id: str(), run: str(), text: str({ max: ALSO_MAX }), cut: bool() })),
+	said: arr(str(), { max: 100 }),
+	text: str({ max: SAID_MAX }),
+	at: EpochMs,
+};
+
+const ToldTo = obj({ at: int(), alone: int() });
 
 /** The chat of logbook `thing`, as seen at `workspace`. */
 export const You = captainsPlugin.remote("you", {
@@ -148,8 +162,11 @@ export const You = captainsPlugin.remote("you", {
 		pieces: whileFollowed(arr(PieceRow)),
 		/** The newest first. */
 		talk: whileFollowed(arr(Exchange)),
-		/** What the collie said in the chat with its flock until then is here too; 0: nothing. */
-		told: whileFollowed(int()),
+		/**
+		 * What the collie said in the chat with its flock up to `at` is here too, except something it said at `alone` and
+		 * maybe before; 0: nothing.
+		 */
+		told: whileFollowed(ToldTo),
 	},
 	methods: {
 		pastPieces: method(Past, PastPieces),
@@ -212,6 +229,7 @@ export const YouStore = captainsPlugin.local("you-store", {
 		pieces: queries(PieceRow, { waiting: obj(BOOK), newest: obj(BOOK) }),
 		talk: queries(Exchange, { newest: obj(BOOK) }),
 		told: queries(int(), { one: obj(BOOK) }),
+		alone: queries(int(), { one: obj(BOOK) }),
 		pastPieces: method(obj({ ...BOOK, past: Past }), PastPieces),
 		pastTalk: method(obj({ ...BOOK, past: Past }), PastTalk),
 		/** `captain`: the session that asks its owner, where the piece does. */

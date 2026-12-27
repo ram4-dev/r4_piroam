@@ -12,10 +12,10 @@ export type Deck = { readonly ids: readonly string[]; readonly front: string };
 
 const idOf = ({ piece }: PieceRow) => piece.id;
 
-/** Whether a piece is still to be gone through: it waits for them, or they didn't see it as it is. */
+/** Whether a piece is still to be gone through: it waits for them, or they didn't see it or what was said besides. */
 export function isDue(row: PieceRow): boolean {
 	const group = groupOf(row);
-	return group === "waits" || (group !== "state" && !row.seen);
+	return group === "waits" || (!row.seen && (group !== "state" || row.piece.also !== undefined));
 }
 
 /** The deck of `rows`, which come in the order to look at them (`inOrder`). */

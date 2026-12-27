@@ -2,15 +2,25 @@
 // has it, and the safety net for a run that was told something and showed nothing.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, withTicks } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, until, withTicks } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { callAnswer, ids, ROOT_CONVERSATION, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
+import { captainsPlugin } from "../plugin.ts";
 import { DESCRIPTION, showTool } from "../you-tool.ts";
 import { type Aboard, as, asServer, captain, close, open, owner, t } from "./world.ts";
-import { answer, pieces, say, talkWhen } from "./you-world.ts";
+import { answer, asPerson, pieces, say, show, talkWhen } from "./you-world.ts";
 
 const DECISION = { id: "cobro", kind: "decision", title: "¿Publico el cobro?", actions: ["Publicar", "Todavía no"] };
+const JOB = { id: "agenda", kind: "job", title: "Agenda nueva", stage: "doing" };
+/** Something that comes to it from elsewhere, and not from its owner. */
+const tell = ({ captain }: Aboard, text: string) =>
+	asServer(async (ctx) =>
+		(await ctx.get(SessionControl, { session: captain })).send(
+			{ text, author: { kind: "plugin", plugin: captainsPlugin.name, name: "Collies" }, requestId: text },
+			ctx,
+		),
+	);
 const replied = (count: number, who: Aboard) =>
 	talkWhen((all) => all.filter(({ reply }) => reply !== null).length === count, "the collie's reply", who);
 
@@ -47,13 +57,13 @@ describe("a collie", () => {
 		const who = await captain("Shows", "Go.", [
 			callAnswer("show", { ...DECISION, title: "Mirá /home/ana/cobro.png" }),
 			callAnswer("show", DECISION),
-			"Shown to them.",
+			"Shown.",
 			callAnswer("show", { id: "r", kind: "text", text: "Tres pagos.", about: "cobro" }),
 			"Plain words nobody needs.",
 			callAnswer("show", { ...DECISION, text: "Probé 3 pagos." }),
 			"Done.",
 		]);
-		assert.deepEqual(await answers(who.captain, 1), ["Shown to them."]);
+		assert.deepEqual(await answers(who.captain, 1), ["Shown."]);
 		const [piece, ...more] = await pieces(who);
 		assert.deepEqual([piece?.piece, more], [DECISION, []]);
 
@@ -64,7 +74,13 @@ describe("a collie", () => {
 		await answer("cobro", "Publicar", "r2", who);
 		await answers(who.captain, 3);
 		// The piece it changed is its answer.
-		const [taken, asked] = await talkWhen(() => true, "the talk", who);
+		const all = await talkWhen(() => true, "the talk", who);
+		const [taken, asked] = all.filter(({ how }) => how !== "also");
+		// What it said besides its answer is there too.
+		assert.deepEqual(
+			all.filter(({ how }) => how === "also").map(({ piece, text }) => [piece, text]),
+			[["cobro", "Plain words nobody needs."]],
+		);
 		assert.deepEqual([taken?.reply, asked?.reply?.piece.text], [null, "Tres pagos."]);
 		const now = (await pieces(who))[0]!;
 		assert.deepEqual([now.piece.text, now.answer?.what], ["Probé 3 pagos.", "Publicar"]);
@@ -86,6 +102,68 @@ describe("a collie", () => {
 		assert.match(text, /^Va\. Lo miro en la PR\. Uno Dos a+…$/);
 		assert.equal(text.length, 600);
 		assert.equal(first?.reply, null, "both were about the same");
+	});
+
+	it("counts each run by itself: showing something later hides nothing it said before", async () => {
+		const job = (stage: string) => callAnswer("show", { ...JOB, stage });
+		const who = await captain("Counts", "Go.", ["The backup failed.", job("doing"), "Done.", "Quiet again."]);
+		const toldTo = () => asPerson((you, ctx) => until(you.told, () => true, ctx), { who });
+		await answers(who.captain, 1);
+		assert.deepEqual(await toldTo(), { at: 0, alone: 0 });
+		await say("Seguí.", "r1", undefined, who);
+		await answers(who.captain, 2);
+		for (let tries = 0; (await toldTo()).at === 0; tries++) {
+			assert.ok(tries < 100, "it was never counted");
+			await new Promise((resolve) => setTimeout(resolve, 50));
+		}
+		const { at, alone } = await toldTo();
+		assert.ok(alone > 0 && alone < at, `${alone} is before ${at}`);
+		// A goodbye is nothing to read.
+		assert.equal((await pieces(who))[0]!.piece.also, undefined);
+	});
+
+	it("shows what it says besides, on the last piece it showed, and as not seen", async () => {
+		const whole = `**Two** clients wrote.\n\n- One wants it back\n- ${"The other waits. ".repeat(60)}`;
+		const who = await captain("Besides", "", [
+			callAnswer("show", JOB),
+			whole,
+			callAnswer("show", DECISION),
+			`So: ${DECISION.title}`.slice(4),
+			callAnswer("show", { ...JOB, stage: "ready" }),
+			"The price list is old.",
+		]);
+		const seeJob = async () => (await pieces(who)).find(({ piece }) => piece.id === JOB.id)!;
+		const also = async (text: string | undefined) => {
+			for (let tries = 0; (await seeJob())?.piece.also !== text; tries++) {
+				assert.ok(tries < 100, `${(await seeJob())?.piece.also}, not ${text}`);
+				await new Promise((resolve) => setTimeout(resolve, 50));
+			}
+		};
+		await say("¿Cómo va?", "r1", undefined, who);
+		await answers(who.captain, 1);
+		// Told in the talk already, as its answer to them; and there it was cut: the rest is told of in Flock.
+		const [first] = await replied(1, who);
+		assert.match(first!.reply!.piece.text!, /^Two clients wrote\. One wants it back/);
+		await also(undefined);
+		await tell(who, "One more.");
+		await answers(who.captain, 2);
+		await tell(who, "Another.");
+		await answers(who.captain, 3);
+		await also("The price list is old.");
+		assert.equal((await seeJob()).seen, false);
+		const besides = (await talkWhen(() => true, "the talk", who)).filter(({ how }) => how === "also");
+		assert.deepEqual(
+			besides.map(({ piece, title, text }) => [piece, title, text]),
+			[[JOB.id, JOB.title, "The price list is old."]],
+			"nor the question again, which is there",
+		);
+		// Seen, and shown again with nothing new: it stays as it is. Changed, that is over.
+		const { rev } = await seeJob();
+		await asPerson((you, ctx) => you.seen({ id: JOB.id, rev }, ctx), { who });
+		await show({ ...JOB, stage: "ready" }, who);
+		await also("The price list is old.");
+		await show({ ...JOB, stage: "live" }, who);
+		await also(undefined);
 	});
 
 	it("leaves its owner's chat alone in a run they had no part in", async () => {

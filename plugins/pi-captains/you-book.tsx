@@ -6,11 +6,11 @@ import { type Context, formatTime, sessionOf, type WorkspaceId } from "@earendil
 import { ErrorLine, SearchField, SheetFrame, useAction, useLinks, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, use, useEffect, useMemo, useState } from "react";
 import { Prose } from "./issue-parts.tsx";
+import { plainStart } from "./plain.ts";
 import { useLogbook } from "./use-logbook.ts";
 import styles from "./you.module.css";
-import type { Exchange, Piece, PieceRow } from "./you-contract.ts";
-import { lookOf } from "./you-field.tsx";
-import { type Doing, Doings, doingOf } from "./you-flock.ts";
+import { ALSO_MAX, type Exchange, type Piece, type PieceRow } from "./you-contract.ts";
+import { type Doing, Doings, doingOf, lookOf } from "./you-flock.ts";
 import { youMessages } from "./you-messages.ts";
 import { CHAT, groupOf } from "./you-pieces.ts";
 import { Picture, SheepFace, toneOf } from "./you-stage.tsx";
@@ -261,6 +261,7 @@ function TalkLine({
 }) {
 	const { t } = useMessages(youMessages);
 	const action = useAction();
+	const collie = use(Collie);
 	const answer = said.reply?.piece;
 	// The piece as it is now, wherever it is by now: by its title, which the exchange keeps.
 	const see = async () => {
@@ -282,12 +283,21 @@ function TalkLine({
 					{face}
 				</span>
 				{general ? null : <small>{said.title}</small>}
-				<b>{said.how === "answer" ? t("told", said.text) : said.text}</b>
-				<span>
-					{answer === undefined
-						? t(standsAs(said, use(Collie)))
-						: [answer.title, answer.text].filter(Boolean).join(". ")}
-				</span>
+				{said.how === "also" ? (
+					<b data-you-also-said="">
+						{/* With no piece to open, it is whole here. */}
+						{t("also")} {general ? plainStart(said.text, ALSO_MAX) : plainStart(said.text)}
+					</b>
+				) : (
+					<>
+						<b>{said.how === "answer" ? t("told", said.text) : said.text}</b>
+						<span>
+							{answer === undefined
+								? t(standsAs(said, collie))
+								: [answer.title, answer.text].filter(Boolean).join(". ")}
+						</span>
+					</>
+				)}
 				<time>{formatTime(said.at)}</time>
 			</button>
 		</li>
@@ -343,7 +353,12 @@ export function Detail({
 		() => talk.filter((each) => each.piece === piece.id && each.how === "say").toReversed(),
 		[talk, piece.id],
 	);
-	const nothing = said.length === 0 && doing === undefined && piece.report === undefined && answer === null;
+	const older = talk.filter(
+		({ piece: about, how, text }) => about === piece.id && how === "also" && !piece.also?.includes(text),
+	);
+	const besides = [...(piece.also === undefined ? [] : [piece.also]), ...older.map(({ text }) => text)];
+	const nothing =
+		besides.length === 0 && said.length === 0 && doing === undefined && piece.report === undefined && answer === null;
 	return (
 		<SheetFrame onClose={onClose} title={piece.title ?? t("you")}>
 			<div className={styles.book} data-you-detail-of={piece.id}>
@@ -355,6 +370,12 @@ export function Detail({
 					</p>
 				)}
 				{answer === null ? null : <p className={styles.stamp}>{t("told", answer.what)}</p>}
+				{besides.map((text) => (
+					<div className={styles.sheet} data-you-besides="" key={text}>
+						<b>{t("also")}</b>
+						<Prose text={text} />
+					</div>
+				))}
 				{said.map((each) => (
 					<div className={`${styles.sheet} ${styles.pair}`} key={each.id}>
 						<Pair collie={collie} said={each} />

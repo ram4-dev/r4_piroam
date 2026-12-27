@@ -10,6 +10,7 @@ import {
 	isChordError,
 	obj,
 	oneOf,
+	opt,
 	type Static,
 	str,
 	type WorkspaceId,
@@ -32,6 +33,8 @@ const Out = obj({
 	/** An answer's: the piece as they had it in front of them. */
 	rev: str(),
 	at: int(),
+	/** The server didn't take it, and why: it is told to them, with its words, until they see to it. */
+	refused: opt(oneOf("no", "already", "changed")),
 });
 export type Out = Static<typeof Out>;
 const Outbox = plugin(captainsPlugin.name).pageSlot<readonly Out[]>("you-outbox", {
@@ -55,6 +58,13 @@ const listening = new Map<string, Set<Listener>>();
 /** Whether the server said no. Whatever else goes wrong, it may have taken it: it is asked again. */
 const isRefusal = (error: unknown) => isChordError(error, "invalid") || isChordError(error, "forbidden");
 
+/** What stays to be told of it: that it was refused; and with nobody to hear it now, that it came too late. */
+function refusalOf(ended: Ended, isHeard: boolean): Out["refused"] {
+	if (ended.kind === "refused") return "no";
+	const kind = ended.answered?.kind;
+	return isHeard || kind === undefined || kind === "taken" ? undefined : kind;
+}
+
 async function sendAll(host: Host, chat: Chat): Promise<void> {
 	const { thing } = chat;
 	if (sending.has(thing)) return;
@@ -62,7 +72,7 @@ async function sendAll(host: Host, chat: Chat): Promise<void> {
 	const box = slotOf(host, Outbox, thing);
 	try {
 		for (let failed = 0; ; ) {
-			const [out] = box.read();
+			const out = box.read().find(({ refused }) => refused === undefined);
 			if (out === undefined) return;
 			let ended: Ended;
 			try {
@@ -83,15 +93,25 @@ async function sendAll(host: Host, chat: Chat): Promise<void> {
 				ended = { kind: "refused", why: error };
 			}
 			failed = 0;
-			box.set((all) => all.filter(({ requestId }) => requestId !== out.requestId));
-			for (const listener of listening.get(thing) ?? []) listener(out, ended);
+			const heard = [...(listening.get(thing) ?? [])];
+			const refused = refusalOf(ended, heard.length > 0);
+			box.set((all) =>
+				all.flatMap((each) => {
+					if (each.requestId !== out.requestId) return [each];
+					return refused === undefined ? [] : [{ ...each, refused }];
+				}),
+			);
+			for (const listener of heard) listener(out, ended);
 		}
 	} finally {
 		sending.delete(thing);
 	}
 }
 
-/** What is not confirmed yet, the oldest first, and how to say one more thing; `onEnd`: how each ended. */
+/**
+ * What is not confirmed yet and what was refused, the oldest first; how to say one more thing, and to be done with a
+ * refused one. `onEnd`: how each ended.
+ */
 export function useOutbox(chat: Chat, onEnd: Listener) {
 	const host = useHost();
 	const { workspace, thing } = chat;
@@ -105,7 +125,7 @@ export function useOutbox(chat: Chat, onEnd: Listener) {
 		return () => void all.delete(listener);
 	}, [thing]);
 	// Also what a reload found here.
-	const waits = box.length > 0;
+	const waits = box.some(({ refused }) => refused === undefined);
 	useEffect(() => {
 		if (waits) void sendAll(host, { workspace, thing });
 	}, [waits, host, workspace, thing]);
@@ -120,7 +140,7 @@ export function useOutbox(chat: Chat, onEnd: Listener) {
 	const said = useMemo(
 		() =>
 			box
-				.filter(({ how }) => how === "say")
+				.filter(({ how, refused }) => how === "say" && refused === undefined)
 				.map(
 					({ requestId, how, piece, title, text, at }): Exchange => ({
 						...{ id: requestId, how, piece, title, text, at: at as EpochMs, sent: false, reply: null },
@@ -130,5 +150,10 @@ export function useOutbox(chat: Chat, onEnd: Listener) {
 				.toReversed(),
 		[box],
 	);
-	return { box, said, send };
+	const drop = useCallback((id: string) => setBox((all) => all.filter(({ requestId }) => requestId !== id)), [setBox]);
+	const [going, refused] = useMemo(
+		() => [box.filter((out) => out.refused === undefined), box.filter((out) => out.refused !== undefined)],
+		[box],
+	);
+	return { going, refused, said, send, drop };
 }

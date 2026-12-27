@@ -742,6 +742,20 @@ button.card.card {
 	pointer-events: auto;
 }
 
+.screen .refused.refused {
+	display: grid;
+	gap: 8px;
+	padding: 12px 16px;
+	border-radius: var(--round);
+}
+
+.refused p {
+	max-block-size: 8em;
+	overflow-y: auto;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
 /* Said only of what takes longer than a moment. */
 .screen .outbox.outbox {
 	justify-self: center;

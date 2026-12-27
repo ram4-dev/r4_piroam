@@ -15,11 +15,11 @@ const Draft = plugin(captainsPlugin.name).pageSlot<string>("you-draft", {
 	initial: "",
 	stored: { version: 1, schema: str(), evict: "last" },
 });
-/** Gives back what the server refused, unless they went on writing. */
+/** Gives back what the server refused, after what they wrote since. */
 export const useDrafts = () => {
 	const host = useHost();
 	return (book: string, piece: string, text: string) =>
-		slotOf(host, Draft, `${book}/${piece}`).set((now) => (now === "" ? text : now));
+		slotOf(host, Draft, `${book}/${piece}`).set((now) => (now === "" ? text : `${now}\n${text}`));
 };
 /** As tall as it grows before it scrolls (px). */
 const TALLEST = 120;

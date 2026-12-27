@@ -2,12 +2,13 @@
 
 import { formatNumber } from "@earendil-works/pi-roam/v1";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type CSSProperties, type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type PointerEvent, type ReactNode, use, useEffect, useRef, useState } from "react";
 import sheepStyles from "./sheep.module.css";
 import type { Sheep } from "./sheep.ts";
 import styles from "./you.module.css";
 import type { Piece } from "./you-contract.ts";
 import { type PieceFile, useAddress } from "./you-file.ts";
+import { Doings, doingOf, lookOf } from "./you-flock.ts";
 import { youMessages } from "./you-messages.ts";
 import type { Voice } from "./you-voice.ts";
 
@@ -22,8 +23,9 @@ export function toneOf(piece: Piece, at: number): Tone {
 		case "number":
 			return "berry";
 		case "trouble":
-		case "job":
 			return "ember";
+		case "job":
+			return piece.stage === "stuck" ? "ember" : "leaf";
 		case "audio":
 			return "night";
 		case "text":
@@ -64,6 +66,9 @@ export function Stage(props: StageProps) {
 function Medium({ piece, at, front, voice, onEnlarge, face }: StageProps) {
 	const { kind, title = "", files = [] } = piece;
 	const file = files[Math.min(at, files.length - 1)];
+	// A job is here for what was said besides too, and not only once it is stuck.
+	const doing = doingOf(piece.session, use(Doings));
+	const of = piece.stage === "stuck" ? "negra" : (doing?.sheep ?? lookOf(piece.stage ?? "idea"));
 	if (kind === "compare" && files[0] !== undefined && files[1] !== undefined)
 		return <Compare after={files[1]} before={files[0]} />;
 	if (kind === "video" && file !== undefined) return <Film file={file} front={front} title={title} />;
@@ -80,7 +85,7 @@ function Medium({ piece, at, front, voice, onEnlarge, face }: StageProps) {
 	if (kind === "text") return <div className={styles.speaker}>{face}</div>;
 	return (
 		<div className={styles.told}>
-			<SheepFace look={kind === "trouble" || kind === "job" ? "negra" : "campana"} />
+			<SheepFace look={kind === "job" ? of : kind === "trouble" ? "negra" : "campana"} />
 			{piece.value === undefined ? null : <b className={styles.figure}>{piece.value}</b>}
 		</div>
 	);

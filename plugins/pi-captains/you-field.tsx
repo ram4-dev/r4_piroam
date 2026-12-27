@@ -6,15 +6,11 @@ import { cellOf } from "./lobby-draw.ts";
 import type { Sheep } from "./sheep.ts";
 import styles from "./you.module.css";
 import type { Piece } from "./you-contract.ts";
-import type { Work } from "./you-flock.ts";
+import { lookOf, type Work } from "./you-flock.ts";
 import { SheepFace } from "./you-stage.tsx";
 
 export type Stage = NonNullable<Piece["stage"]>;
 export const STEPS: readonly Stage[] = ["idea", "doing", "testing", "ready", "live"];
-const LOOKS: Readonly<Record<Stage, Sheep>> = {
-	...{ idea: "dormida", doing: "casco", testing: "lentes", ready: "pastando", live: "esquilada", stuck: "negra" },
-};
-export const lookOf = (stage: Stage): Sheep => LOOKS[stage];
 /** How far a work got, 0 to 4; one that is stuck, where it is done. */
 export const stepOf = (stage: Stage): number => (stage === "stuck" ? 1 : STEPS.indexOf(stage));
 

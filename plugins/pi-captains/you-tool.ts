@@ -19,7 +19,7 @@ import {
 	sessionOf,
 	str,
 } from "@earendil-works/pi-roam/v1";
-import { drawnInput } from "@earendil-works/pi-roam/v1/harness";
+import { conversationId, drawnInput } from "@earendil-works/pi-roam/v1/harness";
 import {
 	chord,
 	defineExtension,
@@ -28,12 +28,18 @@ import {
 	hook,
 	StringEnum,
 } from "@earendil-works/pi-roam/v1/worker";
-import { defineTool, HarnessPlugins, type HeldThing, HeldThings } from "@earendil-works/pi-roam/v1/worker/harness";
+import {
+	defineTool,
+	HarnessPlugins,
+	type HeldThing,
+	HeldThings,
+	SessionSettings,
+} from "@earendil-works/pi-roam/v1/worker/harness";
 import { LogbookKind } from "./contract.ts";
 import { CaptainToolSets } from "./contract.worker.ts";
 import { plainStart } from "./plain.ts";
 import { captainsPlugin } from "./plugin.ts";
-import { OwnerSaid, SAID_MAX, type SaidData, You } from "./you-contract.ts";
+import { ALSO_MAX, OwnerSaid, SAID_MAX, type SaidData, You } from "./you-contract.ts";
 import { choicesOf, KINDS, readPiece, refusal, STAGES } from "./you-pieces.ts";
 import { sendFiles, trying } from "./you-send.ts";
 
@@ -94,13 +100,17 @@ export const showTool = (own: () => Held | undefined) =>
 			const kept = await sendFiles(chat, read.piece, api.env, context);
 			const put = () => chord(async (ctx) => (await ctx.get(You, chat)).show({ piece, kept }, ctx), context);
 			const { answer } = await trying(put, context);
-			shownAt = epochNow();
+			const { about, piece: put1 } = read;
+			shows = [
+				...shows.slice(-MOST_SHOWS),
+				{ at: epochNow(), id: about ?? put1.id, words: bare(`${put1.title ?? ""} ${put1.text ?? ""}`) },
+			];
 			const said = answer?.what === "" ? "that they won't" : `"${answer?.what}"`;
 			const text =
 				answer === null
 					? choicesOf(read.piece).length > 0
-						? "Shown; it waits for them. If you end here, end with the question: their phone shows your last words."
-						: "Shown."
+						? "Shown; it waits for them. If you end here, end with just the question: their phone shows your last words."
+						: "Shown. What you end with they read too: one word if there is nothing to add."
 					: `Shown. They answered it already: ${said}.`;
 			return { output: [{ type: "text", text }] };
 		},
@@ -108,9 +118,19 @@ export const showTool = (own: () => Held | undefined) =>
 
 type AfterRun = NonNullable<Parameters<typeof hook<typeof GenerationTask>>[1]["afterRun"]>;
 type Api = Parameters<AfterRun>[1];
+type ConversationId = Api["conversationId"];
 
-/** When this session last showed something, by any of its ways to call a tool. */
-let shownAt = 0;
+/** What this session showed lately, by any of its ways to call a tool: when, which piece, and its words. */
+let shows: readonly { readonly at: number; readonly id: string; readonly words: string }[] = [];
+const MOST_SHOWS = 50;
+/** `text` as it sounds: its letters and numbers. */
+const bare = (text: string) =>
+	text
+		.toLowerCase()
+		.replace(/[^\p{L}\p{N}]+/gu, " ")
+		.trim();
+/** Up to so many words are a goodbye ("Done."), and nothing to read. */
+const GOODBYE = 2;
 
 /** What the run was told from the owner's chat, also while it worked, and when it began. */
 async function saidIn(api: Api, first: EntryId, last: EntryId, context: Context) {
@@ -128,18 +148,38 @@ async function saidIn(api: Api, first: EntryId, last: EntryId, context: Context)
 	}
 }
 
+/** When the last final answer before entry `first` was given, as Pi dates it; 0: none near. */
+async function answeredBefore(api: Api, first: EntryId, context: Context): Promise<number> {
+	const range = { maxEntryId: first, order: "descending" } as const;
+	let cursor: Parameters<Api["entries"]>[2];
+	for (let pages = 0; pages < 5; pages++) {
+		const page = await api.entries(range, 100, cursor, context);
+		for (const { id, model } of page.items) {
+			const message = id < first ? model?.[0] : undefined;
+			if (message?.role !== "assistant" || message.content.some(({ type }) => type === "toolCall")) continue;
+			// Of thinking alone too: Pi marks it as unread.
+			if (message.content.some((part) => (part.type === "text" ? part.text : "x").trim() !== ""))
+				return message.timestamp;
+		}
+		cursor = page.next;
+		if (cursor === undefined) break;
+	}
+	return 0;
+}
+
 /**
  * A run that was told something in the owner's chat and showed no answer to it: its last words are one. Asked again
  * after a restart, it changes nothing more.
  */
-const netHook = (own: () => Held | undefined) =>
+const netHook = (own: () => Held | undefined, isMain: (conversation: ConversationId) => boolean) =>
 	hook(GenerationTask, {
 		afterRun: async (run, api, context) => {
 			const held = own();
-			if (held === undefined) return undefined;
+			if (held === undefined || !isMain(api.conversationId)) return undefined;
 			const { said, began } = await saidIn(api, run.first, run.last, context);
-			const showed = shownAt >= began;
-			if (said.length === 0 && !showed) return undefined;
+			const showed = shows.filter(({ at }) => at >= began);
+			const last = showed.at(-1);
+			if (said.length === 0 && last === undefined) return undefined;
 			const message = (await api.entry(AssistantEntry, run.answer, context))?.model?.[0];
 			const words =
 				message?.role === "assistant"
@@ -147,12 +187,26 @@ const netHook = (own: () => Held | undefined) =>
 					: "";
 			// They read words, not Markdown.
 			const text = plainStart(words, SAID_MAX - 1);
-			if (text === "" && !showed) return undefined;
+			if (text === "" && last === undefined) return undefined;
+			const heard = bare(text);
+			const isNew = heard.split(" ").length > GOODBYE && !showed.some((each) => each.words.includes(heard));
+			const also =
+				last === undefined || !isNew
+					? {}
+					: {
+							also: {
+								id: last.id,
+								run: String(run.answer),
+								text: words.slice(0, ALSO_MAX),
+								cut: words.length > ALSO_MAX,
+							},
+						};
+			const before = await answeredBefore(api, run.first, context);
 			const at = epochNow();
 			const settle = () =>
 				chord(async (ctx) => {
 					await (await ctx.get(You, { workspace: held.workspace, thing: held.thing })).settle(
-						{ said, text, at },
+						{ said, text, at, before, ...also },
 						ctx,
 					);
 				}, context);
@@ -173,11 +227,19 @@ export function serveYouTools(host: FacetHost<PiRoamPrincipal>): void {
 			if (held === undefined) return undefined;
 			return held.ref.book?.value.captain === sessionOf(held.workspace) ? held : undefined;
 		};
+		const settings = self.registry(SessionSettings);
+		// A subagent's runs are no words of the collie's.
+		const isMain = (conversation: ConversationId) => {
+			const now = settings.value;
+			return now?.known !== true || conversationId(now.main) === conversation;
+		};
 		self.contribute(CaptainToolSets, {
 			about: "What your owner sees goes through `show`, a tool of its own.",
 			prompt: RULES,
 			tools: () => [showTool(own)],
 		});
-		self.contribute(HarnessPlugins, [defineExtension({ name: captainsPlugin.id("you"), hooks: [netHook(own)] })]);
+		self.contribute(HarnessPlugins, [
+			defineExtension({ name: captainsPlugin.id("you"), hooks: [netHook(own, isMain)] }),
+		]);
 	});
 }

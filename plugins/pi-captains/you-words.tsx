@@ -4,6 +4,7 @@
 import { Button } from "@earendil-works/elanor-react";
 import { ChevronRightIcon, HistoryIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { createContext, type ReactNode } from "react";
+import { plainStart } from "./plain.ts";
 import styles from "./you.module.css";
 import type { Exchange, PieceRow } from "./you-contract.ts";
 import { countOf, type Deck, END } from "./you-deck.ts";
@@ -153,6 +154,13 @@ export function Words({
 				<p>{more}</p>
 			)}
 			<Buttons acts={acts} at={at} may={may} row={row} />
+			{piece.also === undefined ? null : (
+				<button className={styles.pair} data-you-also="" onClick={() => acts.detail(row)} type="button">
+					<span>
+						<b>{t("also")}</b> {plainStart(piece.also)}
+					</span>
+				</button>
+			)}
 			{talk === undefined ? null : (
 				<button className={styles.pair} data-you-pair="" onClick={() => acts.detail(row)} type="button">
 					<Pair collie={collie} said={talk} />

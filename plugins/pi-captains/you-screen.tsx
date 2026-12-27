@@ -34,6 +34,7 @@ import {
 import { collieIn, collieOf } from "./avatar.ts";
 import type { LogbookId } from "./contract.ts";
 import { CaptainOwnIcon } from "./icon.tsx";
+import { plainStart } from "./plain.ts";
 import { captainsPlugin } from "./plugin.ts";
 import { useLogbook, useLogbookId } from "./use-logbook.ts";
 import styles from "./you.module.css";
@@ -48,7 +49,7 @@ import { useKeys, useMoves } from "./you-gestures.ts";
 import { useHeard } from "./you-heard.ts";
 import { useHold } from "./you-hold.ts";
 import { youMessages } from "./you-messages.ts";
-import { useOutbox } from "./you-outbox.ts";
+import { type Out, useOutbox } from "./you-outbox.ts";
 import { CHAT, groupOf } from "./you-pieces.ts";
 import { Picture, Stage } from "./you-stage.tsx";
 import { Top, Turn } from "./you-top.tsx";
@@ -164,8 +165,8 @@ function Chat({
 	readonly rows: readonly PieceRow[];
 	/** The newest first. */
 	readonly talk: readonly Exchange[];
-	/** Until when what the collie said to its flock's chat is here too. */
-	readonly told: number;
+	/** What the collie said to its flock's chat that is here too. */
+	readonly told: Ready["held"]["data"]["told"];
 	readonly you: Plain;
 	readonly onFlock: () => void;
 }) {
@@ -177,7 +178,10 @@ function Chat({
 	const mark = self === undefined ? "idle" : markOf(self);
 	const collie = mark === "working" ? "busy" : mark === "failed" ? "failed" : "idle";
 	const answeredAt = Number(self?.summary?.answeredAt ?? 0);
-	const flockUnread = useSteady(answeredAt > Math.max(told, Number(self?.marks[ReadAt.name] ?? 0)));
+	const readAt = Number(self?.marks[ReadAt.name] ?? 0);
+	// Said there alone before something that is here: until they read it there.
+	const isAlone = told.alone > readAt;
+	const flockUnread = useSteady(isAlone || answeredAt > Math.max(told.at, readAt));
 	const links = useLinks();
 	const [may, setMay] = useState(false);
 	const addresses = useRequests(you);
@@ -195,9 +199,8 @@ function Chat({
 			if (about !== undefined) latest.current.see(about);
 		};
 		if (ended.kind === "refused") {
-			if (out.how === "answer") forget(out.piece);
-			else giveBack(book, out.piece, out.text);
-			tell({ text: t("notSent", errorText(ended.why)), onPress: again });
+			forget(out.piece);
+			tell({ text: t("notSent", errorText(ended.why)) });
 		} else if (ended.answered !== undefined && ended.answered.kind !== "taken") {
 			const { answered } = ended;
 			forget(out.piece);
@@ -212,10 +215,10 @@ function Chat({
 		() =>
 			served.map((row) => {
 				const { id } = row.piece;
-				const what = given.get(id) ?? outbox.box.find((out) => out.how === "answer" && out.piece === id)?.text;
+				const what = given.get(id) ?? outbox.going.find((out) => out.how === "answer" && out.piece === id)?.text;
 				return what === undefined || row.answer !== null ? row : { ...row, answer: asGiven(what) };
 			}),
-		[served, given, outbox.box],
+		[served, given, outbox.going],
 	);
 	const byId = useMemo(() => new Map(rows.map((row) => [row.piece.id, row])), [rows]);
 	const [deck, setDeck] = useState<Deck>(() => deckOf(served));
@@ -405,11 +408,26 @@ function Chat({
 		const title = (id === undefined ? undefined : byId.get(id)?.piece.title) ?? "";
 		outbox.send({ requestId: uuidv7(), how: "say", piece: id ?? CHAT, title, text, rev: "" });
 	};
+	/** One that was not taken is theirs again: about its piece while that is there, else about nothing in particular. */
+	const [refused] = outbox.refused;
+	const rewrite = (out: Out) => {
+		const about = byId.get(out.piece);
+		if (out.how === "say") {
+			giveBack(book, about === undefined ? CHAT : out.piece, out.text);
+			setElsewhere(about === undefined);
+			field.current?.focus();
+		}
+		if (about !== undefined) see(about);
+		outbox.drop(out.requestId);
+	};
 	const open = !over.isOpen();
 	const [heard, unread] = useHeard(book, talk, open ? front : undefined, (said) => {
 		const { reply } = said;
 		tell({
-			text: [reply?.piece.title, reply?.piece.text].filter(Boolean).join(". "),
+			text:
+				said.how === "also"
+					? `${t("also")} ${plainStart(said.text, 120)}`
+					: [reply?.piece.title, reply?.piece.text].filter(Boolean).join(". "),
 			picture: face,
 			onPress: () => {
 				const about = byId.get(said.piece);
@@ -523,7 +541,7 @@ function Chat({
 			<Doings value={doings}>
 				<YouFiles value={addresses}>
 					{kept?.captain == null ? null : (
-						<May captain={kept.captain} onMay={setMay} shown={Math.min(answeredAt, told)} />
+						<May captain={kept.captain} onMay={setMay} shown={isAlone ? 0 : Math.min(answeredAt, told.at)} />
 					)}
 					<div
 						className={styles.reel}
@@ -603,9 +621,32 @@ function Chat({
 						</>
 					) : null}
 					<div className={styles.foot} data-writing={writing ? "" : undefined}>
-						{outbox.box.length === 0 ? null : (
+						{refused === undefined ? null : (
+							<div
+								className={`${styles.glass} ${styles.refused}`}
+								data-glass-tint="field"
+								data-you-refused=""
+								role="alert"
+							>
+								<b>{refused.how === "say" ? t("refused") : t("answerRefused", refused.title)}</b>
+								<p>{refused.text}</p>
+								<div className={styles.buttons}>
+									<Button data-you-rewrite="" hierarchy="primary" onClick={() => rewrite(refused)}>
+										{refused.how === "say" ? t("writeAgain") : t("seeIt")}
+									</Button>
+									<Button
+										data-you-discard=""
+										hierarchy="secondary"
+										onClick={() => outbox.drop(refused.requestId)}
+									>
+										{t("discard")}
+									</Button>
+								</div>
+							</div>
+						)}
+						{outbox.going.length === 0 ? null : (
 							<output className={`${styles.glass} ${styles.outbox}`} data-glass-tint="field" data-you-outbox="">
-								{connected ? t("sendingIt", outbox.box.at(-1)!.text) : t("sendsLater")}
+								{connected ? t("sendingIt", outbox.going.at(-1)!.text) : t("sendsLater")}
 							</output>
 						)}
 						{held === undefined ? null : (

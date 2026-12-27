@@ -55,7 +55,7 @@ describe("the owner's chat", () => {
 		const acts = {
 			show: (you, ctx) => you.show({ piece: JOB }, ctx),
 			drop: (you, ctx) => you.drop({ id: "cobro" }, ctx),
-			settle: (you, ctx) => you.settle({ said: [], text: "x", at: epochNow() }, ctx),
+			settle: (you, ctx) => you.settle({ said: [], text: "x", at: epochNow(), before: 0 }, ctx),
 		} satisfies Record<string, Parameters<typeof asPerson>[0]>;
 		const { rev } = await pieceOf("cobro");
 		const says = {
@@ -258,8 +258,8 @@ describe("the owner's chat", () => {
 			await new Promise((resolve) => setTimeout(resolve, 5));
 			const piece = { ...DECISION, kind: "decision" as const, title: "¿Lo publico hoy?" };
 			await store.show({ logbook, piece }, ctx);
-			await store.settle({ logbook, said: said.slice(0, 2), text: "a".repeat(700), at: epochNow() }, ctx);
-			await store.settle({ logbook, said, text: "Va.", at: epochNow() }, ctx);
+			await store.settle({ logbook, said: said.slice(0, 2), text: "a".repeat(700), at: epochNow(), before: 0 }, ctx);
+			await store.settle({ logbook, said, text: "Va.", at: epochNow(), before: 0 }, ctx);
 		});
 		assert.deepEqual(await replies(), { Una: null, Otra: "Va.", "¿Y?": `${"a".repeat(599)}…`, Dale: null });
 	});

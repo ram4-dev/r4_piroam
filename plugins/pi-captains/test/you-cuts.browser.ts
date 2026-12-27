@@ -25,7 +25,11 @@ const LINK = `(() => {
 		back: () => { deaf = false; sessionStorage.removeItem("link"); dispatchEvent(new Event("online")); },
 	};
 })()`;
-const link = (browser: Browser, how: "deaf" | "cut" | "back") => browser.evaluate(`link.${how}()`);
+const link = async (browser: Browser, how: "deaf" | "cut" | "back") => {
+	// Whether they may write here is known a moment after the pieces are.
+	if (how !== "back") await browser.wait(`document.querySelector("[data-you-text]") !== null`);
+	await browser.evaluate(`link.${how}()`);
+};
 const NOTE = { id: "note", kind: "text", title: "The new agenda", text: "It opens by day." };
 const PAY = { id: "pay", kind: "decision", title: "Publish it?", actions: ["Publish", "Not yet"] };
 
@@ -104,7 +108,10 @@ it("with no connection, a reload loses neither what was written nor an answer", 
 it("what the collie said only in Flock stays unread, and is told of here", { skip: BROWSER_SKIP }, async () => {
 	const show = callAnswer("show", { id: "re", kind: "text", text: "All is well now.", about: "chat" });
 	// The last one is cut off: that run fails.
-	const page = await start(["The backup failed.", show, "Told them.", "\u0001call bash {"], "Look after the shop.");
+	const page = await start(
+		["The backup failed.", show, "Told them so.", show, "Told them.", "\u0001call bash {"],
+		"Look after the shop.",
+	);
 	const { browser } = page;
 	const dot = (there: boolean) =>
 		browser.wait(`(document.querySelector("[data-you-flock-unread]") !== null) === ${there}`);
@@ -118,6 +125,13 @@ it("what the collie said only in Flock stays unread, and is told of here", { ski
 		await pause(2_000);
 		await page.visit();
 		await dot(true);
+		// Nor does a later run that shows something here: what it said before is still there alone.
+		await type(browser, "All well?");
+		await page.lead((you, ctx) => until(you.talk, ([last]) => last?.how === "also", within("its words", ctx)));
+		await pause(3_000);
+		await page.visit();
+		await dot(true);
+		await calm("There is something unread in Flock");
 		await browser.click('[data-you-choice="flock"]');
 		await browser.wait(`document.body.innerText.includes("The backup failed.")`);
 		await pause(1_000);
@@ -127,7 +141,9 @@ it("what the collie said only in Flock stays unread, and is told of here", { ski
 		await calm("Nothing waits for you");
 		// A run that shows its answer here leaves nothing unread there.
 		await type(browser, "How is it?");
-		await page.lead((you, ctx) => until(you.talk, ([last]) => last?.reply != null, within("the answer", ctx)));
+		await page.lead((you, ctx) =>
+			until(you.talk, (now) => now.filter(({ reply }) => reply !== null).length === 2, within("the answer", ctx)),
+		);
 		await pause(4_000);
 		await dot(false);
 		// One that fails says so, and not that they are about to be read.
@@ -155,6 +171,72 @@ it("keeps what went wrong until it is seen, however much comes after, and fits",
 		);
 		assert.ok(wide <= 0, `${wide} px out of the window`);
 		assert.ok((await browser.box("[data-you-mark]")).width >= 8);
+	} finally {
+		await page.close();
+	}
+});
+
+it(
+	"shows what it said besides on its piece, whole in the detail, and in what was said",
+	{ skip: BROWSER_SKIP },
+	async () => {
+		const job = { id: "agenda", kind: "job", title: "New agenda", stage: "doing" };
+		const words = "The price list is **old**. Ask the shop for the new one before it goes out to everybody.";
+		const page = await start([callAnswer("show", job), words], "Look after the shop.");
+		const { browser } = page;
+		try {
+			await page.visit();
+			await inFront(browser, "agenda");
+			await browser.wait(
+				`document.querySelector("[data-you-also]")?.innerText.startsWith("It also said: The price list is old.")`,
+			);
+			// It goes on: nothing here says that it went wrong.
+			await browser.wait(`document.querySelector("[data-you-slide=agenda] [data-sheep=casco]") !== null`);
+			await page.shot("also");
+			await browser.click("[data-you-also]");
+			await browser.wait(
+				`document.querySelector("[data-you-besides]")?.innerText.includes("goes out to everybody")`,
+			);
+			await browser.escape();
+			await browser.wait(`document.querySelector("[data-you-besides]") === null`);
+			await browser.click("[data-you-talk]");
+			await browser.wait(
+				`document.querySelector("[data-you-also-said]")?.innerText.includes("The price list is old")`,
+			);
+		} finally {
+			await page.close();
+		}
+	},
+);
+
+it("tells of what was refused while the chat was closed, with its words", { skip: BROWSER_SKIP }, async () => {
+	const page = await start();
+	const { browser } = page;
+	const words = "Bigger letters, and the shop's name on top";
+	try {
+		await page.show(NOTE);
+		await page.visit();
+		await inFront(browser, "note");
+		await link(browser, "cut");
+		await type(browser, words);
+		await outbox(browser, true);
+		await browser.click("[data-you-flock]");
+		await browser.wait(`document.querySelector("[data-you]") === null`);
+		// What it was about is gone by the time it gets there.
+		await page.lead((you, ctx) => you.drop({ id: "note" }, ctx));
+		await link(browser, "back");
+		await pause(5_000);
+		await browser.click("[data-captain-you]");
+		const refused = `document.querySelector("[data-you-refused]")?.innerText.includes(${JSON.stringify(words)})`;
+		await browser.wait(refused);
+		await page.shot("refused");
+		await browser.reload();
+		await browser.wait(refused);
+		await browser.click("[data-you-rewrite]");
+		await browser.wait(`document.querySelector("[data-you-refused]") === null`);
+		assert.equal(await browser.evaluate(`document.querySelector("[data-you-text]").value`), words);
+		await browser.click("[data-you-send]");
+		assert.deepEqual(await said(page, 1), [words]);
 	} finally {
 		await page.close();
 	}
