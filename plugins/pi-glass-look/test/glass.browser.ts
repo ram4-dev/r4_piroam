@@ -169,6 +169,15 @@ it(
 			document.querySelector("[data-transcript]").prepend(said);
 		})()`);
 			below(await words("[data-test-finding]"), "over the list");
+			// As Pi says that a chat couldn't be marked as read, before all of it.
+			await browser.evaluate(`void (() => {
+				document.querySelector("[data-test-finding]").remove();
+				const said = Object.assign(document.createElement("div"), { textContent: "…" });
+				said.setAttribute("data-notice", "warning");
+				document.querySelector("[data-transcript]").before(said);
+			})()`);
+			below(await words("[data-notice]"), "before the list");
+			await browser.evaluate(`document.querySelector("[data-notice]").remove()`);
 			for (const width of [1440, 800]) {
 				await browser.size({ width, height: 800, phone: false });
 				await rest(500);
@@ -177,6 +186,14 @@ it(
 				);
 				assert.ok(Math.abs(off) <= 1, `the grip is ${off} px off the rail's edge at ${width}`);
 			}
+			await browser.size({ width: 1440, height: 900, phone: false });
+			// On a collie's page the tabs have a header over them: the chat goes under the tabs, not between the two.
+			await p.collie();
+			await rest(500);
+			const over = await browser.evaluate<number>(
+				`document.querySelector("[data-pane-tabs]").getBoundingClientRect().top - document.querySelector("[data-transcript-scroller]").getBoundingClientRect().top`,
+			);
+			assert.ok(over <= 0.5, `the chat shows ${over} px over its tabs`);
 			await p.page.open(`/w/${p.pi}/${p.chat}/-/~c/1/~entry/99999?app=pi.coding.app`);
 			await has("[data-transcript-message-unavailable]");
 			await rest(500);

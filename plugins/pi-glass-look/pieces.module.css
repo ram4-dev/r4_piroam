@@ -37,6 +37,7 @@
 :where(
 		[data-base-ui-portal] :is([data-side], [role="dialog"], [role="alertdialog"]),
 		[data-composer],
+		[data-glass-sample],
 		[data-pane-tabs],
 		[data-coding-strip],
 		[data-inbox-board="desktop"],
@@ -74,13 +75,13 @@
 }
 
 /* The field is thinner than a menu or a window: it has few words, and a chat going by. Pi paints it as a quiet fill. */
-:where([data-composer], [data-glass-tint="field"]) {
+:where([data-composer], [data-glass-sample], [data-glass-tint="field"]) {
 	--glass-own: var(--semantic-color-background-fill-secondary);
 	--glass-lets: var(--glass-field-lets);
 }
 
 /* RAM4's look makes it a panel. */
-:where(:root[data-ram4-palette] :is([data-composer], [data-glass-tint="field"])) {
+:where(:root[data-ram4-palette] :is([data-composer], [data-glass-sample], [data-glass-tint="field"])) {
 	--glass-own: var(--semantic-color-background-surface);
 }
 

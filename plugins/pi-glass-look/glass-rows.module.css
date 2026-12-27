@@ -85,8 +85,56 @@
 		inset 0 0 0 0.5px rgb(0 0 0 / 0.15);
 }
 
-/* A finger needs more. */
+/* A page in small: a few lines, and a piece as the message box over them. */
+.stage {
+	position: relative;
+	overflow: hidden;
+	block-size: 5.5rem;
+	margin-block: 4px 12px;
+	padding: 8px 14px;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 16px;
+	background: var(--semantic-color-background-canvas);
+	list-style: none;
+	user-select: none;
+}
+
+.stage > p {
+	margin: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-primary);
+	line-height: 1.5rem;
+	white-space: nowrap;
+}
+
+.stage > p:nth-child(2) {
+	color: var(--semantic-color-text-link);
+}
+
+.stage > span {
+	position: absolute;
+	inset: 14px 16%;
+	display: grid;
+	place-items: center;
+	border-radius: 20px;
+	background: var(--glass-face);
+	-webkit-backdrop-filter: var(--glass-behind);
+	backdrop-filter: var(--glass-behind);
+	box-shadow: var(--glass-rim), var(--glass-shadow);
+	color: var(--semantic-color-text-primary);
+}
+
+/* A finger needs more, and there the slider has a line of its own. */
 @media (width < 48rem) {
+	:root [data-glass-row][data-narrow] {
+		grid-template-columns: minmax(0, 1fr);
+		padding-block: 10px 2px;
+	}
+
+	.slider > input {
+		max-inline-size: none;
+	}
+
 	.slider {
 		--drop: 28px;
 	}

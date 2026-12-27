@@ -74,10 +74,17 @@ export function GlassRows({ label, description }: PreferenceControlProps) {
 						<output aria-hidden="true">{said}</output>
 					</span>
 				}
-				data={{ "data-preference-choice": GlassAmount.name }}
+				data={{ "data-preference-choice": GlassAmount.name, "data-glass-row": "" }}
 				description={firm ? t("systemFirm") : description}
 				label={label}
 			/>
+			{/* This window covers the page: here is what the glass does to a text that goes by behind it. */}
+			<li aria-hidden="true" className={styles.stage}>
+				{[0, 1, 2].map((line) => (
+					<p key={line}>{Array(4).fill(t("behind")).join(" ")}</p>
+				))}
+				<span data-glass-sample="">{t("over")}</span>
+			</li>
 			<SwitchRow
 				checked={glass.eases}
 				data={{ "data-glass-eases": "" }}
