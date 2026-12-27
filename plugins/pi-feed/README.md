@@ -26,6 +26,18 @@ Busca a las 8, 13 y 19, 15 posts cada vez. Todo eso se cambia en **Ajustes**.
 
 **Fuentes que no están:** X, Reddit, Instagram, Facebook, Threads, LinkedIn y TikTok. No permiten leerlas gratis y sin cuenta.
 
+## Que lo configure un agente
+
+Pedíselo a tu collie o al agente principal de una sesión tuya: «armá mi feed para estos proyectos».
+
+- **Puede:** leer y cambiar proyectos, fuentes, modelo, horarios, cantidad e idioma; probar fuentes, buscar y ver cómo salió.
+- **No puede:** subir tus topes de tokens o de disco, usar sitios que Feed no lee, ni ver tus posts guardados o lo que te gusta.
+- **Solo cuando se lo pedís vos,** tu collie o una automatización tuya. Si en esa vuelta le habló otra persona, otro agente, un subagente u otro plugin, no cambia ni busca: escribíselo vos.
+- **Tu collie o tu automatización cuentan** solo si nadie más puede escribirles o cambiarlas.
+- **Entre una búsqueda y otra** pasan cinco minutos, aunque cambie las fuentes o los horarios.
+- **No lo tienen** sus subagentes, las sesiones de otras personas ni un chat bloqueado del Inbox.
+- **En Ajustes** ves quién cambió qué y cuándo. **Volver atrás** saca lo que hizo el agente y deja lo que cambiaste vos después. Ahí mismo se apaga.
+
 ## Uso
 
 - **Para vos** ordena por tus proyectos y tus gustos; **Siguiendo**, por fecha y solo a quienes seguís. Después, una pestaña por proyecto.
@@ -36,7 +48,7 @@ Busca a las 8, 13 y 19, 15 posts cada vez. Todo eso se cambia en **Ajustes**.
 
 ## Cuánto gasta
 
-- **Tokens:** hasta 200.000 por día, y se cambia en Ajustes. Al llegar, los posts llegan sin traducir hasta el otro día.
+- **Tokens:** hasta 200.000 cada 24 horas, y se cambia en Ajustes. Cuentan las últimas 24 horas de reloj, sin importar tu zona horaria. Al llegar al tope, los posts llegan sin traducir hasta que pase el tiempo.
 - **Disco:** hasta 200 MB de imágenes y videos en la carpeta de caché de Pi, también mientras busca. Con menos de 200 MB libres en el disco, no busca. Los posts viejos se van primero, y a los 30 días los que no guardaste. Escribe una vez por búsqueda.
 - **Si nadie abre el feed en tres días, no hace nada** hasta que lo abras.
 
@@ -47,14 +59,28 @@ Busca a las 8, 13 y 19, 15 posts cada vez. Todo eso se cambia en **Ajustes**.
 - Si un sitio pide esperar, Feed espera, aunque toques **Buscar ahora**. Tampoco abre páginas que su `robots.txt` no permite.
 - Pi pide solo a direcciones públicas, por HTTPS, con límite de tamaño y de tiempo.
 - Todo post se muestra como texto. El modelo no tiene herramientas, y de su respuesta se descarta lo que no corresponde: enlaces nuevos, proyectos que no existen, posts que no pidió nadie.
-- **Agentes:** no tienen ninguna herramienta de Feed.
+- **Agentes:** solo los tuyos, y solo para configurarlo. Ver [Que lo configure un agente](#que-lo-configure-un-agente).
 - Tus ajustes, marcas y posts guardados van en la copia de seguridad de Pi; el resto se vuelve a buscar.
+
+## Con un proveedor compatible
+
+Con uno propio, como nan, le pregunta una sesión del Feed, porque Pi solo le da esa clave a una sesión.
+
+- Se crea la primera vez que hace falta y se borra al elegir un modelo de los que Pi trae.
+- **No tiene herramientas ni conversación.** Lo que se pregunta no queda escrito ahí, y ningún agente la ve ni puede escribirle.
+- No está en la barra, en Inbox ni en los conteos. La puede encontrar el dueño del Pi, o quien sea Admin de todo, al elegir a mano una sesión en GitHub PRs o en Automatizaciones.
+- Si el proveedor no contesta en dos minutos, no le pregunta más por diez.
 
 ## Límites
 
 - De un video largo de Bluesky (más de 16 MB) queda la portada, con un enlace.
+- No puede usar modelos de otro arnés, como Claude Code o Codex. Un proveedor compatible (**Compatible endpoint**) tiene que estar en todo tu Pi, no en un solo espacio.
 - GitHub permite 60 consultas por hora: con más de 60 repos, algunos no llegan.
 - Una traducción o una explicación puede estar mal. **Mostrar original** está siempre a mano.
+
+## Volver a una versión anterior
+
+**Volver a 0.1 borra los posts traídos** y la cuenta de tokens, porque esa versión no entiende lo que guardó esta. Tus ajustes, marcas y posts guardados quedan.
 
 ## Desarrollo
 

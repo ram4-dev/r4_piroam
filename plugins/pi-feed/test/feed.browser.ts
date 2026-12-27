@@ -6,6 +6,7 @@ import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { BROWSER_SKIP, DESKTOP, openPage, owner, PHONE, TEST_MODEL_PROVIDER } from "@earendil-works/pi-roam/v1/testing";
+import { endpoint, machine } from "./endpoint.ts";
 import { blue, inside, KARAOKE, outside, ROOT } from "./world.ts";
 
 const SHOTS = process.env.FEED_SHOTS;
@@ -20,6 +21,7 @@ for (const [size, scheme] of [
 ] as const)
 	it(`is used on a ${size}`, { skip: BROWSER_SKIP, timeout: 160_000 }, async () => {
 		const out = outside();
+		const ai = await machine(out.reply);
 		const phone = size === "phone";
 		const leo = { handle: "leo.bsky.social" };
 		out.state.posts["ana.bsky.social"] = [
@@ -211,11 +213,44 @@ for (const [size, scheme] of [
 			await shot("7-search");
 			await press("[data-feed-go=sent]");
 			await browser.wait(`document.querySelectorAll("[data-feed-page] [data-feed-post]").length === 1`);
+			// Where a compatible endpoint is asked is in no list the person sees.
+			const was = (await w.read((own, ctx) => own.settings({}, ctx))).settings.model;
+			const { last } = await w.mine(() => true, "now");
+			await w.set({ model: await endpoint(server, w.pi, w.owner, ai.host) });
+			out.state.posts["leo.bsky.social"]!.unshift(blue("own", "Leo again", { ...leo, minutes: 1 }));
+			await w.read((own, ctx) => own.refresh({}, ctx));
+			assert.equal((await w.looked(last)).trouble, null);
+			assert.ok(ai.got.length > 0);
+			if (!phone) {
+				await has("[data-coding-rail] [data-feed-engine]");
+				const bar = (await browser.evaluate(`${q("[data-coding-rail]")}.innerText`)) as string;
+				assert.doesNotMatch(bar, /Feed: model/);
+			}
+			await w.set({ model: was });
+
+			// What an agent changed, taken back by hand, and its door shut.
+			await w.agentSets({ each: 7, times: ["10:15"] }, "Principal");
+			await browser.evaluate(phone ? `${q("[data-feed-menu]")}.click()` : `${q("[data-feed-go=settings]")}.click()`);
+			if (phone) await press("[data-feed-modal] [data-feed-item=settings]");
+			await has("[data-feed-changed]");
+			assert.match(
+				(await browser.evaluate(`${q("[data-feed-changed]")}.innerText`)) as string,
+				/Principal[\s\S]*times, posts each time/,
+			);
+			assert.equal(await browser.evaluate(`${q("[data-feed-set=each]")}.value`), "7");
+			await narrow("the settings an agent changed");
+			await shot("8-agents");
+			await press("[data-feed-undo]");
+			await browser.wait(`${q("[data-feed-changed]")} === null && ${q("[data-feed-set=each]")}.value === "15"`);
+			await press("[data-feed-let]");
+			await browser.wait(`!${q("[data-feed-let]")}.checked && !${q("[data-feed-let]")}.disabled`);
+			await assert.rejects(w.agentSets({ each: 9 }, "Principal"));
 			await press("[data-feed-go=home]");
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(out.state.wrong, []);
 		} finally {
 			await page.close(context);
+			await ai.close();
 			out.close();
 		}
 	});

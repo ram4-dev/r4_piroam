@@ -1624,6 +1624,29 @@ article.post[data-feed-post] {
 	gap: 8px;
 }
 
+.changed {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 10px 12px;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+}
+
+.changed > span {
+	flex: 1 1 200px;
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.changed small {
+	display: block;
+	color: var(--quiet);
+	font-size: 14px;
+}
+
 .offered {
 	display: flex;
 	flex-wrap: wrap;
