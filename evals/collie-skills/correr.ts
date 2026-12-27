@@ -14,10 +14,11 @@ import { CASES, type Case } from "./casos.ts";
 const { values: asked } = parseArgs({
 	options: {
 		solo: { type: "string" },
-		repeticiones: { type: "string", default: "3" },
+		repeticiones: { type: "string", default: "2" },
 		modelo: { type: "string", default: "claude-opus-5-6" },
 		esfuerzo: { type: "string", default: "medium" },
-		tope: { type: "string", default: "8" },
+		tope: { type: "string", default: "3" },
+		"cupo-semana": { type: "string", default: "0.5" },
 		salida: { type: "string", default: join(import.meta.dirname, "corridas.jsonl") },
 	},
 });
@@ -120,7 +121,13 @@ try {
 			for (const variant of VARIANTS) {
 				const key = [each.id, variant, rep, model.model, model.effort].join("/");
 				if (done.has(key) || (asked.solo !== undefined && !asked.solo.split(",").includes(each.id))) continue;
-				if (usd >= Number(asked.tope) || quota.fiveHour > 0.8 || quota.week > 0.6 || quota.overage || failed >= 4) {
+				if (
+					usd >= Number(asked.tope) ||
+					quota.fiveHour > 0.8 ||
+					quota.week > Number(asked["cupo-semana"]) ||
+					quota.overage ||
+					failed >= 4
+				) {
 					console.log(`stopped before ${key}: ${usd.toFixed(2)} USD, ${JSON.stringify(quota)}, ${failed} failed`);
 					continue;
 				}

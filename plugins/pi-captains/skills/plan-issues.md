@@ -35,6 +35,8 @@ Order:
 
 ## 3. Write them
 
+In the language the repository's issues are in, or your owner's; the headings too.
+
 ```markdown
 ## Problem
 What happens now and to whom, with evidence.
