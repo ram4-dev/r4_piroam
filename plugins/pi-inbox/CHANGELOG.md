@@ -2,7 +2,7 @@
 
 ## [0.5.2]
 
-- **Una sola entrada en la barra, siempre.** Correo y WhatsApp ya no vuelven a la barra cuando una cuenta te necesita, no está conectada o está cargando, ni por un instante al abrir la página. Vuelven solo si apagás Inbox o si Inbox falla. Con Correo 0.6.3 y WhatsApp 0.3.1.
+- **Una sola entrada en la barra, siempre.** Correo y WhatsApp ya no vuelven a la barra cuando una cuenta te necesita, no está conectada o está cargando, ni por un instante al abrir la página. Vuelven solo si apagás Inbox o si Inbox falla, su entrada o su página. Con Correo 0.6.3 y WhatsApp 0.3.1.
 - **Lo que necesita una cuenta se ve arriba de la lista** y suma al número: qué cuenta, qué pasó y un botón que lo arregla.
 - **Cuentas y carpetas:** un botón nuevo junto a la búsqueda lleva a Enviados y las otras carpetas, a tus cuentas, a todos tus chats y al teléfono vinculado.
 

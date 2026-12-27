@@ -340,7 +340,8 @@ export function List({
 					);
 				})}
 			</ul>
-			{rows.length > 0 || waiting.length + asking.length > 0 ? null : (
+			{/* What an account needs is no answer to a search. */}
+			{rows.length + waiting.length > 0 || (whole && asking.length > 0) ? null : (
 				<p className={styles.muted} data-inbox-empty={waited.length > 0 ? "starting" : ""}>
 					{t(
 						waited.length > 0

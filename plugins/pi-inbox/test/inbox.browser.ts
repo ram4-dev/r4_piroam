@@ -1338,11 +1338,8 @@ for (const [language, size, look, scheme] of [
 			await browser.colorScheme(scheme);
 			if (phone) await browser.size(PHONE);
 			const never = async (when: string) => {
-				assert.equal(
-					await browser.evaluate(`sessionStorage.getItem("looked")`),
-					"yes",
-					`the bar was seen: ${when}`,
-				);
+				// Painted at least once with its entry: then it was looked at.
+				await browser.wait(`sessionStorage.getItem("looked") === "yes"`);
 				assert.equal(
 					await browser.evaluate(`sessionStorage.getItem("in-bar")`),
 					null,
@@ -1419,6 +1416,14 @@ for (const [language, size, look, scheme] of [
 			await bar(3, "with an account stopped");
 			await tells("mail account", es ? /Estudio.*Apple rechazó/s : /Estudio.*Apple refused/s);
 			await p.shot(`${language}-21-${size}-${look}-te-necesita`, "[data-inbox-list]");
+			// Looking for what isn't there says so, with the need still in sight.
+			await p.fill("[data-inbox-search]", "zzzz");
+			await browser.wait(
+				`${q("[data-inbox-empty]")}?.innerText === "${es ? "Nada coincide." : "Nothing matches."}"`,
+			);
+			await p.has(need("mail account"));
+			await p.fill("[data-inbox-search]", "");
+			await p.gone("[data-inbox-empty]");
 			letters.icloud.state.signIn = undefined;
 			await fix("mail account");
 			await p.has("[data-mail-sign-in=icloud] [data-mail-secret]");
@@ -1533,6 +1538,51 @@ for (const [what, name, file, from, whatsapp] of [
 			rmSync(work, { recursive: true, force: true });
 		}
 	});
+
+it(
+	"with the section failing, they are back in the bar; and out of it once it is drawn",
+	{ skip: BROWSER_SKIP },
+	async () => {
+		const work = mkdtempSync(join(tmpdir(), "inbox-"));
+		const copy = join(work, "pi-inbox");
+		copied(copy);
+		const file = join(copy, "board.tsx");
+		const text = readFileSync(file, "utf8");
+		const from = "	const [bar, room] = useRowRoom();";
+		assert.ok(text.includes(from), from);
+		writeFileSync(
+			file,
+			text.replace(from, `	if (sessionStorage.getItem("breaks") !== null) throw new Error("changed");\n${from}`),
+		);
+		const p = await start([copy, ...ALL.slice(1, 3)]);
+		const back = async () => {
+			await p.seen("[data-mail-open]");
+			await p.seen("[data-wa-open]");
+			await p.seen(PI_BUTTON);
+		};
+		try {
+			await p.home();
+			await p.browser.wait(`${MAIL_IN_BAR} === false && ${WHATSAPP_IN_BAR} === false`);
+			await p.browser.evaluate(`sessionStorage.setItem("breaks", "yes")`);
+			await p.press("[data-inbox-open]");
+			await p.has("[data-inbox-lost]");
+			await back();
+			// They lead where they say.
+			await p.press("[data-mail-open]");
+			await p.has("[data-mail-add-gmail]");
+			await back();
+			// It is drawn again: one entry.
+			await p.browser.evaluate(`sessionStorage.removeItem("breaks")`);
+			await p.press("[data-inbox-open]");
+			await p.has("[data-inbox-list]");
+			await p.browser.wait(`${MAIL_IN_BAR} === false && ${WHATSAPP_IN_BAR} === false`);
+			await p.seen(PI_BUTTON, false);
+		} finally {
+			await p.end();
+			rmSync(work, { recursive: true, force: true });
+		}
+	},
+);
 
 it("comes off; on, and off again, all is as it was", { skip: BROWSER_SKIP }, async () => {
 	// As a person's own plugin: those of `start` can't be turned off.

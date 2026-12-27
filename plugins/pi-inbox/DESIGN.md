@@ -58,7 +58,7 @@ Correo y WhatsApp no vuelven a la barra por nada que les pase: Rama lo pidió as
 - **`places`** son los caminos a su sección, para lo que Inbox no tiene.
 - **En un archivo aparte de `source.web.ts`,** porque ese lo copian también los que solo avisan. Un servicio que no los da se dice como antes: «te necesita», con **Abrir**.
 - **Sin parpadeo:** la entrada se recuerda en la página (`rail-entry`). La primera vez, mientras se pregunta si hay Inbox (`data-inbox-rail="starting"`), las otras dos esperan ocultas.
-- **Vuelven** si su `Feed` deja de estar dibujado: Inbox apagado, su entrada rota (`Guard`) o el servicio roto.
+- **Vuelven** si su `Feed` deja de estar dibujado: Inbox apagado, su entrada o su página rotas (`Guard`, `sectionBroke`) o el servicio roto.
 
 `test/inbox.browser.ts` mira la barra en cada cuadro que se pinta, en cada estado.
 

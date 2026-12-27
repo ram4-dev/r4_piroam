@@ -4,7 +4,7 @@ import { nul, type Static, ThingId, union, type WorkspaceId } from "@earendil-wo
 import { InboxIcon, plugin, useLinks, useMessages, usePageSlot, useThings } from "@earendil-works/pi-roam/v1/web";
 import type { CodingRailSection, RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { useEffect, useMemo } from "react";
-import { useRequestsBroke } from "./broken.ts";
+import { useRequestsBroke, useSectionBroke } from "./broken.ts";
 import { DeskKind } from "./contract.ts";
 import { useAnswers, useServices, waiting } from "./feeds.tsx";
 import { Guard } from "./guard.tsx";
@@ -55,12 +55,14 @@ function Entry({ root, desk, model }: Props & { readonly desk: ThingId }) {
 	const links = useLinks();
 	const { services } = useServices(root);
 	const broke = useRequestsBroke();
+	/** Nothing is told there then: each has its own entry again. */
+	const lost = useSectionBroke();
 	const { answers, feeds } = useAnswers(root, services, (id) =>
 		// What was put aside, or is said twice, is known by its rows.
 		services.find((each) => each.id === id)?.source.asides === true
 			? { ask: { ...COUNT, limit: REQUESTS }, instead: true }
 			: // Whatever happens to it: what needs the person is told, counted and put right in the list.
-				{ ask: COUNT, instead: true },
+				{ ask: COUNT, instead: !lost },
 	);
 	/** The desk as a row of the bar would be: how the bar knows what the main area shows. */
 	const row = useMemo<RailRow>(
@@ -76,7 +78,7 @@ function Entry({ root, desk, model }: Props & { readonly desk: ThingId }) {
 		<div
 			className={styles.entry}
 			data-current={current ? "" : undefined}
-			data-inbox-rail={!broke && hasAll(answers[AGENTS]) ? "whole" : "partly"}
+			data-inbox-rail={!broke && !lost && hasAll(answers[AGENTS]) ? "whole" : "partly"}
 		>
 			{feeds}
 			<a
@@ -105,7 +107,7 @@ function Entry({ root, desk, model }: Props & { readonly desk: ThingId }) {
 	);
 }
 
-/** Over Mail (14) and WhatsApp (15), which come back to their places without it, or if it fails. */
+/** Over Mail (14) and WhatsApp (15), which come back to their places without it, or if it or its section fails. */
 export const RAIL_SECTION: CodingRailSection = {
 	slot: "body",
 	part: inboxPlugin.id("inbox"),

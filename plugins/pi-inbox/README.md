@@ -54,6 +54,7 @@ En el menú del celular compartido con Radius, la bandeja de Pi se ve siempre.
 | El servidor rechazó un cambio, o el mail salió desde otra dirección | **Entendido** |
 | WhatsApp se desvinculó, o está abierto en otro lado | **Vincular de nuevo** o **Probar ahora** |
 | Una cuenta no tiene conexión | Nada: se ve lo que ya estaba, y vuelve a intentar. **Probar ahora** no espera |
+| El Inbox no se pudo mostrar | Usá Correo y WhatsApp desde la barra. Si al volver a entrar se ve, salen solos |
 | Lo que piden tus agentes no se pudo leer acá | Abrí la bandeja de Pi |
 
 ## Qué se guarda
