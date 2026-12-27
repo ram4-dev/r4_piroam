@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0]
+
+- **Skills from the start.** Every collie, also one made before, knows how to lead a project (`captain`), split work into issues (`plan-issues`), hand them out and have them verified (`issue-dispatch`), publish (`deploy`), take work up again (`recall`) and sharpen a brief (`sharpen`). They come with the plugin: nothing to install, on any machine.
+- They are adapted from [rstack](https://github.com/ram4-dev/rstack). What you say and the collie's own instructions go before them.
+- The collie sees a line for each and reads one when it needs it. Its flock doesn't get them. A skill of the same name on its machine takes the place of ours.
+- **Skills**, in its setup, turns them off, all or one by one.
+
 ## [0.17.0]
 
 - A report of the flock is kept as pending from the moment its run ends until the collie attends to it. Reading it is not that: the collie says so with `attend` (done, or it waits for its owner, for a session or for a date), or does it by telling or releasing that session once it had the report.
