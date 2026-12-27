@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "ram4.glass",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"title": "Glass look",
 	"description": "The look of all of Pi: its shapes, type, icons, controls and motion, with glass only for what floats. The same in Safari, Chrome and the Mac app. A slider says how much the glass lets through.",
 	"default": "off",

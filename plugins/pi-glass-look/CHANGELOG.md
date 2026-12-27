@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.1]
+
+- Send has the corner of every other button: nothing pressed is a circle.
+- The title bar's machines are dressed as the limits beside them.
+
 ## [0.2.0]
 
 - One look for all of Pi, and this plugin has it whole: shapes, type, icons, controls, room and motion. RAM4 look, beside it, is the brand: palettes, logo and collie. Two looks no longer cross on a page.

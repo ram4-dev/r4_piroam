@@ -25,7 +25,7 @@ Encendidos los dos, los colores, el logo y el collie son los de RAM4, y las form
 
 ## Las reglas
 
-- **Tres esquinas**: 10 px lo que se toca, 14 una pieza de la página, 18 lo que flota. Una adentro de otra lleva la de afuera menos el aire. Redondo del todo, solo Enviar y las caras.
+- **Tres esquinas**: 10 px lo que se toca, 14 una pieza de la página, 18 lo que flota. Una adentro de otra lleva la de afuera menos el aire. Nada que se toque es redondo del todo: solo un punto o un interruptor.
 - **Una línea y una sombra** por pieza. La sombra dice a qué altura está, y nada más la dice.
 - **Un peso para lo que se destaca**, 600, y 500 para lo elegido. Nada en cursiva ni en mayúsculas.
 - **Un fondo dice dos cosas**: lo elegido y lo que está bajo el mouse. Lo demás se separa con aire.

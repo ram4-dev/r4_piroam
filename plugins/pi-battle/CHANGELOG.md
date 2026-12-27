@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.2]
+
+- Está justo debajo de Buscar en la barra; antes, abajo de todo.
+
 ## [0.3.1]
 
 - Su ícono en la barra es del mismo tamaño que los demás.

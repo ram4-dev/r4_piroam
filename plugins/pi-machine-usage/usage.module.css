@@ -1,4 +1,85 @@
-/* The sidebar's Machines and a machine's detail. Every color and every corner is the theme's. */
+/* The title bar's Machines, their list and a machine's detail. Every color and every corner is the theme's. */
+
+.bar {
+	--app-region: no-drag;
+
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	block-size: var(--semantic-dimension-size-medium);
+	padding: 0 var(--semantic-dimension-space-padding-medium);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	cursor: pointer;
+}
+
+.bar:is(:hover, [data-popup-open]) {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.bar:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
+.bar > svg {
+	flex: none;
+	inline-size: 16px;
+	block-size: 16px;
+}
+
+.alert {
+	color: var(--semantic-color-text-negative);
+}
+
+.gauges {
+	display: flex;
+	gap: 6px;
+}
+
+.gauge {
+	display: flex;
+	gap: 2px;
+}
+
+/* A column, full up to its part. The CPU is of its chart's color. */
+.gauge > i {
+	--tone: var(--semantic-color-text-secondary);
+
+	inline-size: 4px;
+	block-size: 14px;
+	border-radius: 2px;
+	background: linear-gradient(
+		to top,
+		var(--tone) var(--part),
+		color-mix(in srgb, var(--semantic-color-text-secondary) 28%, transparent) 0
+	);
+}
+
+.gauge > [data-of="cpu"] {
+	--tone: var(--semantic-color-text-link);
+}
+
+.gauge > [data-short] {
+	--tone: var(--semantic-color-text-negative);
+}
+
+.gauge:not([data-state="on"]) {
+	opacity: 0.45;
+}
+
+.popup {
+	inline-size: min(21rem, var(--available-width));
+	padding: var(--semantic-dimension-space-padding-x-small);
+}
+
+/* With little room only that there is something to see, and whether it is wrong. */
+@media (width < 64rem) {
+	.gauges {
+		display: none;
+	}
+}
 
 .section {
 	min-inline-size: 0;
@@ -13,7 +94,7 @@
 	inline-size: 100%;
 	min-block-size: var(--semantic-dimension-size-medium);
 	padding-block: 0;
-	padding-inline: var(--rail-row-start, 0) var(--rail-row-end, 0);
+	padding-inline: var(--semantic-dimension-space-padding-medium);
 	border-radius: var(--semantic-dimension-radius-small);
 }
 
@@ -26,18 +107,6 @@
 	font: var(--semantic-typography-ui-tertiary);
 }
 
-.chevron {
-	flex: none;
-	inline-size: var(--semantic-dimension-size-icon);
-	block-size: var(--semantic-dimension-size-icon);
-	color: var(--semantic-color-icon-secondary);
-	transition: rotate var(--semantic-transition-movement-disclosure);
-}
-
-.head[aria-expanded="false"] .chevron {
-	rotate: -90deg;
-}
-
 .columns {
 	display: grid;
 	grid-template-columns: repeat(2, var(--figure));
@@ -46,6 +115,8 @@
 }
 
 .rows {
+	display: grid;
+	gap: 2px;
 	margin: 0;
 	padding: 0;
 	list-style: none;
@@ -144,15 +215,15 @@
 }
 
 @media (width < 48rem) {
+	.bar {
+		min-inline-size: 44px;
+		min-block-size: 44px;
+		justify-content: center;
+	}
+
 	.section .head,
 	.row {
-		min-block-size: var(--semantic-dimension-size-large);
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.chevron {
-		transition: none;
+		min-block-size: 44px;
 	}
 }
 

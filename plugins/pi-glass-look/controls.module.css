@@ -46,11 +46,7 @@
 		color: var(--semantic-color-text-on-secondary-fill);
 	}
 
-	/* The one round thing to press: Send, the act of the page. */
-	& button[data-hierarchy][data-composer-send] {
-		border-radius: 50%;
-	}
-
+	/* Send is the act of the page: full while there is something to send. */
 	& [data-composer-send]:not([disabled], [data-disabled]) {
 		background: var(--semantic-color-background-fill-primary);
 		color: var(--semantic-color-text-on-primary-fill);

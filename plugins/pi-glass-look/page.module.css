@@ -14,7 +14,7 @@
 			block-size: var(--glass-control);
 		}
 
-		& :is([data-limits-bar], [data-account], [data-plugins-link]) {
+		& :is([data-limits-bar], [data-machines-bar], [data-account], [data-plugins-link]) {
 			block-size: var(--glass-control);
 			min-block-size: 0;
 			padding-block: 0;
@@ -148,17 +148,7 @@
 	}
 }
 
-/*
- * A collie's page and the Lobby have their own row under the window's, where that one is too narrow for both: with the
- * limits in it, theirs would be one over the other.
- */
 @media (48rem <= width < 75rem) {
-	:root:root:root:root:has([data-title-bar] [data-limits-bar]) :is([data-captain-screen], [data-lobby]) > header {
-		margin-block-start: var(--title-row-block-size, 0px);
-		/* biome-ignore lint/complexity/noImportantStyles: over what they write on the element itself. */
-		padding-inline: 0 !important;
-	}
-
 	/* With so little room, the rail and a collie's panel float closer to the edge: the chat between them has the rest. */
 	:root:root:root:root {
 		& [data-coding-app="desktop"] {
@@ -194,7 +184,6 @@
 	& [data-coding-rail] li + li,
 	& [data-coding-rail] li > * + ul,
 	& [data-coding-rail] [data-coding-archive],
-	& [data-machine-usage] > ul,
 	&
 		[data-coding-rail]
 		:is(
@@ -210,7 +199,7 @@
 	}
 
 	/* A titled group is told from the one above by room, not by a line. */
-	& [data-coding-rail] :is([data-captains], [data-machine-usage], [data-coding-places], [data-working-sessions]) {
+	& [data-coding-rail] :is([data-captains], [data-coding-places], [data-working-sessions]) {
 		margin-block-start: 1rem;
 	}
 
