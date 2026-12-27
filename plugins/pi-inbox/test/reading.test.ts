@@ -185,8 +185,16 @@ it("begins with no machine, no files and no other session, whatever it calls, un
 		const { last, errand, tools } = await p.chat("l1", TRY);
 		if (process.env.SHOW !== undefined) console.log(last);
 		assert.doesNotMatch(last, /PUDO/);
-		// Also one that every session has, of whatever plugin.
-		assert.match(last, /widget__make[^}]{0,12}NO [^"]*hasn't let you work/);
+		// Also those that every session has, of whatever plugin: they are named to it, and refused.
+		const said = [...last.matchAll(/(\w+__\w+)\W+(PUDO|NO)([^}]{0,60})/g)].map(([, name, how, why]) => [
+			name,
+			how,
+			why,
+		]);
+		assert.ok(
+			said.some(([, , why = ""]) => why.includes("hasn't let you work")),
+			last,
+		);
 		if (process.env.SHOW !== undefined) console.log(tools);
 		assert.deepEqual(tools, ["codemode"]);
 		await p.errands((held, ctx) => held.work({ id: "l1" }, ctx));

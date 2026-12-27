@@ -509,7 +509,7 @@ function Told({
 }) {
 	const { t } = useMessages(messages);
 	return (
-		<article className={styles.request} data-inbox-told="">
+		<article className={styles.tells} data-inbox-told="">
 			<h3>{who}</h3>
 			{[...new Set([subject, start, reason])]
 				.filter((each) => each !== "" && each !== who)

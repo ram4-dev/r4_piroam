@@ -453,15 +453,10 @@ function Talk({
 			() => setLetting(false),
 			(failed) => setError(why(failed)),
 		);
-	/** Kept while it is small: what one was writing, and where one was reading, stay. */
-	const [was, setWas] = useState(open);
-	useEffect(() => {
-		if (open) setWas(true);
-	}, [open]);
 	return (
 		<>
-			{!was ? null : (
-				<div aria-label={t("chat")} className={styles.panel} hidden={!open} role="dialog">
+			{!open ? null : (
+				<div aria-label={t("chat")} className={styles.panel} role="dialog">
 					<header className={styles.head}>
 						<span className={styles.to} data-inbox-chat-to="">
 							<SmartToyIcon />

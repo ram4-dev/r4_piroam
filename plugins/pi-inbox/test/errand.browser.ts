@@ -57,11 +57,14 @@ const FAINT = (within: string) => `(() => {
 	const painted = (e) => { const b = e.closest("button"); return b !== null && getComputedStyle(b).backgroundImage !== "none"; };
 	const texts = [...root.querySelectorAll("*")].filter((e) => e.checkVisibility() && !e.closest(":disabled") && !painted(e) && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim() !== ""));
 	const faint = texts.flatMap((e) => { const c = contrast(over(getComputedStyle(e).color, ground(e)), ground(e)); return c < 4.5 ? [e.textContent.slice(0, 40) + " " + c.toFixed(2)] : []; });
-	const small = [...root.querySelectorAll("button, a, textarea")].filter((e) => e.checkVisibility() && e.getBoundingClientRect().height < (e.tagName === "A" ? 16 : 24)).map((e) => "small " + e.outerHTML.slice(0, 200));
+	const small = [...root.querySelectorAll("button, a, textarea:not([aria-hidden])")].filter((e) => e.checkVisibility() && e.getBoundingClientRect().height < (e.tagName === "A" ? 16 : 24)).map((e) => "small " + e.outerHTML.slice(0, 200));
 	return [...faint, ...small];
 })()`;
 const readable = async (p: Started, within: string) => {
-	await p.browser.settled(within);
+	// What never ends, as a sign that somebody works, isn't waited for.
+	await p.browser.wait(
+		`${q(within)} !== null && !${q(within)}.getAnimations({ subtree: true }).some((each) => each.effect?.getComputedTiming().endTime !== Infinity && each.playState === "running")`,
+	);
 	assert.deepEqual(await p.browser.evaluate(FAINT(within)), []);
 	assert.ok(await p.browser.evaluate(fits), "it fits");
 };
@@ -300,7 +303,9 @@ for (const [look, language, extra] of [
 						await p.browser.call("Emulation.setEmulatedMedia", {
 							features: [{ name: "prefers-color-scheme", value: scheme }],
 						});
-						await p.press("[data-inbox-gives]");
+						// Made narrow and wide again, it is closed.
+						await p.has("[data-inbox-gives]");
+						await p.browser.evaluate(`${q("[data-inbox-given]")} ?? ${q("[data-inbox-gives]")}.click()`);
 						await p.browser.wait(
 							`${q("[data-inbox-given]")}?.innerText.includes("Deploy") && ${q("[data-inbox-given]")}.innerText.includes("/w/")`,
 						);
@@ -308,7 +313,6 @@ for (const [look, language, extra] of [
 						await p.browser.size(PHONE);
 						await readable(p, CHAT);
 						await p.browser.size(WIDE);
-						await p.press("[data-inbox-gives]");
 					}
 					await p.press("[data-inbox-idea=why]");
 					await p.browser.wait(`${q("[data-inbox-chat-said]")}?.innerText.includes("Te lo dejé")`);
