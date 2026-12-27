@@ -204,7 +204,7 @@ export async function inside(server: TestServer) {
 	};
 	const looked = (after = 0, who = owner) => mine(({ working, last }) => !working && last > after, "a look", who);
 	/** As the agent of a session the person made, called `name`. */
-	const agentSets = async (part: PlanChange, name: string) => {
+	const agentSets = async (change: PlanChange, name: string) => {
 		const session = await asServer(async (ctx) => {
 			const by = { kind: "person", person: owner.person } as const;
 			return (
@@ -220,7 +220,7 @@ export async function inside(server: TestServer) {
 			async (ctx) => {
 				const held = await (ctx as Root).get(DeskKind.contract, { workspace: session as WorkspaceId, thing: desk });
 				try {
-					await withTicks(held, "setUp")!.setPlan(part, ctx as Root);
+					await withTicks(held, "setUp")!.setPlan({ change, run: "" }, ctx as Root);
 				} finally {
 					held.release();
 				}

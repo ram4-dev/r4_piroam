@@ -8,7 +8,7 @@ import type { PersonId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { type Asked, listIn, toSuggest } from "./ask.ts";
 import type { Author, Helpers, Mark, Plan, PlanChange, Post, Settings, Tab, Trouble } from "./contract.ts";
 import { MOST, PLAN } from "./contract.ts";
-import { lastHour, nextHour, wall, zoneKnown } from "./hours.ts";
+import { lastHour, nextHour, zoneKnown } from "./hours.ts";
 import { handleOf, keyOf, type Line, lineOf, linesOf } from "./lines.ts";
 import { look } from "./look.ts";
 import { Media } from "./media.ts";
@@ -21,6 +21,7 @@ import { read } from "./sources.ts";
 import type { HelperChange, KeptHelpers, KeptMark, KeptSettings } from "./store.ts";
 import { aboutOf, ordered, tasteOf } from "./taste.ts";
 import { Cut, FeedError, Silent } from "./trouble.ts";
+import { type Part, same, undone } from "./undo.ts";
 import { now, world } from "./world.ts";
 
 const DAY = 86_400_000;
@@ -39,7 +40,6 @@ const UNDOES = 10;
 const AGAIN_MS = 5 * 60_000;
 /** What an agent asked can't be; said to it in these words. */
 export class Refused extends Error {}
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 type Suggested = { words: string[]; trouble: Trouble | null };
 const LONGEST_MS = 15 * 60_000;
 
@@ -128,7 +128,8 @@ export class Desk {
 			if (this.#full.has(owner) || !isSet(value) || !value.on || (this.#stuck.get(owner) ?? 0) > at) continue;
 			const { tried, seen } = this.#state(owner);
 			const hour = lastHour(value.times, value.zone, at);
-			if (hour !== undefined && tried < hour && at - seen < RESTS_MS) this.#line(owner);
+			// However its hours are moved, one look and the next are never closer than that.
+			if (hour !== undefined && tried < hour && at - tried >= AGAIN_MS && at - seen < RESTS_MS) this.#line(owner);
 		}
 	}
 	/** Whether the disk is well again: only then the notice goes, and its hours count. */
@@ -247,42 +248,44 @@ export class Desk {
 	 * at once, nor a Pi that dies meanwhile, nor a model that fails after answering pass the day's limit.
 	 */
 	async #ask(row: KeptSettings, asked: Asked, answer: number, signal: AbortSignal): Promise<Said> {
-		for (let again = false; ; again = true)
+		for (let cuts = 0, others = 0; ; ) {
+			// The model as it is chosen now: the person may change it while this looks.
+			const { model } = this.settings(row.owner);
 			try {
-				return await this.#askOnce(row, asked, answer, signal);
+				return await this.#askOnce({ ...row, value: { ...row.value, model } }, asked, answer, signal);
 			} catch (error) {
+				if (signal.aborted) throw new FeedError("model");
+				if (!same(this.settings(row.owner).model, model) && ++others < 4) continue;
 				if (!(error instanceof Cut)) throw error;
 				this.#heard(error);
 				// An update of Pi in the middle is no trouble of the model's: once more, and counted once more.
-				if (again || signal.aborted) throw new FeedError("model");
+				if (++cuts === 2) throw new FeedError("model");
 			}
+		}
 	}
 	async #askOnce(row: KeptSettings, asked: Asked, answer: number, signal: AbortSignal): Promise<Said> {
 		const { owner, value } = row;
-		const which = JSON.stringify([value.model?.provider, value.model?.model]);
+		if (value.model === null) throw new FeedError("noModel");
+		const which = JSON.stringify([value.model.provider, value.model.model]);
 		const rests = this.#silent.get(owner);
 		if (rests !== undefined && rests.which === which && rests.until > now()) throw new FeedError("model");
 		const held = await this.#parts.held(row);
 		const most = answer * 2 + 500;
 		// One that is held to a most is written down with all of it: the day's limit isn't passed by a long answer.
 		const takes = guess(asked.system + asked.text) + (held ? most : answer);
-		const { day } = wall(now(), value.zone);
-		this.#written(() => {
-			const used = this.#used(owner, value);
-			if (used + takes > value.tokens) throw new FeedError("tokens");
-			this.#shelf.setState(owner, { day, tokens: used + takes });
+		const taken = this.#written(() => {
+			const at = now();
+			if (this.#shelf.used(owner, at - DAY) + takes > value.tokens) throw new FeedError("tokens");
+			return this.#shelf.take(owner, at, takes, at - DAY);
 		});
-		/** What it took after all; of another day by now, that one is closed. */
-		const settle = (tokens: number) =>
-			this.#written(() => {
-				const state = this.#shelf.state(owner);
-				if (state.day === day) this.#shelf.setState(owner, { tokens: Math.max(0, state.tokens - takes + tokens) });
-			});
+		const settle = (tokens: number) => this.#written(() => this.#shelf.settle(taken, tokens));
 		let said: Said;
 		try {
 			said = await this.#parts.ask(row, asked, signal, most);
 		} catch (error) {
-			if (error instanceof Silent) this.#silent.set(owner, { which, until: now() + STUCK_MS });
+			// One that was let go of because the person chose another did nothing wrong.
+			if (error instanceof Silent && same(this.settings(owner).model, value.model))
+				this.#silent.set(owner, { which, until: now() + STUCK_MS });
 			// It never got to be asked. Any other failure may have been charged, and stays as taken.
 			const unasked =
 				error instanceof Cut
@@ -347,6 +350,10 @@ export class Desk {
 			for (const id of gone) had.delete(id);
 		} finally {
 			media.close();
+			// One asked for as the person chose another may have been made again after it was let go of.
+			const current = this.#rows.get(owner);
+			if (current !== undefined && !same(current.value.model, value.model))
+				await this.#parts.chose(current).catch((error) => this.#heard(error));
 		}
 	}
 
@@ -365,12 +372,13 @@ export class Desk {
 		const disk = [...sizes.values()].reduce((sum, size) => sum + size, 0);
 		return {
 			settings,
-			used: this.#used(owner, settings),
+			used: this.#used(owner),
 			disk: Math.ceil(disk / 1024 / 1024),
 			follows: this.#follows(owner),
 		};
 	}
-	async change(owner: PersonId, place: WorkspaceId, value: Settings): Promise<void> {
+	/** `byAgent`: what it begins waits as anything an agent asks for. */
+	async change(owner: PersonId, place: WorkspaceId, value: Settings, byAgent = false): Promise<void> {
 		if (!zoneKnown(value.zone)) throw new Error("feed: no such zone");
 		const names = new Set<string>();
 		const row: KeptSettings = {
@@ -393,14 +401,13 @@ export class Desk {
 		this.#rows.set(owner, row);
 		if (before !== null && !same(before, row.value.model))
 			await this.#parts.chose(row).catch((error) => this.#heard(error));
-		if (first && row.value.on && isSet(row.value)) this.refresh(owner);
+		if (first && row.value.on && isSet(row.value)) byAgent ? this.lookNow(owner) : this.refresh(owner);
 		this.#parts.changed();
 	}
-	/** A person's own save, after which what an agent did before is no longer to be taken back. */
+	/** A person's own save: of what an agent did, what is no longer there needs no way back. */
 	async save(owner: PersonId, place: WorkspaceId, value: Settings): Promise<void> {
 		await this.change(owner, place, value);
-		const helpers = this.#helpers.get(owner);
-		if (helpers !== undefined && helpers.changes.length > 0) await this.#keepHelpers({ ...helpers, changes: [] });
+		await this.#tidyHelpers(owner);
 	}
 
 	// Their agents
@@ -409,6 +416,19 @@ export class Desk {
 		await this.#parts.keep.keepHelpers(row);
 		this.#helpers.set(row.owner, row);
 		this.#changed();
+	}
+	async #tidyHelpers(owner: PersonId): Promise<void> {
+		const helpers = this.#helpersOf(owner);
+		// Each as it would be found once those after it were taken back.
+		let then = this.settings(owner);
+		const changes: HelperChange[] = [];
+		for (const change of helpers.changes.toReversed()) {
+			const back = undone(change.before, change.after, then);
+			if (Object.keys(back).length === 0) continue;
+			changes.unshift(change);
+			then = { ...then, ...back };
+		}
+		if (changes.length < helpers.changes.length) await this.#keepHelpers({ ...helpers, changes });
 	}
 	#helpersOf(owner: PersonId): KeptHelpers {
 		return this.#helpers.get(owner) ?? { owner, on: true, changes: [] };
@@ -423,8 +443,9 @@ export class Desk {
 		const { on, changes } = this.#helpersOf(owner);
 		const last = changes.at(-1);
 		if (last === undefined) return { on, last: null };
-		const { id, name, at, before } = last;
-		return { on, last: { id, name, at, what: PLAN.filter((each) => before[each] !== undefined) } };
+		const { id, name, at, before, after } = last;
+		const back = undone(before, after, this.settings(owner));
+		return { on, last: { id, name, at, what: PLAN.filter((each) => each in back) } };
 	}
 	plan(owner: PersonId): Plan {
 		const { projects, sources, model, times, each, language, zone, on, tokens } = this.settings(owner);
@@ -432,7 +453,7 @@ export class Desk {
 		const mine = this.mine(owner);
 		return {
 			...{ projects: [...projects], sources: [...sources], model, times: [...times], each, language, zone },
-			...{ looksByItself: on, usedToday: this.#used(owner, this.settings(owner)), tokensADay: tokens },
+			...{ looksByItself: on, tokensUsed: this.#used(owner), tokensMost: tokens },
 			looking: mine.working,
 			last:
 				last === 0 && mine.trouble === null
@@ -448,7 +469,7 @@ export class Desk {
 	setPlan(
 		owner: PersonId,
 		place: WorkspaceId,
-		by: { session: string; name: string },
+		by: { session: string; name: string; run: string },
 		part: PlanChange,
 	): Promise<Plan> {
 		const turn = this.#planning.then(async () => {
@@ -462,12 +483,33 @@ export class Desk {
 			if ((part.times?.length ?? 0) > MOST.times) throw new Refused(`At most ${MOST.times} times`);
 			if (part.zone !== undefined && !zoneKnown(part.zone)) throw new Refused("There is no such zone");
 			if (changed.length === 0) return this.plan(owner);
-			const pick = (from: Partial<Settings>) => Object.fromEntries(changed.map((each) => [each, from[each]]));
+			const pick = (from: Partial<Settings>) =>
+				Object.fromEntries(changed.map((each) => [each, from[each]])) as Part;
 			const helpers = this.#helpersOf(owner);
-			const change = { ...by, id: randomUUID(), at: now(), before: pick(old) as HelperChange["before"] };
+			const last = helpers.changes.at(-1);
+			// What the same run does one after another is one change, while nobody else touched it.
+			const goesOn =
+				last !== undefined &&
+				by.run !== "" &&
+				last.session === by.session &&
+				last.run === by.run &&
+				PLAN.every((each) => !(each in last.after) || same((last.after as Part)[each], old[each]));
+			const from = goesOn ? { ...pick(old), ...last.before } : pick(old);
+			const change = {
+				...by,
+				...{ id: randomUUID(), at: now(), before: from as HelperChange["before"] },
+				after: { ...(goesOn ? last.after : {}), ...pick(part) } as HelperChange["after"],
+			};
+			const others = goesOn ? helpers.changes.slice(0, -1) : helpers.changes;
 			// How to go back first: no change is left without it.
-			await this.#keepHelpers({ ...helpers, changes: [...helpers.changes, change].slice(-UNDOES) });
-			await this.change(owner, this.#rows.get(owner)?.place ?? place, { ...old, ...pick(part) });
+			await this.#keepHelpers({ ...helpers, changes: [...others, change].slice(-UNDOES) });
+			await this.change(owner, this.#rows.get(owner)?.place ?? place, { ...old, ...pick(part) }, true);
+			// Its settings are kept a little cleaner than they were said, and back where it began it is no change.
+			const settled = Object.fromEntries(
+				Object.keys(change.after).map((each) => [each, this.settings(owner)[each as (typeof PLAN)[number]]]),
+			) as HelperChange["after"];
+			await this.#keepHelpers({ ...helpers, changes: [...others, { ...change, after: settled }].slice(-UNDOES) });
+			await this.#tidyHelpers(owner);
 			return this.plan(owner);
 		});
 		this.#planning = turn.catch(() => undefined);
@@ -479,8 +521,9 @@ export class Desk {
 			const last = helpers.changes.at(-1);
 			const row = this.#rows.get(owner);
 			if (last?.id !== id || row === undefined) return false;
-			await this.change(owner, row.place, { ...row.value, ...last.before });
+			await this.change(owner, row.place, { ...row.value, ...undone(last.before, last.after, row.value) });
 			await this.#keepHelpers({ ...helpers, changes: helpers.changes.slice(0, -1) });
+			await this.#tidyHelpers(owner);
 			return true;
 		});
 		this.#planning = turn.catch(() => undefined);
@@ -656,9 +699,14 @@ export class Desk {
 		return this.#mediaOf(owner).path(name);
 	}
 
-	#used(owner: PersonId, { zone }: Settings): number {
-		const { day, tokens } = this.#state(owner);
-		return day === wall(now(), zone).day ? tokens : 0;
+	/** In the last 24 hours. */
+	#used(owner: PersonId): number {
+		try {
+			return this.#shelf.used(owner, now() - DAY);
+		} catch (error) {
+			this.#heard(error);
+			return 0;
+		}
 	}
 	#all(owner: PersonId): Map<string, Kept> {
 		let all = this.#posts.get(owner);

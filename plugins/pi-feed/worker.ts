@@ -2,15 +2,12 @@
 // The server says whose it is and asks again at each call (server.ts). No post comes this way.
 
 import { defineFacet, type IdOf } from "@earendil-works/pi-roam/v1";
-import { inputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import { hook, ToolTask } from "@earendil-works/pi-roam/v1/worker";
 import { againWhen, thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { DeskKind } from "./contract.ts";
 import { serveAsking } from "./engine.worker.ts";
+import { isTheirWord } from "./origin.ts";
 import { ACTS, feedTools } from "./tools.ts";
-
-/** So many entries back is who wrote last looked for. */
-const BACK = 200;
 
 export default defineFacet((host, self) => {
 	serveAsking(host, self);
@@ -27,19 +24,13 @@ export default defineFacet((host, self) => {
 			tools: feedTools(desk),
 			hooks: [
 				hook(ToolTask, {
-					// In a session others write in too, only what its own person asked.
-					beforeTool: async ({ name }, api, context) => {
-						if (!ACTS.has(name)) return undefined;
-						const page = await api.entries({ order: "descending" }, BACK, undefined, context);
-						for (const entry of page.items) {
-							const author = inputAuthor(entry);
-							if (author?.kind !== "person") continue;
-							return author.person === whose.value
-								? undefined
-								: { block: "Only the person this feed is of can ask for that." };
-						}
-						return undefined;
-					},
+					// Only what its own person asked for, themselves or by what is theirs; in any doubt, not.
+					beforeTool: async ({ name }, api, context) =>
+						!ACTS.has(name) || (await isTheirWord(api, whose.value, desk, context).catch(() => false))
+							? undefined
+							: {
+									block: "This needs the word of the person the feed is of, and something else had a part in this turn: a message of somebody else's or of another agent, a subagent, or a plugin. Ask them to say it here, in a message of their own.",
+								},
 				}),
 			],
 		};

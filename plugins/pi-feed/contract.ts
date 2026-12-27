@@ -11,8 +11,10 @@ import {
 	obj,
 	oneOf,
 	opt,
+	SessionId,
 	type Static,
 	str,
+	ThingId,
 	union,
 	viewer,
 	WorkspaceId,
@@ -222,8 +224,9 @@ export const Plan = obj({
 	language: oneOf(...LANGUAGES),
 	zone: str(),
 	looksByItself: bool(),
-	usedToday: int(),
-	tokensADay: int(),
+	/** Of the last 24 hours, and the most there may be in them. */
+	tokensUsed: int(),
+	tokensMost: int(),
 	looking: bool(),
 	/** `null`: it never did. */
 	last: union([
@@ -251,7 +254,14 @@ export const DeskKind = DeskKindV1.evolve(
 			/** For an agent: whose feed it may set up; `""`: nobody's. */
 			.addState("whose", str())
 			.addMethod("plan", obj({}), Plan)
-			.addMethod("setPlan", PlanChange, Plan)
+			/** `run`: that of its agent, whose changes count as one. */
+			.addMethod("setPlan", obj({ change: PlanChange, run: str({ max: 60 }) }), Plan)
+			/** Whether what came from there is known to be the person's own word: from their collie, or an automation of theirs. */
+			.addMethod(
+				"isTheirs",
+				obj({ from: union([obj({ session: SessionId }), obj({ automation: ThingId })]) }),
+				bool(),
+			)
 			/** Looks now; `false`: it was looking, or did a moment ago. */
 			.addMethod("lookNow", obj({}), bool())
 			.addMethod("helpers", obj({}), Helpers)
@@ -260,7 +270,7 @@ export const DeskKind = DeskKindV1.evolve(
 			.addMethod("undoHelper", obj({ id: str({ min: 1, max: 60 }) }), bool())
 			.addTick("setUp", {
 				label: messages.message("tickSetUp"),
-				gives: ["whose", "plan", "setPlan", "check", "lookNow"],
+				gives: ["whose", "plan", "setPlan", "isTheirs", "check", "lookNow"],
 			})
 			.changeTick("read", {
 				gives: [

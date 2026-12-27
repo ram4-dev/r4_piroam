@@ -59,7 +59,11 @@ export const Store = feedPlugin.local("store", {
 });
 
 /** What an agent changed, and how those settings were before. */
-const HelperChange = obj({ id: str(), session: str(), name: str(), at: int(), before: PlanBefore });
+/** `after`: as the agent left them, to know what is still its doing. */
+const HelperChange = obj({
+	...{ id: str(), session: str(), run: str(), name: str(), at: int() },
+	...{ before: PlanBefore, after: PlanBefore },
+});
 export type HelperChange = Static<typeof HelperChange>;
 export const KeptHelpers = obj({ owner: PersonId, on: bool(), changes: arr(HelperChange) });
 /** `on`: the person lets their agents set the feed up. */

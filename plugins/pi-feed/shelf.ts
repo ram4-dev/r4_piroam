@@ -26,8 +26,6 @@ export type State = {
 	readonly trouble: string;
 	/** The sources that didn't answer, one a line. */
 	readonly failed: string;
-	readonly day: string;
-	readonly tokens: number;
 	/** What the last look brought, and what it took. */
 	readonly brought: number;
 	readonly spent: number;
@@ -38,8 +36,6 @@ export const FIRST: State = {
 	seen: 0,
 	trouble: "",
 	failed: "",
-	day: "",
-	tokens: 0,
 	brought: 0,
 	spent: 0,
 };
@@ -67,17 +63,31 @@ export class Shelf {
 	}
 	state(owner: string): State {
 		const row = this.#db
-			.prepare("SELECT last, tried, seen, trouble, failed, day, tokens, brought, spent FROM states WHERE owner = ?")
+			.prepare("SELECT last, tried, seen, trouble, failed, brought, spent FROM states WHERE owner = ?")
 			.get(owner);
 		return row === undefined ? FIRST : (row as unknown as State);
 	}
 	setState(owner: string, part: Partial<State>): void {
-		const { last, tried, seen, trouble, failed, day, tokens, brought, spent } = { ...this.state(owner), ...part };
+		const { last, tried, seen, trouble, failed, brought, spent } = { ...this.state(owner), ...part };
 		this.#db
 			.prepare(
-				"INSERT OR REPLACE INTO states (owner, last, tried, seen, trouble, failed, day, tokens, brought, spent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+				"INSERT OR REPLACE INTO states (owner, last, tried, seen, trouble, failed, brought, spent) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
 			)
-			.run(owner, last, tried, seen, trouble, failed, day, tokens, brought, spent);
+			.run(owner, last, tried, seen, trouble, failed, brought, spent);
+	}
+	/** The tokens taken since `from`, by the real clock: no day, that a person's zone would begin again. */
+	used(owner: string, from: number): number {
+		const row = this.#db.prepare("SELECT SUM(tokens) AS sum FROM spent WHERE owner = ? AND at > ?").get(owner, from);
+		return Number(row?.sum ?? 0);
+	}
+	/** Writes down some tokens as taken; what is older than `from` counts no more. Answers what to settle it by. */
+	take(owner: string, at: number, tokens: number, from: number): number {
+		this.#db.prepare("DELETE FROM spent WHERE at <= ?").run(from);
+		const made = this.#db.prepare("INSERT INTO spent (owner, at, tokens) VALUES (?, ?, ?)").run(owner, at, tokens);
+		return Number(made.lastInsertRowid);
+	}
+	settle(taken: number, tokens: number): void {
+		this.#db.prepare("UPDATE spent SET tokens = ? WHERE id = ?").run(tokens, taken);
 	}
 	/** The sites that asked to be left alone, and until when. */
 	waits(at: number): [string, number][] {
@@ -137,13 +147,18 @@ export class Shelf {
 		this.#open = undefined;
 	}
 }
+const SPENT = "(id INTEGER PRIMARY KEY, owner TEXT NOT NULL, at INTEGER NOT NULL, tokens INTEGER NOT NULL)";
 function opened(file: string): DatabaseSync {
 	const db = new DatabaseSync(file);
 	db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 300");
 	const { user_version: version } = db.prepare("PRAGMA user_version").get() as { user_version: number };
-	// 0.1's: only two counts are new.
+	// 0.1's: two counts are new, and what was taken in its day counts from the last time it looked.
 	if (version === 2)
 		db.exec(`BEGIN;
+			CREATE TABLE spent ${SPENT};
+			INSERT INTO spent (owner, at, tokens) SELECT owner, MAX(tried, last), tokens FROM states WHERE tokens > 0;
+			ALTER TABLE states DROP COLUMN day;
+			ALTER TABLE states DROP COLUMN tokens;
 			ALTER TABLE states ADD COLUMN brought INTEGER NOT NULL DEFAULT 0;
 			ALTER TABLE states ADD COLUMN spent INTEGER NOT NULL DEFAULT 0;
 			PRAGMA user_version = ${VERSION};
@@ -155,7 +170,8 @@ function opened(file: string): DatabaseSync {
 	db.exec(`
 		CREATE TABLE IF NOT EXISTS posts (owner TEXT, id TEXT, added INTEGER, place REAL, via TEXT, post TEXT, PRIMARY KEY (owner, id)) WITHOUT ROWID;
 		CREATE TABLE IF NOT EXISTS offered (owner TEXT, key TEXT, at INTEGER, PRIMARY KEY (owner, key)) WITHOUT ROWID;
-		CREATE TABLE IF NOT EXISTS states (owner TEXT PRIMARY KEY, last INTEGER, tried INTEGER, seen INTEGER, trouble TEXT, failed TEXT, day TEXT, tokens INTEGER, brought INTEGER NOT NULL DEFAULT 0, spent INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID;
+		CREATE TABLE IF NOT EXISTS states (owner TEXT PRIMARY KEY, last INTEGER, tried INTEGER, seen INTEGER, trouble TEXT, failed TEXT, brought INTEGER NOT NULL DEFAULT 0, spent INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID;
+		CREATE TABLE IF NOT EXISTS spent ${SPENT};
 		CREATE TABLE IF NOT EXISTS waits (host TEXT PRIMARY KEY, until INTEGER) WITHOUT ROWID;
 		PRAGMA user_version = ${VERSION};
 	`);

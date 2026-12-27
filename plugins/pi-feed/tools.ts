@@ -4,6 +4,7 @@ import { agentTool, arr, bool, int, obj, str } from "@earendil-works/pi-roam/v1"
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool, getThingWith, type HarnessTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import { DeskKind, Plan, PlanChange } from "./contract.ts";
+import { runOf } from "./origin.ts";
 
 const named = (verb: string) => agentTool(DeskKind.name, verb);
 const [READ, CHANGE, CHECK, LOOK] = ["read", "change", "check", "look"].map(named) as [string, string, string, string];
@@ -33,10 +34,15 @@ export const feedTools = (desk: Parameters<typeof getThingWith<typeof DeskKind, 
 			`${agentTool("pi.providers.model-provider", "models")}. \`times\`: \`HH:MM\` in \`zone\`. Your person sees it and can put it back.`,
 		parameters: PlanChange,
 		structuredOutputSchema: Plan,
-		execute: async (args, _api, context) =>
-			answered(
-				await chord(async (ctx) => (await getThingWith(DeskKind, desk, "setUp", ctx)).setPlan(args, ctx), context),
-			),
+		execute: async (args, api, context) => {
+			const run = String((await runOf(api, context)) ?? "");
+			return answered(
+				await chord(
+					async (ctx) => (await getThingWith(DeskKind, desk, "setUp", ctx)).setPlan({ change: args, run }, ctx),
+					context,
+				),
+			);
+		},
 	}),
 	defineTool({
 		name: CHECK,

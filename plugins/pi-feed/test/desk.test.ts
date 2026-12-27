@@ -14,7 +14,7 @@ import { guess, type Said } from "../model.ts";
 import { forgetWaits, get, getText } from "../network.ts";
 import { lets, rulesIn } from "../robots.ts";
 import type { KeptHelpers, KeptMark, KeptSettings } from "../store.ts";
-import { FeedError } from "../trouble.ts";
+import { FeedError, Silent } from "../trouble.ts";
 import { setWorld, type World, world } from "../world.ts";
 import { blue, outside, png } from "./world.ts";
 
@@ -382,24 +382,153 @@ it("keeps within the disk it may take while it looks, and one source down is tol
 	await one.stop();
 });
 
+const BY = { session: "s", name: "Principal", run: "" };
+const PLACE = "w" as WorkspaceId;
+it("counts the last 24 hours, whatever zone or model is chosen, by an agent or by the person", async () => {
+	let at = Date.UTC(2026, 11, 27, 12);
+	change({ now: () => at });
+	const { one, value } = await desk({ model: MODEL, tokens: 20_000, zone: "UTC" }, async () => ({
+		text: "[]",
+		tokens: 6_500,
+	}));
+	for (let tries = 0; tries < 3; tries += 1) assert.equal((await one.suggest(ANA)).trouble, null);
+	const { used } = await one.about(ANA);
+	assert.equal(used, 19_500);
+	const full = async (what: string) => {
+		assert.equal((await one.suggest(ANA)).trouble, "tokens", what);
+		assert.equal((await one.about(ANA)).used, used, what);
+	};
+	await full("in its own zone");
+	// Where it is another day: fourteen hours ahead, and eleven behind.
+	for (const zone of ["Pacific/Kiritimati", "Pacific/Pago_Pago", "UTC"]) {
+		await one.setPlan(ANA, PLACE, BY, { zone });
+		await full(`an agent chose ${zone}`);
+		await one.save(ANA, PLACE, { ...value, zone });
+		await full(`the person chose ${zone}`);
+	}
+	at += 23 * 3_600_000;
+	await full("the next day by the clock");
+	at += 2 * 3_600_000;
+	assert.equal((await one.suggest(ANA)).trouble, null, "24 hours later");
+	await one.stop();
+});
+
+it("lets no agent look again in five minutes, by any way there is", async () => {
+	let at = Date.UTC(2026, 11, 27, 12);
+	change({ now: () => at });
+	const { one, done } = await desk({ on: true, times: ["03:00"] });
+	await done();
+	const looks = () => out.state.asked.filter((each) => each.includes("getAuthorFeed")).length;
+	assert.equal(looks(), 1);
+	at += 60_000;
+	assert.equal(one.lookNow(ANA), false);
+	// Without sources and with them again, it would look as the first time.
+	for (let tries = 0; tries < 3; tries += 1) {
+		await one.setPlan(ANA, PLACE, BY, { sources: [] });
+		await one.setPlan(ANA, PLACE, BY, { sources: ["@ana.bsky.social"] });
+		await done();
+	}
+	assert.equal(looks(), 1, "emptied and filled again");
+	// And its hour is always the minute that comes, or that of another zone.
+	const clock = (zone: string) =>
+		new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit" }).format(at);
+	await one.looked(ANA);
+	for (let minute = 0; minute < 14; minute += 1) {
+		at += 60_000;
+		const zone = minute % 2 === 0 ? "UTC" : "Asia/Tokyo";
+		await one.setPlan(ANA, PLACE, BY, { times: [clock(zone)], zone });
+		one.due();
+		await done();
+	}
+	assert.ok(looks() <= 4, `${looks()} looks in 15 minutes`);
+	// The person's own hand waits for nobody.
+	const before = looks();
+	one.refresh(ANA);
+	await done();
+	assert.equal(looks(), before + 1);
+	await one.stop();
+});
+
+it("takes back only what the agent did, as one for each of its turns", async () => {
+	const K = { name: "Karaoke", about: "Voices" };
+	const { one, value } = await desk({ on: false, projects: [K], each: 15, sources: ["@a.dev", "@b.dev"] });
+	const now = () => one.settings(ANA);
+	const turn = { ...BY, run: "1" };
+	await one.setPlan(ANA, PLACE, turn, { sources: ["@b.dev", "@c.dev"], each: 20 });
+	await one.setPlan(ANA, PLACE, turn, {
+		sources: ["@b.dev", "@c.dev", "@d.dev"],
+		projects: [
+			{ ...K, about: "Songs" },
+			{ name: "Agent", about: "" },
+		],
+	});
+	const { last } = one.helpers(ANA);
+	assert.deepEqual(last!.what, ["projects", "sources", "each"], "one change");
+	// Since then the person followed one, wrote a project of theirs and chose how many.
+	await one.follow(ANA, "bluesky:mine.dev", true);
+	await one.save(ANA, PLACE, { ...now(), each: 30, projects: [...now().projects, { name: "Mine", about: "x" }] });
+	assert.deepEqual(one.helpers(ANA).last!.what, ["projects", "sources"], "how many is the person's by now");
+	assert.equal(await one.undoHelper(ANA, one.helpers(ANA).last!.id), true);
+	assert.deepEqual(new Set(now().sources), new Set(["@a.dev", "@b.dev", "@mine.dev"]));
+	assert.deepEqual(now().projects, [K, { name: "Mine", about: "x" }]);
+	assert.equal(now().each, 30);
+	assert.equal(one.helpers(ANA).last, null);
+
+	// Another turn is another change; and one that ends where it began is none.
+	await one.save(ANA, PLACE, value);
+	await one.setPlan(ANA, PLACE, { ...BY, run: "2" }, { each: 21 });
+	await one.setPlan(ANA, PLACE, { ...BY, run: "3" }, { each: 22 });
+	await one.undoHelper(ANA, one.helpers(ANA).last!.id);
+	assert.equal(now().each, 21);
+	await one.undoHelper(ANA, one.helpers(ANA).last!.id);
+	assert.deepEqual(now(), value);
+	await one.setPlan(ANA, PLACE, { ...BY, run: "4" }, { each: 21 });
+	await one.setPlan(ANA, PLACE, { ...BY, run: "4" }, { each: 15 });
+	assert.equal(one.helpers(ANA).last, null);
+	await one.stop();
+});
+
+it("goes on with the model chosen meanwhile, and holds nothing against the one before", async () => {
+	const OTHER = { provider: "p", model: "other", thinking: "off" } as never;
+	let calls = 0;
+	const { one, done, value } = await desk({ model: MODEL }, async () => {
+		calls += 1;
+		if (calls === 1) {
+			await one.save(ANA, PLACE, { ...value, model: OTHER });
+			throw new Silent();
+		}
+		return { text: "[]", tokens: 10 };
+	});
+	one.refresh(ANA);
+	assert.equal((await done()).trouble, null);
+	assert.ok(calls > 1);
+	await one.save(ANA, PLACE, value);
+	const before = calls;
+	assert.equal((await one.suggest(ANA)).trouble, null, "it doesn't rest");
+	assert.equal(calls, before + 1);
+	await one.stop();
+});
+
 it("opens what 0.1 kept, and says of the last look what an agent may know", async () => {
 	const { one, make, done } = await desk({ model: MODEL });
 	assert.equal(one.plan(ANA).last, null);
 	one.refresh(ANA);
 	await done();
-	const { last, usedToday } = one.plan(ANA);
+	const { last, tokensUsed } = one.plan(ANA);
 	assert.deepEqual([last!.posts, last!.noAnswer, last!.trouble], [2, [], null]);
-	assert.ok(last!.tokens > 0 && last!.tokens === usedToday);
+	assert.ok(last!.tokens > 0 && last!.tokens === tokensUsed);
 	assert.ok(!JSON.stringify(one.plan(ANA)).includes("Uno"), "no post");
 	await one.stop();
 
 	const old = other();
-	old.exec("ALTER TABLE states DROP COLUMN brought; ALTER TABLE states DROP COLUMN spent; PRAGMA user_version = 2");
+	old.exec(`ALTER TABLE states DROP COLUMN brought; ALTER TABLE states DROP COLUMN spent; DROP TABLE spent;
+		ALTER TABLE states ADD COLUMN day TEXT; ALTER TABLE states ADD COLUMN tokens INTEGER;
+		UPDATE states SET day = '2026-12-27', tokens = ${tokensUsed}; PRAGMA user_version = 2`);
 	old.close();
 	const next = make();
 	await next.start();
 	assert.equal((await next.order(ANA, { tab: "you", name: "" })).length, 2, "the posts are still there");
-	assert.equal((await next.about(ANA)).used, usedToday);
+	assert.equal((await next.about(ANA)).used, tokensUsed);
 	assert.equal(next.plan(ANA).last!.posts, 0);
 	await next.stop();
 });

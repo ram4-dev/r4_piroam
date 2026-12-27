@@ -32,8 +32,11 @@ Pedíselo a tu collie o al agente principal de una sesión tuya: «armá mi feed
 
 - **Puede:** leer y cambiar proyectos, fuentes, modelo, horarios, cantidad e idioma; probar fuentes, buscar y ver cómo salió.
 - **No puede:** subir tus topes de tokens o de disco, usar sitios que Feed no lee, ni ver tus posts guardados o lo que te gusta.
+- **Solo cuando se lo pedís vos,** tu collie o una automatización tuya. Si en esa vuelta le habló otra persona, otro agente, un subagente u otro plugin, no cambia ni busca: escribíselo vos.
+- **Tu collie o tu automatización cuentan** solo si nadie más puede escribirles o cambiarlas.
+- **Entre una búsqueda y otra** pasan cinco minutos, aunque cambie las fuentes o los horarios.
 - **No lo tienen** sus subagentes, las sesiones de otras personas ni un chat bloqueado del Inbox.
-- **En Ajustes** ves quién cambió qué y cuándo, con **Volver atrás**. Ahí mismo se apaga.
+- **En Ajustes** ves quién cambió qué y cuándo. **Volver atrás** saca lo que hizo el agente y deja lo que cambiaste vos después. Ahí mismo se apaga.
 
 ## Uso
 
@@ -45,7 +48,7 @@ Pedíselo a tu collie o al agente principal de una sesión tuya: «armá mi feed
 
 ## Cuánto gasta
 
-- **Tokens:** hasta 200.000 por día, y se cambia en Ajustes. Al llegar, los posts llegan sin traducir hasta el otro día.
+- **Tokens:** hasta 200.000 cada 24 horas, y se cambia en Ajustes. Cuentan las últimas 24 horas de reloj, sin importar tu zona horaria. Al llegar al tope, los posts llegan sin traducir hasta que pase el tiempo.
 - **Disco:** hasta 200 MB de imágenes y videos en la carpeta de caché de Pi, también mientras busca. Con menos de 200 MB libres en el disco, no busca. Los posts viejos se van primero, y a los 30 días los que no guardaste. Escribe una vez por búsqueda.
 - **Si nadie abre el feed en tres días, no hace nada** hasta que lo abras.
 
@@ -74,6 +77,10 @@ Con uno propio, como nan, le pregunta una sesión del Feed, porque Pi solo le da
 - No puede usar modelos de otro arnés, como Claude Code o Codex. Un proveedor compatible (**Compatible endpoint**) tiene que estar en todo tu Pi, no en un solo espacio.
 - GitHub permite 60 consultas por hora: con más de 60 repos, algunos no llegan.
 - Una traducción o una explicación puede estar mal. **Mostrar original** está siempre a mano.
+
+## Volver a una versión anterior
+
+**Volver a 0.1 borra los posts traídos** y la cuenta de tokens, porque esa versión no entiende lo que guardó esta. Tus ajustes, marcas y posts guardados quedan.
 
 ## Desarrollo
 

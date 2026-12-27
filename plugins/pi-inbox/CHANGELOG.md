@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.8.1]
+## [0.8.2]
 
 - Al pedirle algo a un agente, la lista no muestra la sesión con la que Feed le pregunta a su modelo.
 
