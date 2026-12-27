@@ -4,15 +4,7 @@
 // what they look at.
 
 import { Button } from "@earendil-works/elanor-react";
-import {
-	bool,
-	type EpochMs,
-	formatTime,
-	type SessionId,
-	sessionOf,
-	uuidv7,
-	type WorkspaceId,
-} from "@earendil-works/pi-roam/v1";
+import { bool, type EpochMs, formatTime, type SessionId, uuidv7, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	ErrorLine,
 	NotAvailable,
@@ -47,7 +39,7 @@ import { useCovers } from "./you-covers.tsx";
 import { type Deck, dealt, deckOf, END, placeOf, putBack, putOff } from "./you-deck.ts";
 import { Field } from "./you-field.tsx";
 import { Addresses, YouFiles } from "./you-file.ts";
-import { Doings, doingOf, goesOn, MOST_WORKS, useDoings, type Work, worksOf } from "./you-flock.ts";
+import { Doings, goesOn, MOST_WORKS, useDoings, type Work, worksOf } from "./you-flock.ts";
 import { useKeys, useMoves } from "./you-gestures.ts";
 import { useHeard } from "./you-heard.ts";
 import { useHold } from "./you-hold.ts";
@@ -62,7 +54,7 @@ import { Write } from "./you-write.tsx";
 
 const READ = ["pieces", "talk"] as const;
 const PIECES = ["pieces"] as const;
-const BOOK = ["icon", "captain", "book"] as const;
+const BOOK = ["icon", "captain"] as const;
 const NO_TICKS = [] as const;
 /** Whether a collie shows its owner's chat, and not the one with its flock: as it was left on this device. */
 export const YouOpen = plugin(captainsPlugin.name).pageSlot<boolean>("you-open", {
@@ -423,6 +415,10 @@ function Chat({
 	const pick = (id: string, nth: number) => setPicked((now) => new Map(now).set(id, nth));
 	const waiting = rows.filter((each) => groupOf(each) === "waits");
 	const works = worksOf(rows, doings, Date.now());
+	const seeWork = ({ row: one, doing }: Work) => {
+		if (one !== undefined) detail(one);
+		else if (doing !== undefined) links.open({ kind: "workspace", workspace: doing.place });
+	};
 	const acts: Acts = {
 		turnTo,
 		choose,
@@ -491,15 +487,6 @@ function Chat({
 	const reads: Reads = {
 		pieces: (past, ctx) => you.pastPieces(past, ctx),
 		talk: (past, ctx) => you.pastTalk(past, ctx),
-	};
-	const reportOf = ({ session }: Piece) => {
-		const doing = doingOf(session, doings);
-		if (doing === undefined) return undefined;
-		return { doing, last: kept?.book.reports.findLast((each) => each.session === sessionOf(doing.place)) };
-	};
-	const seeWork = ({ row: one, doing }: Work) => {
-		if (one !== undefined) detail(one);
-		else if (doing !== undefined) links.open({ kind: "workspace", workspace: doing.place });
 	};
 	return (
 		<Doings value={doings}>
@@ -644,7 +631,7 @@ function Chat({
 							next.current = onFlock;
 							sheet.close();
 						}}
-						report={reportOf(shown.piece)}
+						workspace={workspace}
 						row={byId.get(shown.piece.id) ?? shown}
 						talk={talk}
 					/>

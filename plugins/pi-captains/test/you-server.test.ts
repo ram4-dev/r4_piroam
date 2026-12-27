@@ -253,7 +253,8 @@ describe("the owner's chat", () => {
 			] as const)
 				await store.say({ ...told, text, requestId: text, ...(id === undefined ? {} : { id }) }, ctx);
 			const said = (await store.pastTalk({ logbook, past: {} }, ctx)).rows.map(({ id }) => id);
-			// What became of the piece was its answer.
+			// What became of the piece was its answer, a moment later.
+			await new Promise((resolve) => setTimeout(resolve, 5));
 			const piece = { ...DECISION, kind: "decision" as const, title: "¿Lo publico hoy?" };
 			await store.show({ logbook, piece }, ctx);
 			await store.settle({ logbook, said: said.slice(0, 2), text: "a".repeat(700) }, ctx);
@@ -373,6 +374,8 @@ describe("what a person says", () => {
 		assert.deepEqual(await waiting(), [false, false]);
 		await archive(false);
 		await allSent("all sent after the restart");
+		// What a restart finds in the collie's queue Pi may leave there until somebody writes again.
+		await heard(2);
 		await restart();
 		// Cut off after one was sent and before that was written down, it is sent again: the collie has it once.
 		const [last] = await allSent("all sent still");

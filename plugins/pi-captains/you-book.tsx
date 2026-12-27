@@ -2,11 +2,11 @@
 // the detail of one piece: what was said of it, and what is behind it.
 
 import { Button } from "@earendil-works/elanor-react";
-import { type Context, formatTime } from "@earendil-works/pi-roam/v1";
+import { type Context, formatTime, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { ErrorLine, SearchField, SheetFrame, useAction, useLinks, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, use, useEffect, useMemo, useState } from "react";
-import type { Report } from "./contract.ts";
 import { Prose } from "./issue-parts.tsx";
+import { useLogbook } from "./use-logbook.ts";
 import styles from "./you.module.css";
 import type { Exchange, Piece, PieceRow } from "./you-contract.ts";
 import { lookOf } from "./you-field.tsx";
@@ -294,11 +294,36 @@ function TalkLine({
 	);
 }
 
+const REPORTS = ["book"] as const;
+/** The session a piece is of: what it does now, its newest report, and the way to it. */
+function Maker({ doing, workspace }: { readonly doing: Doing; readonly workspace: WorkspaceId }) {
+	const { t } = useMessages(youMessages);
+	const links = useLinks();
+	const logbook = useLogbook(workspace, REPORTS);
+	const reports = logbook.kind === "ready" ? logbook.held.data.book.reports : [];
+	const text = reports.findLast((each) => each.session === sessionOf(doing.place))?.text ?? "";
+	return (
+		<div className={styles.sheet} data-you-report="">
+			<b>
+				{doing.name} · {doing.says}
+			</b>
+			{text === "" ? null : <Prose text={text} />}
+			<Button
+				data-you-session=""
+				hierarchy="secondary"
+				onClick={() => links.open({ kind: "workspace", workspace: doing.place })}
+			>
+				{t("openSession")}
+			</Button>
+		</div>
+	);
+}
+
 /** What is behind a piece: its words whole, what they said of it, and the newest report of the session that made it. */
 export function Detail({
 	row,
 	talk,
-	report,
+	workspace,
 	busy,
 	onFlock,
 	onClose,
@@ -306,19 +331,19 @@ export function Detail({
 	readonly row: PieceRow;
 	/** The newest first. */
 	readonly talk: readonly Exchange[];
-	readonly report: { readonly doing: Doing; readonly last: Report | undefined } | undefined;
+	readonly workspace: WorkspaceId;
 	readonly busy: boolean;
 	readonly onFlock: () => void;
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(youMessages);
-	const links = useLinks();
 	const { piece, answer } = row;
+	const doing = doingOf(piece.session, use(Doings));
 	const said = useMemo(
 		() => talk.filter((each) => each.piece === piece.id && each.how === "say").toReversed(),
 		[talk, piece.id],
 	);
-	const nothing = said.length === 0 && report === undefined && piece.report === undefined && answer === null;
+	const nothing = said.length === 0 && doing === undefined && piece.report === undefined && answer === null;
 	return (
 		<SheetFrame onClose={onClose} title={piece.title ?? t("you")}>
 			<div className={styles.book} data-you-detail-of={piece.id}>
@@ -341,21 +366,7 @@ export function Detail({
 						<p>{piece.report}</p>
 					</div>
 				)}
-				{report === undefined ? null : (
-					<div className={styles.sheet} data-you-report="">
-						<b>
-							{report.doing.name} · {report.doing.says}
-						</b>
-						{report.last === undefined || report.last.text === "" ? null : <Prose text={report.last.text} />}
-						<Button
-							data-you-session=""
-							hierarchy="secondary"
-							onClick={() => links.open({ kind: "workspace", workspace: report.doing.place })}
-						>
-							{t("openSession")}
-						</Button>
-					</div>
-				)}
+				{doing === undefined ? null : <Maker doing={doing} workspace={workspace} />}
 				{nothing ? <p>{t("noDetail")}</p> : null}
 				<Button data-you-to-flock="" hierarchy="tertiary" onClick={onFlock}>
 					{t("inFlock")}

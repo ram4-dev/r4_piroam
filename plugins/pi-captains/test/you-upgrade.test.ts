@@ -114,7 +114,7 @@ it(
 
 			await t.host.root(
 				async (ctx) => {
-					const piece = { id: "shop", kind: "text", title: "The shop is up" };
+					const piece = { id: "shop", kind: "text", text: "The shop is up." };
 					await (await ctx.get(You, { workspace: captain, thing })).show({ piece }, ctx);
 				},
 				context,
