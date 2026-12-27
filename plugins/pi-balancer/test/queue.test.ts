@@ -312,24 +312,20 @@ describe("a session with no room", () => {
 		},
 	);
 
-	it(
-		"that nobody ever comes for ends after its few tries",
-		{ timeout: 100_000 },
-		async (test) => {
-			const mini = await machine("mini", FREE);
-			await file(["mini"]);
-			await enqueueIdle(mini);
-			const forward = clock(test);
-			let most = 0;
-			for (let look = 0; look < 40 && (await names()).includes("Olvidada"); look++) {
-				forward(61_000);
-				await new Promise((resolve) => setTimeout(resolve, 450));
-				most = Math.max(most, ...(await waiting()).map(({ tries }) => tries));
-			}
-			assert.deepEqual(await names(), []);
-			assert.ok(most <= 5, `${most} tries`);
-		},
-	);
+	it("that nobody ever comes for ends after its few tries", { timeout: 100_000 }, async (test) => {
+		const mini = await machine("mini", FREE);
+		await file(["mini"]);
+		await enqueueIdle(mini);
+		const forward = clock(test);
+		let most = 0;
+		for (let look = 0; look < 40 && (await names()).includes("Olvidada"); look++) {
+			forward(61_000);
+			await new Promise((resolve) => setTimeout(resolve, 450));
+			most = Math.max(most, ...(await waiting()).map(({ tries }) => tries));
+		}
+		assert.deepEqual(await names(), []);
+		assert.ok(most <= 5, `${most} tries`);
+	});
 
 	it("nobody comes for loses its turn, and the machine goes on taking others", async (test) => {
 		const mini = await machine("mini", FREE);

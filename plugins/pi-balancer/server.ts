@@ -16,7 +16,7 @@ import {
 import { ServerRuntime, serveRequestTypes, serveSelections, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections } from "@earendil-works/pi-roam/v1/server/environments";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
-import { AutomationPlacers } from "./automations.ts";
+import { type AutomationPlacer, AutomationPlacers } from "./automations.ts";
 import { CrewPlacers } from "./captains.ts";
 import { type Waiter, Waiters } from "./contract.server.ts";
 import {
@@ -39,6 +39,7 @@ import { AutomationQueues, CrewQueues } from "./crew-queue.ts";
 import { dispatchPath } from "./dispatch.ts";
 import { fileOf, follow, refresh } from "./file.ts";
 import type { Server } from "./gauge.ts";
+import { ErrandPlacers } from "./inbox.contract.ts";
 import { configToV1, fromV1, newMachine, ruleToV1 } from "./limits.ts";
 import { makeAs, type Own, ownWaiter } from "./own.ts";
 import { type PlaceAsked, Placer, settingsNow, withChanges } from "./placer.ts";
@@ -267,14 +268,16 @@ export default defineFacet((host) => {
 				throw forbidden(`balancer: ${placed.why}, so nothing was opened${othersOf(placed.discarded)}`);
 			},
 		});
-		self.contribute(AutomationPlacers, {
+		const forPerson: AutomationPlacer = {
 			place: async ({ home, owner, usual }, make, root) => {
 				if (!(await isSetUp(root))) return null;
 				const asker = { principal: { kind: "person", person: owner, name: "" }, workspace: home } as const;
 				const placed = await placer.place(asker, { usual }, make, root);
 				return placed.opened ? { session: placed.session } : `${placed.why}${othersOf(placed.discarded)}`;
 			},
-		});
+		};
+		self.contribute(AutomationPlacers, forPerson);
+		self.contribute(ErrandPlacers, forPerson);
 	});
 	thingServer(host, BalancerKind, {
 		values: [Configs, Spreads, Busies],

@@ -59,9 +59,13 @@ async function made(server: TestServer, place: WorkspaceId, by: Person, host: st
 
 export type Request = { readonly path: string; readonly headers: Record<string, unknown>; readonly raw: string };
 
-export async function deepseek(answer: (message: { from: string; subject?: string; text: string }) => string) {
+/** `read`: what it is asked, for `answer`: the JSON that sorting sends. */
+export async function deepseek<T = { from: string; subject?: string; text: string }>(
+	answer: (message: T) => string,
+	read: (text: string) => T = JSON.parse,
+) {
 	const got: Request[] = [];
-	/** `loud`: it takes no `reasoning_effort`. `took`: tokens of its answer. `to`: it sends whoever asks to another machine. `usage`: it says what it took. `late`: how long it takes. `finish`: why it ended. */
+	/** `scripts`: what an agent runs before it answers, each once. `loud`: it takes no `reasoning_effort`. `took`: tokens of its answer. `to`: it sends whoever asks to another machine. `usage`: it says what it took. `late`: how long it takes. `finish`: why it ended. */
 	const state = {
 		status: 200,
 		to: "",
@@ -71,6 +75,7 @@ export async function deepseek(answer: (message: { from: string; subject?: strin
 		error: "Insufficient Balance",
 		loud: false,
 		took: 2,
+		scripts: [] as string[],
 	};
 	const server = createServer(async (request, response) => {
 		let raw = "";
@@ -91,13 +96,22 @@ export async function deepseek(answer: (message: { from: string; subject?: strin
 		}
 		const { messages } = JSON.parse(raw) as { messages: { role: string; content: unknown }[] };
 		const said = messages.at(-1)!.content;
+		const { tools } = JSON.parse(raw) as { tools?: unknown[] };
+		const script = tools === undefined ? undefined : state.scripts.shift();
 		const text = typeof said === "string" ? said : (said as { text: string }[]).map((part) => part.text).join("");
 		const chunk = (more: object) =>
 			response.write(
 				`data: ${JSON.stringify({ id: "1", object: "chat.completion.chunk", created: 1, model: "x", ...more })}\n\n`,
 			);
 		response.writeHead(200, { "content-type": "text/event-stream" });
-		chunk({ choices: [{ index: 0, delta: { role: "assistant", content: answer(JSON.parse(text)) } }] });
+		if (script !== undefined) {
+			const call = { name: "codemode", arguments: JSON.stringify({ code: script }) };
+			const calls = [{ index: 0, id: `c${got.length}`, type: "function", function: call }];
+			chunk({ choices: [{ index: 0, delta: { role: "assistant", tool_calls: calls } }] });
+			chunk({ choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] });
+			return response.end("data: [DONE]\n\n");
+		}
+		chunk({ choices: [{ index: 0, delta: { role: "assistant", content: answer(read(text)) } }] });
 		chunk({ choices: [{ index: 0, delta: {}, finish_reason: state.finish }] });
 		if (state.usage)
 			chunk({

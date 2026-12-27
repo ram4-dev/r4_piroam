@@ -38,6 +38,7 @@ const Feed: Source["Feed"] = ({ workspace, ask, onAnswer }) => {
 			...{ start: how === "failed" ? (reasonOf(row) ?? "") : "", subject: words, why: "agent", acts: ["done"] },
 			reason: t(how === "failed" ? "failedNow" : "answeredYou"),
 			href: links.href({ kind: "workspace", workspace: row.row }),
+			...(how === "failed" ? { inside: true } : {}),
 			about: `session:${row.row}`,
 		};
 	};

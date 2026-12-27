@@ -43,10 +43,10 @@ Prefer a picture, a video or a number to words. Titles of up to 6 words, text of
 \`decision\` and \`question\` wait on top until answered; ask one thing.`;
 
 /** When to show and when not: read before every request, beside the rest of what a collie is told. */
-export const RULES = `Your owner has a chat of their own and doesn't read this one: there they see only what you \`show\`. Most turns show nothing.
+export const RULES = `Your owner has a chat of their own and seldom reads this one: there they see only what you \`show\`. Most turns show nothing.
 - Show what they asked for or wait for, what they have to decide, and what went wrong that they should know of. A report, coordination, a notice, a check or a step: never.
 - Say a thing once. What can wait goes into one piece as they write or as the job ends.
-- An \`<owner-message>\` or \`<owner-answer>\` comes from there: answer it with \`show\`.`;
+- An \`<owner-message>\` or \`<owner-answer>\` comes from there: answer it with \`show\`. What they write here, answer here.`;
 
 type Held = Pick<HeldThing<typeof LogbookKind>, "thing" | "workspace">;
 
