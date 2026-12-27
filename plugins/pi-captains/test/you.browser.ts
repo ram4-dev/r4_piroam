@@ -165,6 +165,8 @@ it(
 			await browser.swipe(200, y + 20, 200, y + 190);
 			await inFront(browser, "logo");
 			assert.equal((await marks(browser)).at(-2), "pay");
+			// The click a drag may end in goes nowhere: this one comes after it.
+			await pause(120);
 			await browser.click("[data-you-undo]");
 			await inFront(browser, "pay");
 			assert.deepEqual(await marks(browser), all);

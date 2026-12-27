@@ -1651,6 +1651,7 @@ button.pair > span {
 
 	:root:root:root:root .screen .backs button {
 		min-block-size: 40px;
+		min-inline-size: 52px;
 	}
 }
 
