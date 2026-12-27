@@ -7,13 +7,63 @@ import { BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/pi-roam/v1/testing";
+import { BROWSER_SKIP, type Browser, DESKTOP, PHONE, SHOTS } from "@earendil-works/pi-roam/v1/testing";
 import { Captain } from "../contract.ts";
 import { You } from "../you-contract.ts";
 import { MOST_SHEEP } from "../you-herd.ts";
 import { BESIDE } from "./flock.ts";
 import { captainPage } from "./issue-page.ts";
-import { picture } from "./pixels.ts";
+import { picture, type Rgb } from "./pixels.ts";
+
+/** The texts of the chat, each with its color and where it is; and from then on, none of them drawn. */
+const TEXTS = `(() => {
+	const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+	const rgb = (color) => { paint.clearRect(0, 0, 1, 1); paint.fillStyle = color; paint.fillRect(0, 0, 1, 1); return [...paint.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+	const all = [];
+	const walk = document.createTreeWalker(document.querySelector("[data-you]"), NodeFilter.SHOW_TEXT);
+	for (let node = walk.nextNode(); node !== null; node = walk.nextNode()) {
+		const of = node.parentElement;
+		if (node.data.trim() === "" || !of.checkVisibility({ opacityProperty: true }) || of.closest("[inert], [aria-hidden=true], [disabled]") !== null) continue;
+		const range = document.createRange();
+		range.selectNodeContents(node);
+		const style = getComputedStyle(of);
+		const large = parseFloat(style.fontSize) >= 24 || (parseFloat(style.fontSize) >= 18.6 && Number(style.fontWeight) >= 700);
+		for (const { x, y, width, height } of range.getClientRects())
+			if (width > 2 && y >= 0 && y + height <= innerHeight) all.push({ text: node.data.trim().slice(0, 40), color: rgb(style.color), least: large ? 3 : 4.5, x, y, width, height });
+	}
+	const hide = document.createElement("style");
+	hide.id = "hide";
+	hide.textContent = "[data-you] * { color: transparent !important; transition: none !important; }";
+	document.head.append(hide);
+	return all;
+})()`;
+type Text = { text: string; color: Rgb; least: number; x: number; y: number; width: number; height: number };
+const light = (color: Rgb): number => {
+	const [r = 0, g = 0, b = 0] = color.map((each) =>
+		each / 255 <= 0.04045 ? each / 255 / 12.92 : ((each / 255 + 0.055) / 1.055) ** 2.4,
+	);
+	return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+/** The texts that can't be read well enough over what each has behind it, pixel by pixel. */
+async function unread(browser: Browser, path: string): Promise<readonly string[]> {
+	await new Promise((done) => setTimeout(done, 600));
+	const texts = await browser.evaluate<readonly Text[]>(TEXTS);
+	assert.ok(texts.length > 5, `${texts.length} texts`);
+	await new Promise((done) => setTimeout(done, 200));
+	await browser.screenshot(path);
+	await browser.evaluate(`document.querySelector("#hide").remove()`);
+	const { width, at } = await picture(path);
+	const scale = width / (await browser.evaluate<number>("innerWidth"));
+	return texts.flatMap(({ text, color, least, ...box }) => {
+		let worst = 21;
+		for (let y = box.y; y < box.y + box.height; y += 2)
+			for (let x = box.x; x < box.x + box.width; x += 2) {
+				const [a, b] = [light(color), light(at(Math.round(x * scale), Math.round(y * scale)))];
+				worst = Math.min(worst, (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05));
+			}
+		return worst < least ? [`${text}: ${worst.toFixed(1)}`] : [];
+	});
+}
 
 it(
 	"shows this collie with its flock alone behind it all, and the cards in the middle",
@@ -85,6 +135,13 @@ it(
 			await shot("dark");
 			await browser.colorScheme("light");
 
+			// What is read over it, by day and by night.
+			for (const scheme of ["light", "dark"] as const) {
+				await browser.colorScheme(scheme);
+				assert.deepEqual(await unread(browser, join(SHOTS, `ground-read-${scheme}.png`)), [], scheme);
+			}
+			await browser.colorScheme("light");
+
 			await sessions(home, MOST_SHEEP, 4);
 			await drawn(MOST_SHEEP);
 			await shot("many");
@@ -125,6 +182,16 @@ it(
 			await browser.reload();
 			await browser.wait(`document.querySelector("[data-you-ground]") !== null`);
 			await drawn(MOST_SHEEP);
+			await moves(false);
+			await browser.click("[data-you-home]");
+			await browser.click("[data-you-back-is=live]");
+			await moves(true);
+			// With little battery left it stands still by itself.
+			await browser.call("Page.addScriptToEvaluateOnNewDocument", {
+				source: `navigator.getBattery = async () => Object.assign(new EventTarget(), { level: 0.1, charging: false });`,
+			});
+			await browser.reload();
+			await browser.wait(`document.querySelector("[data-you-ground]") !== null`);
 			await moves(false);
 			await browser.click("[data-you-home]");
 			await browser.click("[data-you-back-is=color]");

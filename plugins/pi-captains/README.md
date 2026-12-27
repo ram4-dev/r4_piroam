@@ -25,7 +25,7 @@ Antes se llamaban **Captains** y su rebaño, **tripulación**. Por dentro siguen
 
 ## Vos
 
-![Una decisión, elegir un logo en oscuro y cómo va todo, en un celular; y las pantallas nuevas en una computadora](docs/vos.webp)
+![Una decisión y la pantalla tranquila, en una computadora y en un celular, con el rebaño en el campo de fondo](docs/vos.webp)
 
 El collie pone ahí solo lo que le pediste o esperás, lo que tenés que decidir y lo que salió mal. Los informes, la coordinación y los avisos quedan en **Rebaño**. Son dos vistas de un mismo collie, con una sola memoria: lo que contestás en una lo sabe en la otra. Más en [El chat del dueño](docs/vos.md).
 

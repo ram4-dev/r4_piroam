@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.23.0]
+
+- **The Lobby's field is behind You**, live: this collie with its flock and nobody else's. With nothing waiting for you it is all there is to see. Of a flock of more than thirty, those that wait for you, went wrong or are at work are drawn first, and nobody stands under the cards. A press on a sheep tells what it does.
+- **On a computer it all is in the middle**: what is said, its buttons, where you write, the notices and the top. The panel used to stand at the right by design, beside the piece: up to 356 px off the middle.
+- What has a picture of its own shows it over the field; what has none leaves the field to be seen.
+- With nothing else to look at you choose what is behind: the field, the field still, or each piece's color as before. It is kept on that device.
+- The field asks the server for nothing. It stops while you write, have a window open or slide, in a tab you don't see, with less motion asked for, and with little battery where the browser tells.
+- On a phone the answers' buttons are as tall as a finger needs with Glass look too.
+
 ## [0.22.5]
 
 - What the collie asks you by itself, with Pi's own question, is a piece in **You** as any other: its words, its answers, or a field for yours. **No longer needed** closes it, and the collie is told. **You** no longer says that it asked you something without saying what.

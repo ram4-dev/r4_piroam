@@ -2,7 +2,7 @@
 
 Un collie tiene dos chats. En **Rebaño** habla con sus sesiones: informes, avisos, automatizaciones y sus propios pasos. En **Vos** ves solo lo que él decide mostrarte, de a una pieza por pantalla, y le contestás.
 
-![Una decisión, elegir un logo en oscuro y cómo va todo, en un celular; y las pantallas nuevas en una computadora](vos.webp)
+![Una decisión y la pantalla tranquila, en una computadora y en un celular, con el rebaño en el campo de fondo](vos.webp)
 
 La app de las capturas es inventada.
 
@@ -23,6 +23,8 @@ La app de las capturas es inventada.
 - **«Dijo además: …»** es lo que agregó al terminar una vuelta en la que te mostró algo. Va en la última pieza, entero en su detalle, y en «Lo que hablamos». Si ya la habías visto, vuelve a aparecer.
 - **Si algo tuyo no se pudo mandar,** queda abajo con su texto, también si habías salido, para volver a escribirlo o descartarlo.
 - **Si no pudo contestarte,** lo dice en vez de «Te lee enseguida».
+- **De fondo está el campo del Lobby,** en vivo, con este collie y sus ovejas y nadie más. Tocá una oveja y ves qué hace, su último informe y la entrada a su sesión. Con más de 30, se dibujan primero las que te esperan, las que fallaron y las que trabajan.
+- **El fondo se elige** abajo, cuando no te espera nada: Campo, Quieto o Color. Se detiene solo mientras escribís o deslizás, y con poca batería si el navegador la dice (Safari no).
 - **Con nada pendiente** ves el rebaño en su loma, cada oveja tan arriba como su trabajo. Cada una dice lo mismo que en la pestaña **Rebaño**: «Trabajando», «En revisión», «Espera a…». Dice que una sesión te espera solo si ahí hay algo para contestar. Si el collie te dejó algo pendiente de ella, dice qué, con sus palabras.
 
 Con el teclado: `← →` pasar, `1 2 3` los botones, `D` después, `↑` el detalle, `Espacio` ver o escuchar, `E` escribir, `B` buscar, `?` esta lista.
@@ -58,6 +60,7 @@ Los colores salen del tema de Pi y de tu paleta. Con [Glass look](../../pi-glass
 | `you-flock.ts` | Qué hace cada sesión, por la misma regla que la pestaña Rebaño, la barra y el Lobby |
 | `you-stage.tsx`, `you-words.tsx`, `you-field.tsx` | La pieza, lo que se dice de ella sobre el vidrio, y la loma |
 | `you-write.tsx`, `you-book.tsx`, `you-viewer.tsx`, `you-said.tsx` | Dónde escribís, las ventanas, las imágenes en grande, y cómo se lee lo tuyo en el chat del rebaño |
+| `you-ground.tsx`, `you-herd.ts`, `you-back.ts` | El campo de fondo, a quién dibuja, y cuál fondo eligió cada uno. El dibujo es el del Lobby (`lobby-stage.ts`) |
 | `you-gestures.ts`, `you-hold.ts`, `you-voice.ts`, `you-heard.ts`, `you-file.ts` | El dedo y las teclas, deshacer, la voz, lo que ya viste y las direcciones de los archivos |
 
 `npm run test:browser` prueba el recorrido entero; `YOU_BESIDE` dice qué looks poner al lado.

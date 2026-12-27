@@ -1,5 +1,5 @@
 // On a computer, all that the owner's chat says is in the middle of what they see of it: whatever the window's width, with
-// the sidebar open, folded or looked at, and beside a panel. SHEEP_LOOK names the folders of the looks to wear, by ":".
+// the sidebar open, folded or looked at. SHEEP_LOOK names the folders of the looks to wear, by ":".
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { it } from "node:test";
@@ -81,7 +81,7 @@ it("stands in the middle of what is seen of it", { skip: BROWSER_SKIP }, async (
 		await pause(900);
 		await check("1440 looked at");
 		await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 900, y: 300 });
-		// Beside a panel, opened from the other chat.
+		// A panel opened in the other chat stays there.
 		await browser.click("[data-you-flock]");
 		await browser.wait(`document.querySelector("[data-coding-add]") !== null`);
 		await browser.click("[data-coding-add]");
@@ -90,7 +90,7 @@ it("stands in the middle of what is seen of it", { skip: BROWSER_SKIP }, async (
 		await pause(1_200);
 		await browser.click("[data-captain-you]");
 		await browser.wait(`document.querySelector("[data-you-pane]") !== null`);
-		await check("1440 beside a panel");
+		await check("1440 with a panel in Flock");
 	} finally {
 		await page.close(context);
 	}
