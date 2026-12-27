@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type { Chat, Found, Item, Kind, Row as Listed, RowsAsk, View } from "./contract.ts";
 import type { Incoming, Unread } from "./inbox.contract.ts";
+import type { Recalled } from "./inbox-recall.contract.ts";
 import { KEYS_SHAPE } from "./keys.ts";
 import { dropSpare, rescued, widen } from "./shape.ts";
 import { WhatsappError } from "./trouble.ts";
@@ -505,7 +506,21 @@ export class Copy {
 	/** As it is now; `undefined`: read, muted, archived or gone. */
 	unreadOne(chat: string, id: string): Incoming | undefined {
 		const [row] = this.#fresh(0, { chat: this.is(chat), id });
-		if (row === undefined) return undefined;
+		return row === undefined ? undefined : this.#incoming(row);
+	}
+	/** What others wrote in a chat, read or not (`inbox-recall.contract.ts`). */
+	recall(chat: string, until: number): Recalled | undefined {
+		const where = this.is(chat);
+		const about = this.about(where);
+		if (about === undefined) return undefined;
+		const rows = this.#all(
+			"select id, chat, at, n, sender, kind, text, quote from msg where chat = ? and mine = 0 and at <= ? order by at desc, n desc limit 5",
+			...[where, until],
+		);
+		const last = rows.map((row) => this.#incoming(row));
+		return { who: chat, name: about.name, out: this.silenced().includes(where), last };
+	}
+	#incoming(row: Row): Incoming {
 		const [where, at] = [row.chat as string, row.at as number];
 		const name = this.nameOf(row.sender as string);
 		const around = [
@@ -522,7 +537,16 @@ export class Copy {
 		// And what it answers, however long ago that was said.
 		const quote = row.quote === null ? undefined : (JSON.parse(row.quote as string) as NonNullable<Said["quote"]>);
 		return {
-			...{ conversation: where, message: id, at, who: where, said: "", older: false, subject: "", site: "" },
+			...{
+				conversation: where,
+				message: row.id as string,
+				at,
+				who: where,
+				said: "",
+				older: false,
+				subject: "",
+				site: "",
+			},
 			from: /^(?:\+\d|…$)/.test(name) ? "" : name,
 			// A card or a place is somebody's number or address.
 			text: WORDS.has(row.kind as Kind) ? this.#named(row.text as string, true) : "",
@@ -622,6 +646,12 @@ export class Copy {
 	}
 	#isMe(digits: string): boolean {
 		return ["@s.whatsapp.net", "@lid"].some((end) => this.is(digits + end) === this.me);
+	}
+	/** The chats that are muted now, or archived. */
+	silenced(): string[] {
+		return this.#all("select jid from chat where archived = 1 or muted > ?", Date.now()).map(
+			({ jid }) => jid as string,
+		);
 	}
 	about(jid: string): { name: string; archived: boolean; closed: boolean; fades: number } | undefined {
 		const row = this.#get("select archived, closed, fades from chat where jid = ?", this.is(jid));

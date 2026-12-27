@@ -10,6 +10,8 @@ Una sola lista con todos tus avisos: tu correo, tus chats de WhatsApp, lo que te
 - **La lista:** todo junto. Arriba, lo que necesita tu atención; debajo, el resto, de lo más nuevo a lo más viejo. Cada fila dice de qué servicio y cuenta es.
 - **Cuentas y carpetas:** el engranaje junto a la búsqueda. Lleva a Enviados y las otras carpetas, a tus cuentas de correo (ver, agregar la primera u otra), a todos tus chats y al teléfono vinculado.
 - **Listo:** saca una fila de atención con un toque, y se deshace. **Marcar todo como listo** las saca a todas, después de confirmar.
+- **¿Era importante?** Después de **Listo** en algo marcado, lo pregunta en el mismo aviso. Si no contestás, se va sola. Al marcar varios juntos no pregunta. Si a un remitente le contestaste tres veces lo mismo, pregunta una de cada cinco.
+- **Esto era importante:** para lo que no se marcó. Está entre las opciones de la fila y al pie del mensaje abierto. Queda anotado y sube a **Necesitan tu atención** hasta que toques **Listo**, aunque ya lo hayas leído.
 - **Más opciones:** mantené apretada una fila o deslizala a la izquierda; con el mouse, botón derecho.
 - **Cómo se lee:** lo no leído tiene fondo, un punto y negrita; lo leído queda en gris; lo abierto, con un borde. Lo que necesita tu atención resalta más que todo, con el punto rojo y el motivo.
 - **Filtrar:** el botón junto a la búsqueda. Mientras hay un filtro, la lista lo dice y ofrece **Ver todo**. Al volver a entrar no queda ninguno.
@@ -59,7 +61,7 @@ Apagado hasta que lo prendas, con el botón de la estrella al lado de los filtro
 - **Primero las reglas:** los remitentes en **Siempre** o **Nunca** y las reacciones como «jaja» u «ok» no se mandan. **Siempre** y **Nunca** ganan también sobre lo ya ordenado.
 - **Espera 20 segundos** antes de mirar uno nuevo, por si el siguiente dice de qué se trataba.
 - **Justo antes de mandar** se vuelve a mirar: si lo leíste, lo silenciaste o lo archivaste, no sale.
-- **Vos ganás:** **Es importante** y **No es importante** (mantené apretada la fila, o botón derecho) corrigen y se recuerdan para ese remitente y ese tipo de mensaje.
+- **Vos ganás:** **Esto era importante** y **No es importante** (mantené apretada la fila, o botón derecho) corrigen y se recuerdan para ese remitente y ese tipo de mensaje.
 - **Un aviso urgente de un desconocido** (algo que falla, vence, se debe o te piden) se muestra con «fijate que sea real». En WhatsApp, desconocido es un número que no guardaste. «Aviso de seguridad» a secas, solo si Gmail comprobó quién lo manda y ya te escribía hace tiempo.
 - **Si falla,** tarda o no hay saldo, siguen las reglas de siempre y lo dice una vez, arriba de la lista.
 - **Se puede equivocar.** Lo que saca de atención sigue en la lista, sin leer y con el motivo.
@@ -95,7 +97,22 @@ En el menú del celular compartido con Radius, la bandeja de Pi se ve siempre.
 
 ## Qué se guarda
 
-Qué avisos pasaste a **Listo**, por su identificador, en tus preferencias. Ningún mensaje, ni lo que buscás. Los agentes no tienen ninguna herramienta de Inbox.
+Qué avisos pasaste a **Listo**, por su identificador, en tus preferencias. Lo que buscás, no. Los agentes no tienen ninguna herramienta de Inbox.
+
+**Tus respuestas a «¿Era importante?»,** en los datos de Pi y en su copia de seguridad:
+
+| | |
+| --- | --- |
+| De cada una | Cómo estaba marcado y por qué regla, qué contestaste, la hora y el servicio |
+| Del mensaje | Lo que se le mandaría a la IA, [ya tapado](#ordenar-con-ia): quién lo manda, el asunto y las primeras palabras, hasta 240 letras. También con la IA apagada: el servidor lo lee para guardarlo y no sale de tu Pi |
+| Nunca | El mensaje original, ni adjuntos |
+| Sin palabras | Lo que no se le mandaría: si habla de claves o accesos, si no se sabe dónde empieza una cita, si no hay nada para clasificar, o si el remitente está en **Siempre**. Tampoco un chat silenciado o archivado, ni un remitente en **Nunca**; si lo dejás afuera después, se borran |
+| Mientras está en atención | De lo que marcaste con **Esto era importante**, qué conversación es: en WhatsApp, el número. Se borra al tocar **Listo** |
+| Cuánto | 2.000 respuestas o un año, lo que pase antes. Se cambia en **Ajustes del Inbox** |
+
+Solo las lee quien contestó: ni otra persona del Pi ni un agente. **Un agente con terminal en el equipo donde corre Pi podría leer esos datos:** no le des esa máquina. Hoy no salen a ningún lado: se juntan para mejorar la clasificación.
+
+Lo que [no garantiza](#ordenar-con-ia) al tapar vale también acá.
 
 **Si lo apagás,** o si falla, Correo y WhatsApp vuelven a la barra, sin recargar.
 

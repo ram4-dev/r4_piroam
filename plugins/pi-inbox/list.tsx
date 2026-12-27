@@ -15,6 +15,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { type ComponentType, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { PiInboxLink } from "./agents.tsx";
+import { feedbackMessages } from "./feedback.messages.ts";
 import type { Answers, Apart, Service } from "./feeds.tsx";
 import { useHold } from "./hold.ts";
 import { Home } from "./home.tsx";
@@ -74,6 +75,8 @@ export function List({
 	onOpen,
 	onAct,
 	onAll,
+	misses,
+	onSettings,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly services: readonly Service[];
@@ -90,8 +93,12 @@ export function List({
 	readonly onAct: (row: Row, act: Act) => void;
 	/** Done with, all of them at once. */
 	readonly onAll: (rows: readonly Row[]) => void;
+	/** Whether it can be said that it was important. */
+	readonly misses: (row: Row) => boolean;
+	readonly onSettings: () => void;
 }) {
 	const { t } = useMessages(messages);
+	const { t: tf } = useMessages(feedbackMessages);
 	const { view, words, limit } = filter;
 	const byId = new Map(services.map((each) => [each.id, each]));
 	// The one used last may be off now.
@@ -149,6 +156,7 @@ export function List({
 				Icon={source.Icon}
 				key={key}
 				asked={chosenRow === key}
+				misses={misses(row)}
 				corrects={sorting.verdicts !== undefined && SORTED.has(row.source) && row.unread !== 0}
 				onAct={(act) => {
 					setChosenRow(undefined);
@@ -217,6 +225,15 @@ export function List({
 					title={t("filter")}
 				>
 					<FilterIcon />
+				</IconButton>
+				<IconButton
+					aria-label={tf("settings")}
+					data-inbox-settings-open=""
+					hierarchy="tertiary"
+					onClick={onSettings}
+					title={tf("settings")}
+				>
+					<SettingsIcon />
 				</IconButton>
 				{sorting.state === undefined ? null : (
 					<IconButton
@@ -497,6 +514,7 @@ function ListRow({
 	open,
 	asked,
 	corrects,
+	misses,
 	onOpen,
 	onAsk,
 	onAct,
@@ -510,11 +528,14 @@ function ListRow({
 	readonly asked: boolean;
 	/** The person may say whether it is important. */
 	readonly corrects: boolean;
+	/** Nobody marked it, and they may say that it was important. */
+	readonly misses: boolean;
 	readonly onOpen: () => void;
 	readonly onAsk: (on: boolean) => void;
 	readonly onAct: (act: Act) => void;
 }) {
 	const { t } = useMessages(messages);
+	const { t: tf } = useMessages(feedbackMessages);
 	const {
 		who,
 		subject = "",
@@ -549,15 +570,21 @@ function ListRow({
 		...(note === undefined ? [] : [note]),
 	];
 	// One this Inbox doesn't know, of a service that came after it, is left out.
-	const known = [...also, ...acts].filter((act) => act in ACT_ICONS);
+	const known: readonly Act[] = [
+		...[...also, ...acts].filter((act) => act in ACT_ICONS),
+		...(misses ? (["important"] as const) : []),
+	];
 	const ready = known.includes("done");
 	const quick = known.filter((act) => act !== "done" && act !== "quiet" && act !== "always");
 	const every: readonly Act[] = [
 		...(ready ? (["done"] as const) : []),
-		...(corrects ? ([waits ? "unimportant" : "important"] as const) : []),
+		...(corrects && waits ? (["unimportant"] as const) : []),
 		...known.filter((act) => act !== "done"),
 	];
-	const nameOf = (act: Act) => t(act !== "unread" ? act : row.source === AGENTS ? "asBefore" : "markUnread");
+	const nameOf = (act: Act) =>
+		act === "important"
+			? tf("missed")
+			: t(act !== "unread" ? act : row.source === AGENTS ? "asBefore" : "markUnread");
 	const hold = useHold(() => onAsk(!asked));
 	/** A link where it goes somewhere else, for whoever opens it in another tab. */
 	const Press = (row.href === undefined ? "button" : "a") as "button";

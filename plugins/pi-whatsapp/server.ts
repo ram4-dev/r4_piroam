@@ -43,6 +43,7 @@ import { IncomingSources } from "./inbox.contract.ts";
 import { world } from "./line.ts";
 import { messages } from "./messages.ts";
 import { whatsappPlugin } from "./plugin.ts";
+import { serveRecall } from "./recall.ts";
 import { Store, serveStore } from "./store.ts";
 import { WhatsappError } from "./trouble.ts";
 import { shows } from "./words.ts";
@@ -239,6 +240,7 @@ export default defineFacet((host) => {
 			known: async (person, who) => running().saved(person, who),
 		});
 	});
+	serveRecall(host, running);
 });
 
 /** A name with any letter, as a piece of an address. */

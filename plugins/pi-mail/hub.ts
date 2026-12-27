@@ -10,6 +10,7 @@ import type { ACTIONS, Account, Message, Reason, Row, RowsAsk, Sender, Thread, W
 import { cidOf } from "./decode.ts";
 import * as google from "./google.ts";
 import type { Incoming, Unread } from "./inbox.contract.ts";
+import type { Recalled } from "./inbox-recall.contract.ts";
 import {
 	type Fresh,
 	Index,
@@ -311,6 +312,9 @@ export class Hub {
 		const [found] = this.#index.fresh(open.acc, this.#places(open, "inbox"), 0, message.slice(cut + 1));
 		const row = found === undefined ? undefined : this.#index.row(found.id);
 		if (found === undefined || row === undefined) return undefined;
+		return this.#incoming(open, found, row);
+	}
+	#incoming(open: Open, found: Fresh, row: Mail): Incoming {
 		const { proved, ...own } = this.#index.ownOf(found.id);
 		return {
 			...this.#unreadOf(open, found),
@@ -318,6 +322,17 @@ export class Hub {
 			...{ from: row.who, site: row.addr.split("@").at(-1) ?? "", subject: row.subject, mail: true, group: false },
 			proved: proved && open.row.kind === "gmail" && plain(row.addr) === found.who,
 		};
+	}
+	/** What others wrote in a conversation, read or not (`inbox-recall.contract.ts`). */
+	recall(owner: PersonId, account: string, thread: string, until: number): Recalled {
+		const open = this.#one(owner, account);
+		const all = this.#index.last(open.acc, this.#places(open, "inbox"), thread, until);
+		const last = all.flatMap((found) => {
+			const row = this.#index.row(found.id);
+			return row === undefined ? [] : [this.#incoming(open, found, row)];
+		});
+		const { from, quiet } = this.standing(owner, account, thread);
+		return { who: from, name: last[0]?.from ?? "", out: quiet, last };
 	}
 	/** Whether the person wrote to `who` from any account, or `who` has written to one for long. */
 	knows(owner: PersonId, who: string): boolean {
@@ -358,6 +373,10 @@ export class Hub {
 	}
 	quiet(owner: PersonId, account: string, from: string, on: boolean): void {
 		this.tell(owner, account, from, on ? "never" : "");
+	}
+	/** All that the person never wants to hear of, in any account. */
+	silenced(owner: PersonId): string[] {
+		return this.#mine(owner, this.#root).flatMap(({ acc }) => this.#index.silenced(acc));
 	}
 	settle(owner: PersonId, account: string, thread: string, done: boolean): void {
 		const open = this.#one(owner, account);

@@ -45,6 +45,7 @@ import { LettersStore, serveLetters } from "./letters-store.ts";
 import { messages } from "./messages.ts";
 import { mailPlugin } from "./plugin.ts";
 import { APPLE } from "./provider-kinds.ts";
+import { serveRecall } from "./recall.ts";
 import { bodyHeaders } from "./safe-html.ts";
 import { SEND_TROUBLES, type SendTrouble } from "./send-troubles.ts";
 import { SendError } from "./smtp.ts";
@@ -294,6 +295,7 @@ export default defineFacet((host) => {
 	serveRoutes(host, running);
 	serveForAgents(host, running);
 	serveForInbox(host, running);
+	serveRecall(host, running);
 });
 
 function personOf(caller: Caller): PersonId {

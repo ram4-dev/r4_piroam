@@ -437,6 +437,17 @@ export class Sorter {
 		if (older || said.some(({ sure }) => !sure)) return undefined;
 		return { ...one, important: false, said: said[0]!.said };
 	}
+	/** What was said of one message, and with which model it sorts: only while it is on. */
+	decided(
+		person: PersonId,
+		source: string,
+		message: string,
+	): { said: string; important: boolean; model: string } | undefined {
+		const mine = this.#on.get(person);
+		const kept = mine?.kept.get(nameOf(source, message));
+		if (mine === undefined || kept === undefined || kept.said === "") return undefined;
+		return { said: kept.said, important: kept.important, model: mine.setting.model };
+	}
 	/** The person says that a conversation is important or isn't: so it is, and what was said of it, of that sender, is learnt. */
 	async correct(person: PersonId, of: { source: string; conversation: string; important: boolean }): Promise<void> {
 		const mine = this.#on.get(person);

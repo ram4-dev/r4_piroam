@@ -788,6 +788,10 @@ export class Index {
 			this.#get(`select 1 from ${table} where acc = ? and who = ?`, acc, plain(who)) !== undefined;
 		return among("quiet") ? "never" : among("always") ? "always" : "";
 	}
+	/** Of whom the person never wants to be told. */
+	silenced(acc: number): string[] {
+		return this.#all<{ who: string }>("select who from quiet where acc = ?", acc).map(({ who }) => who);
+	}
 	/** Whom to know a mail by: who filled in the form, or who it is from. */
 	whoOf({ id, addr }: Row): string {
 		return this.#get<{ who: string }>("select who from trace where msg = ?", id)?.who ?? plain(addr);
@@ -884,6 +888,21 @@ export class Index {
 			)
 			.sort((a, b) => b.at - a.at)
 			.map((each) => ({ ...each, older: each.older === 1, said: this.said(acc, each.who) }));
+	}
+	/** The last ones of a conversation in `inbox` that others wrote, read or not, up to `until`; newest first. */
+	last(acc: number, inbox: readonly number[], thread: string, until: number): readonly Fresh[] {
+		return inbox
+			.flatMap((place) =>
+				this.#all<Omit<Fresh, "older" | "said">>(
+					`select msg.id, msg.thread, msg.at, msg.msgid, msg.addr, trace.who
+					from msg join trace on trace.msg = msg.id join own on own.msg = msg.id left join sign on sign.msg = msg.id
+					where msg.place = ? and msg.thread = ? and msg.deleted = 0 and msg.at <= ? and coalesce(by, '') <> 'own'
+					order by msg.at desc limit 5`,
+					...[place, thread, until],
+				),
+			)
+			.sort((a, b) => b.at - a.at)
+			.map((each) => ({ ...each, older: false, said: this.said(acc, each.who) }));
 	}
 	/** Of one of those, what the Inbox may look at. */
 	ownOf(id: number): Own & { readonly proved: boolean } {

@@ -22,6 +22,7 @@ import { AgentConversation, SessionWorkspace } from "@earendil-works/pi-roam/v1/
 import { person, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { Sorting } from "../contract.ts";
 import { Asking, EnginePlace } from "../engine.ts";
+import { Feedback } from "../feedback.contract.ts";
 import { deepseek, endpoint, KEY, MODEL } from "./deepseek.ts";
 import { HARD } from "./hard.ts";
 import { QUOTES, REVIEW } from "./review.ts";
@@ -30,6 +31,7 @@ const PLUGINS = fileURLToPath(new URL("../../", import.meta.url));
 const phone = await import(join(PLUGINS, "pi-whatsapp/test/world.ts"));
 const post = await import(join(PLUGINS, "pi-mail/test/world.ts"));
 const { mail } = await import(join(PLUGINS, "pi-mail/test/imap-server.ts"));
+const { threadId } = await import(join(PLUGINS, "pi-mail/route.ts"));
 const { ANA, HISTORY, message } = phone;
 const G = { To: "nadie.de.prueba@gmail.com" };
 const HTML = { ...G, "Content-Type": "text/html; charset=utf-8" };
@@ -722,3 +724,79 @@ run(
 	},
 	({ text }) => (text.includes("venís") ? "question" : "chatter"),
 );
+
+run(
+	"what is kept with an answer is what the model was sent, and with nothing on it is the same, and goes nowhere",
+	async (p) => {
+		await p.link();
+		const answer = async (came: number) =>
+			(await p.server().client(p.wa.owner, context)).root(async (ctx) => {
+				const held = await ctx.get(Feedback, {});
+				try {
+					const what = { source: "whatsapp", conversation: ANA, came, marked: "yes", rule: "direct" } as const;
+					const id = await held.answer({ ...what, reason: "", important: true, raise: false }, ctx);
+					const { rows } = await held.page({ wrong: false, skip: 0, limit: 10 }, ctx);
+					return rows.find((each) => each.id === id)!;
+				} finally {
+					held.release();
+				}
+			}, context);
+		const words = "¿me confirmás los 3 turnos de https://turnos.example/9 para el sábado?";
+		await p.out.arrive(message(ANA, words, { id: "OFF" }));
+		const off = await answer(Date.now() + 1_000);
+		assert.deepEqual([off.kept, off.by, off.rule, off.model], ["text", "rule", "direct", ""]);
+		await wait(500);
+		assert.deepEqual(p.ai.got, []);
+		await p.on();
+		await p.out.arrive(message(ANA, words, { id: "ON" }));
+		await p.until("it is said", async () => (await p.verdicts()).some(({ said }) => said === "question"));
+		const on = await answer(Date.now() + 1_000);
+		assert.deepEqual([on.by, on.rule, on.model], ["model", "question", MODEL]);
+		const [sent] = p.sent();
+		assert.equal(p.sent().length, 1);
+		for (const { from, text } of [off, on]) assert.deepEqual({ from, text }, { ...sent });
+	},
+	() => "question",
+);
+
+run("of a mail too, read or not, and none of one that is never to be told", async (p) => {
+	const { gmail } = p.letters;
+	gmail.arrive(mail("Lucía Paz <lucia@cliente.example>", "Contrato", "¿Lo ves antes del 14?", G));
+	const m = await p.account();
+	type Row = { account: string; thread: string; subject: string; start: string; at: number };
+	type Read = {
+		rows: (...all: object[]) => Promise<{ rows: Row[] }>;
+		act: (...all: object[]) => Promise<unknown>;
+		tell: (...all: object[]) => Promise<unknown>;
+		sender: (...all: object[]) => Promise<{ from: string }>;
+	};
+	const seek = () =>
+		m.read(async (read: Read, ctx: object) => {
+			const all = await read.rows({ account: "", view: "all", words: "", people: [], limit: 9 }, ctx);
+			return all.rows.find(({ subject, start }) => subject === "Contrato" && start !== "");
+		}) as Promise<Row | undefined>;
+	await p.until("it is there", async () => (await seek()) !== undefined);
+	const { account, thread, at } = (await seek())!;
+	const answer = async () =>
+		(await p.server().client(p.wa.owner, context)).root(async (ctx) => {
+			const held = await ctx.get(Feedback, {});
+			try {
+				const what = { source: "mail", conversation: threadId(account, thread), came: at, marked: "yes" } as const;
+				await held.answer({ ...what, rule: "direct", reason: "", important: true, raise: false }, ctx);
+				const { rows } = await held.page({ wrong: false, skip: 0, limit: 10 }, ctx);
+				return rows.map(({ kept, from, subject, text }) => [kept, from, subject, text]);
+			} finally {
+				held.release();
+			}
+		}, context);
+	const whole = [["text", "Lucía Paz (cliente.example)", "Contrato", "¿Lo ves antes del #?"]];
+	assert.deepEqual(await answer(), whole);
+	await m.read((read: Read, ctx: object) => read.act({ account, thread, place: "inbox", act: "read" }, ctx));
+	assert.deepEqual(await answer(), whole);
+	await m.read(async (read: Read, ctx: object) => {
+		const { from } = await read.sender({ account, thread }, ctx);
+		await read.tell({ account, from, said: "never" }, ctx);
+	});
+	assert.deepEqual(await answer(), [["out", "", "", ""]]);
+	assert.deepEqual(p.ai.got, []);
+});
