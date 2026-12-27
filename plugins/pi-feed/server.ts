@@ -177,13 +177,18 @@ export default defineFacet((host) => {
 						const pi = await (await root.get(Things, {})).pi({}, root);
 						const place = running().placeOf(person) ?? pi;
 						if (part.model !== undefined) {
-							const usable =
-								(await mayMake(person, place, root)) &&
-								(await offeredAt(part.model, place, signal, root).then(
-									() => true,
-									() => false,
-								));
-							if (!usable) throw invalid("args", "feed: the person's feed can't use that model");
+							const why = (await mayMake(person, place, root))
+								? await offeredAt(part.model, place, signal, root).then(
+										() => undefined,
+										(error: unknown) => (error instanceof FeedError ? error.trouble : "noModel"),
+									)
+								: "noModel";
+							if (why === "provider")
+								throw invalid(
+									"args",
+									"feed: it can't use a model of a compatible endpoint or another harness yet",
+								);
+							if (why !== undefined) throw invalid("args", "feed: the person's feed can't use that model");
 						}
 						const { name } = await until(
 							(await root.get(Workspace, { workspace: session as string as WorkspaceId })).info,

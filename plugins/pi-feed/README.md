@@ -62,6 +62,7 @@ Pedíselo a tu collie o al agente principal de una sesión tuya: «armá mi feed
 ## Límites
 
 - De un video largo de Bluesky (más de 16 MB) queda la portada, con un enlace.
+- No puede usar modelos de un proveedor compatible (**Compatible endpoint**) ni de otro arnés.
 - GitHub permite 60 consultas por hora: con más de 60 repos, algunos no llegan.
 - Una traducción o una explicación puede estar mal. **Mostrar original** está siempre a mano.
 

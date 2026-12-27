@@ -10,12 +10,22 @@ import {
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { fauxAssistantMessage, fauxText, fauxToolCall, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { CredentialSignIn, flowOf } from "@earendil-works/pi-roam/v1/auth";
+import { CompatibleKind } from "@earendil-works/pi-roam/v1/providers";
+import {
+	fauxAssistantMessage,
+	fauxText,
+	fauxToolCall,
+	makeThing,
+	makeWorkspace,
+	Things,
+} from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	type PagePerson,
 	person,
 	TEST_MODEL_PROVIDER,
+	type TestServer,
 	testHarness,
 	testServer,
 	within,
@@ -72,6 +82,37 @@ const typed = (ctx: Root) => ctx.get(DeskKind.contract, {} as never);
 const agentOf = (held: Awaited<ReturnType<typeof typed>>) => withTicks(held, "setUp");
 type Agent = NonNullable<ReturnType<typeof agentOf>>;
 
+/** A compatible endpoint, signed in as a person does; nothing is asked of it. */
+async function endpoint(server: TestServer, place: WorkspaceId, by: PagePerson): Promise<string> {
+	const attempt = await (await server.client(by, context)).root(async (ctx) => {
+		const auth = await ctx.get(CredentialSignIn, {});
+		const id = await auth.start({ flow: flowOf(CompatibleKind), method: "api_key" }, ctx);
+		const asked = await until(
+			auth.attempt,
+			(now) => now?.status === "working" && now.prompt !== null,
+			within("the key", ctx),
+		);
+		await auth.answer(
+			{ prompt: (asked as unknown as { prompt: { prompt: never } }).prompt.prompt, value: "sk-test" },
+			ctx,
+		);
+		await until(auth.attempt, (now) => now?.status === "done", within("signed in", ctx));
+		return id;
+	}, context);
+	return server.host.root(async (ctx) => {
+		const connection = { api: "openai-completions" as const, baseUrl: "http://127.0.0.1:9/v1" };
+		const { thing } = await makeThing(
+			await ctx.get(Things, {}),
+			CompatibleKind,
+			{ workspace: place, name: "Own", input: { connection, attempt }, by: { kind: "person", person: by.person } },
+			ctx,
+		);
+		const held = withTicks(await ctx.get(CompatibleKind.contract, { workspace: place, thing }), "configure")!;
+		await held.setModel({ model: "small" as never, definition: { id: "small", contextWindow: 100_000 } }, ctx);
+		return thing;
+	}, context);
+}
+
 it("lets the agent of a session its person made set the feed up, and they can put it back", LONG, async () => {
 	const p = await start();
 	const { w, out } = p;
@@ -114,6 +155,15 @@ it("lets the agent of a session its person made set the feed up, and they can pu
 		await assert.rejects(
 			p.as(mine, (agent, ctx) => agent.setPlan({ model: { ...model, model: "another" as never } }, ctx)),
 			/can't use that model/,
+		);
+		// One of a compatible endpoint is offered to sessions, and the feed can't ask it: it is said, not kept.
+		const own = {
+			...{ provider: (await endpoint(p.server, w.pi, w.owner)) as never, model: "small" as never },
+			thinking: "off" as const,
+		};
+		await assert.rejects(
+			p.as(mine, (agent, ctx) => agent.setPlan({ model: own }, ctx)),
+			/compatible endpoint/,
 		);
 		await assert.rejects(
 			p.as(mine, (agent, ctx) => agent.setPlan({ zone: "Marte/Olimpo" }, ctx)),

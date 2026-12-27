@@ -11,7 +11,7 @@ import {
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
-import { type ModelProvider, SessionModels } from "@earendil-works/pi-roam/v1/providers";
+import { CompatibleKind, type ModelProvider, SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import {
 	type Api,
 	createModels,
@@ -37,7 +37,8 @@ export async function offeredAt(
 	ctx: Ctx<PiRoamPrincipal>,
 ) {
 	const kind = await (await ctx.get(Things, {})).kindOf({ thing: choice.provider as ThingId }, ctx);
-	if (kind?.startsWith("pi.") !== true) throw new FeedError("provider");
+	// Of a compatible endpoint Pi gives its key only to a session's own worker, and this asks from the server.
+	if (kind?.startsWith("pi.") !== true || kind === CompatibleKind.name) throw new FeedError("provider");
 	const offered = await ctx.get(SessionModels, { workspace, agents: "new" });
 	const within = withAbortSignal(AbortSignal.any([AbortSignal.timeout(15_000), signal]), ctx);
 	await until(offered.complete!, (complete) => complete, within).catch(() => {
