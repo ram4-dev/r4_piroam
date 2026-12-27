@@ -29,14 +29,13 @@ export type AsProvider = ReturnType<typeof thingAs<typeof ModelProvider>>;
 const WAIT_MS = 150_000;
 export type Said = { readonly text: string; readonly tokens: number };
 
-export async function askModel(
+/** The model as a new session at `workspace` could use it; fails when it couldn't. */
+export async function offeredAt(
 	choice: ModelChoice,
 	workspace: WorkspaceId,
-	asProvider: AsProvider,
-	{ system, text }: Asked,
 	signal: AbortSignal,
 	ctx: Ctx<PiRoamPrincipal>,
-): Promise<Said> {
+) {
 	const kind = await (await ctx.get(Things, {})).kindOf({ thing: choice.provider as ThingId }, ctx);
 	if (kind?.startsWith("pi.") !== true) throw new FeedError("provider");
 	const offered = await ctx.get(SessionModels, { workspace, agents: "new" });
@@ -49,6 +48,19 @@ export async function askModel(
 	if (list === undefined || definition === undefined) throw new FeedError("provider");
 	const row = (await list({}, ctx)).find(({ provider }) => provider === choice.provider);
 	if (row === undefined || !row.models.some(({ model }) => model === choice.model)) throw new FeedError("noModel");
+	return { row, definition };
+}
+
+export async function askModel(
+	choice: ModelChoice,
+	workspace: WorkspaceId,
+	asProvider: AsProvider,
+	{ system, text }: Asked,
+	signal: AbortSignal,
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<Said> {
+	const { row, definition } = await offeredAt(choice, workspace, signal, ctx);
+	const within = withAbortSignal(AbortSignal.any([AbortSignal.timeout(15_000), signal]), ctx);
 	const model = (await definition({ provider: choice.provider, model: choice.model }, ctx)) as Model<Api>;
 	let code: Provider | undefined;
 	let auth: Awaited<ReturnType<NonNullable<Awaited<ReturnType<AsProvider>>["authorize"]>>>;

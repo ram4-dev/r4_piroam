@@ -8,12 +8,15 @@ import {
 	type IdOf,
 	idOf,
 	type PiRoamPrincipal,
+	type SessionId,
 	ThingsList,
 	until,
 	type Watchable,
+	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { fauxAssistantMessage, fauxProvider, fauxText, Things } from "@earendil-works/pi-roam/v1/server";
+import { fauxAssistantMessage, fauxProvider, fauxText, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	ids,
 	owner as machineOwner,
@@ -23,7 +26,7 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { getCurrentTools } from "@earendil-works/pi-roam/v1/worker";
-import { DeskKind, type Settings } from "../contract.ts";
+import { DeskKind, type PlanChange, type Settings } from "../contract.ts";
 import { FIRST, type Mine } from "../desk.ts";
 import type { Step } from "../network.ts";
 import { setWorld } from "../world.ts";
@@ -200,7 +203,33 @@ export async function inside(server: TestServer) {
 		if (before.sources.length === 0 && part.on !== true) await as(who, (own, ctx) => own.refresh({}, ctx));
 	};
 	const looked = (after = 0, who = owner) => mine(({ working, last }) => !working && last > after, "a look", who);
-	return { ...{ pi, desk, owner, as, read, mine, set, looked, asServer }, model };
+	/** As the agent of a session the person made, called `name`. */
+	const agentSets = async (part: PlanChange, name: string) => {
+		const session = await asServer(async (ctx) => {
+			const by = { kind: "person", person: owner.person } as const;
+			return (
+				await makeWorkspace(
+					await ctx.get(Things, {}),
+					SessionWorkspace,
+					{ workspace: pi, name, input: {}, by },
+					ctx,
+				)
+			).workspace;
+		});
+		await server.host.root(
+			async (ctx) => {
+				const held = await (ctx as Root).get(DeskKind.contract, { workspace: session as WorkspaceId, thing: desk });
+				try {
+					await withTicks(held, "setUp")!.setPlan(part, ctx as Root);
+				} finally {
+					held.release();
+				}
+			},
+			context,
+			{ principal: { kind: "worker", session: session as string as SessionId } },
+		);
+	};
+	return { ...{ agentSets, pi, desk, owner, as, read, mine, set, looked, asServer }, model };
 }
 export const KARAOKE = {
 	...FIRST,

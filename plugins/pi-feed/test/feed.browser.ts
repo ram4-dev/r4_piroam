@@ -211,6 +211,23 @@ for (const [size, scheme] of [
 			await shot("7-search");
 			await press("[data-feed-go=sent]");
 			await browser.wait(`document.querySelectorAll("[data-feed-page] [data-feed-post]").length === 1`);
+			// What an agent changed, taken back by hand, and its door shut.
+			await w.agentSets({ each: 7, times: ["10:15"] }, "Principal");
+			await browser.evaluate(phone ? `${q("[data-feed-menu]")}.click()` : `${q("[data-feed-go=settings]")}.click()`);
+			if (phone) await press("[data-feed-modal] [data-feed-item=settings]");
+			await has("[data-feed-changed]");
+			assert.match(
+				(await browser.evaluate(`${q("[data-feed-changed]")}.innerText`)) as string,
+				/Principal[\s\S]*times, posts each time/,
+			);
+			assert.equal(await browser.evaluate(`${q("[data-feed-set=each]")}.value`), "7");
+			await narrow("the settings an agent changed");
+			await shot("8-agents");
+			await press("[data-feed-undo]");
+			await browser.wait(`${q("[data-feed-changed]")} === null && ${q("[data-feed-set=each]")}.value === "15"`);
+			await press("[data-feed-let]");
+			await browser.wait(`!${q("[data-feed-let]")}.checked && !${q("[data-feed-let]")}.disabled`);
+			await assert.rejects(w.agentSets({ each: 9 }, "Principal"));
 			await press("[data-feed-go=home]");
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(out.state.wrong, []);

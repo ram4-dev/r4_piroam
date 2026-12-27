@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { Post } from "./contract.ts";
 
-const VERSION = 2;
+const VERSION = 3;
 /** Of a post what its order, its tabs and its cleaning ask for; `post` without the person's marks. */
 export type Kept = {
 	readonly id: string;
@@ -28,8 +28,21 @@ export type State = {
 	readonly failed: string;
 	readonly day: string;
 	readonly tokens: number;
+	/** What the last look brought, and what it took. */
+	readonly brought: number;
+	readonly spent: number;
 };
-export const FIRST: State = { last: 0, tried: 0, seen: 0, trouble: "", failed: "", day: "", tokens: 0 };
+export const FIRST: State = {
+	last: 0,
+	tried: 0,
+	seen: 0,
+	trouble: "",
+	failed: "",
+	day: "",
+	tokens: 0,
+	brought: 0,
+	spent: 0,
+};
 
 export class Shelf {
 	readonly #folder: string;
@@ -54,17 +67,17 @@ export class Shelf {
 	}
 	state(owner: string): State {
 		const row = this.#db
-			.prepare("SELECT last, tried, seen, trouble, failed, day, tokens FROM states WHERE owner = ?")
+			.prepare("SELECT last, tried, seen, trouble, failed, day, tokens, brought, spent FROM states WHERE owner = ?")
 			.get(owner);
 		return row === undefined ? FIRST : (row as unknown as State);
 	}
 	setState(owner: string, part: Partial<State>): void {
-		const { last, tried, seen, trouble, failed, day, tokens } = { ...this.state(owner), ...part };
+		const { last, tried, seen, trouble, failed, day, tokens, brought, spent } = { ...this.state(owner), ...part };
 		this.#db
 			.prepare(
-				"INSERT OR REPLACE INTO states (owner, last, tried, seen, trouble, failed, day, tokens) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+				"INSERT OR REPLACE INTO states (owner, last, tried, seen, trouble, failed, day, tokens, brought, spent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 			)
-			.run(owner, last, tried, seen, trouble, failed, day, tokens);
+			.run(owner, last, tried, seen, trouble, failed, day, tokens, brought, spent);
 	}
 	/** The sites that asked to be left alone, and until when. */
 	waits(at: number): [string, number][] {
@@ -128,14 +141,21 @@ function opened(file: string): DatabaseSync {
 	const db = new DatabaseSync(file);
 	db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 300");
 	const { user_version: version } = db.prepare("PRAGMA user_version").get() as { user_version: number };
-	if (version !== 0 && version !== VERSION) {
+	// 0.1's: only two counts are new.
+	if (version === 2)
+		db.exec(`BEGIN;
+			ALTER TABLE states ADD COLUMN brought INTEGER NOT NULL DEFAULT 0;
+			ALTER TABLE states ADD COLUMN spent INTEGER NOT NULL DEFAULT 0;
+			PRAGMA user_version = ${VERSION};
+			COMMIT`);
+	else if (version !== 0 && version !== VERSION) {
 		db.close();
 		throw Object.assign(new Error("feed: of another version"), { code: "OTHER_VERSION" });
 	}
 	db.exec(`
 		CREATE TABLE IF NOT EXISTS posts (owner TEXT, id TEXT, added INTEGER, place REAL, via TEXT, post TEXT, PRIMARY KEY (owner, id)) WITHOUT ROWID;
 		CREATE TABLE IF NOT EXISTS offered (owner TEXT, key TEXT, at INTEGER, PRIMARY KEY (owner, key)) WITHOUT ROWID;
-		CREATE TABLE IF NOT EXISTS states (owner TEXT PRIMARY KEY, last INTEGER, tried INTEGER, seen INTEGER, trouble TEXT, failed TEXT, day TEXT, tokens INTEGER) WITHOUT ROWID;
+		CREATE TABLE IF NOT EXISTS states (owner TEXT PRIMARY KEY, last INTEGER, tried INTEGER, seen INTEGER, trouble TEXT, failed TEXT, day TEXT, tokens INTEGER, brought INTEGER NOT NULL DEFAULT 0, spent INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID;
 		CREATE TABLE IF NOT EXISTS waits (host TEXT PRIMARY KEY, until INTEGER) WITHOUT ROWID;
 		PRAGMA user_version = ${VERSION};
 	`);

@@ -26,6 +26,15 @@ Busca a las 8, 13 y 19, 15 posts cada vez. Todo eso se cambia en **Ajustes**.
 
 **Fuentes que no están:** X, Reddit, Instagram, Facebook, Threads, LinkedIn y TikTok. No permiten leerlas gratis y sin cuenta.
 
+## Que lo configure un agente
+
+Pedíselo a tu collie o al agente principal de una sesión tuya: «armá mi feed para estos proyectos».
+
+- **Puede:** leer y cambiar proyectos, fuentes, modelo, horarios, cantidad e idioma; probar fuentes, buscar y ver cómo salió.
+- **No puede:** subir tus topes de tokens o de disco, usar sitios que Feed no lee, ni ver tus posts guardados o lo que te gusta.
+- **No lo tienen** sus subagentes, las sesiones de otras personas ni un chat bloqueado del Inbox.
+- **En Ajustes** ves quién cambió qué y cuándo, con **Volver atrás**. Ahí mismo se apaga.
+
 ## Uso
 
 - **Para vos** ordena por tus proyectos y tus gustos; **Siguiendo**, por fecha y solo a quienes seguís. Después, una pestaña por proyecto.
@@ -47,7 +56,7 @@ Busca a las 8, 13 y 19, 15 posts cada vez. Todo eso se cambia en **Ajustes**.
 - Si un sitio pide esperar, Feed espera, aunque toques **Buscar ahora**. Tampoco abre páginas que su `robots.txt` no permite.
 - Pi pide solo a direcciones públicas, por HTTPS, con límite de tamaño y de tiempo.
 - Todo post se muestra como texto. El modelo no tiene herramientas, y de su respuesta se descarta lo que no corresponde: enlaces nuevos, proyectos que no existen, posts que no pidió nadie.
-- **Agentes:** no tienen ninguna herramienta de Feed.
+- **Agentes:** solo los tuyos, y solo para configurarlo. Ver [Que lo configure un agente](#que-lo-configure-un-agente).
 - Tus ajustes, marcas y posts guardados van en la copia de seguridad de Pi; el resto se vuelve a buscar.
 
 ## Límites
