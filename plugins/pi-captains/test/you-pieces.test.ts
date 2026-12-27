@@ -9,6 +9,7 @@ import {
 	groupOf,
 	inOrder,
 	isGoodbye,
+	isRepeated,
 	isSameMatter,
 	KINDS,
 	type Kind,
@@ -272,4 +273,13 @@ it("only a goodbye of a closed list says nothing; anything else is shown", () =>
 	const read = ["¿Mergeo?", "Falló.", "No pude.", "¿Borro todo?", "¿Listo?", "Ok?", "Listo, falta uno.", "Mergeado."];
 	for (const said of [...read, "👍", "```\nok\n```\nrm -r build", "Publicado."])
 		assert.equal(isGoodbye(said), false, said);
+});
+
+it("what repeats the title or the text of a piece, all of it, is there already; a part or something more isn't", () => {
+	const shown = [{ title: "¿Publico el cobro?", text: "Cuesta 1,5 dólares." }, { title: "Agenda nueva" }];
+	for (const said of ["¿Publico el cobro?", "publico  el cobro", "**¿PUBLICO el cobro?**\n", "cuesta 1.5 dólares"])
+		assert.equal(isRepeated(said, shown), true, said);
+	for (const said of ["¿Publico?", "¿Publico el cobro hoy?", "Agenda", "Cuesta 15 dólares.", "👍", ""])
+		assert.equal(isRepeated(said, shown), false, said);
+	assert.equal(isRepeated("👍", [{}]), false);
 });

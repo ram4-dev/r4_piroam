@@ -307,15 +307,20 @@ const GOODBYES: ReadonlySet<string> = new Set([
 	...["listo", "hecho", "ok", "okay", "dale", "quedo atento", "quedo atenta"],
 	...["done", "all set", "all done"],
 ]);
+/** `text` as it is read aloud: its letters and numbers, whatever its case, signs and spaces. */
+const aloud = (text: string) =>
+	text
+		.toLowerCase()
+		.replace(/[^\p{L}\p{N}]+/gu, " ")
+		.trim();
 /** Whether that is all of `text`, whatever its case and signs. A question never is; and when in doubt, it is not. */
-export const isGoodbye = (text: string): boolean =>
-	!/[?¿]/.test(text) &&
-	GOODBYES.has(
-		text
-			.toLowerCase()
-			.replace(/[^\p{L}\p{N}]+/gu, " ")
-			.trim(),
-	);
+export const isGoodbye = (text: string): boolean => !/[?¿]/.test(text) && GOODBYES.has(aloud(text));
+
+/** Whether `text` is, all of it, the title or the text of one of `shown`: it is read there already. */
+export const isRepeated = (text: string, shown: readonly Pick<Piece, "title" | "text">[]): boolean => {
+	const said = aloud(text);
+	return said !== "" && shown.some((each) => [each.title, each.text].some((words) => aloud(words ?? "") === said));
+};
 
 /** All a search for words looks through. */
 export const pieceWords = ({ piece, answer }: Told): string =>

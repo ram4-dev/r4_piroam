@@ -155,10 +155,8 @@ describe("a collie", () => {
 		const besides = (await talkWhen(() => true, "the talk", who)).filter(({ how }) => how === "also");
 		assert.deepEqual(
 			besides.map(({ piece, title, text }) => [piece, title, text]),
-			[
-				[JOB.id, JOB.title, "The price list is old."],
-				[DECISION.id, DECISION.title, DECISION.title],
-			],
+			[[JOB.id, JOB.title, "The price list is old."]],
+			"nor its question again, which is there",
 		);
 		// Seen, and shown again with nothing new: it stays as it is. Changed, that is over.
 		const { rev } = await seeJob();
@@ -173,6 +171,9 @@ describe("a collie", () => {
 		const CODE = "```sh\nrm -r build\n```";
 		const ends = ["¿Mergeo?", "Falló.", "No pude.", "¿Borro todo?", CODE, "Listo."];
 		const script = ends.flatMap((said, at) => [callAnswer("show", { ...JOB, id: `job-${at}` }), said]);
+		// The words of a piece of another run are news in this one.
+		script.push(callAnswer("show", { ...JOB, id: "job-6", title: "Otra cosa" }), JOB.title);
+		ends.push(JOB.title);
 		const who = await captain("Ends", "", script);
 		for (const [at] of ends.entries()) {
 			await tell(who, `Go on, ${at}.`);
@@ -180,12 +181,12 @@ describe("a collie", () => {
 		}
 		const talk = await talkWhen((all) => all.length >= ends.length - 1, "how it ended", who);
 		assert.deepEqual(talk.map(({ piece, text }) => [piece, text]).toReversed(), [
-			...ends.slice(0, -1).map((said, at) => [`job-${at}`, said]),
+			...ends.flatMap((said, at) => (said === "Listo." ? [] : [[`job-${at}`, said]])),
 		]);
 		const also = new Map((await pieces(who)).map(({ piece }) => [piece.id, piece.also]));
 		assert.deepEqual(
 			ends.map((_said, at) => also.get(`job-${at}`)),
-			[...ends.slice(0, -1), undefined],
+			ends.map((said) => (said === "Listo." ? undefined : said)),
 		);
 		assert.equal(plainOrCode(CODE), "rm -r build", "and its line isn't empty");
 	});

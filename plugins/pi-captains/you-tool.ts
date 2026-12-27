@@ -39,8 +39,8 @@ import { LogbookKind } from "./contract.ts";
 import { CaptainToolSets } from "./contract.worker.ts";
 import { plainOrCode } from "./plain.ts";
 import { captainsPlugin } from "./plugin.ts";
-import { ALSO_MAX, OwnerSaid, SAID_MAX, type SaidData, You } from "./you-contract.ts";
-import { choicesOf, isGoodbye, KINDS, readPiece, refusal, STAGES } from "./you-pieces.ts";
+import { ALSO_MAX, OwnerSaid, type Piece, SAID_MAX, type SaidData, You } from "./you-contract.ts";
+import { choicesOf, isGoodbye, isRepeated, KINDS, readPiece, refusal, STAGES } from "./you-pieces.ts";
 import { sendFiles, trying } from "./you-send.ts";
 
 /** The rule and the tool in one text: it is sent with every request, so each word of it is paid for each time. */
@@ -100,7 +100,11 @@ export const showTool = (own: () => Held | undefined) =>
 			const kept = await sendFiles(chat, read.piece, api.env, context);
 			const put = () => chord(async (ctx) => (await ctx.get(You, chat)).show({ piece, kept }, ctx), context);
 			const { answer } = await trying(put, context);
-			shows = [...shows.slice(-MOST_SHOWS), { at: epochNow(), id: read.about ?? read.piece.id }];
+			const { about, piece: put1 } = read;
+			const one = { at: epochNow(), id: about ?? put1.id, isReply: about !== undefined, piece: put1 };
+			// What was in its place is not there to be read any more.
+			const others = shows.filter(({ id, isReply }) => id !== one.id || isReply !== one.isReply);
+			shows = [...others.slice(-MOST_SHOWS), one];
 			const said = answer?.what === "" ? "that they won't" : `"${answer?.what}"`;
 			const text =
 				answer === null
@@ -116,9 +120,23 @@ type AfterRun = NonNullable<Parameters<typeof hook<typeof GenerationTask>>[1]["a
 type Api = Parameters<AfterRun>[1];
 type ConversationId = Api["conversationId"];
 
-/** What this session showed lately, by any of its ways to call a tool: when, and which piece. */
-let shows: readonly { readonly at: number; readonly id: string }[] = [];
+/** What this session showed lately, by any of its ways to call a tool: when, on which piece, and what. */
+let shows: readonly {
+	readonly at: number;
+	readonly id: string;
+	readonly isReply: boolean;
+	readonly piece: Pick<Piece, "title" | "text">;
+}[] = [];
 const MOST_SHOWS = 50;
+
+/** Whether a run that showed `showed` ended with nothing more to read: no words, a goodbye, or what is there already. */
+const isNothingNew = (words: string, showed: typeof shows): boolean =>
+	words.trim() === "" ||
+	isGoodbye(words) ||
+	isRepeated(
+		words,
+		showed.map(({ piece }) => piece),
+	);
 
 /** What the run was told from the owner's chat, also while it worked, and when it began. */
 async function saidIn(api: Api, first: EntryId, last: EntryId, context: Context) {
@@ -177,7 +195,7 @@ const netHook = (own: () => Held | undefined, isMain: (conversation: Conversatio
 			const text = plainOrCode(words, SAID_MAX - 1);
 			if (text === "" && last === undefined) return undefined;
 			const also =
-				last === undefined || words.trim() === "" || isGoodbye(words)
+				last === undefined || isNothingNew(words, showed)
 					? {}
 					: {
 							also: {
