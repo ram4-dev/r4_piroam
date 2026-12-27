@@ -381,7 +381,8 @@ article.post[data-feed-post] {
 	white-space: nowrap;
 }
 
-.time {
+.feed .time {
+	font-family: inherit;
 	flex: none;
 	color: var(--quiet);
 	white-space: nowrap;

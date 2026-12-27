@@ -61,6 +61,11 @@ for (const [size, scheme] of [
 			});
 			await browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...about });
 		};
+		/** In a window that has come to rest: a press on one that still moves lands beside. */
+		const still = async (selector: string) => {
+			await has(`[data-feed-modal] ${selector}`);
+			await browser.wait(`${q("[data-feed-modal]")}.getAnimations().every((each) => each.playState === "finished")`);
+		};
 		const shot = async (name: string) => {
 			if (SHOTS === undefined) return;
 			await new Promise((resolve) => setTimeout(resolve, 500));
@@ -140,7 +145,7 @@ for (const [size, scheme] of [
 			await browser.wait(`${q(of("[data-feed-act=save]"))}.getAttribute("aria-pressed") === "true"`);
 			assert.equal((await w.read((own, ctx) => own.order({ tab: "saved", name: "" }, ctx))).length, 1);
 			await press(of("[data-feed-more]"));
-			await has("[data-feed-modal] [data-feed-item=hide]");
+			await still("[data-feed-item=hide]");
 			await shot("3-menu");
 			await press("[data-feed-item=hide]");
 			await has("[data-feed-gone] button");
@@ -169,7 +174,7 @@ for (const [size, scheme] of [
 
 			// Sent to an agent.
 			await browser.evaluate(`${q("[data-feed-act=send]")}.click()`);
-			await has("[data-feed-send]");
+			await still("[data-feed-send]");
 			await shot("6-send");
 			await press("[data-feed-send]");
 			await has("[data-feed-session]");
