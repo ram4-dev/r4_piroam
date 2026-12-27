@@ -356,7 +356,8 @@ function Chat({
 			const to = heading.current;
 			if (to === undefined || performance.now() - headed.current < TURNS_MS) return;
 			heading.current = undefined;
-			latest.current.goTo(to);
+			const { ids, goTo: jump } = latest.current;
+			if (ids.includes(to)) jump(to);
 		}, TURNS_MS / 2);
 		const taken = () => {
 			heading.current = undefined;
@@ -460,8 +461,8 @@ function Chat({
 		});
 	};
 	// For what is pressed or comes later than it was drawn.
-	const latest = useRef({ front, given, turnTo, goTo, see });
-	latest.current = { front, given, turnTo, goTo, see };
+	const latest = useRef({ front, ids: deck.ids, given, turnTo, goTo, see });
+	latest.current = { front, ids: deck.ids, given, turnTo, goTo, see };
 
 	// ── Talking ──
 	const [elsewhere, setElsewhere] = useState(false);
