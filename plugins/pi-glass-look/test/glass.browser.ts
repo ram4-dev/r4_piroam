@@ -140,7 +140,7 @@ it(
 	"what Pi says in place of a chat is below its tabs, and the rail's grip on its edge",
 	{ skip: BROWSER_SKIP },
 	async () => {
-		const p = await dressed({ plugins: [LOOK, GLASS], post: false, flock: [] });
+		const p = await dressed({ plugins: [LOOK, GLASS], post: false, flock: ["Buscador"] });
 		const { browser, has } = p;
 		/** Where the band ends, where the words begin, and whether a press on them reaches them. */
 		const words = (selector: string) =>
