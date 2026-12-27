@@ -92,6 +92,18 @@ Correo y WhatsApp no vuelven a la barra por nada que les pase: Rama lo pidió as
 - **La plata:** se reserva antes lo más que puede costar. Si no dicen cuánto gastó, se cobra la reserva entera. Sin precio conocido se usa el de DeepSeek. El día es el de la persona.
 - **La página** pone lo dicho encima de lo que da cada servicio (`sorted.ts`), en la lista y en el número de la barra. Apagado, todo es como era.
 - **Lo guardado** va por huella (`nameOf`): ni direcciones ni teléfonos.
+## ¿Acertó?
+
+- **Archivos:** `use-feedback.ts` (cómo estaba marcado cada uno), `use-raised.ts` (lo que la persona subió a atención), `feedback-ask.tsx` (la pregunta), `feedback-screen.tsx` (los ajustes), `feedback.server.ts` y `feedback-store.ts` (de quién es y qué queda), `feedback-lines.ts` (el archivo).
+- **Cómo estaba marcado** lo sabe la página mientras no se leyó, porque abrirlo o pasarlo a **Listo** lo borra. De uno que llegó ya leído no se sabe: se guarda la respuesta y no cuenta como acierto ni como error.
+- **Lo guardado es lo que se mandaría:** pasa por el mismo `ruled` que el clasificador, con lo que se dijo antes y después. `test/traffic.test.ts` lo compara con lo que recibió el modelo. Lo que ahí no se manda queda sin palabras.
+- **El mensaje lo da cada servicio,** en el servidor (`recall.ts`, copiado como `inbox-recall.contract.ts`), también si ya se leyó: para cuando la persona contesta, `IncomingSources` ya no lo tiene.
+- **Qué se borró y qué quedó afuera** lo contesta el servicio (`standing`), por marcas. Se pregunta cada minuto y cuando el servicio avisa que algo cambió (`watch`).
+- **No estar no es prueba.** Correo anota lo que salió de una carpeta (`lost`) y lo busca en el servidor por su `Message-ID`, en todas menos la papelera; una carpeta que no abre deja la duda. Un mail sin `Message-ID` solo se reconoce en la papelera. WhatsApp anota la marca de lo que el teléfono borró (`gone`), y del chat con cada nombre que tuvo. Una cuenta falta si Pi ya no la tiene guardada.
+- **Cuál, si hay varios:** el que el clasificador llamó importante; si no se sabe, el último.
+- **Lo que la persona subió** va encima de lo que diga el clasificador (`Said.raised`, `sorted.ts`), leído o no. Con la IA prendida, además se lo enseña (`correct`).
+- **La huella** de un remitente o de un chat (`nameOf`) sirve para agrupar, no para esconder: quien lee los datos de Pi puede probar un número de teléfono y compararla. En el archivo exportado va un número cualquiera.
+- **Afinar un modelo** con esto: [qué haría falta](../../docs/inbox-afinar-un-modelo.md).
 
 ## Sumar un servicio
 

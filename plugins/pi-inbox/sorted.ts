@@ -11,6 +11,8 @@ export type Said = {
 	readonly at: number;
 	readonly important: boolean;
 	readonly said: string;
+	/** The person asked to have it there: so it is, read or not, until it is done with. */
+	readonly raised?: string;
 	/** Of one that matters: to draw it where its service has more than it gives. */
 	readonly row?:
 		| { readonly who: string; readonly subject: string; readonly start: string; readonly group: boolean }
@@ -31,7 +33,7 @@ export function sortedBy(
 ): SourceAnswer {
 	const over = (row: SourceRow): SourceRow => {
 		const verdict = verdicts.get(`${source} ${row.id}`);
-		if (verdict === undefined || row.unread === 0) return row;
+		if (verdict === undefined || (row.unread === 0 && verdict.raised === undefined)) return row;
 		// With something later, only that it matters is still so.
 		if (row.at > verdict.at && !verdict.important) return row;
 		const { why: _why, reason: _reason, first: _first, ...rest } = row;
@@ -62,7 +64,13 @@ export function sortedBy(
 	const given = new Set([...there, ...unread.rows.map(({ id }) => id)]);
 	const far = [...verdicts.values()].flatMap((verdict): SourceRow[] => {
 		const { row, conversation: id, at } = verdict;
-		if (!unread.more || !verdict.important || verdict.source !== source || row === undefined || given.has(id))
+		if (
+			(!unread.more && verdict.raised === undefined) ||
+			!verdict.important ||
+			verdict.source !== source ||
+			row === undefined ||
+			given.has(id)
+		)
 			return [];
 		return [
 			{
@@ -73,7 +81,7 @@ export function sortedBy(
 					group: row.group,
 					start: row.start,
 					at,
-					unread: 1,
+					unread: verdict.raised === undefined ? 1 : 0,
 					waits: true,
 					muted: false,
 				},

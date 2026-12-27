@@ -66,3 +66,11 @@ for (const folder of ["pi-mail", "pi-whatsapp"])
 		assert.ok(piece("../incoming.ts").length > 1_000);
 		assert.equal(piece(`../../${folder}/inbox.contract.ts`), piece("../incoming.ts"));
 	});
+for (const folder of ["pi-mail", "pi-whatsapp"])
+	it(`what ${folder} says of what was written is as the Inbox asks for it`, () => {
+		const piece = (path: string) => {
+			const text = readFileSync(new URL(path, import.meta.url), "utf8");
+			return text.slice(text.indexOf("/** Every call names"));
+		};
+		assert.equal(piece(`../../${folder}/inbox-recall.contract.ts`), piece("../recall.ts"));
+	});
