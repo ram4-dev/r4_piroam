@@ -225,14 +225,17 @@ for (const inbox of [false, true])
 
 				await press("Ask a session for changes…");
 				if (inbox) {
-					// The Inbox's way to ask, the same as everywhere: with the review in sight before it goes.
+					// The Inbox's own chat, the same as everywhere: with the review in sight before it goes.
+					await shows("Make the changes the review asks for", "[data-inbox-chat]");
+					await browser.evaluate(`document.querySelector("[data-inbox-gives]").click()`);
 					await shows("These three belong in the config.", "[data-inbox-given]");
-					await shows("Make the changes the review asks for", "[data-inbox-errand]");
-					await browser.evaluate(`document.querySelector("[data-inbox-who='Fix the door']").click()`);
-					await browser.settled("[data-inbox-errand]");
+					await browser.evaluate(`document.querySelector("[data-inbox-who]").click()`);
+					await shows("Fix the door", "[data-inbox-chat] ul");
+					await browser.evaluate(`document.querySelector("[data-inbox-who-one='Fix the door']").click()`);
+					await shows("can already work on its machine", "[data-inbox-chat]");
 					await shot("escritorio-4-pedir-a-un-agente");
-					await press("Send to Fix the door");
-					await shows("Sent to Fix the door.");
+					await browser.evaluate(`document.querySelector("[data-inbox-idea=reviewed]").click()`);
+					await shows("Make the changes the review asks for", "[data-inbox-chat-said]");
 				} else {
 					await shows("Fix the door", "[data-ask-session]");
 					await browser.evaluate(

@@ -776,8 +776,9 @@ it("all that tells something is in the one list, once, and each goes where it is
 		await p.press("[data-source=agents] ~ [data-inbox-act=done]");
 		await p.waits(1);
 		await p.has("[data-source=agents]:not([data-waits])");
-		// Pressed, one goes there; and it was seen.
+		// It opens here, as it failed; from there one goes to it, and it was seen.
 		await p.press("[data-source=sessions][data-waits]");
+		await p.press("[data-inbox-told] [data-inbox-there]");
 		await p.browser.wait(`location.pathname.includes(${JSON.stringify(failed)})`);
 		await p.waits(0);
 	});
@@ -1349,7 +1350,7 @@ for (const [what, name, file, from, whatsapp] of [
 		"what Mail gives it",
 		"pi-mail",
 		"source.tsx",
-		"	const say = useTrouble();\n	const host = useHost();\n	const desk",
+		"	const host = useHost();\n	const desk = useDesk(workspace);",
 		false,
 	],
 ] as const)
