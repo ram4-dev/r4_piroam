@@ -225,6 +225,8 @@ function Section({ workspace, route }: ThingViewProps<typeof DeskKind, readonly 
 		if (shown !== undefined && !whole.current?.contains(document.activeElement)) whole.current?.focus();
 	}, [shown]);
 	const doOther = useDo(services, answers);
+	/** Whether the last one said to be important was raised: a muted chat isn't. */
+	const lifted = useRef(false);
 	const doIt = async (row: Row, what: Act): Promise<() => Promise<void>> => {
 		if (what !== "important" && what !== "unimportant") {
 			if (what === "done") feedback.leaves(row);
@@ -239,7 +241,8 @@ function Section({ workspace, route }: ThingViewProps<typeof DeskKind, readonly 
 			if (sorting.verdicts !== undefined)
 				await sorting.correct({ source: row.source, conversation: row.id, important: is });
 		};
-		const forget = await feedback.answer(row, important);
+		const { undo: forget, raised: up } = await feedback.answer(row, important);
+		lifted.current = up;
 		await say(important);
 		return async () => void (await Promise.all([forget(), say(!important)]));
 	};
@@ -248,7 +251,7 @@ function Section({ workspace, route }: ThingViewProps<typeof DeskKind, readonly 
 	/** That it was important or not. `over`: what is said now, done with it: taken back, both are. */
 	const answer = (row: Row, important: boolean, says: string, over?: typeof did) =>
 		void feedback.answer(row, important).then(
-			(forget) =>
+			({ undo: forget }) =>
 				setDid({
 					...{ act: "answered", says, more: over?.more ?? [] },
 					undo: async () => void (await Promise.all([forget(), over?.undo?.()])),
@@ -259,7 +262,11 @@ function Section({ workspace, route }: ThingViewProps<typeof DeskKind, readonly 
 		const asks = what === "done" ? feedback.asks(row) : undefined;
 		void doIt(row, what).then((undo) => {
 			const mine: NonNullable<typeof did> = {
-				...{ act: what, says: what === "important" ? tf("didMissed") : t(DID[what]), undo },
+				...{
+					act: what,
+					says: what === "important" ? tf(lifted.current ? "didMissed" : "noted") : t(DID[what]),
+					undo,
+				},
 				...(what === "done"
 					? {
 							more: (["always", "quiet"] as const)
@@ -271,7 +278,6 @@ function Section({ workspace, route }: ThingViewProps<typeof DeskKind, readonly 
 			setDid(mine);
 			// Once it is known, if that is still what is said.
 			void asks?.then((yes) => yes && setDid((now) => (now === mine ? { ...mine, asks: row } : now)));
-			if (what === "quiet" || what === "mute" || what === "archive") feedback.left(row);
 		}, failed(what));
 	};
 	/** Each is one of its own: what one refuses is said, and the others go. */

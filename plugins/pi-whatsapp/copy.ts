@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type { Chat, Found, Item, Kind, Row as Listed, RowsAsk, View } from "./contract.ts";
 import type { Incoming, Unread } from "./inbox.contract.ts";
-import type { Recalled } from "./inbox-recall.contract.ts";
+import { type Kept, markOf, type Recalled } from "./inbox-recall.contract.ts";
 import { KEYS_SHAPE } from "./keys.ts";
 import { dropSpare, rescued, widen } from "./shape.ts";
 import { WhatsappError } from "./trouble.ts";
@@ -81,6 +81,8 @@ export type Message = Said & {
 	readonly named?: boolean;
 };
 type Row = Record<string, string | number | null>;
+/** A person has one phone here, however many times it is linked again. */
+export const LINE = "line";
 /** How far back what was said says what a message is about. */
 const NEAR_MS = 60 * 60_000;
 /** Those whose words are of whoever sent them. */
@@ -126,6 +128,15 @@ export class Copy {
 		chmodSync(path, 0o600);
 		this.db = db;
 		this.whole = widen(db, path, heard);
+		// What was deleted for sure, by marks alone (`inbox-recall.contract.ts`): that it isn't here says nothing.
+		const gone = "gone (mark text primary key, at int not null) without rowid";
+		try {
+			// With no room for the rest, there is none for this: it was said once.
+			if (!this.whole) throw new Error("no room");
+			db.exec(`create table if not exists main.${gone}`);
+		} catch {
+			db.exec(`create table if not exists temp.${gone}`);
+		}
 		for (const { lid, pn } of this.#all("select lid, pn from alias")) this.#alias.set(lid as string, pn as string);
 		try {
 			this.#mend();
@@ -302,9 +313,33 @@ export class Copy {
 			...[said.text, fold(said.text), this.is(chat), id, this.is(sender)],
 		);
 	}
+	#bury(...what: readonly string[]): void {
+		for (const each of what)
+			this.#run("insert or replace into gone (mark, at) values (?, ?)", markOf("whatsapp", each), Date.now());
+	}
+	/** All that a chat was ever called here: by its phone, and by WhatsApp's own numbers. */
+	#names(chat: string): string[] {
+		const where = this.is(chat);
+		return [...new Set([where, chat, ...[...this.#alias].filter(([, pn]) => pn === where).map(([lid]) => lid)])];
+	}
+	/** Of what the Inbox keeps, what was deleted and what is left out (`inbox-recall.contract.ts`). */
+	keptOf(kept: readonly Kept[]): { gone: string[]; out: string[] } {
+		const at = (mark: string) => (this.#get("select at from gone where mark = ?", mark)?.at ?? 0) as number;
+		const muted = new Set(
+			this.silenced().flatMap((chat) => this.#names(chat).map((each) => markOf("whatsapp", each))),
+		);
+		return {
+			// A chat that was deleted may be there again: what was answered since is of the new one.
+			gone: kept
+				.filter(({ message, conversation, at: then }) => at(message) > 0 || at(conversation) >= then)
+				.map(({ id }) => id),
+			out: kept.filter(({ conversation }) => muted.has(conversation)).map(({ id }) => id),
+		};
+	}
 	/** Taken back for everyone: neither its words nor its file stay here. */
 	revoke(chat: string, id: string): void {
 		const where = this.is(chat);
+		this.#bury(id);
 		this.#run(
 			"update msg set kind = 'deleted', text = '', fold = '', file = null, quote = null, raw = null where chat = ? and id = ?",
 			...[where, id],
@@ -316,6 +351,7 @@ export class Copy {
 	/** Deleted by the person in their phone. */
 	erase(chat: string, id?: string): void {
 		const where = this.is(chat);
+		this.#bury(...(id === undefined ? this.#names(chat) : [id]));
 		for (const row of this.#all(
 			"select id from msg where chat = ? and file is not null and (? is null or id = ?)",
 			where,
@@ -514,11 +550,11 @@ export class Copy {
 		const about = this.about(where);
 		if (about === undefined) return undefined;
 		const rows = this.#all(
-			"select id, chat, at, n, sender, kind, text, quote from msg where chat = ? and mine = 0 and at <= ? order by at desc, n desc limit 5",
+			"select id, chat, at, n, sender, kind, text, quote from msg where chat = ? and mine = 0 and kind <> 'deleted' and at <= ? order by at desc, n desc limit 5",
 			...[where, until],
 		);
 		const last = rows.map((row) => this.#incoming(row));
-		return { who: chat, name: about.name, out: this.silenced().includes(where), last };
+		return { account: LINE, who: chat, name: about.name, out: this.silenced().includes(where), last };
 	}
 	#incoming(row: Row): Incoming {
 		const [where, at] = [row.chat as string, row.at as number];

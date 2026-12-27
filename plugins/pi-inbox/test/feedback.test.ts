@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { type PagePerson, person, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { type Answer, DAYS, DEFAULTS, Feedback, MOST } from "../feedback.contract.ts";
-import { countsOf, isTired, keptOf, past, VERSION, without } from "../feedback.server.ts";
+import { countsOf, isTired, keptOf, past, VERSION } from "../feedback.server.ts";
 import { linesOf } from "../feedback-lines.ts";
 import type { Incoming } from "../incoming.ts";
 import { nameOf } from "../sorter.ts";
@@ -19,7 +19,17 @@ const NOW = Date.now();
 const DAY = 86_400_000;
 const row = (id: string, of: Partial<Answer> = {}): Answer => ({
 	...{ id, at: NOW, came: NOW, source: "mail", marked: "yes", rule: "direct", reason: "", by: "rule", model: "" },
-	...{ version: VERSION, important: true, sender: "s", conversation: "c", kept: "text", from: "Ana", subject: "" },
+	...{
+		version: VERSION,
+		important: true,
+		sender: "s",
+		conversation: "c",
+		message: "m",
+		account: "a",
+		kept: "text",
+		from: "Ana",
+		subject: "",
+	},
 	...{ text: "Hola, ¿venís?", raised: "", ...of },
 });
 
@@ -54,17 +64,6 @@ it("the same three times of a sender, and it is asked now and then", () => {
 	assert.equal(asked([...three.slice(1), row("4", { important: false })]), 200);
 	const some = asked(three);
 	assert.ok(some > 10 && some < 80, `${some} of 200`);
-});
-it("of whom is left out later, the answer stays and its words go", () => {
-	const all = [row("1"), row("2", { sender: "other" }), row("3", { conversation: "muted" })];
-	const now = without(all, { conversations: new Set(["muted"]), who: new Set(["other"]) });
-	assert.deepEqual(
-		now.map(({ id, kept, from, text, important }) => [id, kept, from, text, important]),
-		[
-			["2", "out", "", "", true],
-			["3", "out", "", "", true],
-		],
-	);
 });
 it("its words are those that sorting would send, and none where it would send none", () => {
 	const one = (of: Partial<Incoming>): Incoming => ({
@@ -153,12 +152,12 @@ it("is kept masked, for whoever answered alone, and nothing of it is left once i
 		await out.arrive(message(ANA, "¿Me pasás los 4821 pesos del zorzal?", { id: "Z1" }));
 
 		assert.equal(await as(wa.owner, (held, ctx) => held.asks(of(LATER), ctx)), true);
-		const id = await say(LATER, false);
+		const { id } = await say(LATER, false);
 		const [kept] = await all(wa.owner);
 		assert.equal(kept!.text, "¿Me pasás los # pesos del zorzal?");
 		assert.deepEqual([kept!.kept, kept!.from, kept!.by, kept!.version], ["text", "Ana Ríos", "rule", VERSION]);
 		// Said again of the same message, it is one.
-		assert.equal(await say(LATER, true), id);
+		assert.equal((await say(LATER, true)).id, id);
 		assert.equal(await as(wa.owner, (held, ctx) => held.asks(of(LATER), ctx)), false, "said already");
 		assert.equal((await all(wa.owner)).length, 1);
 		// A secret has no words, and neither figures nor whose number are anywhere in the Pi's data.
@@ -192,7 +191,8 @@ it("is kept masked, for whoever answered alone, and nothing of it is left once i
 		// Said to be important where nobody had marked it: it is there, theirs alone, until it is done with.
 		const raised = (who: PagePerson) => as(who, (held, ctx) => held.raised({}, ctx));
 		assert.deepEqual(await raised(wa.owner), []);
-		const up = await say(LATER + 2, true, true);
+		const { id: up, raised: is } = await say(LATER + 2, true, true);
+		assert.equal(is, true);
 		const [one] = await raised(wa.owner);
 		assert.deepEqual([one!.id, one!.conversation, one!.row.who], [up, ANA, "Ana Ríos"]);
 		assert.deepEqual(await raised(other), []);
@@ -216,7 +216,8 @@ it("is kept masked, for whoever answered alone, and nothing of it is left once i
 		await wa.read((read: { mute: (...all: object[]) => unknown }, ctx: object) =>
 			read.mute({ chat: ANA, until: -1 }, ctx),
 		);
-		await as(wa.owner, (held, ctx) => held.left({}, ctx));
+		for (let tries = 0; (await all(wa.owner)).some(({ kept }) => kept === "text") && tries < 100; tries += 1)
+			await new Promise((resolve) => setTimeout(resolve, 100));
 		assert.deepEqual((await all(wa.owner)).map(({ kept, text }) => [kept, text]).sort(), [
 			["out", ""],
 			["private", ""],

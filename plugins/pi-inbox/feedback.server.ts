@@ -31,7 +31,11 @@ type Root = Ctx<PiRoamPrincipal>;
 /** This plugin's (`test/feedback.test.ts` says that it is): the rules that decided are of then. */
 export const VERSION = "0.7.1";
 const DAY_MS = 86_400_000;
-const SWEEP_MS = 6 * 3_600_000;
+/** What was deleted or left out in the phone is known by then; from here, it is told at once (`watch`). */
+const SWEEP_MS = 60_000;
+/** However much is told, not more often than this. */
+const GAP_MS = 3_000;
+const LISTEN_MS = 2_000;
 /** So many answers in a row that say the same of a sender: from then on, one in `SELDOM` is asked. */
 const SAME = 3;
 const SELDOM = 5;
@@ -84,17 +88,6 @@ export function keptOf(one: Incoming | undefined, out: boolean): Pick<Answer, "k
 	const { from, subject = "", text } = rule.sent;
 	return { kept: "text", from, subject, text };
 }
-/** Without the words of what is left out now. */
-export function without(
-	all: readonly Answer[],
-	out: { readonly conversations: ReadonlySet<string>; readonly who: ReadonlySet<string> },
-): Answer[] {
-	return all
-		.filter(({ kept }) => kept === "text")
-		.filter(({ conversation, sender }) => out.conversations.has(conversation) || out.who.has(sender))
-		.map((row) => ({ ...row, ...NO_WORDS, kept: "out" }));
-}
-
 export function serveFeedback(host: FacetHost<PiRoamPrincipal>, sorter: () => Sorter | undefined): void {
 	serveFeedbackStore(host);
 	host.serve(Recalls, { compose: (table) => table.map(({ value }) => value) });
@@ -115,21 +108,58 @@ export function serveFeedback(host: FacetHost<PiRoamPrincipal>, sorter: () => So
 		const runtime = self.registry(ServerRuntime);
 		const services = self.registry(Recalls);
 		self.onLive(async (ctx) => {
-			const all = () =>
-				runtime.value.host.root(async (root) => {
+			const watched = new Map<Recall, () => void>();
+			/** A service may come after this, or be another one since: each is listened to as it comes. */
+			const listen = () => {
+				const now = services.value ?? [];
+				for (const [each, stop] of watched)
+					if (!now.includes(each)) {
+						stop();
+						watched.delete(each);
+					}
+				for (const each of now)
+					if (!watched.has(each)) {
+						watched.set(each, each.watch(told));
+						told();
+					}
+				return now;
+			};
+			const all = () => {
+				const now = listen();
+				return runtime.value.host.root(async (root) => {
 					const store = await root.get(FeedbackStore, {});
-					for (const person of await store.people({}, root)) await sweep(person, services.value ?? [], root);
+					for (const person of await store.people({}, root)) await sweep(person, now, root);
 				}, BACKGROUND_CONTEXT);
+			};
+			let soon: NodeJS.Timeout | undefined;
+			let last = 0;
 			// What isn't swept now is the next time: it is never why something else stops.
-			const clock = setInterval(() => void all().catch(() => undefined), SWEEP_MS);
-			try {
+			const go = async () => {
+				last = Date.now();
 				await all().catch(() => undefined);
+			};
+			const told = () => {
+				soon ??= setTimeout(
+					() => {
+						soon = undefined;
+						void go();
+					},
+					Math.max(0, last + GAP_MS - Date.now()),
+				);
+			};
+			const clock = setInterval(() => void go(), SWEEP_MS);
+			const ear = setInterval(listen, LISTEN_MS);
+			try {
+				await go();
 				await new Promise<void>((resolve) => {
 					if (ctx.abortSignal?.aborted === true) resolve();
 					ctx.abortSignal?.addEventListener("abort", () => resolve(), { once: true });
 				});
 			} finally {
 				clearInterval(clock);
+				clearInterval(ear);
+				clearTimeout(soon);
+				for (const stop of watched.values()) stop();
 			}
 		});
 	});
@@ -152,7 +182,14 @@ export function serveFeedback(host: FacetHost<PiRoamPrincipal>, sorter: () => So
 			const standing = async (source: string, conversation: string, came: number) => {
 				const service = (services.value ?? []).find(({ id }) => id === source);
 				const found = await service?.one(person, conversation, came).catch(() => undefined);
-				return { name: "", last: [], ...found, who: found?.who || conversation, out: found?.out ?? false };
+				return {
+					name: "",
+					account: "",
+					last: [],
+					...found,
+					who: found?.who || conversation,
+					out: found?.out ?? false,
+				};
 			};
 			const back = async (fn: (store: Store, root: Root) => Promise<unknown>) => {
 				await run(async (store, root) => {
@@ -174,7 +211,7 @@ export function serveFeedback(host: FacetHost<PiRoamPrincipal>, sorter: () => So
 					});
 				},
 				answer: async ({ source, conversation, came, marked, rule, reason, important, raise }) => {
-					const { who, out, last } = await standing(source, conversation, came);
+					const { who, out, account, last } = await standing(source, conversation, came);
 					const saidOf = ({ message }: Incoming) => sorter()?.decided(person, source, message);
 					// The one it was marked for, where that is known; if not, the last.
 					const one = (marked === "yes" ? last.find((each) => saidOf(each)?.important) : undefined) ?? last[0];
@@ -185,8 +222,10 @@ export function serveFeedback(host: FacetHost<PiRoamPrincipal>, sorter: () => So
 						...{ id, at: Date.now(), came, source, marked, rule: said?.said ?? rule, reason, important },
 						...{ by: asked ? "model" : "rule", model: asked ? said.model : "", version: VERSION },
 						...{ sender: nameOf(source, who), conversation: nameOf(source, conversation) },
+						...{ message: nameOf(source, one?.message ?? ""), account: nameOf(source, account) },
 						...keptOf(one, out),
-						raised: important && raise ? conversation : "",
+						// Left out, or with nothing there, it isn't raised: whose it is isn't written down for nothing.
+						raised: important && raise && !out && one !== undefined ? conversation : "",
 					};
 					await back(async (store, root) => {
 						const limits = await store.setting({ person }, root);
@@ -197,7 +236,7 @@ export function serveFeedback(host: FacetHost<PiRoamPrincipal>, sorter: () => So
 						const gone = past([row, ...all.filter((each) => each.id !== id)], limits, Date.now());
 						await store.put({ person, rows: [row], gone }, root);
 					});
-					return id;
+					return { id, raised: answer.raised !== "" };
 				},
 				raised: async () => {
 					const up = (await run((store, root) => store.all({ person }, root))).filter(
@@ -254,7 +293,6 @@ export function serveFeedback(host: FacetHost<PiRoamPrincipal>, sorter: () => So
 						await beat(root, to);
 						return null;
 					}),
-				left: () => back((_store, root) => sweep(person, services.value ?? [], root)),
 			};
 		},
 		{
@@ -265,25 +303,35 @@ export function serveFeedback(host: FacetHost<PiRoamPrincipal>, sorter: () => So
 }
 
 const storeOf = (root: Root) => root.get(FeedbackStore, {});
-/** Lets go of what is past, and of the words of what they left out since. */
+/**
+ * Lets go of what is past; and of the words of what was deleted or left out since, that isn't raised either. What they
+ * said of it stays, to count how often it was right. A service that doesn't answer says nothing of anything.
+ */
 async function sweep(person: PersonId, services: readonly Recall[], root: Root): Promise<void> {
 	const store = await storeOf(root);
 	const all = await store.all({ person }, root);
-	const gone = past(all, await store.setting({ person }, root), Date.now());
-	const lists = await Promise.all(
-		services.map(async ({ id, out }) => {
-			const { conversations, who } = await out(person).catch(() => ({ conversations: [], who: [] }));
-			return {
-				conversations: conversations.map((each) => nameOf(id, each)),
-				who: who.map((each) => nameOf(id, each)),
-			};
+	const old = past(all, await store.setting({ person }, root), Date.now());
+	const left = all.filter(({ id, kept, raised }) => (kept === "text" || raised !== "") && !old.includes(id));
+	const strip = await Promise.all(
+		services.map(async (service) => {
+			const kept = left
+				.filter(({ source }) => source === service.id)
+				.map(({ id, at, message, conversation, sender, account }) => ({
+					...{ id, at, message, conversation, who: sender, account },
+				}));
+			if (kept.length === 0) return [];
+			const { gone, out } = await service
+				.standing(person, kept)
+				.catch((): { gone: readonly string[]; out: readonly string[] } => ({ gone: [], out: [] }));
+			const theirs = new Set(kept.map(({ id }) => id));
+			return [
+				...out.filter((id) => !gone.includes(id)).map((id) => ({ id, kept: "out" })),
+				...gone.map((id) => ({ id, kept: "gone" })),
+			].filter(({ id }) => theirs.has(id));
 		}),
 	);
-	const out = {
-		conversations: new Set(lists.flatMap(({ conversations }) => conversations)),
-		who: new Set(lists.flatMap(({ who }) => who)),
-	};
-	const left = new Set(gone);
-	const rows = without(all, out).filter(({ id }) => !left.has(id));
-	if (rows.length + gone.length > 0) await store.put({ person, rows, gone }, root);
+	const rows = strip.flat();
+	if (rows.length > 0) await store.strip({ person, rows }, root);
+	if (old.length > 0) await store.put({ person, rows: [], gone: old }, root);
+	if (rows.length + old.length > 0) await (await root.get(Pulse, { person })).up({}, root);
 }

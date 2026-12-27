@@ -37,7 +37,7 @@ export const feedbackMessages = inboxPlugin.messages(
 					: `Of ${many(count)} it isn't known how they had been marked: they aren't counted as right or wrong.`,
 			keeps: "What is kept",
 			keepsLine:
-				"In your Pi, only for you: how it was marked and why, what you answered, and the first words with numbers, links and addresses masked. Never the message as it was, its files, or anything about codes and passwords. Of muted chats and of senders you chose Never for, no words. It goes nowhere.",
+				"In your Pi, only for you: how it was marked and why, what you answered, and the first words with numbers, links and addresses masked. Never the message as it was, its files, or anything about codes and passwords. Of muted chats and of senders you chose Never for, no words; and if you delete a message, its chat or its account, its words go too. It goes nowhere.",
 			most: "At most",
 			days: "For",
 			forDays: (days: number) =>
@@ -62,6 +62,7 @@ export const feedbackMessages = inboxPlugin.messages(
 			noWords_private: "Without its words: it was about codes or access.",
 			noWords_out: "Without its words: you left this chat or sender out.",
 			noWords_none: "Without its words: there was nothing sure to keep.",
+			noWords_gone: "Without its words: the message, its chat or its account was deleted.",
 			noWords_always: "Without its words: you chose Always for this sender, so it is never sorted.",
 			forget: "Delete this answer",
 			forgetAll: "Delete all",
@@ -101,7 +102,7 @@ export const feedbackMessages = inboxPlugin.messages(
 					: `De ${muchas(count)} no se sabe cómo estaban marcadas: no cuentan como acierto ni como error.`,
 			keeps: "Qué se guarda",
 			keepsLine:
-				"En tu Pi y solo para vos: cómo estaba marcado y por qué, qué contestaste, y las primeras palabras con los números, enlaces y direcciones tapados. Nunca el mensaje original, ni adjuntos, ni nada que hable de códigos o claves. De los chats silenciados y los remitentes en Nunca, ninguna palabra. No sale a ningún lado.",
+				"En tu Pi y solo para vos: cómo estaba marcado y por qué, qué contestaste, y las primeras palabras con los números, enlaces y direcciones tapados. Nunca el mensaje original, ni adjuntos, ni nada que hable de códigos o claves. De los chats silenciados y los remitentes en Nunca, ninguna palabra; y si borrás un mensaje, su chat o su cuenta, se borran también. No sale a ningún lado.",
 			most: "Como mucho",
 			days: "Durante",
 			forDays: (days: number) => (days < 365 ? `${Math.round(days / 30)} meses` : days < 730 ? "1 año" : "3 años"),
@@ -125,6 +126,7 @@ export const feedbackMessages = inboxPlugin.messages(
 			noWords_private: "Sin sus palabras: hablaba de códigos o accesos.",
 			noWords_out: "Sin sus palabras: dejaste afuera este chat o remitente.",
 			noWords_none: "Sin sus palabras: no había nada seguro para guardar.",
+			noWords_gone: "Sin sus palabras: se borró el mensaje, su chat o su cuenta.",
 			noWords_always: "Sin sus palabras: este remitente está en Siempre y no hace falta clasificarlo.",
 			forget: "Borrar esta respuesta",
 			forgetAll: "Borrar todas",

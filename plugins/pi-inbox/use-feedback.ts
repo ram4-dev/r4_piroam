@@ -68,14 +68,14 @@ export function useFeedback(answers: Answers, attention: Answers, raised: Readon
 				row.waits && learns(row.source)
 					? run((plain, ctx) => plain.asks(of(row), ctx)).catch(() => false)
 					: Promise.resolve(false),
-			/** Keeps what the person says. Gives what takes it back. `row`: as it was before it was done with. */
-			answer: async (row: Row, important: boolean): Promise<() => Promise<void>> => {
+			/** Keeps what the person says. Gives what takes it back, and whether it is now among what needs them. `row`: as it was before it was done with. */
+			answer: async (row: Row, important: boolean): Promise<{ undo: () => Promise<void>; raised: boolean }> => {
 				const key = keyOf(row);
 				// Before it is raised, and its row says otherwise.
 				const before = told.get(key);
 				told.set(key, important);
 				const back = () => (before === undefined ? told.delete(key) : told.set(key, before));
-				const id = await run((plain, ctx) =>
+				const { id, raised: up } = await run((plain, ctx) =>
 					plain.answer(
 						{
 							...of(row),
@@ -90,11 +90,12 @@ export function useFeedback(answers: Answers, attention: Answers, raised: Readon
 					throw error;
 				});
 				setRound((before) => before + 1);
-				return async () => {
+				const undo = async () => {
 					await run((plain, ctx) => plain.forget({ id }, ctx));
 					back();
 					setRound((before) => before + 1);
 				};
+				return { undo, raised: up };
 			},
 			/** Whether it can be said of it that it was important, and nobody marked it. */
 			misses: (row: Row | undefined): row is Row =>
@@ -118,10 +119,6 @@ export function useFeedback(answers: Answers, attention: Answers, raised: Readon
 					run((plain, ctx) => plain.raise({ id, conversation: row.id, up }, ctx)).then(() => undefined);
 				await raise(false);
 				return () => raise(true);
-			},
-			/** That chat or sender was left out: its words go. */
-			left: (row: Row): void => {
-				if (learns(row.source)) void run((plain, ctx) => plain.left({}, ctx)).catch(() => undefined);
 			},
 		};
 	}, [host, plain, raised]);

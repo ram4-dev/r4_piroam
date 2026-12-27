@@ -5,10 +5,10 @@ import { inboxPlugin } from "./plugin.ts";
 
 /**
  * `text`: what sorting would send of it is kept. Without words: it is about codes or ways in (`private`), the person left
- * them out (`out`) or always wants to hear of who writes, so it is never sent (`always`), or there are none that could
+ * them out (`out`), it was deleted since (`gone`), they always wants to hear of who writes, so it is never sent (`always`), or there are none that could
  * go (`none`).
  */
-export const KEPT = ["text", "private", "out", "always", "none"] as const;
+export const KEPT = ["text", "private", "out", "gone", "always", "none"] as const;
 /** Those whose messages are said to be important or not. */
 export const LEARNS = ["mail", "whatsapp"] as const;
 export const learns = (source: string): source is (typeof LEARNS)[number] => LEARNS.includes(source as never);
@@ -46,6 +46,8 @@ export const ANSWER = {
 	/** By a mark that says nothing of them (`nameOf`, feedback.server.ts). */
 	sender: str(),
 	conversation: str(),
+	message: str(),
+	account: str(),
 	kept: oneOf(...KEPT),
 	/** What a model would be sent of it, masked; all `""` when nothing was kept. */
 	from: str(),
@@ -96,7 +98,7 @@ export const Feedback = inboxPlugin.remote("feedback", {
 				/** To have it among what needs them. */
 				raise: bool(),
 			}),
-			str(),
+			obj({ id: str(), raised: bool() }),
 		),
 		/** What they said was important and nobody had marked, until it is done with. */
 		raised: method(obj({}), arr(Raised)),
@@ -115,7 +117,5 @@ export const Feedback = inboxPlugin.remote("feedback", {
 		/** How many would be let go of with these. */
 		over: method(Setting, int()),
 		set: method(Setting),
-		/** They left that chat or sender out: its words go. */
-		left: method(obj({})),
 	},
 });

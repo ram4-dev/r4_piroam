@@ -734,7 +734,7 @@ run(
 				const held = await ctx.get(Feedback, {});
 				try {
 					const what = { source: "whatsapp", conversation: ANA, came, marked: "yes", rule: "direct" } as const;
-					const id = await held.answer({ ...what, reason: "", important: true, raise: false }, ctx);
+					const { id } = await held.answer({ ...what, reason: "", important: true, raise: false }, ctx);
 					const { rows } = await held.page({ wrong: false, skip: 0, limit: 10 }, ctx);
 					return rows.find((each) => each.id === id)!;
 				} finally {

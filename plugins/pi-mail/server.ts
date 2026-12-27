@@ -81,6 +81,7 @@ export default defineFacet((host) => {
 		if (hub === undefined) throw new MailError("network");
 		return hub;
 	};
+	const recalled = serveRecall(host, running);
 	contribute(host, mailPlugin.id("hub"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		self.onLive(async (ctx) => {
@@ -90,6 +91,7 @@ export default defineFacet((host) => {
 			const changed = () => {
 				timer ??= setTimeout(() => {
 					timer = undefined;
+					recalled();
 					asServer(async (root) => (await root.get(Pulse, {})).up({}, root)).catch(() => undefined);
 				}, BEAT_MS);
 			};
@@ -295,7 +297,6 @@ export default defineFacet((host) => {
 	serveRoutes(host, running);
 	serveForAgents(host, running);
 	serveForInbox(host, running);
-	serveRecall(host, running);
 });
 
 function personOf(caller: Caller): PersonId {

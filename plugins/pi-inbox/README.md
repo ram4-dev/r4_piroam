@@ -106,9 +106,14 @@ Qué avisos pasaste a **Listo**, por su identificador, en tus preferencias. Lo q
 | De cada una | Cómo estaba marcado y por qué regla, qué contestaste, la hora y el servicio |
 | Del mensaje | Lo que se le mandaría a la IA, [ya tapado](#ordenar-con-ia): quién lo manda, el asunto y las primeras palabras, hasta 240 letras. También con la IA apagada: el servidor lo lee para guardarlo y no sale de tu Pi |
 | Nunca | El mensaje original, ni adjuntos |
-| Sin palabras | Lo que no se le mandaría: si habla de claves o accesos, si no se sabe dónde empieza una cita, si no hay nada para clasificar, o si el remitente está en **Siempre**. Tampoco un chat silenciado o archivado, ni un remitente en **Nunca**; si lo dejás afuera después, se borran |
+| Sin palabras | Lo que no se le mandaría: si habla de claves o accesos, si no se sabe dónde empieza una cita, si no hay nada para clasificar, o si el remitente está en **Siempre**. Tampoco un chat silenciado o archivado, ni un remitente en **Nunca** |
+| Se borra solo | Si borrás el mensaje, su chat o su cuenta, si lo anulan, o si después silenciás el chat o elegís **Nunca**: se van sus palabras y qué conversación era, y baja de atención. Queda tu sí o no, para contar los aciertos |
 | Mientras está en atención | De lo que marcaste con **Esto era importante**, qué conversación es: en WhatsApp, el número. Se borra al tocar **Listo** |
 | Cuánto | 2.000 respuestas o un año, lo que pase antes. Se cambia en **Ajustes del Inbox** |
+
+**Cuánto tarda.** Desde Pi, unos segundos; un mail, cuando ya no se puede deshacer. Desde el teléfono, unos minutos si Correo o WhatsApp tienen conexión; un mail que borrás de otra carpeta, hasta una hora.
+
+**Qué no cuenta como borrado.** Un mail movido o archivado, un mensaje viejo que ya no entra en la copia de Pi, una copia a medias, sin conexión o que se está rehaciendo. Antes de darlo por borrado, Correo lo busca en todas las carpetas del servidor; si no puede, no borra nada y vuelve a probar. Volver a vincular WhatsApp tampoco borra; desvincularlo desde Pi, sí.
 
 Solo las lee quien contestó: ni otra persona del Pi ni un agente. **Un agente con terminal en el equipo donde corre Pi podría leer esos datos:** no le des esa máquina. Hoy no salen a ningún lado: se juntan para mejorar la clasificación.
 

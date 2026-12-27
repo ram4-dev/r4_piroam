@@ -74,6 +74,7 @@ export default defineFacet((host) => {
 		if (hub === undefined) throw new WhatsappError("network");
 		return hub;
 	};
+	const recalled = serveRecall(host, running);
 	contribute(host, whatsappPlugin.id("hub"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		self.onLive(async (ctx) => {
@@ -83,6 +84,7 @@ export default defineFacet((host) => {
 			const changed = () => {
 				timer ??= setTimeout(() => {
 					timer = undefined;
+					recalled();
 					asServer(async (root) => (await root.get(Pulse, {})).up({}, root)).catch(() => undefined);
 				}, BEAT_MS);
 			};
@@ -240,7 +242,6 @@ export default defineFacet((host) => {
 			known: async (person, who) => running().saved(person, who),
 		});
 	});
-	serveRecall(host, running);
 });
 
 /** A name with any letter, as a piece of an address. */

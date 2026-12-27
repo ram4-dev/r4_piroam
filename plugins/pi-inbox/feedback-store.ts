@@ -40,6 +40,8 @@ export const FeedbackStore = inboxPlugin.local("feedback-store", {
 		set: method(obj({ ...own, setting: Setting })),
 		all: method(obj(own), arr(Answer)),
 		one: method(obj({ ...own, id: str() }), obj({ row: opt(Answer) })),
+		/** Of these, the words go and nothing is raised any more: the rest of each stays as it is by then. */
+		strip: method(obj({ ...own, rows: arr(obj({ id: str(), kept: str() })) })),
 		/** All at once: what is written, and the ids of those that go. */
 		put: method(obj({ ...own, rows: arr(Answer), gone: arr(str()) })),
 	},
@@ -79,6 +81,17 @@ export function serveFeedbackStore(host: FacetHost<PiRoamPrincipal>): void {
 					const { person: _, ...row } = found;
 					return { row: row as Answer };
 				}, ctx),
+			strip: async ({ person, rows }, ctx) => {
+				await self.tx(async (tx) => {
+					for (const { id, kept } of rows) {
+						const row = await tx.get(answers, { person, id });
+						if (row === undefined) continue;
+						const words = row.kept === "text" ? { kept, from: "", subject: "", text: "" } : {};
+						tx.put(answers, { ...row, ...words, raised: "" });
+					}
+				}, ctx);
+				return null;
+			},
 			put: async ({ person, rows, gone }, ctx) => {
 				await self.tx(async (tx) => {
 					for (const row of rows) tx.put(answers, { person, ...row });
