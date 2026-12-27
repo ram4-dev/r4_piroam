@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.6]
+
+- Preferences, Glass: a Transparency slider, from 0, solid, to 100. The page and a sample beside it wear it as it moves, and it reads at 4.5 or more all along. It takes the place of the three choices, which are kept: No transparency is 0. A switch says whether the glass may turn solid while scrolling is slow.
+- A rail that isn't pinned comes out over the chat: it frosts it now, instead of showing it sharp. A pinned one no longer lies over the page's edge, and its grip is on its own.
+- Pi's notice that a chat couldn't be marked as read is below the tabs. On a collie's page no chat shows between the header and the tabs.
+- In Safari, a chat that opens a little short of its end is put there: the last answer's buttons were under the field.
+- The glass turns solid in more of the cases where it slows the page down: short gestures and very slow frames were missed.
+
+## [0.1.5]
+
+- The glass is almost firm: every piece lets through less than a third of what it did.
+- What stands over or under the field (a notice, a plugin's line) has a ground of its own: the chat could be read through it. Over the field the chat fades out again, as without glass, and no line is half read under the tabs.
+- Automatic notices slow scrolling in short gestures and in very long frames too, which it missed.
+
 ## [0.1.4]
 
 - Glass no longer changes any color: grounds, words, accents and states are those of the look under it, RAM4's with any of its palettes or Pi's own. Behind the page there is only a little more light, of the same tone.

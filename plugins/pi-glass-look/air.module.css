@@ -152,8 +152,8 @@
 /* With so little room, the rail and a collie's panel float closer to the edge: the chat between them has the rest. */
 @media (48rem <= width < 75rem) {
 	:root:root:root:root {
-		& [data-coding-app="desktop"] [data-coding-sidebar] {
-			margin-inline-start: var(--glass-air-near);
+		& [data-coding-app="desktop"] {
+			--glass-rail-out: var(--glass-air-near);
 		}
 
 		& [data-captain-side]:not([data-whole]) {

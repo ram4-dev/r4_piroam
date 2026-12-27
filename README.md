@@ -20,7 +20,7 @@ Necesitan Pi Roam 1.10.0 o posterior.
 | [Harnesses](plugins/pi-antigravity/README.md) | Usar Claude Code, Codex, OpenCode o Antigravity en una sesión de Pi |
 | [Workspaces](plugins/pi-workspaces/README.md) | Varios espacios en un Pi, cada uno con sus collies y sesiones |
 | [Dictado](plugins/pi-dictado/README.md) | Hablar en vez de escribir: lo transcribe Hex en una máquina tuya y nunca se envía solo. **Viene apagado** |
-| [Limits](plugins/pi-limits/README.md) | Los límites de uso de cada proveedor de modelos, siempre arriba, y los tokens y el costo que hay detrás |
+| [Limits](plugins/pi-limits/README.md) | Los límites de uso de cada cuenta con un proveedor de modelos, siempre arriba, y los tokens y el costo que hay detrás |
 | [Machine usage](plugins/pi-machine-usage/README.md) | La CPU, la memoria y el disco de cada máquina conectada, en vivo en la barra, con un gráfico chico |
 | [Working sessions](plugins/pi-working-sessions/README.md) | Las sesiones que están trabajando, juntas en la barra |
 | [Side full screen](plugins/pi-side-fullscreen/README.md) | Pantalla completa para lo que está abierto al lado del chat |
@@ -29,6 +29,7 @@ Necesitan Pi Roam 1.10.0 o posterior.
 | [Mail](plugins/pi-mail/README.md) | Gmail y iCloud en la barra: lee, ordena, contesta y envía. **Viene apagado**: se enciende en Plugins |
 | [WhatsApp](plugins/pi-whatsapp/README.md) | Tu WhatsApp en la barra, con una IA que resume y propone respuestas. Cliente no oficial. **Viene apagado** |
 | [Agent access](plugins/pi-agent-access/README.md) | Pasarle una conversación del correo a un agente que solo la lee y deja borradores. Necesita Mail |
+| [Server access](plugins/pi-server-access/README.md) | Qué agentes pueden usar el equipo donde corre Pi: cortarlo, devolverlo o prestarlo por una hora. **Viene apagado** |
 | [Inbox](plugins/pi-inbox/README.md) | Una sola lista con tu correo, tus chats de WhatsApp y lo que te piden tus agentes. **Viene apagado** |
 | [Modelos por fecha](plugins/pi-model-order/README.md) | Ordena los modelos del más nuevo al más viejo |
 | [Visuals](plugins/pi-visuals/README.md) | Los agentes contestan con gráficos, flujos y comparaciones dentro del chat, y con menos texto |

@@ -1,4 +1,4 @@
-// The update from 0.16.0, whose collies had no skills: one made before gets them with its next request, is not woken by
+// The update from 0.17.0, whose collies had no skills: one made before gets them with its next request, is not woken by
 // it, and loses nothing. Needs this repository's history; skipped without it.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -29,8 +29,8 @@ import { SKILLS } from "../skills-contract.ts";
 import { ask, shown } from "./collie-talk.ts";
 import { hasCommit, pluginFolder } from "./old-code.ts";
 
-const OLD = "c7a058b";
-it("gives them to a collie of 0.16.0, unwoken", { skip: hasCommit(OLD) ? false : `no commit ${OLD}` }, async () => {
+const OLD = "0a632d2";
+it("gives them to a collie of 0.17.0, unwoken", { skip: hasCommit(OLD) ? false : `no commit ${OLD}` }, async () => {
 	const work = mkdtempSync(join(resolve(tmpdir()), "collie-skills-"));
 	const { folder, contract, putOld, putNew } = pluginFolder(work);
 	putOld(OLD);

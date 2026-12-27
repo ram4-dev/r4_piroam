@@ -11,6 +11,8 @@ import { serveIconLibrary } from "./icon-library.ts";
 import { emojis, library } from "./library.ts";
 import { serveLobby } from "./lobby.ts";
 import { serveLogbook } from "./logbook.ts";
+import { serveOwedClock } from "./owed-clock.ts";
+import { serveOwedDesk } from "./owed-desk.ts";
 import { servePosts } from "./posts.ts";
 import { serveSkills } from "./skills-desk.ts";
 import { serveWaiting } from "./waiting.ts";
@@ -26,6 +28,8 @@ export default defineFacet((host) => {
 	serveBoardClock(host);
 	serveForAutomations(host);
 	serveWaiting(host);
+	serveOwedDesk(host);
+	serveOwedClock(host);
 	host.serve(CrewPlacers, { compose: ([first]) => first?.value });
 	host.serve(CrewQueues, { compose: ([first]) => first?.value });
 	host.serve(CrewListeners, { compose: (table) => table.map(({ value }) => value) });

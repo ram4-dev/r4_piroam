@@ -12,6 +12,8 @@ const SLOW = 24;
 const SLOW_WITH_CODE = 19;
 /** And how much longer than the browser's own pace: saving battery, Safari draws 30 a second whatever is on the page. */
 const OVER_PACE = 1.3;
+/** Longer than this is no pace: with nothing to draw, a browser may give a frame only now and then. */
+const SLOWEST_PACE = 45;
 /** One look can be bad luck: this many of the last few. */
 const SLOW_LOOKS = 3;
 const LAST_LOOKS = 4;
@@ -66,7 +68,8 @@ export function automatic(bends: boolean) {
 				looks = [];
 				return step();
 			}
-			const slow = looks.filter((each) => long(each) && each.gap > pace * OVER_PACE);
+			const usual = pace > SLOWEST_PACE ? 0 : pace;
+			const slow = looks.filter((each) => long(each) && each.gap > usual * OVER_PACE);
 			if (slow.length < SLOW_LOOKS || time < innocent || at === steps.length - 1) return step();
 			before = { at, gap: middle(slow.map(({ gap }) => gap)) };
 			at = slow.some(({ code }) => code) ? steps.length - 1 : at + 1;
@@ -90,12 +93,10 @@ export function automatic(bends: boolean) {
 
 /** How much scrolling a look is (ms), and at least how many frames. Short flicks add up to one. */
 const WINDOW = 400;
-const ENOUGH = 5;
-/** With no scroll for this long (ms), nothing moves. A frame counts if there was one this lately: the still ones
- * at the end of a gesture are quick, and would hide the slow. */
+const ENOUGH = 4;
+/** With no scroll for this long (ms), nothing moves. */
 const QUIET = 250;
-const MOVING = 100;
-const PACE_FRAMES = 10;
+const PACE_FRAMES = 6;
 
 /**
  * Gathers the gaps of frames that move into looks: told each frame's gap and how long ago the last scroll was, answers
@@ -104,7 +105,8 @@ const PACE_FRAMES = 10;
 export function gather() {
 	const kept: number[] = [];
 	return (gap: number, sinceScroll: number): number | undefined => {
-		if (sinceScroll < MOVING) kept.push(gap);
+		// Only what scrolled while it was drawn: the still frames after a gesture are quick, and would hide the slow ones.
+		if (sinceScroll <= gap + 1) kept.push(gap);
 		const whole = kept.length >= ENOUGH && kept.reduce((sum, each) => sum + each, 0) >= WINDOW;
 		return whole ? middle(kept.splice(0)) : undefined;
 	};
@@ -161,8 +163,8 @@ export function watchFrames(bends: boolean, put: (step: Step) => void): () => vo
 		const code = target.querySelector("pre, [data-code-snippet]") !== null;
 		frames(
 			(gaps) => {
-				// The first two bring what was there before.
-				const gap = gaps.length > 2 ? gathers(gaps.at(-1) ?? 0, performance.now() - moved) : undefined;
+				// The first one began before the scroll.
+				const gap = gaps.length > 1 ? gathers(gaps.at(-1) ?? 0, performance.now() - moved) : undefined;
 				if (gap !== undefined) says.look({ gap, code });
 				return !quiet();
 			},

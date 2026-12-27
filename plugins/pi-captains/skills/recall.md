@@ -13,7 +13,7 @@ What your owner says comes first, then your own instructions, then this skill. W
 2. **What you kept.** All in one script:
    - your pages on it (`read_pages`), by the index; if you have `find_text`, look for its words in all of them too;
    - `list_issues`, and `issue` for those that matter;
-   - `list_crew`, and `read_crew` for the sessions on it; `list_waiting`, for those with no machine yet; `list_reports` if you have it.
+   - `list_crew`, and `read_crew` for the sessions on it; `list_waiting`, for those with no machine yet; `list_reports`, for what you haven't attended to.
 3. **What was said.** `pi__context__tools__search` finds the words of this conversation, also from before it was compacted (try others: a name, a number, an error); `pi__context__tools__read` with `mode: "items"` gives the entries whole. A decision or a correction of your owner that is in no page is what you are after.
 4. **What others did.** If it names a feature, a file or a bug, look at its issues and pull requests, closed ones too, and the git history: what was tried and didn't hold, what was put back, what people still report. For much of it, give a session one question per source. A source with nothing is worth saying; so is one you couldn't reach.
 5. **Check it against now.** Pages, reports and old messages say how it was. Look at each pull request, branch and issue (`gh`, `git`) before you call it open, merged or done. Where they differ, what is there now holds: put the page right.
