@@ -173,6 +173,19 @@ function Chat({
 	const sheet = useSheet();
 	const [tab, setTab] = useState<Tab>("pieces");
 	const [shown, setShown] = useState<PieceRow>();
+	// What waits for the window over the page to be gone: the page doesn't turn under one.
+	const next = useRef<() => void>(undefined);
+	const over = {
+		open: (id: "book" | "detail" | "keys") =>
+			sheet.open(id, {
+				ended: () => {
+					const run = next.current;
+					next.current = undefined;
+					run?.();
+				},
+			}),
+		isOpen: () => sheet.isOpen("book") || sheet.isOpen("detail") || sheet.isOpen("keys"),
+	};
 
 	const reel = useRef<HTMLDivElement>(null);
 	const glass = useRef<HTMLElement>(null);
@@ -238,10 +251,10 @@ function Chat({
 		setElsewhere(false);
 		setDeck((now) => ({ ...now, front: id }));
 	};
-	const see = (one: PieceRow) => {
+	const see = (one: PieceRow, smooth = true) => {
 		const { id } = one.piece;
 		if (deck.ids.includes(id)) {
-			if (alone === undefined) return turnTo(id);
+			if (alone === undefined) return turnTo(id, smooth);
 			setDeck((now) => ({ ...now, front: id }));
 			return setAlone(undefined);
 		}
@@ -288,9 +301,13 @@ function Chat({
 			},
 		});
 		if (alone !== undefined) return;
-		const next = deck.ids[deck.ids.indexOf(id) + 1] ?? END;
+		const go = () => {
+			const { front: now, given: all, turn: onward } = latest.current;
+			if (now === id && all.has(id)) onward(1);
+		};
 		setTimeout(() => {
-			if (latest.current.front === id && latest.current.given.has(id)) latest.current.turnTo(next);
+			if (over.isOpen()) next.current ??= go;
+			else go();
 		}, NEXT_MS);
 	};
 	const leave = () => {
@@ -312,8 +329,8 @@ function Chat({
 		});
 	};
 	// For what is pressed or comes later than it was drawn.
-	const latest = useRef({ front, given, turnTo, see });
-	latest.current = { front, given, turnTo, see };
+	const latest = useRef({ front, given, turn, see });
+	latest.current = { front, given, turn, see };
 
 	// ── Talking ──
 	const [elsewhere, setElsewhere] = useState(false);
@@ -327,7 +344,7 @@ function Chat({
 		else if (id === undefined) tell({ text: t("sentGeneral"), picture: face });
 		return sent.kind === "done";
 	};
-	const open = !sheet.isOpen("book") && !sheet.isOpen("detail") && !sheet.isOpen("keys");
+	const open = !over.isOpen();
 	const [heard, unread] = useHeard(book, talk, open ? front : undefined, (said) => {
 		const { reply } = said;
 		tell({
@@ -342,12 +359,12 @@ function Chat({
 	});
 	const openBook = (first: Tab) => {
 		setTab(first);
-		sheet.open("book");
+		over.open("book");
 		if (first === "talk") heard();
 	};
 	const detail = (one: PieceRow) => {
 		setShown(one);
-		sheet.open("detail");
+		over.open("detail");
 	};
 
 	// ── What it draws ──
@@ -416,7 +433,7 @@ function Chat({
 			play: () => pressIn(reel.current, `[data-you-slide="${CSS.escape(front)}"] [data-you-play]`),
 			write: () => field.current?.focus(),
 			find: () => openBook("pieces"),
-			help: () => sheet.open("keys"),
+			help: () => over.open("keys"),
 			leave: () => setAlone(undefined),
 			choose: (nth) => pressIn(glass.current, "[data-you-choice]", nth - 1),
 		},
@@ -558,8 +575,8 @@ function Chat({
 					face={face}
 					onClose={sheet.close}
 					onSee={(one) => {
+						next.current = () => latest.current.see(one, false);
 						sheet.close();
-						see(one);
 					}}
 					reads={reads}
 					tab={tab}
@@ -570,8 +587,8 @@ function Chat({
 					busy={busy}
 					onClose={sheet.close}
 					onFlock={() => {
+						next.current = onFlock;
 						sheet.close();
-						onFlock();
 					}}
 					report={own(shown.piece)}
 					row={byId.get(shown.piece.id) ?? shown}

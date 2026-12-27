@@ -210,12 +210,12 @@
 	background:
 		radial-gradient(
 			75% 45% at var(--at-1),
-			oklch(from var(--full) calc(l + 0.1) c calc(h - 18) / calc(0.85 * var(--soft, 1))),
+			oklch(from var(--full) calc(l + 0.08) c calc(h - 18) / calc(0.8 * var(--soft, 1))),
 			transparent
 		),
 		radial-gradient(
 			85% 58% at var(--at-2),
-			oklch(from var(--full) calc(l + 0.06) c calc(h + 34) / calc(0.85 * var(--soft, 1))),
+			oklch(from var(--full) calc(l + 0.03) c calc(h + 34) / calc(0.8 * var(--soft, 1))),
 			transparent
 		), linear-gradient(165deg, var(--full), oklch(from var(--full) calc(l * 0.82) c h));
 	color: var(--words);
@@ -450,7 +450,7 @@ button.card.card {
 .told .sheep.sheep {
 	inline-size: 168px;
 	block-size: 168px;
-	margin-block-end: -6px;
+	margin-block-end: 8px;
 	filter: drop-shadow(0 14px 18px rgb(20 0 20 / 0.4));
 }
 
