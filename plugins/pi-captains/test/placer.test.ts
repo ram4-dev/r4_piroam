@@ -1,5 +1,6 @@
 // A captain with a balancer beside it: it is asked where each crew session goes, and nothing is left when it refuses.
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -101,10 +102,11 @@ it("asks it, says where and why, goes on without one not set up, and makes nothi
 
 it("keeps from a stopped collie what became of those that wait, until somebody writes to it", async () => {
 	placer.says = "queue";
-	const who = await captain("Halted", "Go.", [callAnswer("bash", { command: "sleep 300" }), "ok"]);
+	const began = join(folder, "halted-began");
+	const who = await captain("Halted", "Go.", [callAnswer("bash", { command: `touch "${began}"; sleep 300` }), "ok"]);
 	const control = <T>(fn: (own: Reference<typeof SessionControl>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>) =>
 		asServer(async (ctx) => fn(await ctx.get(SessionControl, { session: who.captain }), ctx));
-	const rests = async (state: "working" | "idle") => {
+	const rests = async (state: "idle") => {
 		for (let tries = 0; (await control((own, ctx) => own.answer({}, ctx))).state !== state; tries++) {
 			assert.ok(tries < 300, state);
 			await new Promise((resolve) => setTimeout(resolve, 100));
@@ -126,7 +128,11 @@ it("keeps from a stopped collie what became of those that wait, until somebody w
 		asServer(async (ctx) =>
 			(await ctx.get(OwedDesk, { thing: who.logbook })).look({ home: who.home, now: epochNow() }, ctx),
 		);
-	await rests("working");
+	// In its command: stopped before that, it would begin it again.
+	for (let tries = 0; !existsSync(began); tries++) {
+		assert.ok(tries < 300, "it works");
+		await new Promise((resolve) => setTimeout(resolve, 100));
+	}
 	const ids: string[] = [];
 	for (const name of ["Uno", "Dos"]) {
 		const { queued } = await as(who, (book, ctx) => book.startOrWait({ name, brief: "Work.", call: name }, ctx));

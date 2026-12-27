@@ -299,16 +299,16 @@ it("only tells where starting them is turned off", async () => {
 it("starts one of a stopped collie too, and lets the collie be", async () => {
 	// Its first run is a long command.
 	await close();
-	await open([join(beside, "stall")], [callAnswer("bash", { command: "sleep 300" }), "ok"]);
+	const began = join(beside, "collie-began");
+	await open([join(beside, "stall")], [callAnswer("bash", { command: `touch "${began}"; sleep 300` }), "ok"]);
 	const { session } = await inCommand("Alone");
 	await asServer(async (ctx) => {
 		const control = await ctx.get(SessionControl, { session: one.captain });
 		const author = { kind: "person", person: owner.person, name: "Ana" } as const;
 		await control.send({ text: "Hello.", author, requestId: "hello" }, ctx);
 	});
-	const own = () =>
-		asServer(async (ctx) => (await (await ctx.get(SessionControl, { session: one.captain })).answer({}, ctx)).state);
-	await when(async () => (await own()) === "working", "the collie works");
+	// In its command: stopped before that, its next answer would be the same one, and it would never rest.
+	await when(() => existsSync(began), "the collie works");
 	await asServer(async (ctx) => (await ctx.get(SessionControl, { session: one.captain })).stop({}, ctx));
 	// As the server has it, which is what counts: it hears of a stop a while after, and later still on a busy machine.
 	const shown = () =>
