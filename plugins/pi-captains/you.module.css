@@ -30,6 +30,20 @@
 	font-size: 1rem;
 }
 
+/* The window's area, for all that is placed in it. */
+.whole {
+	position: absolute;
+	inset: 0;
+}
+
+.toYou i {
+	inline-size: 9px;
+	block-size: 9px;
+	margin-inline-start: 6px;
+	border-radius: 50%;
+	background: var(--ram4-accent, var(--semantic-color-text-negative));
+}
+
 .screen :is(h2, h3, p, ul, ol, dl, dd) {
 	margin: 0;
 	padding: 0;

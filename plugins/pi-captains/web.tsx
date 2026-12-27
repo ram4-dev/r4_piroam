@@ -1,6 +1,7 @@
 import { collectedByKey, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { MenuBookIcon, requestForm, thingPage, workspacePage } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailActions, CodingRailRows, CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
+import { entryRenderer } from "@earendil-works/pi-roam/v1/web/transcript";
 import { CaptainMake } from "./captain-make.tsx";
 import { CaptainScreen } from "./captain-view.tsx";
 import { CAPTAIN_ROWS, CAPTAINS_SECTION, CHANGE_ICON } from "./captains-section.tsx";
@@ -19,6 +20,9 @@ import { UnattendedForm, UnattendedLine } from "./owed-form.tsx";
 import { SKILLS_PART } from "./skills-panel.tsx";
 import { SOURCE } from "./source.tsx";
 import { CaptainsSource } from "./source.web.ts";
+import { OwnerSaid } from "./you-contract.ts";
+import { youMessages } from "./you-messages.ts";
+import { OwnerSaidView } from "./you-said.tsx";
 
 export default defineFacet((host, self) => {
 	host.serve(CaptainsSource, { compose: ([first]) => first?.value });
@@ -56,9 +60,10 @@ export default defineFacet((host, self) => {
 			},
 		],
 	});
+	entryRenderer(self, OwnerSaid, OwnerSaidView);
 	requestForm(self, Unattended, UnattendedForm, { icon: CaptainIcon, description: UnattendedLine });
 	self.contribute(CodingRailSections, [CAPTAINS_SECTION]);
 	self.contribute(CodingRailActions, [CHANGE_ICON]);
 	self.contribute(CodingRailRows, [CAPTAIN_ROWS]);
-	self.contribute(Translations, messages.translations);
+	self.contribute(Translations, [...messages.translations, ...youMessages.translations]);
 });

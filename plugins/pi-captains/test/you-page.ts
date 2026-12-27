@@ -1,6 +1,7 @@
 // A page on a Pi of its own with a collie that shows its owner things: what the browser tests of their chat share.
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
@@ -27,7 +28,8 @@ import {
 import { Captain, type CaptainInput, LogbookKind } from "../contract.ts";
 import { You } from "../you-contract.ts";
 import { PART_BYTES } from "../you-media.ts";
-import { connected } from "./you-connect.ts";
+
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 type Root = Ctx<PiRoamPrincipal>;
 
@@ -66,15 +68,13 @@ export async function youPage({
 	readonly dark?: boolean;
 }) {
 	await mkdir(SHOTS, { recursive: true });
-	const { root, clear } = await connected();
 	const colorScheme = dark ? "dark" : "light";
 	const page = await openPage(
-		{ plugins: [root, TEST_MODEL_PROVIDER, ...beside], as: owner, viewport, colorScheme },
+		{ plugins: [ROOT, TEST_MODEL_PROVIDER, ...beside], as: owner, viewport, colorScheme },
 		context,
 	);
 	const close = async () => {
 		await page.close(context);
-		await clear();
 	};
 	const asServer = <T>(fn: (ctx: Root) => Promise<T>) => page.server.host.root(fn, context);
 	try {

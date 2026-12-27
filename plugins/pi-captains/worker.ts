@@ -23,6 +23,7 @@ import { captainTools } from "./tools.ts";
 import { issuesPrompt } from "./wiki-marks.ts";
 import { fileText, memoryPrompt, pinnedPrompt, revOf, rulesPrompt, usedPrompt } from "./wiki-prompt.ts";
 import { wikiTools } from "./wiki-tools.ts";
+import { serveYouTools } from "./you-tool.ts";
 
 const TASKS = [ReportTask];
 const USED = "captain_pages_before";
@@ -30,6 +31,7 @@ const NAMESPACE = agentKind(LogbookKind.name);
 
 export default defineFacet((host, self) => {
 	captainMakeTool(self);
+	serveYouTools(host);
 	serveEar(host);
 	host.serve(CaptainToolSets, { compose: (table) => table.map(({ value }) => value) });
 	contribute(host, captainsPlugin.id("harness"), (self) => serveHarness(self, self.registry(CaptainToolSets)));

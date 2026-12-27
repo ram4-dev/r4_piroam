@@ -70,6 +70,8 @@ export const youMessages = captainsPlugin.messages(
 			came: (title: string) => `New: ${title}`,
 			// Nothing left.
 			nothing: "Nothing waits for you",
+			flockWaits: (count: number) =>
+				count === 1 ? "A session of the flock waits for you" : `${formatNumber(count)} sessions wait for you`,
 			left: (count: number) => (count === 1 ? "One is left to answer" : `${formatNumber(count)} are left to answer`),
 			seeThem: (count: number): string => (count === 1 ? "See it" : "See them"),
 			quiet: "Everything is quiet. It will tell you if it needs you.",
@@ -157,6 +159,8 @@ export const youMessages = captainsPlugin.messages(
 			notSent: (why: string) => `No se mandó. ${why}`,
 			came: (title: string) => `Nueva: ${title}`,
 			nothing: "Nada te espera",
+			flockWaits: (count: number) =>
+				count === 1 ? "Te espera una sesión del rebaño" : `Te esperan ${formatNumber(count)} sesiones del rebaño`,
 			left: (count: number) =>
 				count === 1 ? "Te queda una por contestar" : `Te quedan ${formatNumber(count)} por contestar`,
 			seeThem: (count: number) => (count === 1 ? "Verla" : "Verlas"),

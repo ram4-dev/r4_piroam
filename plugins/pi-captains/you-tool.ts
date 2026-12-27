@@ -37,10 +37,16 @@ import { KINDS, readPiece, refusal, STAGES } from "./you-pieces.ts";
 import { sendFiles, trying } from "./you-send.ts";
 
 /** The rule and the tool in one text: it is sent with every request, so each word of it is paid for each time. */
-export const DESCRIPTION = `Puts one piece in your owner's chat ("You"), the only thing they see. Your plain text, the flock's reports and your steps stay in the flock's chat.
-Show only what they must decide, what they can look at or try, and what changed the plan. Never a step, a routine check or a report retold. A job has one card: call again with the same \`id\` and it changes in place. Hold news for their return unless it needs them.
+export const DESCRIPTION = `Puts one piece in your owner's own chat.
+The same \`id\` changes a piece in its place: a job is one card.
 Prefer a picture, a video or a number to words. Titles of up to 6 words, text of up to 20, in their language, no jargon, no ids or paths.
-\`decision\` waits pinned on top until answered; ask one thing. Their answer comes back as their message, naming the piece.`;
+\`decision\` and \`question\` wait on top until answered; ask one thing.`;
+
+/** When to show and when not: read before every request, beside the rest of what a collie is told. */
+export const RULES = `Your owner has a chat of their own and doesn't read this one: there they see only what you \`show\`. Most turns show nothing.
+- Show what they asked for or wait for, what they have to decide, and what went wrong that they should know of. A report, coordination, a notice, a check or a step: never.
+- Say a thing once. What can wait goes into one piece as they write or as the job ends.
+- An \`<owner-message>\` or \`<owner-answer>\` comes from there: answer it with \`show\`.`;
 
 type Held = Pick<HeldThing<typeof LogbookKind>, "thing" | "workspace">;
 
@@ -150,9 +156,7 @@ export function serveYouTools(host: FacetHost<PiRoamPrincipal>): void {
 		};
 		self.contribute(CaptainToolSets, {
 			about: "What your owner sees goes through `show`, a tool of its own.",
-			prompt:
-				"Your owner reads their own chat, not this one: only what you `show` is there. An `<owner-message>` or " +
-				"`<owner-answer>` comes from it.",
+			prompt: RULES,
 			tools: () => [showTool(own)],
 		});
 		self.contribute(HarnessPlugins, [defineExtension({ name: captainsPlugin.id("you"), hooks: [netHook(own)] })]);

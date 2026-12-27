@@ -3,18 +3,28 @@
 // Nothing the flock does shows here but what the collie put in it (`show`), and nothing that comes takes the place of
 // what they look at.
 
-import { bool, formatTime, type SessionId, sessionOf, uuidv7, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { Button } from "@earendil-works/elanor-react";
+import {
+	bool,
+	type EpochMs,
+	formatTime,
+	type SessionId,
+	sessionOf,
+	uuidv7,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import {
 	ErrorLine,
 	NotAvailable,
 	plugin,
 	useAction,
 	useHeld,
+	useLinks,
 	useMessages,
-	useSelection,
 	useSheet,
 } from "@earendil-works/pi-roam/v1/web";
 import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
+import { useMarkRead } from "@earendil-works/pi-roam/v1/web/transcript";
 import {
 	type ReactNode,
 	useCallback,
@@ -26,7 +36,7 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { collieIn, collieOf } from "./avatar.ts";
-import { CaptainSessions, type LogbookId } from "./contract.ts";
+import type { LogbookId } from "./contract.ts";
 import { CaptainOwnIcon } from "./icon.tsx";
 import { captainsPlugin } from "./plugin.ts";
 import { useLogbook, useLogbookId } from "./use-logbook.ts";
@@ -35,8 +45,9 @@ import { Detail, Everything, KeysSheet, type Reads, type Tab } from "./you-book.
 import { type Exchange, type Piece, type PieceRow, You } from "./you-contract.ts";
 import { useCovers } from "./you-covers.tsx";
 import { type Deck, dealt, deckOf, END, placeOf, putBack, putOff } from "./you-deck.ts";
-import { Field, worksOf } from "./you-field.tsx";
+import { Field } from "./you-field.tsx";
 import { Addresses, YouFiles } from "./you-file.ts";
+import { Doings, doingOf, goesOn, MOST_WORKS, useDoings, type Work, worksOf } from "./you-flock.ts";
 import { useKeys, useMoves } from "./you-gestures.ts";
 import { useHeard } from "./you-heard.ts";
 import { useHold } from "./you-hold.ts";
@@ -50,6 +61,7 @@ import { type Acts, Calm, Marks, Words } from "./you-words.tsx";
 import { Write } from "./you-write.tsx";
 
 const READ = ["pieces", "talk"] as const;
+const PIECES = ["pieces"] as const;
 const BOOK = ["icon", "captain", "book"] as const;
 const NO_TICKS = [] as const;
 /** Whether a collie shows its owner's chat, and not the one with its flock: as it was left on this device. */
@@ -87,20 +99,44 @@ export function YouScreen({
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
 	const ready = hold.kind === "ready" && thing !== undefined;
 	return (
-		<section aria-label={t("view")} className={styles.screen} data-you={ready ? "ready" : "loading"}>
-			{ready ? (
-				<Chat
-					book={thing}
-					key={thing}
-					name={name}
-					onFlock={onFlock}
-					rows={hold.held.data.pieces}
-					talk={hold.held.data.talk}
-					workspace={workspace}
-					you={hold.held.plain}
-				/>
-			) : null}
-		</section>
+		<div className={styles.screen} data-captain-screen={workspace}>
+			<section aria-label={t("view")} className={styles.whole} data-you={ready ? "ready" : "loading"}>
+				{ready ? (
+					<Chat
+						book={thing}
+						key={thing}
+						name={name}
+						onFlock={onFlock}
+						rows={hold.held.data.pieces}
+						talk={hold.held.data.talk}
+						workspace={workspace}
+						you={hold.held.plain}
+					/>
+				) : null}
+			</section>
+		</div>
+	);
+}
+
+/** From the chat with the flock to the owner's, and whether something waits there. */
+export function ToYou({ workspace, onPress }: { readonly workspace: WorkspaceId; readonly onPress: () => void }) {
+	const { t } = useMessages(youMessages);
+	const thing = useLogbookId(workspace);
+	const params = useMemo(() => (thing === undefined ? undefined : { workspace, thing }), [workspace, thing]);
+	const hold = useHeld(You, params, PIECES);
+	const rows = hold.kind === "ready" ? hold.held.data.pieces : [];
+	const waiting = rows.filter((row) => groupOf(row) === "waits").length;
+	return (
+		<Button
+			aria-label={waiting === 0 ? t("you") : `${t("you")}. ${t("left", waiting)}`}
+			className={styles.toYou}
+			data-captain-you={waiting}
+			hierarchy="tertiary"
+			onClick={onPress}
+		>
+			{t("you")}
+			{waiting === 0 ? null : <i aria-hidden="true" />}
+		</Button>
 	);
 }
 
@@ -135,9 +171,9 @@ function Chat({
 	const still = useStill();
 	const logbook = useLogbook(workspace, BOOK);
 	const kept = logbook.kind === "ready" ? logbook.held.data : undefined;
-	const flock = useSelection(CaptainSessions, { workspace, screen: captainsPlugin.id("you") });
-	const sessions = flock.kind === "ready" ? flock.rows : [];
-	const busy = sessions.some(({ row, attention }) => sessionOf(row) === kept?.captain && attention === "working");
+	const { own: self, doings } = useDoings(workspace);
+	const busy = self?.attention === "working";
+	const links = useLinks();
 	const [may, setMay] = useState(false);
 	const addresses = useRequests(you);
 	const call = useAction();
@@ -386,7 +422,7 @@ function Chat({
 	const at = (one: Piece) => picked.get(one.id) ?? (one.pick ?? 1) - 1;
 	const pick = (id: string, nth: number) => setPicked((now) => new Map(now).set(id, nth));
 	const waiting = rows.filter((each) => groupOf(each) === "waits");
-	const works = worksOf(rows, Date.now());
+	const works = worksOf(rows, doings, Date.now());
 	const acts: Acts = {
 		turnTo,
 		choose,
@@ -404,7 +440,7 @@ function Chat({
 		const one = id === front ? row : byId.get(id);
 		if (one === undefined)
 			return (
-				<Calm ever={rows.length > 0} onSee={seeWaiting} onWork={detail} waiting={waiting.length} works={works} />
+				<Calm ever={rows.length > 0} onSee={seeWaiting} onWork={seeWork} waiting={waiting.length} works={works} />
 			);
 		return (
 			<Words
@@ -456,160 +492,166 @@ function Chat({
 		pieces: (past, ctx) => you.pastPieces(past, ctx),
 		talk: (past, ctx) => you.pastTalk(past, ctx),
 	};
-	const own = (shownPiece: Piece) => {
-		const { session } = shownPiece;
-		const found = sessions.find((each) => each.row === session || each.name === session);
-		if (session === undefined || found === undefined) return undefined;
-		const id = sessionOf(found.row);
-		return { name: found.name, place: found.row, last: kept?.book.reports.find((each) => each.session === id) };
+	const reportOf = ({ session }: Piece) => {
+		const doing = doingOf(session, doings);
+		if (doing === undefined) return undefined;
+		return { doing, last: kept?.book.reports.findLast((each) => each.session === sessionOf(doing.place)) };
+	};
+	const seeWork = ({ row: one, doing }: Work) => {
+		if (one !== undefined) detail(one);
+		else if (doing !== undefined) links.open({ kind: "workspace", workspace: doing.place });
 	};
 	return (
-		<YouFiles value={addresses}>
-			{kept?.captain == null ? null : <May captain={kept.captain} onMay={setMay} />}
-			<div
-				className={styles.reel}
-				data-writing={writing ? "" : undefined}
-				onScroll={({ currentTarget: { scrollLeft, clientWidth, dataset } }) => {
-					if (clientWidth > 0 && dataset.restoring === undefined)
-						arrive(strip[Math.round(scrollLeft / clientWidth)] ?? front);
-				}}
-				ref={reel}
-			>
-				{strip.map((id, nth) => {
-					const one = id === front ? row : byId.get(id);
-					const near = Math.abs(nth - Math.max(0, strip.indexOf(front))) <= 1;
-					return (
-						<article
-							aria-label={id === END ? t("going") : (one?.piece.title ?? one?.piece.text)}
-							className={styles.slide}
-							data-you-slide={id}
-							inert={id !== front}
-							key={id}
-							style={covers.get(id)}
-						>
-							{one === undefined ? (
-								<Field
-									awake={waiting.length > 0 || works.some(({ piece: { stage } }) => stage === "doing")}
-									collie={(collieIn(kept?.icon?.name ?? "") ?? collieOf(workspace)).collie}
-									works={works}
-								/>
-							) : near ? (
-								<Stage
-									at={at(one.piece)}
-									face={face}
-									front={id === front && open}
-									onEnlarge={(nthFile) => viewer.show(one.piece, nthFile)}
-									piece={one.piece}
-									voice={voice}
-								/>
-							) : null}
-						</article>
-					);
-				})}
-			</div>
-			<Top
-				onBook={openBook}
-				onFlock={onFlock}
-				onHome={() => {
-					setAlone(undefined);
-					turnTo(END);
-				}}
-				face={face}
-				name={name}
-				unread={unread}
-			/>
-			<output className={styles.notices}>
-				{notice === undefined ? null : (
-					<button
-						className={`${styles.glass} ${styles.notice}`}
-						data-glass-tint="field"
-						data-you-notice=""
-						key={notice.text}
-						onClick={() => {
-							tell(undefined);
-							notice.onPress?.();
-						}}
-						type="button"
-					>
-						{notice.picture === undefined ? null : <span aria-hidden="true">{notice.picture}</span>}
-						<b>{notice.text}</b>
-					</button>
+		<Doings value={doings}>
+			<YouFiles value={addresses}>
+				{kept?.captain == null ? null : (
+					<May answeredAt={Number(self?.summary?.answeredAt ?? 0)} captain={kept.captain} onMay={setMay} />
 				)}
-			</output>
-			{alone === undefined ? (
-				<>
-					<Turn at="start" disabled={place === 0} name={t("previous")} onPress={() => turn(-1)} />
-					<Turn at="end" disabled={place === deck.ids.length - 1} name={t("next")} onPress={() => turn(1)} />
-				</>
-			) : null}
-			<div className={styles.foot} data-writing={writing ? "" : undefined}>
-				{held === undefined ? null : (
-					<output className={styles.held} data-you-held="" key={held.says}>
-						<i aria-hidden="true" style={{ animationDuration: `${held.ms}ms` }} />
-						{held.says}
-						<button data-you-undo="" onClick={undo} type="button">
-							{t("undo")}
-						</button>
-					</output>
-				)}
-				<section
-					aria-label={piece?.title ?? piece?.text ?? t("going")}
-					className={`${styles.glass} ${styles.pane}`}
-					data-glass-tint="field"
-					data-you-pane={front}
-					ref={glass}
+				<div
+					className={styles.reel}
+					data-writing={writing ? "" : undefined}
+					onScroll={({ currentTarget: { scrollLeft, clientWidth, dataset } }) => {
+						if (clientWidth > 0 && dataset.restoring === undefined)
+							arrive(strip[Math.round(scrollLeft / clientWidth)] ?? front);
+					}}
+					ref={reel}
 				>
-					{alone === undefined ? <Marks deck={deck} fresh={fresh} onTurn={turnTo} rows={byId} /> : null}
-					<div className={styles.words} key={front}>
-						{wordsOf(front)}
-					</div>
-				</section>
-				{may ? (
-					<Write
-						about={piece === undefined ? undefined : { id: piece.id, called: calledOf(piece, t("thisOne")) }}
-						book={book}
-						elsewhere={elsewhere}
-						field={field}
-						name={name}
-						onElsewhere={setElsewhere}
-						onSay={say}
-						onWriting={setWriting}
-					/>
-				) : kept === undefined ? null : (
-					<p className={`${styles.glass} ${styles.only}`} data-glass-tint="field">
-						{t("readOnly")}
-					</p>
-				)}
-			</div>
-			{copies}
-			{viewer.element}
-			{sheet.isOpen("book") ? (
-				<Everything
+					{strip.map((id, nth) => {
+						const one = id === front ? row : byId.get(id);
+						const near = Math.abs(nth - Math.max(0, strip.indexOf(front))) <= 1;
+						return (
+							<article
+								aria-label={id === END ? t("going") : (one?.piece.title ?? one?.piece.text)}
+								className={styles.slide}
+								data-you-slide={id}
+								inert={id !== front}
+								key={id}
+								style={covers.get(id)}
+							>
+								{one === undefined ? (
+									<Field
+										awake={waiting.length > 0 || works.some(goesOn)}
+										collie={(collieIn(kept?.icon?.name ?? "") ?? collieOf(workspace)).collie}
+										works={works.slice(0, MOST_WORKS)}
+									/>
+								) : near ? (
+									<Stage
+										at={at(one.piece)}
+										face={face}
+										front={id === front && open}
+										onEnlarge={(nthFile) => viewer.show(one.piece, nthFile)}
+										piece={one.piece}
+										voice={voice}
+									/>
+								) : null}
+							</article>
+						);
+					})}
+				</div>
+				<Top
+					onBook={openBook}
+					onFlock={onFlock}
+					onHome={() => {
+						setAlone(undefined);
+						turnTo(END);
+					}}
 					face={face}
-					onClose={sheet.close}
-					onSee={(one) => {
-						next.current = () => latest.current.see(one, true);
-						sheet.close();
-					}}
-					reads={reads}
-					tab={tab}
+					name={name}
+					unread={unread}
 				/>
-			) : null}
-			{sheet.isOpen("detail") && shown !== undefined ? (
-				<Detail
-					busy={busy}
-					onClose={sheet.close}
-					onFlock={() => {
-						next.current = onFlock;
-						sheet.close();
-					}}
-					report={own(shown.piece)}
-					row={byId.get(shown.piece.id) ?? shown}
-					talk={talk}
-				/>
-			) : null}
-			{sheet.isOpen("keys") ? <KeysSheet onClose={sheet.close} /> : null}
-		</YouFiles>
+				<output className={styles.notices}>
+					{notice === undefined ? null : (
+						<button
+							className={`${styles.glass} ${styles.notice}`}
+							data-glass-tint="field"
+							data-you-notice=""
+							key={notice.text}
+							onClick={() => {
+								tell(undefined);
+								notice.onPress?.();
+							}}
+							type="button"
+						>
+							{notice.picture === undefined ? null : <span aria-hidden="true">{notice.picture}</span>}
+							<b>{notice.text}</b>
+						</button>
+					)}
+				</output>
+				{alone === undefined ? (
+					<>
+						<Turn at="start" disabled={place === 0} name={t("previous")} onPress={() => turn(-1)} />
+						<Turn at="end" disabled={place === deck.ids.length - 1} name={t("next")} onPress={() => turn(1)} />
+					</>
+				) : null}
+				<div className={styles.foot} data-writing={writing ? "" : undefined}>
+					{held === undefined ? null : (
+						<output className={styles.held} data-you-held="" key={held.says}>
+							<i aria-hidden="true" style={{ animationDuration: `${held.ms}ms` }} />
+							{held.says}
+							<button data-you-undo="" onClick={undo} type="button">
+								{t("undo")}
+							</button>
+						</output>
+					)}
+					<section
+						aria-label={piece?.title ?? piece?.text ?? t("going")}
+						className={`${styles.glass} ${styles.pane}`}
+						data-glass-tint="field"
+						data-you-pane={front}
+						ref={glass}
+					>
+						{alone === undefined ? <Marks deck={deck} fresh={fresh} onTurn={turnTo} rows={byId} /> : null}
+						<div className={styles.words} key={front}>
+							{wordsOf(front)}
+						</div>
+					</section>
+					{may ? (
+						<Write
+							about={piece === undefined ? undefined : { id: piece.id, called: calledOf(piece, t("thisOne")) }}
+							book={book}
+							elsewhere={elsewhere}
+							field={field}
+							name={name}
+							onElsewhere={setElsewhere}
+							onSay={say}
+							onWriting={setWriting}
+						/>
+					) : kept === undefined ? null : (
+						<p className={`${styles.glass} ${styles.only}`} data-glass-tint="field">
+							{t("readOnly")}
+						</p>
+					)}
+				</div>
+				{copies}
+				{viewer.element}
+				{sheet.isOpen("book") ? (
+					<Everything
+						face={face}
+						onClose={sheet.close}
+						onSee={(one) => {
+							next.current = () => latest.current.see(one, true);
+							sheet.close();
+						}}
+						reads={reads}
+						tab={tab}
+					/>
+				) : null}
+				{sheet.isOpen("detail") && shown !== undefined ? (
+					<Detail
+						busy={busy}
+						onClose={sheet.close}
+						onFlock={() => {
+							next.current = onFlock;
+							sheet.close();
+						}}
+						report={reportOf(shown.piece)}
+						row={byId.get(shown.piece.id) ?? shown}
+						talk={talk}
+					/>
+				) : null}
+				{sheet.isOpen("keys") ? <KeysSheet onClose={sheet.close} /> : null}
+			</YouFiles>
+		</Doings>
 	);
 }
 
@@ -627,11 +669,31 @@ function pressIn(root: HTMLElement | null, selector: string, nth = 0): boolean {
 	return found !== undefined;
 }
 
-/** Tells whether whoever looks may write to the collie: a part of its own, as its session is known later. */
-function May({ captain, onMay }: { readonly captain: SessionId; readonly onMay: (may: boolean) => void }) {
+/**
+ * A part of its own, as the collie's session is known later: whether whoever looks may write to it; and what it answered
+ * in the chat with its flock is no news to who is here, so it is marked as read.
+ */
+function May({
+	captain,
+	answeredAt,
+	onMay,
+}: {
+	readonly captain: SessionId;
+	readonly answeredAt: number;
+	readonly onMay: (may: boolean) => void;
+}) {
 	const agent = useSessionAgent(captain, NO_TICKS);
 	const may = agent.kind === "ready" && agent.held.can.send !== undefined;
 	useEffect(() => onMay(may), [may, onMay]);
+	const { onShown } = useMarkRead(captain);
+	useEffect(() => {
+		const mark = () => {
+			if (answeredAt > 0 && document.visibilityState === "visible") onShown(answeredAt as EpochMs);
+		};
+		mark();
+		document.addEventListener("visibilitychange", mark);
+		return () => document.removeEventListener("visibilitychange", mark);
+	}, [answeredAt, onShown]);
 	return null;
 }
 

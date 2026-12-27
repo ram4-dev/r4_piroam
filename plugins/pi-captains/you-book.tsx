@@ -2,14 +2,15 @@
 // the detail of one piece: what was said of it, and what is behind it.
 
 import { Button } from "@earendil-works/elanor-react";
-import { type Context, formatTime, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { type Context, formatTime } from "@earendil-works/pi-roam/v1";
 import { ErrorLine, SearchField, SheetFrame, useAction, useLinks, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, use, useEffect, useMemo, useState } from "react";
 import type { Report } from "./contract.ts";
 import { Prose } from "./issue-parts.tsx";
 import styles from "./you.module.css";
 import type { Exchange, Piece, PieceRow } from "./you-contract.ts";
 import { lookOf } from "./you-field.tsx";
+import { type Doing, Doings, doingOf } from "./you-flock.ts";
 import { youMessages } from "./you-messages.ts";
 import { CHAT, groupOf } from "./you-pieces.ts";
 import { Picture, SheepFace, toneOf } from "./you-stage.tsx";
@@ -196,6 +197,7 @@ function PieceLine({ row, onPress }: { readonly row: PieceRow; readonly onPress:
 
 /** A piece as large as a thumb. */
 function Mini({ piece }: { readonly piece: Piece }) {
+	const doing = doingOf(piece.session, use(Doings));
 	const file = piece.files?.at(piece.kind === "compare" ? 1 : (piece.pick ?? 1) - 1);
 	return (
 		<span aria-hidden="true" className={styles.mini} data-tone={toneOf(piece, 0)}>
@@ -204,7 +206,7 @@ function Mini({ piece }: { readonly piece: Piece }) {
 			) : piece.kind === "number" ? (
 				piece.value
 			) : piece.kind === "job" ? (
-				<SheepFace look={lookOf(piece.stage ?? "idea")} />
+				<SheepFace look={doing?.sheep ?? lookOf(piece.stage ?? "idea")} />
 			) : piece.kind === "trouble" ? (
 				<SheepFace look="negra" />
 			) : (
@@ -304,9 +306,7 @@ export function Detail({
 	readonly row: PieceRow;
 	/** The newest first. */
 	readonly talk: readonly Exchange[];
-	readonly report:
-		| { readonly name: string; readonly place: WorkspaceId; readonly last: Report | undefined }
-		| undefined;
+	readonly report: { readonly doing: Doing; readonly last: Report | undefined } | undefined;
 	readonly busy: boolean;
 	readonly onFlock: () => void;
 	readonly onClose: () => void;
@@ -343,12 +343,14 @@ export function Detail({
 				)}
 				{report === undefined ? null : (
 					<div className={styles.sheet} data-you-report="">
-						<b>{report.name}</b>
+						<b>
+							{report.doing.name} · {report.doing.says}
+						</b>
 						{report.last === undefined || report.last.text === "" ? null : <Prose text={report.last.text} />}
 						<Button
 							data-you-session=""
 							hierarchy="secondary"
-							onClick={() => links.open({ kind: "workspace", workspace: report.place })}
+							onClick={() => links.open({ kind: "workspace", workspace: report.doing.place })}
 						>
 							{t("openSession")}
 						</Button>

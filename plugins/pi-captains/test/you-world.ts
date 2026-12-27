@@ -1,8 +1,4 @@
-// The world of `world.ts` with the owner's chat connected, by a plugin of the tests' own beside the collies (`you/`).
-import { cp, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
-import { fileURLToPath } from "node:url";
+// The world of `world.ts`, for the tests of the owner's chat.
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
@@ -16,27 +12,7 @@ import { drawnInput } from "@earendil-works/pi-roam/v1/harness";
 import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
 import { ROOT_CONVERSATION, within } from "@earendil-works/pi-roam/v1/testing";
 import { type Exchange, OwnerSaid, type PieceRow, type SaidData, You, YouStore } from "../you-contract.ts";
-import { type Aboard, asServer, one, open, owner, t } from "./world.ts";
-
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
-/** Not the chat's code, or what would make the copy a plugin of its own. */
-const LEFT_OUT = ["node_modules", "docs", "test", "plugin.json"];
-
-let copy: string;
-
-/** Starts it. A plugin takes code from its own folder alone, so the chat's comes with a copy of the collies'. */
-export async function openYou(): Promise<void> {
-	copy = await mkdtemp(join(tmpdir(), "captains-you-"));
-	const code = join(copy, "collies");
-	await cp(ROOT, code, { recursive: true, filter: (from) => !LEFT_OUT.includes(basename(from)) });
-	await symlink(join(ROOT, "node_modules"), join(copy, "node_modules"));
-	for (const file of ["plugin.json", "server.ts", "worker.ts"]) {
-		const text = await readFile(join(ROOT, "test", "you", file), "utf8");
-		await writeFile(join(copy, file), text.replace('"../../', '"./collies/'));
-	}
-	await open([copy]);
-}
-export const clearCopy = () => rm(copy, { recursive: true, force: true });
+import { type Aboard, asServer, one, owner, t } from "./world.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 const chatOf = (who: Aboard, workspace: WorkspaceId, ctx: Root) => ctx.get(You, { workspace, thing: who.logbook });

@@ -7,7 +7,8 @@ import type { ReactNode } from "react";
 import styles from "./you.module.css";
 import type { Exchange, PieceRow } from "./you-contract.ts";
 import { countOf, type Deck, END } from "./you-deck.ts";
-import { goesOn, lookOf, STEPS, type Stage, stepOf } from "./you-field.tsx";
+import { STEPS, type Stage, sheepOfWork, stepOf } from "./you-field.tsx";
+import { goesOn, MOST_WORKS, type Work, waitingIn } from "./you-flock.ts";
 import { youMessages } from "./you-messages.ts";
 import { choicesOf, groupOf } from "./you-pieces.ts";
 import { Picture, SheepFace, Sign } from "./you-stage.tsx";
@@ -280,18 +281,20 @@ export function Calm({
 	onWork,
 }: {
 	readonly waiting: number;
-	readonly works: readonly PieceRow[];
+	readonly works: readonly Work[];
 	/** Whether it ever showed something. */
 	readonly ever: boolean;
 	readonly onSee: () => void;
-	readonly onWork: (row: PieceRow) => void;
+	readonly onWork: (work: Work) => void;
 }) {
 	const { t } = useMessages(youMessages);
 	const going = works.filter(goesOn).length;
+	// A session may wait for them with nothing shown of it: it is never said that nothing does.
+	const asking = waitingIn(works);
 	return (
 		<>
-			<div className={styles.title} data-you-calm={waiting}>
-				<h2>{waiting > 0 ? t("left", waiting) : t("nothing")}</h2>
+			<div className={styles.title} data-you-calm={waiting + asking}>
+				<h2>{waiting > 0 ? t("left", waiting) : asking > 0 ? t("flockWaits", asking) : t("nothing")}</h2>
 			</div>
 			{waiting > 0 ? (
 				<div className={styles.buttons}>
@@ -300,13 +303,13 @@ export function Calm({
 						<Key>1</Key>
 					</Button>
 				</div>
-			) : (
+			) : asking > 0 ? null : (
 				<p>{going > 0 ? t("goesOn", going) : ever ? t("quiet") : t("firstTime")}</p>
 			)}
 			{works.length === 0 ? null : (
 				<div className={styles.works}>
-					{works.map((row) => (
-						<Work key={row.piece.id} onPress={() => onWork(row)} row={row} />
+					{works.slice(0, MOST_WORKS).map((work) => (
+						<WorkItem key={work.id} onPress={() => onWork(work)} work={work} />
 					))}
 				</div>
 			)}
@@ -314,15 +317,16 @@ export function Calm({
 	);
 }
 
-function Work({ row: { piece }, onPress }: { readonly row: PieceRow; readonly onPress: () => void }) {
+function WorkItem({ work, onPress }: { readonly work: Work; readonly onPress: () => void }) {
 	const { t } = useMessages(youMessages);
-	const stage: Stage = piece.stage ?? "idea";
+	const stage = work.row?.piece.stage;
+	const sheep = sheepOfWork(work);
 	return (
-		<button data-you-work={piece.id} onClick={onPress} type="button">
-			<SheepFace look={lookOf(stage)} />
-			<b>{piece.short ?? piece.title}</b>
-			<span>{t("stage", stage)}</span>
-			<Steps stage={stage} />
+		<button data-sheep-of={sheep} data-you-work={work.id} onClick={onPress} type="button">
+			<SheepFace look={sheep} />
+			<b>{work.name}</b>
+			<span>{work.doing?.says ?? (stage === undefined ? "" : t("stage", stage))}</span>
+			{stage === undefined ? null : <Steps stage={stage} />}
 		</button>
 	);
 }

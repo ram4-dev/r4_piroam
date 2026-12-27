@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.21.0]
+
+- **A chat of your own with each collie.** It opens on **You**, where you see only what the collie shows you, one piece at a time: a decision with its buttons, images to choose from, a video, a job that moves on, something that went wrong. Your answer reaches the collie as your message. **Flock**, one tap away, is the chat there was, with the reports, the notices and the steps. This device remembers which of the two you left.
+- The collie shows with `show`, only what you asked for, have to decide, or should know went wrong. It shows data, never code. Images and videos are copied to the Pi and stay private.
+- With nothing pending you see how everything goes: the flock on its hill, each session with the sheep and the words the **Flock** tab has for it. One that waits for you is there though the collie showed nothing of it.
+- If the collie answers you and shows nothing, its last words come to your chat.
+- A collie made before finds its chat empty, and nothing is sent to it.
+- See [docs/vos.md](docs/vos.md).
+
 ## [0.20.0]
 
 - A quiet session looks free only when nothing of it is left. Else its sheep says what: a magnifier while another session reviews its work, and which one; an hourglass while it waits for another session or a date; the bell while it waits for you; a letter while the collie has not seen to its report, and since when.

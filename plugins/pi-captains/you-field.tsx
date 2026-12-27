@@ -5,7 +5,8 @@ import type { CollieName } from "./avatar.ts";
 import { cellOf } from "./lobby-draw.ts";
 import type { Sheep } from "./sheep.ts";
 import styles from "./you.module.css";
-import type { Piece, PieceRow } from "./you-contract.ts";
+import type { Piece } from "./you-contract.ts";
+import type { Work } from "./you-flock.ts";
 import { SheepFace } from "./you-stage.tsx";
 
 export type Stage = NonNullable<Piece["stage"]>;
@@ -17,18 +18,8 @@ export const lookOf = (stage: Stage): Sheep => LOOKS[stage];
 /** How far a work got, 0 to 4; one that is stuck, where it is done. */
 export const stepOf = (stage: Stage): number => (stage === "stuck" ? 1 : STEPS.indexOf(stage));
 
-/** The works to tell of: what moves first, and of what is out, the newest. */
-export const MOST_WORKS = 4;
-const FRESH_MS = 86_400_000;
-export function worksOf(rows: readonly PieceRow[], now: number): readonly PieceRow[] {
-	const works = rows.filter(({ piece }) => piece.kind === "job" && piece.stage !== undefined);
-	const isOut = ({ piece }: PieceRow) => piece.stage === "live";
-	return works
-		.filter((row) => !isOut(row) || now - row.changedAt < FRESH_MS)
-		.sort((a, b) => Number(isOut(a)) - Number(isOut(b)) || b.changedAt - a.changedAt)
-		.slice(0, MOST_WORKS);
-}
-export const goesOn = ({ piece: { stage } }: PieceRow): boolean => stage === "doing" || stage === "testing";
+/** A work's sheep: its session's, as everywhere else; of one whose session isn't here, by how far it got. */
+export const sheepOfWork = ({ row, doing }: Work): Sheep => doing?.sheep ?? lookOf(row?.piece.stage ?? "idea");
 
 /** Where each step is on the hill, in hundredths of the field. */
 const PLACES = [
@@ -44,19 +35,19 @@ export function Field({
 	collie,
 	awake,
 }: {
-	readonly works: readonly PieceRow[];
+	readonly works: readonly Work[];
 	readonly collie: CollieName;
 	readonly awake: boolean;
 }) {
 	const taken = new Map<number, number>();
-	const sheep = works.map(({ piece: { id, stage = "idea" } }) => {
-		const step = stepOf(stage);
+	const sheep = works.map((work) => {
+		const step = stepOf(work.row?.piece.stage ?? "doing");
 		const nth = taken.get(step) ?? 0;
 		taken.set(step, nth + 1);
 		const [x, y] = PLACES[step] ?? PLACES[0];
 		// Those at the same step stand around it, clear of the window's edge.
 		const aside = (step > 2 ? [0, -13, -26, -7] : [0, 11, -11, -5])[nth] ?? 0;
-		return { id, look: lookOf(stage), x: x + aside, y: y + (nth % 2) * 6, step, nth };
+		return { id: work.id, look: sheepOfWork(work), x: x + aside, y: y + (nth % 2) * 6, step, nth };
 	});
 	const below = sheep.reduce((sum, { step }) => sum + step, 0) < 2 * sheep.length;
 	const cell = Math.max(0, cellOf({ kind: "collie", look: collie }));

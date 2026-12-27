@@ -10,20 +10,8 @@ import { AgentConversation, SessionControl } from "@earendil-works/pi-roam/v1/se
 import { callAnswer, type PagePerson, person, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import { UNSHOWN_MS } from "../you-disk.ts";
 import { type Media, MOST_BYTES, PART_BYTES } from "../you-media.ts";
-import { type Aboard, asServer, captain, close, folder, one, owner, restart, start, t } from "./world.ts";
-import {
-	asAgents,
-	asCode,
-	asPerson,
-	clearCopy,
-	inStore,
-	openYou,
-	pieceOf,
-	pieces,
-	say,
-	show,
-	talkWhen,
-} from "./you-world.ts";
+import { type Aboard, asServer, captain, close, folder, one, open, owner, restart, start, t } from "./world.ts";
+import { asAgents, asCode, asPerson, inStore, pieceOf, pieces, say, show, talkWhen } from "./you-world.ts";
 
 /** Files of `size` bytes, each `seed` another one. */
 const made = (head: string, size: number, seed: number) => {
@@ -69,13 +57,12 @@ const load = (url: string, headers: Record<string, string> = {}) =>
 	fetch(`http://127.0.0.1:${t.port}${url}`, { headers });
 const bodyOf = async (answer: Response) => Buffer.from(await answer.arrayBuffer());
 
-beforeEach(openYou);
+beforeEach(() => open());
 afterEach(async () => {
 	mock.timers.reset();
 	try {
 		await close();
 	} finally {
-		await clearCopy();
 	}
 });
 

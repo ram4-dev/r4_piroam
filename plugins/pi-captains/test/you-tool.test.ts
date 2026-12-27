@@ -7,8 +7,8 @@ import { Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { callAnswer, ids, ROOT_CONVERSATION, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
 import { DESCRIPTION, showTool } from "../you-tool.ts";
-import { type Aboard, as, asServer, captain, close, owner, t } from "./world.ts";
-import { answer, clearCopy, openYou, pieces, say, talkWhen } from "./you-world.ts";
+import { type Aboard, as, asServer, captain, close, open, owner, t } from "./world.ts";
+import { answer, pieces, say, talkWhen } from "./you-world.ts";
 
 const DECISION = { id: "cobro", kind: "decision", title: "¿Publico el cobro?", actions: ["Publicar", "Todavía no"] };
 const replied = (count: number, who: Aboard) =>
@@ -35,12 +35,11 @@ it("costs little: it is sent with every request", () => {
 });
 
 describe("a collie", () => {
-	beforeEach(openYou);
+	beforeEach(() => open());
 	afterEach(async () => {
 		try {
 			await close();
 		} finally {
-			await clearCopy();
 		}
 	});
 

@@ -7,16 +7,14 @@ import { Things } from "@earendil-works/pi-roam/v1/server";
 import { person } from "@earendil-works/pi-roam/v1/testing";
 import { deliver, mayWrite } from "../you-post.ts";
 import { MOST_PIECES, MOST_TALK } from "../you-store.ts";
-import { type Aboard, asServer, captain, close, one, owner, restart, start, t } from "./world.ts";
+import { type Aboard, asServer, captain, close, one, open, owner, restart, start, t } from "./world.ts";
 import {
 	answer,
 	asAgents,
 	asCode,
 	asPerson,
-	clearCopy,
 	heard,
 	inStore,
-	openYou,
 	pieceOf,
 	pieces,
 	say,
@@ -32,7 +30,6 @@ const shut = async () => {
 	try {
 		await close();
 	} finally {
-		await clearCopy();
 	}
 };
 const allSent = (what: string, who?: Aboard) => talkWhen((all) => all.every(({ sent }) => sent), what, who);
@@ -48,7 +45,7 @@ const archive = (archived: boolean, { home, captain }: Aboard = one) =>
 
 describe("the owner's chat", () => {
 	// One server: each case has pieces of its own, or a collie of its own.
-	before(openYou);
+	before(() => open());
 	after(shut);
 
 	it("is shown to by its collie alone, and answered by its people alone", async () => {
@@ -355,7 +352,7 @@ describe("the owner's chat", () => {
 });
 
 describe("what a person says", () => {
-	beforeEach(openYou);
+	beforeEach(() => open());
 	afterEach(shut);
 
 	it("is kept while it can't be sent, over a restart too, and then goes once and in its order", async () => {

@@ -16,7 +16,7 @@ La app de las capturas es inventada.
 - **Escribir:** el campo está siempre abajo y dice sobre qué es. Al tocarlo podés pasar a «Otra cosa». Lo que dejás a medio escribir queda con su pieza.
 - **Lo que hablamos** y **la lupa**, arriba: todo lo que se dijeron y todo lo que te mostró, por día y con un buscador.
 - **Si llega algo mientras mirás otra cosa,** aparece un aviso chico y nada se mueve.
-- **Con nada pendiente** ves el rebaño en su loma, cada oveja tan arriba como su trabajo.
+- **Con nada pendiente** ves el rebaño en su loma, cada oveja tan arriba como su trabajo. Cada una dice lo mismo que en la pestaña **Rebaño**: «Trabajando», «En revisión», «Espera a…». Si una sesión te espera, aparece aunque el collie no te haya mostrado nada de ella.
 
 Con el teclado: `← →` pasar, `1 2 3` los botones, `D` después, `↑` el detalle, `Espacio` ver o escuchar, `E` escribir, `B` buscar, `?` esta lista.
 
@@ -45,6 +45,7 @@ Los colores salen del tema de Pi y de tu paleta. Con [Glass look](../../pi-glass
 | `you-tool.ts` | La herramienta `show` del collie, y la red para una respuesta que se olvidó de mostrar |
 | `you-deck.ts` | El mazo: el orden mientras mirás, y dónde entra lo que llega |
 | `you-screen.tsx`, `you-top.tsx`, `you-covers.tsx` | La pantalla, que junta todo; lo de arriba; y cuánto tapa el vidrio |
+| `you-flock.ts` | Qué hace cada sesión, por la misma regla que la pestaña Rebaño, la barra y el Lobby |
 | `you-stage.tsx`, `you-words.tsx`, `you-field.tsx` | La pieza, lo que se dice de ella sobre el vidrio, y la loma |
 | `you-write.tsx`, `you-book.tsx`, `you-viewer.tsx`, `you-said.tsx` | Dónde escribís, las ventanas, las imágenes en grande, y cómo se lee lo tuyo en el chat del rebaño |
 | `you-gestures.ts`, `you-hold.ts`, `you-voice.ts`, `you-heard.ts`, `you-file.ts` | El dedo y las teclas, deshacer, la voz, lo que ya viste y las direcciones de los archivos |

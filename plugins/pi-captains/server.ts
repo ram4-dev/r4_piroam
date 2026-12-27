@@ -16,6 +16,7 @@ import { serveOwedDesk } from "./owed-desk.ts";
 import { servePosts } from "./posts.ts";
 import { serveSkills } from "./skills-desk.ts";
 import { serveWaiting } from "./waiting.ts";
+import { serveYou } from "./you.ts";
 
 export default defineFacet((host) => {
 	serveCaptain(host);
@@ -28,6 +29,7 @@ export default defineFacet((host) => {
 	serveBoardClock(host);
 	serveForAutomations(host);
 	serveWaiting(host);
+	serveYou(host);
 	serveOwedDesk(host);
 	serveOwedClock(host);
 	host.serve(CrewPlacers, { compose: ([first]) => first?.value });
