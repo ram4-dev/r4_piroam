@@ -1,0 +1,154 @@
+/* The slider of the person's Transparency, in the look's own colors: a track filled up to where it is, and a drop on it. */
+.slider {
+	--track: 6px;
+	--drop: 22px;
+	--full: var(--semantic-color-background-fill-primary);
+	--rest: var(--semantic-color-background-fill-secondary);
+
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 12px;
+	inline-size: 100%;
+}
+
+.slider > output {
+	flex: none;
+	inline-size: 3.5rem;
+	color: var(--semantic-color-text-secondary);
+	font-variant-numeric: tabular-nums;
+	text-align: end;
+}
+
+.slider > input {
+	appearance: none;
+	flex: 1;
+	min-inline-size: 6rem;
+	max-inline-size: 16rem;
+	block-size: 32px;
+	margin: 0;
+	background: transparent;
+	cursor: pointer;
+}
+
+.slider > input:focus-visible {
+	border-radius: 99px;
+	outline: 2px solid var(--semantic-color-focus-ring);
+}
+
+.slider > input:disabled {
+	cursor: default;
+	opacity: var(--semantic-number-opacity-disabled);
+}
+
+/* The two engines take no rule together. The fill ends under the drop's middle. */
+.slider > input::-webkit-slider-runnable-track {
+	block-size: var(--track);
+	border-radius: 99px;
+	background: linear-gradient(
+		to right,
+		var(--full) calc(var(--drop) / 2 + (100% - var(--drop)) * var(--at)),
+		var(--rest) 0
+	);
+}
+
+.slider > input::-moz-range-track {
+	block-size: var(--track);
+	border-radius: 99px;
+	background: linear-gradient(
+		to right,
+		var(--full) calc(var(--drop) / 2 + (100% - var(--drop)) * var(--at)),
+		var(--rest) 0
+	);
+}
+
+.slider > input::-webkit-slider-thumb {
+	appearance: none;
+	inline-size: var(--drop);
+	block-size: var(--drop);
+	margin-block-start: calc((var(--track) - var(--drop)) / 2);
+	border-radius: 50%;
+	background: #ffffff;
+	box-shadow:
+		0 1px 4px rgb(0 0 0 / 0.4),
+		inset 0 0 0 0.5px rgb(0 0 0 / 0.15);
+}
+
+.slider > input::-moz-range-thumb {
+	inline-size: var(--drop);
+	block-size: var(--drop);
+	border: 0;
+	border-radius: 50%;
+	background: #ffffff;
+	box-shadow:
+		0 1px 4px rgb(0 0 0 / 0.4),
+		inset 0 0 0 0.5px rgb(0 0 0 / 0.15);
+}
+
+/* A page in small: a few lines, and a piece as the message box over them. */
+.stage {
+	position: relative;
+	overflow: hidden;
+	block-size: 5.5rem;
+	margin-block: 4px 12px;
+	padding: 8px 14px;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 16px;
+	background: var(--semantic-color-background-canvas);
+	list-style: none;
+	user-select: none;
+}
+
+.stage > p {
+	margin: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-primary);
+	line-height: 1.5rem;
+	white-space: nowrap;
+}
+
+.stage > p:nth-child(2) {
+	color: var(--semantic-color-text-link);
+}
+
+/* Something full of color, as the row in use: it tells more than words. */
+.stage > i {
+	position: absolute;
+	inset-block: 30px 12px;
+	inset-inline: 62% 8%;
+	border-radius: 12px;
+	background: var(--semantic-color-background-fill-primary);
+}
+
+.stage > span {
+	position: absolute;
+	inset: 14px 16%;
+	display: grid;
+	place-items: center;
+	border-radius: 20px;
+	background: var(--glass-face);
+	-webkit-backdrop-filter: var(--glass-behind);
+	backdrop-filter: var(--glass-behind);
+	box-shadow: var(--glass-rim), var(--glass-shadow);
+	color: var(--semantic-color-text-primary);
+}
+
+/* A finger needs more, and there the slider has a line of its own. */
+@media (width < 48rem) {
+	:root [data-glass-row][data-narrow] {
+		grid-template-columns: minmax(0, 1fr);
+		padding-block: 10px 2px;
+	}
+
+	.slider > input {
+		max-inline-size: none;
+	}
+
+	.slider {
+		--drop: 28px;
+	}
+
+	.slider > input {
+		block-size: 44px;
+	}
+}
