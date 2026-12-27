@@ -11,7 +11,7 @@ export const Pieces = captainsPlugin.table("you-pieces", {
 		logbook: LogbookId,
 		id: str(),
 		rev: str(),
-		/** It asks its owner something and has no answer. */
+		/** Its owner isn't done with it: it waits for them, or went wrong and they didn't see it (`isKept`). */
 		waits: bool(),
 		piece: json(Piece, { version: 1 }),
 		bornAt: EpochMs,
@@ -43,6 +43,13 @@ export const Talk = captainsPlugin.table("you-talk", {
 	},
 	key: ["logbook", "id"],
 	indexes: { by_request: ["logbook", "person", "request"], by_sent: ["logbook", "person", "sent"] },
+});
+
+/** Until when what a collie said in the chat with its flock is in its owner's too. */
+export const Told = captainsPlugin.table("you-told", {
+	version: 1,
+	columns: { logbook: LogbookId, at: EpochMs },
+	key: ["logbook"],
 });
 
 /** The files a collie sent, by what is in them (`you-disk.ts`): its own to show, whoever else has the same. */

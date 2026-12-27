@@ -2,7 +2,7 @@
 // if they say so. What they are writing stays with the piece it is about.
 
 import { str } from "@earendil-works/pi-roam/v1";
-import { ArrowUpwardIcon, plugin, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
+import { ArrowUpwardIcon, plugin, slotOf, useHost, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { type RefObject, useLayoutEffect } from "react";
 import { captainsPlugin } from "./plugin.ts";
 import styles from "./you.module.css";
@@ -15,6 +15,12 @@ const Draft = plugin(captainsPlugin.name).pageSlot<string>("you-draft", {
 	initial: "",
 	stored: { version: 1, schema: str(), evict: "last" },
 });
+/** Gives back what the server refused, unless they went on writing. */
+export const useDrafts = () => {
+	const host = useHost();
+	return (book: string, piece: string, text: string) =>
+		slotOf(host, Draft, `${book}/${piece}`).set((now) => (now === "" ? text : now));
+};
 /** As tall as it grows before it scrolls (px). */
 const TALLEST = 120;
 
@@ -36,8 +42,8 @@ export function Write({
 	/** They said it is about something else. */
 	readonly elsewhere: boolean;
 	readonly onElsewhere: (elsewhere: boolean) => void;
-	/** Whether it was taken. */
-	readonly onSay: (text: string, piece: string | undefined) => Promise<boolean>;
+	/** Kept from then on, whatever happens (`you-outbox.ts`). */
+	readonly onSay: (text: string, piece: string | undefined) => void;
 	readonly onWriting: (writing: boolean) => void;
 	readonly field: RefObject<HTMLTextAreaElement | null>;
 }) {
@@ -67,10 +73,9 @@ export function Write({
 	const send = () => {
 		const said = text.trim();
 		if (said === "") return field.current?.focus();
+		onSay(said, on?.id);
 		set("");
 		field.current?.blur();
-		// Refused, it is theirs again, unless they went on writing.
-		void onSay(said, on?.id).then((taken) => !taken && set((now) => (now === "" ? said : now)));
 	};
 	return (
 		<div

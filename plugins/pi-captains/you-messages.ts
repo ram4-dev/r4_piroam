@@ -58,6 +58,9 @@ export const youMessages = captainsPlugin.messages(
 			sending: "Sending…",
 			busy: "It is on something else. It reads you in a moment.",
 			willRead: "It reads you in a moment.",
+			couldNot: "It could not answer you. The flock's chat says why.",
+			sendingIt: (what: string) => `Sending: ${what}`,
+			sendsLater: "No connection. It goes by itself when it is back.",
 			me: "You",
 			sentGeneral: "Sent. The answer comes here.",
 			// What was just done.
@@ -70,6 +73,9 @@ export const youMessages = captainsPlugin.messages(
 			came: (title: string) => `New: ${title}`,
 			// Nothing left.
 			nothing: "Nothing waits for you",
+			flockUnread: "There is something unread in Flock",
+			seeFlock: "See it in Flock",
+			asks: "It asked you something in Flock",
 			flockWaits: (count: number) =>
 				count === 1 ? "A session of the flock waits for you" : `${formatNumber(count)} sessions wait for you`,
 			left: (count: number) => (count === 1 ? "One is left to answer" : `${formatNumber(count)} are left to answer`),
@@ -149,6 +155,9 @@ export const youMessages = captainsPlugin.messages(
 			sending: "Enviando…",
 			busy: "Está con otra cosa. Te lee enseguida.",
 			willRead: "Te lee enseguida.",
+			couldNot: "No pudo contestarte. En Rebaño dice por qué.",
+			sendingIt: (what: string) => `Mandando: ${what}`,
+			sendsLater: "Sin conexión. Se manda solo cuando vuelva.",
 			me: "Vos",
 			sentGeneral: "Mandado. La respuesta te llega acá.",
 			saying: (what: string) => `Le decís: ${what}`,
@@ -159,6 +168,9 @@ export const youMessages = captainsPlugin.messages(
 			notSent: (why: string) => `No se mandó. ${why}`,
 			came: (title: string) => `Nueva: ${title}`,
 			nothing: "Nada te espera",
+			flockUnread: "Hay algo sin leer en Rebaño",
+			seeFlock: "Verlo en Rebaño",
+			asks: "Te preguntó algo en Rebaño",
 			flockWaits: (count: number) =>
 				count === 1 ? "Te espera una sesión del rebaño" : `Te esperan ${formatNumber(count)} sesiones del rebaño`,
 			left: (count: number) =>

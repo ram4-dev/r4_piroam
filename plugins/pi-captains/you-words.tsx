@@ -3,7 +3,7 @@
 
 import { Button } from "@earendil-works/elanor-react";
 import { ChevronRightIcon, HistoryIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
-import type { ReactNode } from "react";
+import { createContext, type ReactNode } from "react";
 import styles from "./you.module.css";
 import type { Exchange, PieceRow } from "./you-contract.ts";
 import { countOf, type Deck, END } from "./you-deck.ts";
@@ -30,7 +30,9 @@ const Key = ({ children }: { readonly children: ReactNode }) => (
 	</span>
 );
 
-/** One mark a piece, as many as there are to go through, and the one in front. */
+/** As many as fit a phone, each wide enough to be seen and pressed. */
+const MOST_MARKS = 16;
+/** One mark a piece, those around the one in front where there are many. */
 export function Marks({
 	deck,
 	rows,
@@ -45,9 +47,11 @@ export function Marks({
 }) {
 	const { t } = useMessages(youMessages);
 	const front = deck.ids.indexOf(deck.front);
+	const from = Math.max(0, Math.min(front - Math.floor(MOST_MARKS / 2), deck.ids.length - MOST_MARKS));
 	return (
 		<nav aria-label={t("pieces")} className={styles.marks}>
-			{deck.ids.map((id, at) => {
+			{deck.ids.slice(from, from + MOST_MARKS).map((id, nth) => {
+				const at = from + nth;
 				const row = rows.get(id);
 				return (
 					<button
@@ -76,7 +80,7 @@ export function Words({
 	at,
 	voice,
 	talk,
-	busy,
+	collie,
 	may,
 	alone,
 	acts,
@@ -87,7 +91,7 @@ export function Words({
 	readonly at: number;
 	readonly voice: Voice;
 	readonly talk: Exchange | undefined;
-	readonly busy: boolean;
+	readonly collie: Mood;
 	/** Whether whoever looks may answer. */
 	readonly may: boolean;
 	/** Shown by itself, from among the old ones: when it is from. */
@@ -151,21 +155,27 @@ export function Words({
 			<Buttons acts={acts} at={at} may={may} row={row} />
 			{talk === undefined ? null : (
 				<button className={styles.pair} data-you-pair="" onClick={() => acts.detail(row)} type="button">
-					<Pair busy={busy} said={talk} />
+					<Pair collie={collie} said={talk} />
 				</button>
 			)}
 		</>
 	);
 }
 
+/** What the collie does now: `failed`, its last run did, so it answers nothing until it is written to again. */
+export type Mood = "busy" | "failed" | "idle";
+/** For what is drawn deep in a window. */
+export const Collie = createContext<Mood>("idle");
+/** Where something said with no answer yet is. */
+export const standsAs = ({ sent }: Exchange, collie: Mood) =>
+	!sent ? "sending" : collie === "failed" ? "couldNot" : collie === "busy" ? "busy" : "willRead";
+
 /** What one said and what the other answered, or where that is. */
-export function Pair({ said, busy }: { readonly said: Exchange; readonly busy: boolean }) {
+export function Pair({ said, collie }: { readonly said: Exchange; readonly collie: Mood }) {
 	const { t } = useMessages(youMessages);
 	const reply = said.reply?.piece;
 	const answer =
-		reply === undefined
-			? t(!said.sent ? "sending" : busy ? "busy" : "willRead")
-			: [reply.title, reply.text].filter(Boolean).join(". ");
+		reply === undefined ? t(standsAs(said, collie)) : [reply.title, reply.text].filter(Boolean).join(". ");
 	return (
 		<>
 			<span>
@@ -277,14 +287,21 @@ export function Calm({
 	waiting,
 	works,
 	ever,
+	asks,
+	flockUnread,
 	onSee,
 	onWork,
+	onFlock,
 }: {
 	readonly waiting: number;
 	readonly works: readonly Work[];
 	/** Whether it ever showed something. */
 	readonly ever: boolean;
+	/** The collie asks them something in the chat with its flock; or said something there they didn't read. */
+	readonly asks: boolean;
+	readonly flockUnread: boolean;
 	readonly onSee: () => void;
+	readonly onFlock: () => void;
 	readonly onWork: (work: Work) => void;
 }) {
 	const { t } = useMessages(youMessages);
@@ -293,13 +310,30 @@ export function Calm({
 	const asking = waitingIn(works);
 	return (
 		<>
-			<div className={styles.title} data-you-calm={waiting + asking}>
-				<h2>{waiting > 0 ? t("left", waiting) : asking > 0 ? t("flockWaits", asking) : t("nothing")}</h2>
+			<div className={styles.title} data-you-calm={waiting + asking + Number(asks)}>
+				<h2>
+					{waiting > 0
+						? t("left", waiting)
+						: asks
+							? t("asks")
+							: asking > 0
+								? t("flockWaits", asking)
+								: flockUnread
+									? t("flockUnread")
+									: t("nothing")}
+				</h2>
 			</div>
 			{waiting > 0 ? (
 				<div className={styles.buttons}>
 					<Button data-you-choice="see" hierarchy="primary" onClick={onSee}>
 						{t("seeThem", waiting)}
+						<Key>1</Key>
+					</Button>
+				</div>
+			) : asks || (flockUnread && asking === 0) ? (
+				<div className={styles.buttons}>
+					<Button data-you-choice="flock" hierarchy="primary" onClick={onFlock}>
+						{t("seeFlock")}
 						<Key>1</Key>
 					</Button>
 				</div>

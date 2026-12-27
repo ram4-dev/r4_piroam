@@ -16,6 +16,9 @@ La app de las capturas es inventada.
 - **Escribir:** el campo está siempre abajo y dice sobre qué es. Al tocarlo podés pasar a «Otra cosa». Lo que dejás a medio escribir queda con su pieza.
 - **Lo que hablamos** y **la lupa**, arriba: todo lo que se dijeron y todo lo que te mostró, por día y con un buscador.
 - **Si llega algo mientras mirás otra cosa,** aparece un aviso chico y nada se mueve.
+- **Sin conexión,** lo que escribiste dice «Mandando» y sale solo cuando vuelve, aunque recargues. Se manda una sola vez.
+- **Si el collie dijo algo solo en Rebaño,** ahí queda sin leer: ese botón lleva un punto y, sin nada pendiente, dice «Hay algo sin leer en Rebaño», con el botón para ir.
+- **Si no pudo contestarte,** lo dice en vez de «Te lee enseguida».
 - **Con nada pendiente** ves el rebaño en su loma, cada oveja tan arriba como su trabajo. Cada una dice lo mismo que en la pestaña **Rebaño**: «Trabajando», «En revisión», «Espera a…». Si una sesión te espera, aparece aunque el collie no te haya mostrado nada de ella.
 
 Con el teclado: `← →` pasar, `1 2 3` los botones, `D` después, `↑` el detalle, `Espacio` ver o escuchar, `E` escribir, `B` buscar, `?` esta lista.
@@ -43,6 +46,7 @@ Los colores salen del tema de Pi y de tu paleta. Con [Glass look](../../pi-glass
 | `you-contract.ts`, `you.ts`, `you-store.ts` | El contrato, quién puede qué, y dónde se guarda |
 | `you-media.ts`, `you-send.ts`, `you-shelf.ts`, `you-disk.ts`, `you-route.ts` | Los archivos: cuáles se aceptan, cómo viajan, dónde quedan y cómo los pide la página |
 | `you-tool.ts` | La herramienta `show` del collie, y la red para una respuesta que se olvidó de mostrar |
+| `you-outbox.ts` | Lo que dijiste y el servidor no confirmó: queda en tu equipo y sale una sola vez |
 | `you-deck.ts` | El mazo: el orden mientras mirás, y dónde entra lo que llega |
 | `you-screen.tsx`, `you-top.tsx`, `you-covers.tsx` | La pantalla, que junta todo; lo de arriba; y cuánto tapa el vidrio |
 | `you-flock.ts` | Qué hace cada sesión, por la misma regla que la pestaña Rebaño, la barra y el Lobby |

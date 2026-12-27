@@ -61,12 +61,14 @@ export function serveYou(host: FacetHost<PiRoamPrincipal>): void {
 			const waiting = self.liveQuery(store.pieces.waiting, { logbook }, { first: MOST_PIECES });
 			const newest = self.liveQuery(store.pieces.newest, { logbook }, { first: LIVE });
 			const talk = self.liveQuery(store.talk.newest, { logbook }, { first: LIVE });
+			const told = self.liveQuery(store.told.one, { logbook }, { first: 1 });
 			return {
 				pieces: self.derive([waiting, newest], ([all, some]) => {
 					const waits = new Set(all.rows.map(({ piece }) => piece.id));
 					return inOrder([...all.rows, ...some.rows.filter(({ piece }) => !waits.has(piece.id))]);
 				}),
 				talk: self.derive([talk], ([{ rows }]) => rows),
+				told: self.derive([told], ([{ rows }]) => rows[0] ?? 0),
 				pastPieces: (past, ctx) => store.pastPieces({ logbook, past }, ctx),
 				pastTalk: (past, ctx) => store.pastTalk({ logbook, past }, ctx),
 				address: async ({ kept }, ctx) => {

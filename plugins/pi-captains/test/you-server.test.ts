@@ -2,7 +2,7 @@
 // and by their name, whatever fails in between, and what is kept of it all.
 import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, Workspace, withTicks } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, epochNow, Workspace, withTicks } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { person } from "@earendil-works/pi-roam/v1/testing";
 import { deliver, mayWrite } from "../you-post.ts";
@@ -54,7 +54,7 @@ describe("the owner's chat", () => {
 		const acts = {
 			show: (you, ctx) => you.show({ piece: JOB }, ctx),
 			drop: (you, ctx) => you.drop({ id: "cobro" }, ctx),
-			settle: (you, ctx) => you.settle({ said: [], text: "x" }, ctx),
+			settle: (you, ctx) => you.settle({ said: [], text: "x", at: epochNow() }, ctx),
 		} satisfies Record<string, Parameters<typeof asPerson>[0]>;
 		const { rev } = await pieceOf("cobro");
 		const says = {
@@ -257,8 +257,8 @@ describe("the owner's chat", () => {
 			await new Promise((resolve) => setTimeout(resolve, 5));
 			const piece = { ...DECISION, kind: "decision" as const, title: "¿Lo publico hoy?" };
 			await store.show({ logbook, piece }, ctx);
-			await store.settle({ logbook, said: said.slice(0, 2), text: "a".repeat(700) }, ctx);
-			await store.settle({ logbook, said, text: "Va." }, ctx);
+			await store.settle({ logbook, said: said.slice(0, 2), text: "a".repeat(700), at: epochNow() }, ctx);
+			await store.settle({ logbook, said, text: "Va.", at: epochNow() }, ctx);
 		});
 		assert.deepEqual(await replies(), { Una: null, Otra: "Va.", "¿Y?": `${"a".repeat(599)}…`, Dale: null });
 	});

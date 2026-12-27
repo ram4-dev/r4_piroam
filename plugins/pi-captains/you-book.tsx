@@ -14,7 +14,7 @@ import { type Doing, Doings, doingOf } from "./you-flock.ts";
 import { youMessages } from "./you-messages.ts";
 import { CHAT, groupOf } from "./you-pieces.ts";
 import { Picture, SheepFace, toneOf } from "./you-stage.tsx";
-import { Pair, Steps } from "./you-words.tsx";
+import { Collie, type Mood, Pair, Steps, standsAs } from "./you-words.tsx";
 
 export type Page<T> = { readonly rows: readonly T[]; readonly before?: string | undefined };
 type Past = { readonly before?: string; readonly words?: string };
@@ -285,7 +285,7 @@ function TalkLine({
 				<b>{said.how === "answer" ? t("told", said.text) : said.text}</b>
 				<span>
 					{answer === undefined
-						? t(said.sent ? "willRead" : "sending")
+						? t(standsAs(said, use(Collie)))
 						: [answer.title, answer.text].filter(Boolean).join(". ")}
 				</span>
 				<time>{formatTime(said.at)}</time>
@@ -324,7 +324,7 @@ export function Detail({
 	row,
 	talk,
 	workspace,
-	busy,
+	collie,
 	onFlock,
 	onClose,
 }: {
@@ -332,7 +332,7 @@ export function Detail({
 	/** The newest first. */
 	readonly talk: readonly Exchange[];
 	readonly workspace: WorkspaceId;
-	readonly busy: boolean;
+	readonly collie: Mood;
 	readonly onFlock: () => void;
 	readonly onClose: () => void;
 }) {
@@ -357,7 +357,7 @@ export function Detail({
 				{answer === null ? null : <p className={styles.stamp}>{t("told", answer.what)}</p>}
 				{said.map((each) => (
 					<div className={`${styles.sheet} ${styles.pair}`} key={each.id}>
-						<Pair busy={busy} said={each} />
+						<Pair collie={collie} said={each} />
 					</div>
 				))}
 				{piece.report === undefined ? null : (

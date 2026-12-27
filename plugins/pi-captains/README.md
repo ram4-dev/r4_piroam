@@ -29,6 +29,8 @@ Antes se llamaban **Captains** y su rebaño, **tripulación**. Por dentro siguen
 
 El collie pone ahí solo lo que le pediste o esperás, lo que tenés que decidir y lo que salió mal. Los informes, la coordinación y los avisos quedan en **Rebaño**. Son dos vistas de un mismo collie, con una sola memoria: lo que contestás en una lo sabe en la otra. Más en [El chat del dueño](docs/vos.md).
 
+- Si el collie dijo algo solo en **Rebaño**, queda sin leer ahí. **Vos** te lo dice, con un punto en ese botón, y no lo marca como leído.
+- Lo que escribís o contestás queda en tu equipo hasta que le llega al servidor, también si se corta la conexión o recargás. Se manda una sola vez.
 - Un collie que ya tenías lo abre vacío. Nada se le manda ni lo despierta.
 - Una decisión en **Vos** no crea un pedido en el Inbox de Pi. El aviso es la marca de sin leer del collie, y un punto en el botón **Vos** desde **Rebaño**.
 

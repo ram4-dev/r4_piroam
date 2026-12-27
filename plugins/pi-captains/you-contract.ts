@@ -133,7 +133,7 @@ const UPLOAD = {
 /** `again`: it is to be sent from its start, as the server was not there for the parts before. */
 export const Uploaded = union([obj({ kind: oneOf("more", "again") }), obj({ kind: lit("kept"), kept: str() })]);
 const Kept = str({ min: 1, max: 100 });
-const SETTLE = { said: arr(str(), { max: 100 }), text: str({ max: SAID_MAX }) };
+const SETTLE = { said: arr(str(), { max: 100 }), text: str({ max: SAID_MAX }), at: EpochMs };
 
 /** The chat of logbook `thing`, as seen at `workspace`. */
 export const You = captainsPlugin.remote("you", {
@@ -146,6 +146,8 @@ export const You = captainsPlugin.remote("you", {
 		pieces: whileFollowed(arr(PieceRow)),
 		/** The newest first. */
 		talk: whileFollowed(arr(Exchange)),
+		/** What the collie said in the chat with its flock until then is here too; 0: nothing. */
+		told: whileFollowed(int()),
 	},
 	methods: {
 		pastPieces: method(Past, PastPieces),
@@ -159,7 +161,10 @@ export const You = captainsPlugin.remote("you", {
 		show: method(obj({ piece: unknown(), kept: opt(arr(Kept, { max: 10 })) }), Shown),
 		upload: method(obj(UPLOAD), Uploaded),
 		drop: method(obj({ id: PieceKey })),
-		/** Its run ended with `text` after it was told these: those it showed no answer to get that. */
+		/**
+		 * Its run ended at `at`, with `text`, after it was told these: those it showed no answer to get that. Only of a run
+		 * that showed something or answers them: any other is for its flock's chat alone.
+		 */
 		settle: method(obj(SETTLE)),
 		/** A person's who may write to the collie; the retry of a `requestId` changes nothing. */
 		answer: method(obj(ANSWER), Answered),
@@ -181,6 +186,7 @@ export const YouStore = captainsPlugin.local("you-store", {
 	members: {
 		pieces: queries(PieceRow, { waiting: obj(BOOK), newest: obj(BOOK) }),
 		talk: queries(Exchange, { newest: obj(BOOK) }),
+		told: queries(int(), { one: obj(BOOK) }),
 		pastPieces: method(obj({ ...BOOK, past: Past }), PastPieces),
 		pastTalk: method(obj({ ...BOOK, past: Past }), PastTalk),
 		show: method(obj({ ...BOOK, piece: Piece }), Shown),

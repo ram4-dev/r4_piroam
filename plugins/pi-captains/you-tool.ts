@@ -8,6 +8,7 @@ import {
 	type Context,
 	contribute,
 	described,
+	epochNow,
 	type FacetHost,
 	int,
 	num,
@@ -93,6 +94,7 @@ export const showTool = (own: () => Held | undefined) =>
 			const kept = await sendFiles(chat, read.piece, api.env, context);
 			const put = () => chord(async (ctx) => (await ctx.get(You, chat)).show({ piece, kept }, ctx), context);
 			const { answer } = await trying(put, context);
+			shownAt = epochNow();
 			const text = answer === null ? "Shown." : `Shown. They answered it already: "${answer.what}".`;
 			return { output: [{ type: "text", text }] };
 		},
@@ -101,16 +103,22 @@ export const showTool = (own: () => Held | undefined) =>
 type AfterRun = NonNullable<Parameters<typeof hook<typeof GenerationTask>>[1]["afterRun"]>;
 type Api = Parameters<AfterRun>[1];
 
-/** What the run was told from the owner's chat, also while it worked. */
-async function saidIn(api: Api, first: EntryId, last: EntryId, context: Context): Promise<string[]> {
+/** When this session last showed something, by any of its ways to call a tool. */
+let shownAt = 0;
+
+/** What the run was told from the owner's chat, also while it worked, and when it began. */
+async function saidIn(api: Api, first: EntryId, last: EntryId, context: Context) {
 	const said: string[] = [];
+	let began: number | undefined;
 	const range = { minEntryId: first, maxEntryId: last, order: "ascending" } as const;
 	for (let cursor: Parameters<Api["entries"]>[2]; ; ) {
 		const page = await api.entries(range, 100, cursor, context);
-		for (const entry of page.items)
+		for (const entry of page.items) {
+			began ??= entry.model?.[0]?.timestamp;
 			if (entry.kind === OwnerSaid.kind) said.push((drawnInput(entry)?.data as SaidData).id);
+		}
 		cursor = page.next;
-		if (cursor === undefined) return said;
+		if (cursor === undefined) return { said, began: began ?? Number.POSITIVE_INFINITY };
 	}
 }
 
@@ -123,8 +131,9 @@ const netHook = (own: () => Held | undefined) =>
 		afterRun: async (run, api, context) => {
 			const held = own();
 			if (held === undefined) return undefined;
-			const said = await saidIn(api, run.first, run.last, context);
-			if (said.length === 0) return undefined;
+			const { said, began } = await saidIn(api, run.first, run.last, context);
+			const showed = shownAt >= began;
+			if (said.length === 0 && !showed) return undefined;
 			const message = (await api.entry(AssistantEntry, run.answer, context))?.model?.[0];
 			const words =
 				message?.role === "assistant"
@@ -132,10 +141,14 @@ const netHook = (own: () => Held | undefined) =>
 					: "";
 			// They read words, not Markdown.
 			const text = plainStart(words, SAID_MAX - 1);
-			if (text === "") return undefined;
+			if (text === "" && !showed) return undefined;
+			const at = epochNow();
 			const settle = () =>
 				chord(async (ctx) => {
-					await (await ctx.get(You, { workspace: held.workspace, thing: held.thing })).settle({ said, text }, ctx);
+					await (await ctx.get(You, { workspace: held.workspace, thing: held.thing })).settle(
+						{ said, text, at },
+						ctx,
+					);
 				}, context);
 			await trying(settle, context).catch((error: unknown) => {
 				context.abortSignal?.throwIfAborted();

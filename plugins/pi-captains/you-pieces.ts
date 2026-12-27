@@ -277,6 +277,12 @@ export function groupOf({ piece, answer }: Told): Group {
 	return piece.kind === "job" ? "state" : "look";
 }
 
+/** Whether it stays whatever comes after it: it waits for its owner, or went wrong and they didn't see it. */
+export function isKept(row: Pick<PieceRow, "piece" | "answer" | "seen">): boolean {
+	const group = groupOf(row);
+	return group === "waits" || (group === "trouble" && !row.seen);
+}
+
 /**
  * The order to look at them: by group, what was left for later after the rest of it. Of those that wait, decisions
  * first, and what waited longest; of the others, what was not seen yet, and the newest.

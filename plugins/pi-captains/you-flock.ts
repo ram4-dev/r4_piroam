@@ -35,7 +35,7 @@ export function useDoings(workspace: WorkspaceId) {
 			}),
 		[crew, asking, facts, t, nameOf],
 	);
-	return { own, doings };
+	return { own, doings, asks: own !== undefined && asking.has(own.row) };
 }
 
 /** Which of the flock made a piece: by its id, or by its name where one alone has it, as the collie wrote it. */
