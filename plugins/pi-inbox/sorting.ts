@@ -44,7 +44,8 @@ const OFF: Omit<SortingState, "beat"> = {
 	...{ on: false, trouble: "", count: 0, micros: 0, provider: "", model: "", host: "" },
 };
 
-export function serveSorting(host: FacetHost<PiRoamPrincipal>): void {
+/** Gives the one that sorts, while there is one. */
+export function serveSorting(host: FacetHost<PiRoamPrincipal>): () => Sorter | undefined {
 	serveSorterStore(host);
 	// Nobody but who it is made for sees it, and the Pi's owner, who sees all.
 	workspaceServer(host, EnginePlace, { making: async () => ({ private: true }) });
@@ -168,6 +169,7 @@ export function serveSorting(host: FacetHost<PiRoamPrincipal>): void {
 			untraced: true,
 		},
 	);
+	return () => running;
 }
 
 const piOf = async (root: Root): Promise<WorkspaceId> => (await root.get(Things, {})).pi({}, root);

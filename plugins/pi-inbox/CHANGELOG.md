@@ -10,6 +10,13 @@
 - El aviso dice quién lo tiene y sale de **Necesitan tu atención**. Vuelve cuando el agente contesta o falla.
 - Una falla se abre acá, con el enlace a su lugar.
 
+## [0.7.1]
+
+- **¿Acertó?** Al tocar **Listo** en un mail o chat marcado como importante, pregunta en el mismo aviso si lo era. Un toque alcanza; si no contestás, se va sola y no guarda nada. **Deshacer** borra también la respuesta.
+- **Esto era importante,** en la fila y al pie del mensaje: para lo que no se marcó y debía marcarse. Lo sube a **Necesitan tu atención** hasta que toques **Listo**, con la IA prendida o apagada. Reemplaza a **Es importante**.
+- **Ajustes del Inbox,** con la rueda junto a los filtros: cuántas veces acertó, ver, corregir, borrar y exportar tus respuestas, cuánto se guardan, y dejar de preguntar.
+- Guarda lo mismo que se le mandaría a la IA, ya tapado, también con la IA apagada: queda en tu Pi, solo para vos. Con un Correo o un WhatsApp anterior a esta versión, guarda la respuesta sin palabras.
+
 ## [0.7.0]
 
 - **Ordenar con IA con cualquier proveedor de tu Pi,** también uno compatible, como nan. Usa el que ya cargaste: no hay que volver a poner la clave.

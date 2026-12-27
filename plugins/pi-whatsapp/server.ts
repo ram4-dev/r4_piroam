@@ -44,6 +44,7 @@ import { ItemReaders } from "./inbox-reader.contract.ts";
 import { world } from "./line.ts";
 import { messages } from "./messages.ts";
 import { whatsappPlugin } from "./plugin.ts";
+import { serveRecall } from "./recall.ts";
 import { Store, serveStore } from "./store.ts";
 import { WhatsappError } from "./trouble.ts";
 import { shows } from "./words.ts";
@@ -74,6 +75,7 @@ export default defineFacet((host) => {
 		if (hub === undefined) throw new WhatsappError("network");
 		return hub;
 	};
+	const recalled = serveRecall(host, running);
 	contribute(host, whatsappPlugin.id("hub"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		self.onLive(async (ctx) => {
@@ -83,6 +85,7 @@ export default defineFacet((host) => {
 			const changed = () => {
 				timer ??= setTimeout(() => {
 					timer = undefined;
+					recalled();
 					asServer(async (root) => (await root.get(Pulse, {})).up({}, root)).catch(() => undefined);
 				}, BEAT_MS);
 			};

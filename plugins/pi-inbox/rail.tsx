@@ -21,6 +21,7 @@ import { messages } from "./messages.ts";
 import { inboxPlugin } from "./plugin.ts";
 import { AGENTS } from "./services.ts";
 import type { SourceAnswer } from "./source.web.ts";
+import { useRaised } from "./use-raised.ts";
 import { useSorting } from "./use-sorting.ts";
 
 /** Its mark is how the bar knows its row in the tree, to leave it out there. */
@@ -67,7 +68,7 @@ function Entry({ root, desk, model }: Props & { readonly desk: ThingId }) {
 	const links = useLinks();
 	const { services } = useServices(root);
 	const broke = useRequestsBroke();
-	const { verdicts } = useSorting();
+	const { verdicts } = useRaised(useSorting().verdicts);
 	/** Nothing is told there then: each has its own entry again. */
 	const lost = useSectionBroke();
 	const { answers, feeds } = useAnswers(

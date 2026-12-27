@@ -16,6 +16,8 @@ export type Said = {
 	readonly firm?: true;
 	/** It says only that: what the row was, it is. */
 	readonly only?: true;
+	/** The person asked to have it there: so it is, read or not, until it is done with. */
+	readonly raised?: string;
 	/** Of one that matters: to draw it where its service has more than it gives. */
 	readonly row?:
 		| { readonly who: string; readonly subject: string; readonly start: string; readonly group: boolean }
@@ -41,7 +43,8 @@ export function sortedBy(
 			const acts = row.acts.includes("done") ? row.acts : (["done", ...row.acts] as const);
 			return { ...row, acts, note: words(verdict.said) };
 		}
-		if (verdict === undefined || (row.unread === 0 && verdict.firm !== true)) return row;
+		if (verdict === undefined || (row.unread === 0 && verdict.firm !== true && verdict.raised === undefined))
+			return row;
 		// With something later, only that it matters is still so.
 		if (row.at > verdict.at && !verdict.important)
 			return verdict.firm === true ? { ...row, note: words(verdict.said) } : row;
@@ -78,8 +81,14 @@ export function sortedBy(
 	const given = new Set([...there, ...unread.rows.map(({ id }) => id)]);
 	const far = [...verdicts.values()].flatMap((verdict): SourceRow[] => {
 		const { row, conversation: id, at } = verdict;
-		if (!verdict.important || verdict.source !== source || row === undefined || given.has(id)) return [];
-		if (!unread.more && verdict.firm !== true) return [];
+		if (
+			(!unread.more && verdict.raised === undefined && verdict.firm !== true) ||
+			!verdict.important ||
+			verdict.source !== source ||
+			row === undefined ||
+			given.has(id)
+		)
+			return [];
 		return [
 			{
 				...{
@@ -89,7 +98,7 @@ export function sortedBy(
 					group: row.group,
 					start: row.start,
 					at,
-					unread: 1,
+					unread: verdict.raised === undefined ? 1 : 0,
 					waits: true,
 					muted: false,
 				},

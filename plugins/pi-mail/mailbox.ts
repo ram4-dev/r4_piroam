@@ -168,6 +168,8 @@ export class Mailbox {
 	#poked = Promise.withResolvers<void>();
 	/** Folders to look at, by id. */
 	readonly #wanted = new Map<number, { deep: boolean }>();
+	/** To be looked for in the whole server (`seek`). */
+	readonly #sought = new Set<string>();
 	/** What is older than what is here, by folder, for this connection. */
 	readonly #older = new Map<number, number[]>();
 	#done: Promise<void> | undefined;
@@ -328,6 +330,11 @@ export class Mailbox {
 			this.#say({ synced: Date.now() });
 			return true;
 		}
+		if (this.#sought.size > 0) {
+			await this.#seek(client);
+			this.#parts.changed();
+			return true;
+		}
 		// Mails from before this was asked: a few at a time, and before the older ones of the first copy.
 		const unsigned = index.unsigned(inbox, BATCH);
 		if (unsigned.length > 0) {
@@ -349,6 +356,47 @@ export class Mailbox {
 		}
 		if (this.#status.filling) this.#say({ filling: false });
 		return false;
+	}
+
+	/** Looks for these in every folder of the server but the trash: only one that is in none was deleted. */
+	seek(msgids: readonly string[]): void {
+		const before = this.#sought.size;
+		for (const each of msgids) this.#sought.add(each);
+		if (this.#sought.size > before) this.poke();
+	}
+	async #seek(client: ImapFlow): Promise<void> {
+		const { index, acc } = this.#parts;
+		const all = [...this.#sought];
+		this.#sought.clear();
+		const found = new Set<string>();
+		let whole = true;
+		try {
+			const trash = index.folders(acc).find(({ role }) => role === "trash")?.path;
+			const inbox = index.folders(acc).find(({ role }) => role === "inbox");
+			const there = inbox === undefined ? "" : index.newest(inbox.id);
+			// As they are now: it may have been moved to a new one.
+			const listed = await client.list();
+			if (listed.length === 0) throw new MailError("server");
+			for (const { path, flags } of listed) {
+				if (path === trash || flags.has("\\Noselect") || flags.has("\\NonExistent")) continue;
+				await this.#in(client, path, async () => {
+					// One that doesn't find what it has says nothing by finding none.
+					if (path === inbox?.path && there !== "" && (await this.#called(client, there)).length === 0)
+						throw new MailError("server");
+					for (const msgid of all)
+						if (!found.has(msgid))
+							for (const each of await this.#called(client, msgid))
+								if (each.flags?.has("\\Deleted") !== true) found.add(msgid);
+				});
+			}
+		} catch (error) {
+			// One folder that can't be opened is one where it may be.
+			whole = false;
+			world().heard?.(error);
+			if (!client.usable) throw error;
+		} finally {
+			for (const msgid of all) index.sought(acc, msgid, found.has(msgid) ? true : whole ? false : undefined);
+		}
 	}
 
 	async #list(client: ImapFlow): Promise<void> {
@@ -617,7 +665,7 @@ export class Mailbox {
 		for (let at = found.length; at > 0; at -= BATCH)
 			for await (const each of client.fetch(
 				rangeOf(found.slice(Math.max(at - BATCH, 0), at)),
-				{ uid: true, envelope: true, headers: [OWN_COPY.toLowerCase()] },
+				{ uid: true, flags: true, envelope: true, headers: [OWN_COPY.toLowerCase()] },
 				{ uid: true },
 			))
 				if (idOf(each.envelope?.messageId) === msgid) called.push(each);

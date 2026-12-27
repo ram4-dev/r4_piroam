@@ -8,6 +8,7 @@ import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import type { Line as Status } from "./contract.ts";
 import { Copy } from "./copy.ts";
 import type { Incoming, Unread } from "./inbox.contract.ts";
+import type { Kept as Answered } from "./inbox-recall.contract.ts";
 import { Line, world } from "./line.ts";
 import type { Kept } from "./store.ts";
 import { type Trouble, WhatsappError } from "./trouble.ts";
@@ -101,6 +102,12 @@ export class Hub {
 	}
 	unreadOne(owner: PersonId, chat: string, id: string): Incoming | undefined {
 		return this.#open.get(owner)?.line.copy.unreadOne(chat, id);
+	}
+	/** Of what the Inbox keeps, what is no more: all of it, once they unlinked their phone (`inbox-recall.contract.ts`). */
+	async keptOf(owner: PersonId, kept: readonly Answered[]): Promise<{ gone: string[]; out: string[] }> {
+		const linked = (await this.#keep.lines()).some((row) => row.owner === owner);
+		if (!linked) return { gone: kept.map(({ id }) => id), out: [] };
+		return this.line(owner).copy.keptOf(kept);
 	}
 	line(owner: PersonId): Line {
 		const open = this.#open.get(owner);
