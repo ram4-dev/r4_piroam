@@ -56,15 +56,18 @@ Una sola para los tres servicios (`ListRow`, `list.tsx`). El servicio da datos, 
 - **La barra y la lista** pasan por las mismas funciones, así que cuentan igual.
 - **Un collie que contestó no suma.** Pi no dice a quién le contestó, y la mayoría de las veces es a su rebaño.
 
-## Pedir a un agente
+## Hablar con un agente
 
-- **Una sola forma** (`errand.tsx`), también para otros plugins: la publica `asker.web.ts`, y GitHub PRs la usa para una review. Sin Inbox, GitHub PRs conserva la suya.
-- **Sumar un tipo de aviso:** en `source.web.ts` todo es opcional. `ideas` son las sugerencias (de la fuente o de una fila), `give` lo que recibe el agente, `whole` si hay conversación, `draft` dónde queda un borrador. Sin nada, va lo que dice la fila.
+- **Una sola forma** (`chat.tsx`), con la transcripción y los compositores de Pi. Otro plugin la abre con `asker.web.ts`: GitHub PRs, para una review. Dentro del Inbox no aparece otra caja: usa la que ya está (`Handed`).
+- **Dos cajas que no se confunden:** la del agente va aparte, abajo, punteada y con nombre. Lo que se escribe ahí va por `Errands` o a su sesión: no tiene ningún camino al servicio.
 - **Va como mensaje de la persona,** con los permisos de ella (`errands.server.ts`). El texto ajeno viaja aparte y escapado, así no puede cerrar su marca (`errand-text.ts`).
-- **Una vez:** el panel tiene un id desde que se abre. Los pedidos de una persona van de a uno, y si la sesión se hizo y el mensaje no salió, se reintenta en esa misma.
-- **Cómo va:** Pi dice si la sesión trabaja, sin despertarla. Cuando para, su worker busca nuestra entrada y la primera respuesta final que le sigue. Que esté quieta no alcanza.
-- **En la lista** es una capa sobre lo que da cada servicio (`withErrands`), y gana sobre **Ordenar con IA**. Un mensaje posterior vuelve a pedir atención.
-- **La sesión no repite el aviso:** su «Te contestó» se saca, porque ya lo dice el aviso.
+- **Una vez:** la caja tiene un id hasta que se manda. Los pedidos de una persona van de a uno, y si la sesión se hizo y el mensaje no salió, se reintenta en esa misma.
+- **Leer uno solo** (`ReadingKind`): una cosa que se crea en la sesión y le da `read`, `file` y `draft`. No reciben cuenta ni conversación: el servidor las sabe, y en cada llamada mira que sea el agente de esa sesión y que siga permitido, antes y después de leer. Quien tiene los mensajes contribuye a `readers.ts`.
+- **Por qué no Agent access:** lo lee un lector del servidor, no una sesión, y no tiene archivos ni WhatsApp.
+- **Candado** (`LockKind`): la sesión muestra solo el proveedor de modelos, y un `beforeTool` rechaza toda herramienta que no sean esas tres, también las de un plugin que se instale después. Se saca con **Dejarlo trabajar en la máquina**.
+- **Cómo va:** Pi dice si la sesión trabaja, sin despertarla. Cuando para, su worker busca nuestra entrada y una respuesta final después. En una sesión hecha para esto, si vuelve a trabajar, el aviso también lo dice.
+- **En la lista** es una capa sobre lo que da cada servicio (`withErrands`), y gana sobre **Ordenar con IA**.
+- **Sumar un tipo de aviso:** en `source.web.ts` todo es opcional: `ideas`, `give`, `whole`, `reads` y `draft`. Sin nada, va lo que dice la fila.
 
 ## Ordenar con IA
 

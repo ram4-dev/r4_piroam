@@ -2,7 +2,7 @@
 
 ## [0.7.0]
 
-- Desde Inbox 0.8.0 podés darle un mail o toda la conversación a un agente, y su respuesta queda acá como borrador. Correo no le manda nada a nadie, y el agente no entra a tu cuenta.
+- Desde Inbox 0.8.0 podés hablar con un agente sobre un mail: lee esa conversación y sus archivos, nada más de tu cuenta, y te deja la respuesta acá como borrador.
 
 ## [0.6.3]
 

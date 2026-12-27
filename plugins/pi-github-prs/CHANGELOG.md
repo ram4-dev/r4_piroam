@@ -2,7 +2,7 @@
 
 ## [0.9.0]
 
-- With Inbox 0.8.0, **Ask a session for changes** opens the Inbox's own sheet: the same as everywhere, with the review in sight before it goes, a collie or a new session to choose, and who has it told in the Inbox. Without the Inbox it is as before.
+- With Inbox 0.8.0, **Ask a session for changes** uses the Inbox's own chat, at the foot of the pull request, with the review in sight before it goes. Without the Inbox it is as before.
 - Each pull request in the Inbox suggests what to ask of an agent by why it is there: fix the checks, make the changes, solve the conflicts or review it.
 
 ## [0.8.0]

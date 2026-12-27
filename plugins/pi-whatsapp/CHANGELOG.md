@@ -2,7 +2,7 @@
 
 ## [0.4.0]
 
-- Desde Inbox 0.8.0 podés darle un mensaje o el chat a un agente, y su respuesta queda escrita en la caja del chat para que la mandes vos.
+- Desde Inbox 0.8.0 podés hablar con un agente sobre un chat: lee ese chat y sus archivos, y te deja la respuesta escrita en la caja para que la mandes vos.
 
 ## [0.3.1]
 
