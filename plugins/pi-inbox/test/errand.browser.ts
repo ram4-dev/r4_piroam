@@ -1,4 +1,4 @@
-// Asking an agent to see to what the Inbox has, in a real browser: `browser-world.ts` says what it stands on. The agent
+// Talking with an agent about what one is looking at in the Inbox, in a real browser: `browser-world.ts` says what it stands on. The agent
 // is Pi's own, with a model's machine here in its place.
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -10,7 +10,9 @@ import { setWorld } from "../world.ts";
 import { ALL, ANA, during, fits, message, PLUGINS, q, type Started, start, WIDE } from "./browser-world.ts";
 import { deepseek, endpoint, MODEL } from "./deepseek.ts";
 
-const SAYS = "Lo leí.\n\n<draft>Hola Lucía:\n\nLo miro hoy y te digo.</draft>";
+const SAYS = "Te lo dejé en la caja: decile que lo mirás hoy.";
+const DRAFT = (text: string) =>
+	`await tools.ram4__inbox__reading__draft({ text: ${JSON.stringify(text)} }); return "ok";`;
 /** Every session there is made with a model that says `SAYS`, after as long as its `state.late`. */
 async function answering(p: Started, says: () => string = () => SAYS) {
 	const ai = await deepseek(says, String);
@@ -32,7 +34,6 @@ const sessions = (p: Started) =>
 		const { rows } = await until(children, () => true, ctx);
 		return rows.filter(({ kind }) => kind === SessionWorkspace.name).map(({ name }) => name);
 	});
-const given = `(${q("[data-inbox-given]")}?.innerText ?? "")`;
 const MAIL_ROW = "[data-inbox-row='Contrato: falta tu visto']";
 const key = (p: Started, on: string, name: string, more = "") =>
 	p.browser.evaluate(
@@ -64,9 +65,38 @@ const readable = async (p: Started, within: string) => {
 	assert.deepEqual(await p.browser.evaluate(FAINT(within)), []);
 	assert.ok(await p.browser.evaluate(fits), "it fits");
 };
+const CHAT = "[data-inbox-chat]";
+const BOX = `${CHAT} [contenteditable]`;
+/** Written with the keyboard's own events, in the box that has the focus. */
+const type = async (p: Started, text: string) => {
+	await p.browser.call("Input.insertText", { text });
+};
+const enter = async (p: Started) => {
+	for (const type of ["keyDown", "keyUp"])
+		await p.browser.call("Input.dispatchKeyEvent", {
+			...{ type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 },
+			...(type === "keyDown" ? { text: "\r" } : {}),
+		});
+};
+const leave = async (p: Started) => {
+	for (const type of ["keyDown", "keyUp"])
+		await p.browser.call("Input.dispatchKeyEvent", {
+			type,
+			key: "Escape",
+			code: "Escape",
+			windowsVirtualKeyCode: 27,
+		});
+};
+/** Where one writes is that box. */
+const inBox = (p: Started) =>
+	p.browser.wait(
+		`document.activeElement?.closest(${JSON.stringify(CHAT)}) !== null && document.activeElement.isContentEditable`,
+	);
+const sentBy = (box: { boxes: { use: string; mails?: unknown[] }[] }) =>
+	box.boxes.find(({ use }) => use === "\\Sent")?.mails?.length ?? 0;
 
 it(
-	"a mail given to a new session comes back with a draft, which only the person sends",
+	"a mail is talked about right over it: asked, answered, asked more, and its draft waits in the box for the person",
 	{ skip: BROWSER_SKIP },
 	async () => {
 		const p = await start(ALL);
@@ -78,49 +108,73 @@ it(
 				await p.open();
 				await p.waits(2);
 				await p.press(MAIL_ROW);
-				await p.press("[data-inbox-ask]");
-				await p.browser.wait(`${given}.includes("pudiste")`);
-				await readable(p, "[data-inbox-errand]");
-				await p.shot("pedir-1-computadora", "[data-inbox-errand]");
+				await p.has(`${CHAT}[data-inbox-chat=new]`);
+				await p.has(BOX);
+				await p.browser.wait(`${q("[data-inbox-gives]")}.innerText.includes("1 mensaje")`);
+				await readable(p, CHAT);
+				await p.shot("chat-1-plegado", CHAT);
+				// All of it is in sight, and may be made less, before it goes.
+				await p.press("[data-inbox-gives]");
+				await p.browser.wait(`${q("[data-inbox-given]")}?.innerText.includes("pudiste")`);
+				await p.has("[data-inbox-reads]");
+				await readable(p, CHAT);
+				await p.press("[data-inbox-gives]");
 				const before = await sessions(p);
-				ai.state.late = 5_000;
+				ai.state.late = 1_500;
+				ai.state.scripts.push(DRAFT("Hola Lucía:\n\nLo miro hoy y te digo."));
 				// Pressed twice, it is one.
-				await p.browser.evaluate(`{ const b = ${q("[data-inbox-send]")}; b.click(); b.click(); }`);
-				await p.gone("[data-inbox-errand]");
-				// While it works, it asks for nothing, and says who has it.
-				await p.has("[data-inbox-errand-state=working]");
-				await p.has(`${MAIL_ROW}:not([data-waits])`);
-				await p.waits(1);
+				await p.browser.evaluate(`{ const b = ${q("[data-inbox-idea=reply]")}; b.click(); b.click(); }`);
+				await p.has(`${CHAT}[data-inbox-chat=open] [data-inbox-chat-said]`);
 				await p.browser.wait(`${q(MAIL_ROW)}.innerText.includes("Lo tiene una sesión nueva")`);
-				await readable(p, "[data-inbox-errand-state]");
-				await p.shot("pedir-2-lo-tiene");
-				await p.has("[data-inbox-errand-state=answered] [data-inbox-errand-answer]");
+				await p.waits(1);
+				// Left in the box where one answers; the chat makes room for it.
+				await p.has("[data-inbox-chat-drafted]");
+				await p.has(`${CHAT}[data-inbox-chat=small]`);
+				await p.browser.wait(
+					`[...document.querySelectorAll("[data-inbox-conversation=mail] [contenteditable]")].some((each) => each.closest("[data-inbox-chat]") === null && each.innerText.includes("Lo miro hoy"))`,
+				);
+				assert.equal(sentBy(p.letters.icloud), 0, "nothing went");
+				await p.has("[data-inbox-errand-state=answered]");
+				await readable(p, CHAT);
+				await p.shot("chat-2-borrador", CHAT);
 				const now = await sessions(p);
 				assert.deepEqual(
 					now.filter((name) => !before.includes(name)),
 					["Lucía Paz: Contrato: falta tu visto"],
 				);
-				assert.equal(ai.got.length, 1);
-				await p.waits(2);
-				await p.has(`${MAIL_ROW}[data-waits]`);
-				await p.browser.wait(`${q("[data-inbox-errand-answer]")}.innerText.includes("Lo miro hoy")`);
-				await readable(p, "[data-inbox-errand-state]");
-				await p.shot("pedir-3-contesto");
-				const out = p.letters.icloud.boxes.find(({ use }: { use: string }) => use === "\\Sent").mails?.length;
-				await p.press("[data-inbox-errand-draft]");
-				await p.browser.wait(
-					`[...document.querySelectorAll("[data-inbox-conversation=mail] [contenteditable]")].some((each) => each.innerText.includes("Lo miro hoy"))`,
-				);
-				await p.shot("pedir-4-borrador");
-				assert.equal(
-					p.letters.icloud.boxes.find(({ use }: { use: string }) => use === "\\Sent").mails?.length,
-					out,
-					"nothing went",
-				);
-				// In its session, what was given is folded under what the person wanted.
-				await p.press("[data-inbox-errand-session]");
-				await p.has("[data-inbox-errand-entry]");
-				await p.browser.wait(`${q("[data-inbox-errand-entry]")}.innerText.includes("Preparame una respuesta")`);
+				await p.press("[data-inbox-chat-open]");
+				await p.browser.wait(`${q("[data-inbox-chat-said]")}.innerText.includes("Te lo dejé en la caja")`);
+				await p.has("[data-inbox-chat-reads]");
+				await p.has("[data-inbox-chat-locked]");
+				// And one goes on right there.
+				await p.has(`[data-inbox-chat-said] [contenteditable]`);
+				await p.browser.evaluate(`${q("[data-inbox-chat-said] [contenteditable]")}.focus()`);
+				ai.state.late = 0;
+				const asked = ai.got.length;
+				await type(p, "¿Qué fecha tiene?");
+				await enter(p);
+				for (let n = 0; n < 100 && ai.got.length === asked; n += 1) await new Promise((r) => setTimeout(r, 100));
+				assert.match(ai.got.at(-1)!.raw, /¿Qué fecha tiene\?/);
+				assert.equal(sentBy(p.letters.icloud), 0, "what is said to an agent goes to nobody else");
+				await readable(p, "[role=dialog]");
+				await p.shot("chat-3-hablando", CHAT);
+				// Escape makes it small, and all of it is there again; also after leaving and coming back.
+				await p.browser.evaluate(`${q("[data-inbox-chat-said] [contenteditable]")}.focus()`);
+				await leave(p);
+				await p.has(`${CHAT}[data-inbox-chat=small]`);
+				await p.open();
+				await p.press(MAIL_ROW);
+				await p.press("[data-inbox-chat-open]");
+				await p.browser.wait(`${q("[data-inbox-chat-said]")}?.innerText.includes("¿Qué fecha tiene?")`);
+				// Let work on the machine only after it is said what that is; and its reading is stopped with one press.
+				await p.press("[data-inbox-chat-work]");
+				await p.browser.wait(`${q("[data-inbox-chat-letting]")}.innerText.includes("de afuera")`);
+				await readable(p, "[role=dialog]");
+				await p.press("[data-inbox-chat-work-yes]");
+				await p.gone("[data-inbox-chat-letting]");
+				await p.gone("[data-inbox-chat-locked]");
+				await p.press("[data-inbox-chat-cut]");
+				await p.gone("[data-inbox-chat-reads]");
 			});
 		} finally {
 			ai.close();
@@ -129,11 +183,11 @@ it(
 );
 
 it(
-	"a chat, by keyboard and in a phone: a code is warned of, what fails is said with nothing lost, and the draft waits in its box",
+	"a chat, by keyboard and in a phone: its two boxes are never one, a code is warned of, and what fails loses nothing",
 	{ skip: BROWSER_SKIP },
 	async () => {
 		const p = await start(ALL);
-		const ai = await answering(p, () => "<draft>Dale, el lunes.</draft>");
+		const ai = await answering(p, () => "Dale.");
 		try {
 			await during(p, async () => {
 				await p.link();
@@ -141,47 +195,61 @@ it(
 				await p.open();
 				const row = "[data-inbox-row='Ana Ríos']";
 				await p.browser.wait(`${q(row)}?.innerText.includes("portón")`);
-				// `a`, at a row.
+				const out = p.out.sent.length;
+				// `a`, at a row: it opens with the agent's box ready.
 				await p.browser.evaluate(`${q(row)}.focus()`);
 				await key(p, "document.activeElement", "a");
-				await p.browser.wait(`${given}.includes("4821")`);
+				await inBox(p);
 				await p.has("[data-inbox-secret]");
-				// The whole of it, only if it is asked for.
-				assert.equal(await p.browser.evaluate(`${given}.includes("presupuesto")`), false);
-				await p.press("[data-inbox-whole]");
-				await p.browser.wait(`${given}.includes("presupuesto")`);
-				await p.press("[data-inbox-who='Collie Web']");
-				await p.fill("[data-inbox-wants]", "Decile que el lunes puedo.");
+				// The person's own box is another, with another name, and hasn't the focus.
+				const theirs = "[data-inbox-conversation=whatsapp] textarea";
+				await p.has(theirs);
+				assert.equal(
+					await p.browser.evaluate(
+						`${q(theirs)}.closest(${JSON.stringify(CHAT)}) === null && document.activeElement !== ${q(theirs)}`,
+					),
+					true,
+				);
+				await p.browser.wait(`${q("[data-inbox-chat-to]")}.innerText.includes("Al agente")`);
 				ai.refuse.why = "están llenas";
-				await key(p, q("[data-inbox-wants]"), "Enter", "ctrlKey: true");
-				await p.browser.wait(`${q("[data-inbox-errand]")}.innerText.includes("están llenas")`);
-				assert.equal(await p.browser.evaluate(`${q("[data-inbox-wants]")}.value`), "Decile que el lunes puedo.");
+				await type(p, "Decime qué hago");
+				await enter(p);
+				await p.browser.wait(`${q(CHAT)}.innerText.includes("están llenas")`);
+				await p.browser.wait(`${q(BOX)}.innerText.includes("Decime qué hago")`);
 				ai.refuse.why = "";
 				await p.browser.size(PHONE);
-				await readable(p, "[data-inbox-errand]");
-				await p.shot("pedir-5-celular", "[data-inbox-errand]");
-				// Chosen before, it has a model that says only «ok».
-				await p.press("[data-inbox-who=new]");
-				await p.press("[data-inbox-send]");
-				await p.gone("[data-inbox-errand]");
-				await p.browser.wait(`${q(row)}?.innerText.includes("La sesión te contestó")`);
-				await p.shot("pedir-6-celular-lista", "[data-inbox-search]");
-				await p.press(row);
-				await p.has("[data-inbox-errand-state=answered] [data-inbox-errand-draft]");
-				await p.press("[data-inbox-errand-draft]");
-				await p.browser.wait(`${q("[data-inbox-conversation=whatsapp] textarea")}?.value === "Dale, el lunes."`);
-				await readable(p, "[data-inbox-errand-state]");
-				await p.shot("pedir-7-celular-chat");
-				// Done with, it asks for nothing more; and the same one is offered the next time.
+				await readable(p, CHAT);
+				ai.state.scripts.push(DRAFT("Dale, el lunes."));
+				await p.browser.evaluate(`${q(BOX)}.focus()`);
+				await enter(p);
+				await p.browser.wait(`${q(theirs)}?.value === "Dale, el lunes."`);
+				await p.press("[data-inbox-chat-open]");
+				await p.browser.wait(`${q("[data-inbox-chat-said]")}?.innerText.includes("Dale.")`);
+				await readable(p, "[role=dialog]");
+				// What it is about is in sight over it.
+				assert.ok(
+					(await p.browser.evaluate<number>(`${q("[role=dialog]")}.getBoundingClientRect().top / innerHeight`)) >
+						0.3,
+				);
+				await p.shot("chat-4-celular", CHAT);
+				assert.equal(p.out.sent.length, out, "nothing went by WhatsApp");
+				await p.press("[data-inbox-chat-small]");
+				// Done with, it reads no more and is told no more; the talk is there all the same.
 				await p.press("[data-inbox-back]");
+				await p.browser.wait(`${q(row)}?.innerText.includes("te contestó")`);
 				await p.press(`li:has(> ${row}) [data-inbox-act=done]`);
 				await p.browser.wait(`!(${q(row)}?.innerText ?? "").includes("te contestó")`);
 				await menu(p, row);
 				await p.press("[data-inbox-choice=ask]");
-				await p.has("[data-inbox-who=new][aria-pressed=true]");
-				// Escape leaves it.
-				await key(p, "document.activeElement", "Escape");
-				await p.gone("[data-inbox-errand]");
+				await p.press("[data-inbox-chat-open]");
+				await p.gone("[data-inbox-chat-reads]");
+				// Another one, looked for by name.
+				await p.press("[data-inbox-chat-again]");
+				await p.press("[data-inbox-who]");
+				await p.fill("[data-inbox-who-find]", "web");
+				await p.press("[data-inbox-who-one='Collie Web']");
+				await p.has("[data-inbox-chat-able]");
+				await readable(p, CHAT);
 			});
 		} finally {
 			ai.close();
@@ -226,42 +294,37 @@ for (const [look, language, extra] of [
 					const row = `[data-inbox-row='${language === "es" ? "Falló" : "It failed"}']`;
 					await p.has(`${row}[data-waits]`);
 					ai.state.status = 200;
+					await p.press(row);
+					await p.has("[data-inbox-told] [data-inbox-there]");
 					for (const scheme of ["dark", "light"] as const) {
 						await p.browser.call("Emulation.setEmulatedMedia", {
 							features: [{ name: "prefers-color-scheme", value: scheme }],
 						});
-						await menu(p, row);
-						await p.press("[data-inbox-choice=ask]");
-						await p.has("[data-inbox-idea=why][aria-pressed=true]");
-						await p.browser.wait(`${given}.includes("Deploy") && ${given}.includes("/w/")`);
-						await readable(p, "[data-inbox-errand]");
+						await p.press("[data-inbox-gives]");
+						await p.browser.wait(
+							`${q("[data-inbox-given]")}?.innerText.includes("Deploy") && ${q("[data-inbox-given]")}.innerText.includes("/w/")`,
+						);
+						await readable(p, CHAT);
 						await p.browser.size(PHONE);
-						await readable(p, "[data-inbox-errand]");
+						await readable(p, CHAT);
 						await p.browser.size(WIDE);
-						await p.shot(`pedir-8-${look}-${scheme}`, "[data-inbox-errand]");
-						if (scheme === "dark") {
-							await key(p, "document.activeElement", "Escape");
-							await p.gone("[data-inbox-errand]");
-						}
+						await p.press("[data-inbox-gives]");
 					}
-					await p.press("[data-inbox-send]");
-					await p.gone("[data-inbox-errand]");
-					const back = "[data-inbox-row][data-source=sessions][data-waits]";
-					await p.browser.wait(
-						`${q(back)}?.innerText.includes("${language === "es" ? "te contestó" : "answered you"}")`,
-					);
-					// Read right here, though what it is about is elsewhere.
-					await p.press(back);
-					await p.has("[data-inbox-errand-state=answered] [data-inbox-errand-answer]");
-					await readable(p, "[data-inbox-errand-state]");
-					await p.shot(`pedir-9-${look}-contesto`);
-					// Asked again, and this time it fails.
+					await p.press("[data-inbox-idea=why]");
+					await p.browser.wait(`${q("[data-inbox-chat-said]")}?.innerText.includes("Te lo dejé")`);
+					for (const scheme of ["dark", "light"] as const) {
+						await p.browser.call("Emulation.setEmulatedMedia", {
+							features: [{ name: "prefers-color-scheme", value: scheme }],
+						});
+						await readable(p, "[role=dialog]");
+					}
+					await p.shot(`chat-5-${look}`, CHAT);
+					// Told more, and this time it fails.
 					ai.state.status = 402;
-					await p.press("[data-inbox-errand-again]");
-					await p.press("[data-inbox-send]");
-					await p.gone("[data-inbox-errand]");
+					await p.browser.evaluate(`${q("[data-inbox-chat-said] [contenteditable]")}.focus()`);
+					await type(p, "¿Y ahora?");
+					await enter(p);
 					await p.has("[data-inbox-errand-state=failed]");
-					await readable(p, "[data-inbox-errand-state]");
 				});
 			} finally {
 				ai.close();
