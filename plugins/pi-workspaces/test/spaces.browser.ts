@@ -598,6 +598,8 @@ it("leads a captain inside a workspace: made from its sidebar, its panel, its cr
 			await shot("31-escritorio-pantalla-completa");
 			await browser.escape();
 			await has('[data-side-full-button="off"]');
+			// The step back is still on its way, and would cut off a page opened now.
+			await new Promise((done) => setTimeout(done, 500));
 			await p.openAt(made.plot.home);
 			await p.isAt(made.trabajo);
 		}
