@@ -3,8 +3,8 @@
 import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { AutoAwesomeIcon, InboxIcon, useLinks, useMessages, useThings } from "@earendil-works/pi-roam/v1/web";
 import type { CodingRailSection, RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
-import { useMemo } from "react";
-import { useRequestsBroke } from "./broken.ts";
+import { useEffect, useMemo } from "react";
+import { useRequestsBroke, useSectionBroke } from "./broken.ts";
 import { DeskKind } from "./contract.ts";
 import { useAnswers, useServices, waiting } from "./feeds.tsx";
 import { Guard } from "./guard.tsx";
@@ -32,8 +32,16 @@ export const hasAll = (requests: SourceAnswer | undefined): boolean =>
 
 function RailSection({ root, model }: Props) {
 	const desks = useThings(root, { kind: DeskKind });
-	const desk = desks.kind === "ready" ? desks.rows.at(-1)?.thing : undefined;
-	return desk === undefined ? null : (
+	const [seen, setSeen] = usePageSlot(Seen, root);
+	const now =
+		desks.kind === "ready" ? (desks.rows.at(-1)?.thing ?? null) : desks.kind === "unavailable" ? null : undefined;
+	useEffect(() => {
+		if (now !== undefined) setSeen(now);
+	}, [now, setSeen]);
+	// Until it is known, the one there was: from the first moment the bar has this entry, and not Mail's or WhatsApp's.
+	const desk = now === undefined ? seen : now;
+	if (desk === null) return now === undefined ? <span data-inbox-rail="starting" hidden /> : null;
+	return (
 		<Guard instead={null}>
 			<Entry desk={desk} model={model} root={root} />
 		</Guard>
@@ -46,13 +54,19 @@ function Entry({ root, desk, model }: Props & { readonly desk: ThingId }) {
 	const { services } = useServices(root);
 	const broke = useRequestsBroke();
 	const { verdicts } = useSorting();
-	const count = (id: string, state: SourceAnswer["state"] | undefined) =>
-		// What was put aside, or is said twice, is known by its rows.
-		services.find((each) => each.id === id)?.source.asides === true
-			? { ask: { ...COUNT, limit: REQUESTS }, instead: true }
-			: // One that needs its person keeps its entry: that is where it is put right.
-				{ ask: COUNT, instead: state !== "off" && state !== "stopped" };
-	const { answers, feeds } = useAnswers(root, services, count, verdicts);
+	/** Nothing is told there then: each has its own entry again. */
+	const lost = useSectionBroke();
+	const { answers, feeds } = useAnswers(
+		root,
+		services,
+		(id) =>
+			// What was put aside, or is said twice, is known by its rows.
+			services.find((each) => each.id === id)?.source.asides === true
+				? { ask: { ...COUNT, limit: REQUESTS }, instead: true }
+				: // Whatever happens to it: what needs the person is told, counted and put right in the list.
+					{ ask: COUNT, instead: !lost },
+		verdicts,
+	);
 	/** The desk as a row of the bar would be: how the bar knows what the main area shows. */
 	const row = useMemo<RailRow>(
 		() => ({
@@ -67,7 +81,7 @@ function Entry({ root, desk, model }: Props & { readonly desk: ThingId }) {
 		<div
 			className={styles.entry}
 			data-current={current ? "" : undefined}
-			data-inbox-rail={!broke && hasAll(answers[AGENTS]) ? "whole" : "partly"}
+			data-inbox-rail={!broke && !lost && hasAll(answers[AGENTS]) ? "whole" : "partly"}
 		>
 			{feeds}
 			<a
@@ -96,7 +110,7 @@ function Entry({ root, desk, model }: Props & { readonly desk: ThingId }) {
 	);
 }
 
-/** Over Mail (14) and WhatsApp (15), which come back to their places without it. */
+/** Over Mail (14) and WhatsApp (15), which come back to their places without it, or if it or its section fails. */
 export const RAIL_SECTION: CodingRailSection = {
 	slot: "body",
 	part: inboxPlugin.id("inbox"),

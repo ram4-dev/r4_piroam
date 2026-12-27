@@ -731,6 +731,66 @@ b.told {
 	font: inherit;
 }
 
+.need {
+	margin-block-end: 0.25rem;
+}
+
+/* A button to the eye too, also where it is a link. */
+.need [data-inbox-fix] {
+	display: inline-flex;
+	align-items: center;
+	border: var(--semantic-dimension-border-width-small) solid currentcolor;
+	text-decoration: none;
+}
+
+@media (width < 48rem) {
+	.need [data-inbox-fix] {
+		min-block-size: 2.75rem;
+	}
+}
+
+/* The ways into each service's section, which has no entry in the bar. */
+.places {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: 0.5rem 0.625rem;
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.places > div {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 var(--semantic-dimension-space-gap-medium);
+}
+
+.placesOf {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 6.5rem;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: 700;
+}
+
+.places .link {
+	display: flex;
+	align-items: center;
+	min-block-size: 1.75rem;
+}
+
+@media (width < 48rem) {
+	.placesOf {
+		inline-size: 100%;
+	}
+
+	.places .link {
+		min-block-size: 2.75rem;
+	}
+}
+
 .firsts {
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);

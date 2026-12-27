@@ -7,6 +7,8 @@ import { ChatView } from "./chat.tsx";
 import { DeskKind, type Found, type Line, type Row } from "./contract.ts";
 import { useInstead } from "./elsewhere.ts";
 import { messages } from "./messages.ts";
+import { useNeeds } from "./needs.ts";
+import type { AnswerWithNeeds } from "./needs.web.ts";
 import { WhatsappIcon } from "./rail.tsx";
 import type { LaterAct, Source, SourceAct, SourceAnswer, SourceRow } from "./source.web.ts";
 import { useActs, useAnswer, useDesk, useKind } from "./use-desk.ts";
@@ -21,13 +23,15 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 	useInstead(instead);
 	const { t } = useMessages(messages);
 	const sayKind = useKind();
-	const hold = useThing(DeskKind, workspace, useDesk(workspace) as IdOf<typeof DeskKind>, LIST);
+	const desk = useDesk(workspace);
+	const hold = useThing(DeskKind, workspace, desk as IdOf<typeof DeskKind>, LIST);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const { act } = useActs(held);
 	const read = held?.can.read;
 	const beat = held?.data.mine.beat ?? 0;
 	const line = held?.data.mine.line;
 	const waits = held?.data.waiting ?? 0;
+	const needs = useNeeds(workspace, desk, line, read && ((ctx) => read.again({}, ctx)));
 	const linked = line !== undefined && !["off", "linking"].includes(line.state);
 	const asked = { ...ask, people: [...ask.people], pins: false };
 	const { value: page } = useAnswer(
@@ -52,7 +56,8 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 		...{ start: who === "" ? text : `${who}: ${text}`, unread: 0, waits: false, muted: false },
 	});
 	const ready = held?.data.mine.ready === true && (!linked || ask.limit === 0 || page !== undefined);
-	const answer: SourceAnswer = {
+	const answer: AnswerWithNeeds = {
+		...needs,
 		state: !ready || line === undefined ? "starting" : STATES[line.state],
 		rows: [...(page?.rows.map(rowOf) ?? []), ...(page?.found.map(foundOf) ?? [])],
 		...{ more: page?.more ?? false, waits, account: { name: line?.name ?? "", address: line?.phone ?? "" } },
