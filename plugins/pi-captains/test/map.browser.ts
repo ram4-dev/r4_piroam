@@ -211,3 +211,45 @@ async function shows(viewport: Viewport, name: string, beside: readonly string[]
 
 it("maps the issues, plays them and follows one", { skip: BROWSER_SKIP }, () => shows(DESKTOP, "desktop", []));
 it("does it on a phone, in RAM4's look", { skip: BROWSER_SKIP }, () => shows(PHONE, "phone", [LOOK]));
+
+it("keeps one form at any width, with an issue followed or not", { skip: BROWSER_SKIP }, async () => {
+	const github = fakeGithub({ [APP]: { visibility: "PUBLIC", issues: structuredClone(ISSUES) } });
+	const page = await captainPage({ ...DESKTOP, width: 1600 }, ["ok"], { repos: [APP] });
+	const { browser } = page;
+	/** Each width the map is given, and what came of it: its form, and whether it is still there. */
+	const forms = (from: number, to: number) => `(async () => {
+		const map = document.querySelector("[data-captain-map]");
+		const place = map.parentElement;
+		const said = [];
+		for (const height of ["", "2400px", "700px"])
+			for (let width = ${from}; width <= ${to}; width += 3) {
+				place.style.blockSize = height;
+				place.style.inlineSize = width + "px";
+				for (let n = 0; n < 3; n++) await new Promise(requestAnimationFrame);
+				const board = map.isConnected ? map.querySelector("[data-stage]").parentElement : null;
+				said.push(board === null ? "gone at " + width : "narrow" in board.dataset ? "narrow" : "beside" in board.parentElement.dataset ? "beside" : "wide");
+			}
+		place.style.inlineSize = place.style.blockSize = "";
+		return [...new Set(said)].sort();
+	})()`;
+	try {
+		await page.show();
+		await browser.wait(there('[data-captain-view="map"]'));
+		// A scrollbar that takes room, as a mouse has it.
+		await browser.evaluate(
+			`document.head.append(Object.assign(document.createElement("style"), { textContent: "[data-captain-map]::-webkit-scrollbar { inline-size: 15px }" }))`,
+		);
+		await browser.click('[data-captain-view="map"]');
+		await browser.wait(there(inside("verify", 4)));
+		assert.deepEqual(await browser.evaluate(forms(540, 660)), ["narrow", "wide"]);
+		await browser.click(issue(2));
+		await browser.wait(there(`[data-captain-map-followed="${APP}#2"]`));
+		await browser.wait(there("[data-beside]"));
+		assert.deepEqual(await browser.evaluate(forms(1060, 1180)), ["beside", "wide"]);
+		assert.deepEqual(await browser.evaluate(forms(540, 660)), ["narrow", "wide"]);
+		assert.deepEqual(browser.errors, []);
+	} finally {
+		await page.close(context);
+		github.close();
+	}
+});

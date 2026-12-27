@@ -220,7 +220,7 @@ end;
 `;
 };
 /**
- * And of 0.6.3, for the Inbox to say what needs the person (`inbox.contract.ts`): whether each mail was proved to be from
+ * And of 0.6.4, for the Inbox to say what needs the person (`inbox.contract.ts`): whether each mail was proved to be from
  * who it says and answers another, and only its sender's own words, with what they answer apart.
  */
 const besideOwn = (where: "main" | "temp") => `
