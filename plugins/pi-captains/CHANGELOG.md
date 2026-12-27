@@ -7,6 +7,7 @@
 - The collie says who reviews whom with `reviews` in `tell`, or with `review` as it attends a report. When the one that reviews ends, or the other is given more work, it changes by itself.
 - A report that comes after the owner's notice and waits an hour too gets a notice of its own, though an older one is still there.
 - A session that is slow to answer keeps only its own collie waiting, not the reports of all the others.
+- A report that Pi left in the queue of a collie at rest, as a restart may, is no longer taken for read: it is sent again, which gets the queue going.
 
 ## [0.19.0]
 
