@@ -67,17 +67,19 @@ export const rowGiven = ({ who, subject = "", start, reason = "", href }: Row): 
 	...(href === undefined ? {} : { link: new URL(href, location.origin).href }),
 });
 
+/** The places where a plugin asks a model. */
+const OWN: ReadonlySet<string> = new Set([EnginePlace.name, "ram4.feed.engine"]);
 function useWhom(): readonly Whom[] {
 	const list = useSelection(Askable, { workspace: PI_WORKSPACE, screen: inboxPlugin.id("askable") });
 	return useMemo(() => {
 		if (list.kind !== "ready") return [];
 		const places = new Map(list.rows.map((row) => [row.row as string, row]));
 		return list.rows.flatMap((row): Whom[] => {
-			if (row.kind === EnginePlace.name) return [];
+			if (OWN.has(row.kind)) return [];
 			const place = places.get(row.parent);
 			if (row.kind === "ram4.captains.captain") return [{ to: "collie", id: row.row, name: row.name }];
-			// The Inbox's own is nobody's; a collie's goes by its place.
-			if (place?.kind === EnginePlace.name || (place !== undefined && place.name === row.name)) return [];
+			// The Inbox's own and the Feed's are nobody's; a collie's goes by its place.
+			if (place !== undefined && (OWN.has(place.kind) || place.name === row.name)) return [];
 			return [{ to: "session", id: row.row, name: row.name }];
 		});
 	}, [list]);

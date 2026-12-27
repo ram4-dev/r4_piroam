@@ -3,7 +3,7 @@ import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useEffect, useRef, useState } from "react";
-import { LANGUAGES, MOST, type Settings, THEMES } from "./contract.ts";
+import { type Helpers, LANGUAGES, MOST, type Settings, THEMES } from "./contract.ts";
 import styles from "./feed.module.css";
 import { CloseIcon, PlusIcon } from "./icons.tsx";
 import { messages } from "./messages.ts";
@@ -24,7 +24,7 @@ export function SettingsPage({
 	readonly onSaved: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const { call, say } = useFeed();
+	const { call, say, beat } = useFeed();
 	const [kept, setKept] = useState<{ readonly used: number; readonly disk: number }>();
 	const [form, setForm] = useState<Settings>();
 	const [projects, setProjects] = useState<readonly Row[]>([]);
@@ -37,10 +37,17 @@ export function SettingsPage({
 	const saving = useAction();
 	const checking = useAction();
 	const thinking = useAction();
-	const asked = useRef(false);
+	const helping = useAction();
+	const [helpers, setHelpers] = useState<Helpers>();
+	const [round, setRound] = useState(0);
+	const asked = useRef(-1);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: asked again when something changed.
 	useEffect(() => {
-		if (asked.current) return;
-		asked.current = true;
+		call((read, ctx) => read.helpers({}, ctx)).then(setHelpers, () => undefined);
+	}, [call, beat]);
+	useEffect(() => {
+		if (asked.current === round) return;
+		asked.current = round;
 		call((read, ctx) => read.settings({}, ctx)).then(
 			({ settings, used, disk }) => {
 				setKept({ used, disk });
@@ -57,7 +64,7 @@ export function SettingsPage({
 			},
 			(error: unknown) => setTrouble(error instanceof Error ? error.message : String(error)),
 		);
-	}, [call, t]);
+	}, [call, t, round]);
 	if (form === undefined || kept === undefined)
 		return trouble === "" ? <Turning /> : <p className={styles.wrong}>{trouble}</p>;
 
@@ -96,6 +103,55 @@ export function SettingsPage({
 				});
 			}}
 		>
+			{helpers === undefined ? null : (
+				<fieldset data-feed-helpers="">
+					<legend>{t("helpers")}</legend>
+					<label className={styles.check}>
+						<input
+							checked={helpers.on}
+							data-feed-let=""
+							disabled={helping.pending}
+							onChange={(event) => {
+								const on = event.target.checked;
+								void helping.run(async () => {
+									await call((read, ctx) => read.letHelpers({ on }, ctx));
+									setHelpers({ ...helpers, on });
+								});
+							}}
+							type="checkbox"
+						/>
+						<span>{t("helpersOn")}</span>
+					</label>
+					<p>{t("helpersWhy")}</p>
+					{helpers.last === null ? null : (
+						<div className={styles.changed} data-feed-changed="">
+							<span>
+								<b>{t("changedBy", helpers.last.name, helpers.last.at)}</b>
+								<small>{helpers.last.what.map((each) => t(`plan_${each}`)).join(", ")}</small>
+							</span>
+							<button
+								className={`${styles.button} ${styles.line}`}
+								data-feed-undo=""
+								disabled={helping.pending}
+								onClick={() => {
+									const { id } = helpers.last!;
+									void helping.run(async () => {
+										const done = await call((read, ctx) => read.undoHelper({ id }, ctx));
+										setHelpers(await call((read, ctx) => read.helpers({}, ctx)));
+										if (!done) return;
+										setRound((before) => before + 1);
+										say(t("undone"));
+									});
+								}}
+								type="button"
+							>
+								{t("undoChange")}
+							</button>
+						</div>
+					)}
+				</fieldset>
+			)}
+
 			<fieldset>
 				<legend>{t("projects")}</legend>
 				<p>{t("projectsWhy")}</p>
@@ -300,7 +356,7 @@ export function SettingsPage({
 					))}
 				</div>
 			</fieldset>
-			{[saving.error, checking.error, thinking.error].map((error) =>
+			{[saving.error, checking.error, thinking.error, helping.error].map((error) =>
 				error === undefined ? null : (
 					<p className={styles.wrong} key={error} role="alert">
 						{error}

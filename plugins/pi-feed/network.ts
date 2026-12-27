@@ -86,7 +86,7 @@ export type Answered = {
 	readonly url: URL;
 };
 const HOPS = 4;
-const AGENT = "pi-feed/0.1 (+https://github.com/ram4-dev/rstack-pi-roam-plugins)";
+const AGENT = "pi-feed/0.2 (+https://github.com/ram4-dev/rstack-pi-roam-plugins)";
 
 const MINUTE = 60_000;
 /** Until when each site asked to be left alone; kept by who holds the disk, so that a restart doesn't forget. */
@@ -102,9 +102,11 @@ export const forgetWaits = (): void => {
 	keepWait = undefined;
 };
 /** Too much was asked of it: how long it says, or a while when it doesn't. */
-function waitOf({ status, retry = "", reset = "" }: Step, at: number): number | undefined {
+function waitOf({ status, retry = "", reset = "" }: Step, host: string, at: number): number | undefined {
 	// GitHub says 403 when the hour's requests ran out.
 	const spent = status === 403 && (reset !== "" || retry !== "");
+	// Its second limit, of many requests in little time, may say nothing more than that; it asks for a minute at least.
+	if (status === 403 && !spent && host === "api.github.com") return at + MINUTE;
 	if (status !== 429 && status !== 503 && !spent) return undefined;
 	if (status === 503 && retry === "") return undefined;
 	const said = /^\d+$/.test(retry)
@@ -160,7 +162,7 @@ export async function get(address: string, limits: Limits, signal?: AbortSignal)
 		if (limits.robots === true && !(await letIn(url))) throw new Error("feed: its robots.txt says no");
 		const step = await (world().ask ?? ask)(url, limits, ends);
 		const { status, type, charset = "", body, location } = step;
-		const until = waitOf(step, now());
+		const until = waitOf(step, host, now());
 		if (until !== undefined) {
 			waits.set(host, until);
 			keepWait?.(host, until);

@@ -10,8 +10,11 @@ import {
 	nul,
 	obj,
 	oneOf,
+	opt,
+	SessionId,
 	type Static,
 	str,
+	ThingId,
 	union,
 	viewer,
 	WorkspaceId,
@@ -118,7 +121,8 @@ export const Tab = obj({ tab: oneOf(...TABS), name: str({ max: 200 }) });
 export type Tab = Static<typeof Tab>;
 const Id = str({ min: 1, max: 40 });
 
-export const DeskKind = feedPlugin.thing("desk", {
+/** What 0.1 published, kept as it was for the history of the kind. */
+export const DeskKindV1 = feedPlugin.thing("desk", {
 	version: 1,
 	state: {
 		mine: obj({
@@ -194,6 +198,89 @@ export const DeskKind = feedPlugin.thing("desk", {
 	seed: { name: "Feed", input: {} },
 	input: obj({}),
 });
+
+/** What an agent of the person's may change; the limits of tokens and disk aren't here, nor whether it looks by itself. */
+export const PLAN = ["projects", "sources", "model", "times", "each", "language", "zone"] as const;
+const PLANNED = {
+	projects: opt(arr(Project)),
+	sources: opt(arr(str({ min: 1, max: 300 }))),
+	model: opt(ModelChoice),
+	times: opt(arr(str({ pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }))),
+	each: opt(int({ min: 5, max: 40 })),
+	language: opt(oneOf(...LANGUAGES)),
+	zone: opt(str({ min: 1, max: 60 })),
+};
+export const PlanChange = obj(PLANNED);
+/** Those of them that were changed, as they were. */
+export const PlanBefore = obj({ ...PLANNED, model: opt(union([ModelChoice, nul()])) });
+export type PlanChange = Static<typeof PlanChange>;
+/** The settings, and how it went: no post, nor what the person liked. */
+export const Plan = obj({
+	projects: arr(Project),
+	sources: arr(str()),
+	model: union([ModelChoice, nul()]),
+	times: arr(str()),
+	each: int(),
+	language: oneOf(...LANGUAGES),
+	zone: str(),
+	looksByItself: bool(),
+	/** Of the last 24 hours, and the most there may be in them. */
+	tokensUsed: int(),
+	tokensMost: int(),
+	looking: bool(),
+	/** `null`: it never did. */
+	last: union([
+		obj({
+			at: str(),
+			posts: int(),
+			tokens: int(),
+			noAnswer: arr(str()),
+			trouble: union([oneOf(...TROUBLES), nul()]),
+		}),
+		nul(),
+	]),
+});
+export type Plan = Static<typeof Plan>;
+/** Whether the person lets their agents in, and the last thing one of them changed. */
+export const Helpers = obj({
+	on: bool(),
+	last: union([obj({ id: str(), name: str(), at: int(), what: arr(oneOf(...PLAN)) }), nul()]),
+});
+export type Helpers = Static<typeof Helpers>;
+
+export const DeskKind = DeskKindV1.evolve(
+	(e) =>
+		e
+			/** For an agent: whose feed it may set up; `""`: nobody's. */
+			.addState("whose", str())
+			.addMethod("plan", obj({}), Plan)
+			/** `run`: that of its agent, whose changes count as one. */
+			.addMethod("setPlan", obj({ change: PlanChange, run: str({ max: 60 }) }), Plan)
+			/** Whether what came from there is known to be the person's own word: from their collie, or an automation of theirs. */
+			.addMethod(
+				"isTheirs",
+				obj({ from: union([obj({ session: SessionId }), obj({ automation: ThingId })]) }),
+				bool(),
+			)
+			/** Looks now; `false`: it was looking, or did a moment ago. */
+			.addMethod("lookNow", obj({}), bool())
+			.addMethod("helpers", obj({}), Helpers)
+			.addMethod("letHelpers", obj({ on: bool() }), nul())
+			/** Puts back what the last change of an agent took; `id`: that one, and not one that came since. */
+			.addMethod("undoHelper", obj({ id: str({ min: 1, max: 60 }) }), bool())
+			.addTick("setUp", {
+				label: messages.message("tickSetUp"),
+				gives: ["whose", "plan", "setPlan", "isTheirs", "check", "lookNow"],
+			})
+			.changeTick("read", {
+				gives: [
+					...(["mine", "order", "posts", "media", "mark", "look", "refresh", "aside"] as const),
+					...(["follow", "settings", "change", "check", "suggest", "send"] as const),
+					...(["helpers", "letHelpers", "undoHelper"] as const),
+				],
+			}),
+	{ for: { setUp: "agents" }, atLeast: { setUp: viewer } },
+);
 
 /** Where a session may be opened for a post: the projects, and the collies' places (their plugin's kind, by name). */
 export const Places = feedPlugin.selection("places", {
