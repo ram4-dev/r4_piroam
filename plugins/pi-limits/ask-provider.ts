@@ -3,8 +3,9 @@
 import { type Context, isChordError, PluginError } from "@earendil-works/pi-roam/v1";
 import type { RequestAuth } from "@earendil-works/pi-roam/v1/providers";
 import type { RadiusAccessValue } from "@earendil-works/pi-roam/v1/server/radius";
+import { chatgptPerson, type Person, radiusPerson } from "./account.ts";
 import type { LimitWindow } from "./contract.ts";
-import { chatgptUsage, claudeUsage, NoLimits, radiusUsage } from "./read.ts";
+import { chatgptUsage, claudeProfile, claudeUsage, NoLimits, radiusUsage } from "./read.ts";
 
 const TIMEOUT_MS = 20_000;
 /** An answer is a few KB: more is not what was asked. */
@@ -51,38 +52,58 @@ export async function tokenOf(authorize: () => Promise<RequestAuth>): Promise<st
 		if (token !== undefined) return token;
 	} catch (error) {
 		// Pi gives a provider with an address or headers of its own a credential only for a model's request.
-		if (codeOf(error) === "pi.providers.needs-model") throw new NoLimits("ownAddress");
+		const code = codeOf(error);
+		if (code === "pi.providers.needs-model") throw new NoLimits("ownAddress");
+		if (code !== "pi.providers.sign-in-again") throw new NoLimits("network");
 	}
 	throw new NoLimits("signIn");
 }
 const codeOf = (error: unknown) => (error instanceof PluginError || isChordError(error) ? error.code : undefined);
 
-export const askClaude = async (token: string, context: Context): Promise<LimitWindow[]> =>
-	claudeUsage(
-		await answerOf(
-			new URL("https://api.anthropic.com/api/oauth/usage"),
-			{ authorization: `Bearer ${token}`, "anthropic-beta": "oauth-2025-04-20" },
-			context,
-		),
+const CLAUDE_HEADERS = (token: string) => ({
+	authorization: `Bearer ${token}`,
+	"anthropic-beta": "oauth-2025-04-20",
+});
+
+export const whoOnClaude = async (token: string, context: Context): Promise<Person | undefined> =>
+	claudeProfile(
+		await answerOf(new URL("https://api.anthropic.com/api/oauth/profile"), CLAUDE_HEADERS(token), context),
 	);
 
+export const askClaude = async (token: string, context: Context): Promise<LimitWindow[]> =>
+	claudeUsage(await answerOf(new URL("https://api.anthropic.com/api/oauth/usage"), CLAUDE_HEADERS(token), context));
+
 export async function askChatgpt(token: string, context: Context): Promise<LimitWindow[]> {
-	const account = accountOf(token);
-	if (account === undefined) throw new NoLimits("changed");
-	const headers = { authorization: `Bearer ${token}`, "chatgpt-account-id": account };
+	const { workspace } = claimsOf(token);
+	if (typeof workspace !== "string" || workspace === "") throw new NoLimits("changed");
+	const headers = { authorization: `Bearer ${token}`, "chatgpt-account-id": workspace };
 	return chatgptUsage(await answerOf(new URL("https://chatgpt.com/backend-api/wham/usage"), headers, context));
 }
 
-/** The account a ChatGPT token is for, which its address asks for beside it. */
-function accountOf(token: string): string | undefined {
+/** Whose a ChatGPT token is, by its own claims: nobody is asked. */
+export function whoOnChatgpt(token: string): Person | undefined {
+	const { workspace, user, mail } = claimsOf(token);
+	return chatgptPerson(workspace, user, mail);
+}
+
+function claimsOf(token: string): { readonly workspace?: unknown; readonly user?: unknown; readonly mail?: unknown } {
 	try {
 		const claims = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8"));
-		const account = claims?.["https://api.openai.com/auth"]?.chatgpt_account_id;
-		return typeof account === "string" && account !== "" ? account : undefined;
+		const auth = claims?.["https://api.openai.com/auth"];
+		return {
+			workspace: auth?.chatgpt_account_id,
+			user: auth?.chatgpt_user_id ?? auth?.user_id,
+			mail: claims?.["https://api.openai.com/profile"]?.email,
+		};
 	} catch {
-		return undefined;
+		return {};
 	}
 }
+
+export const whoOnRadius = (access: RadiusAccessValue | undefined): Person | undefined => {
+	if (access === undefined) throw new NoLimits("signIn");
+	return radiusPerson(access.organization, access.principal);
+};
 
 export async function askRadius(access: RadiusAccessValue | undefined, context: Context): Promise<LimitWindow[]> {
 	if (access === undefined) throw new NoLimits("signIn");

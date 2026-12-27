@@ -25,7 +25,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web/layout";
 import { type ComponentProps, type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PiInboxLink } from "./agents.tsx";
-import { requestsBroke } from "./broken.ts";
+import { requestsBroke, sectionBroke } from "./broken.ts";
 import type { DeskKind } from "./contract.ts";
 import { type Service, useAnswers, useDo, useServices } from "./feeds.tsx";
 import { Guard } from "./guard.tsx";
@@ -38,6 +38,7 @@ import { type InboxRoute, ofPane, paneName } from "./route.ts";
 import { useRowRoom } from "./row-room.ts";
 import { AGENTS, MAIL } from "./services.ts";
 import type { SourceAccount, SourceAsk } from "./source.web.ts";
+import { useSorting } from "./use-sorting.ts";
 
 type Stored = { readonly [key: string]: never } & { readonly tree: PaneNode };
 const Tabs = plugin(inboxPlugin.name).pageSlot<Stored>("tabs", { initial: { tree: paneTree([]) } as Stored });
@@ -51,6 +52,8 @@ const DID = {
 	always: "didAlways",
 	read: "didRead",
 	unread: "didUnread",
+	important: "didImportant",
+	unimportant: "didUnimportant",
 } as const;
 
 const ATTENTION: SourceAsk = { view: "waits", words: "", limit: 500, people: [] };
@@ -105,7 +108,30 @@ function pressed(event: KeyboardEvent<HTMLElement>): void {
 	element.click();
 }
 
-export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, readonly [], InboxRoute>) {
+/** The section; if it fails, what it shows has its own entries again (`sectionBroke`), and it says so. */
+export function Board(props: ComponentProps<typeof Section>) {
+	const { t } = useMessages(messages);
+	return (
+		<Guard
+			instead={
+				<p className={styles.pick} data-inbox-lost="" role="alert">
+					{t("lost")}
+				</p>
+			}
+			onFail={() => sectionBroke(true)}
+		>
+			<Section {...props} />
+			<Drawn />
+		</Guard>
+	);
+}
+/** Only there if the section is. */
+function Drawn() {
+	useEffect(() => sectionBroke(false), []);
+	return null;
+}
+
+function Section({ workspace, route }: ThingViewProps<typeof DeskKind, readonly [], InboxRoute>) {
 	const { t } = useMessages(messages);
 	const narrow = useNarrowViewport();
 	const [bar, room] = useRowRoom();
@@ -115,9 +141,15 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 	const narrowTo = (part: Partial<Filter>) => setFilter((before) => ({ ...before, limit: PAGE, ...part }));
 	const { view, words, limit } = filter;
 	const ask = useMemo<SourceAsk>(() => ({ view, words, limit, people: [] }), [view, words, limit]);
-	const { answers, feeds } = useAnswers(workspace, services, () => ({ ask }));
+	const sorting = useSorting();
+	const { answers, feeds } = useAnswers(workspace, services, () => ({ ask }), sorting.verdicts);
 	/** Asked for apart: however old, all of it is on top. */
-	const { answers: attention, feeds: more } = useAnswers(workspace, services, () => ({ ask: ATTENTION }));
+	const { answers: attention, feeds: more } = useAnswers(
+		workspace,
+		services,
+		() => ({ ask: ATTENTION }),
+		sorting.verdicts,
+	);
 	/** Each row that was seen: what a tab is called and where its answer goes out, also once it left the list. */
 	const [known, setKnown] = useState<Readonly<Record<string, Row>>>({});
 	useEffect(() => {
@@ -177,7 +209,13 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 	useEffect(() => {
 		if (shown !== undefined && !whole.current?.contains(document.activeElement)) whole.current?.focus();
 	}, [shown]);
-	const doIt = useDo(services, answers);
+	const doOther = useDo(services, answers);
+	const doIt = async (row: Row, what: Act): Promise<() => Promise<void>> => {
+		if (what !== "important" && what !== "unimportant") return doOther(row, what).finally(sorting.again);
+		const say = (important: boolean) => sorting.correct({ source: row.source, conversation: row.id, important });
+		await say(what === "important");
+		return () => say(what !== "important");
+	};
 	const failed = (act: Act | "closed") => (error: unknown) =>
 		setDid({ act, says: error instanceof Error ? error.message : String(error) });
 	const act = (row: Row, what: Act) =>
@@ -247,6 +285,7 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 			}}
 			open={at.kind === "open" ? `${at.source} ${at.id}` : ""}
 			services={services}
+			sorting={sorting}
 			workspace={workspace}
 		/>
 	);

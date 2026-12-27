@@ -96,6 +96,17 @@
 	display: none;
 }
 
+/* While the bar still asks whether there is an Inbox, the entries that it would take out don't show for a moment. */
+[data-coding-rail]:has([data-inbox-rail="starting"]) :is([data-mail-rail], [data-wa-rail]),
+[data-coding-rail]:has([data-inbox-rail]) [data-coding-places] li:has(> div :is([data-mail-icon], [data-wa-icon])) {
+	display: none;
+}
+
+/* Where messages are asked about (engine.ts), with the session in it: there is nothing to do there. */
+[data-coding-rail] li:has(> div [data-inbox-engine]) {
+	display: none;
+}
+
 /*
  * What agents ask is in the one list: Pi's own button would say it twice. Only while the list says that it has every one
  * (`whole`, rail.tsx), never while Pi's Inbox is open, and only that button: if Pi changes it, or anything here fails,
@@ -726,6 +737,66 @@ b.told {
 	font: inherit;
 }
 
+.need {
+	margin-block-end: 0.25rem;
+}
+
+/* A button to the eye too, also where it is a link. */
+.need [data-inbox-fix] {
+	display: inline-flex;
+	align-items: center;
+	border: var(--semantic-dimension-border-width-small) solid currentcolor;
+	text-decoration: none;
+}
+
+@media (width < 48rem) {
+	.need [data-inbox-fix] {
+		min-block-size: 2.75rem;
+	}
+}
+
+/* The ways into each service's section, which has no entry in the bar. */
+.places {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: 0.5rem 0.625rem;
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.places > div {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 var(--semantic-dimension-space-gap-medium);
+}
+
+.placesOf {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 6.5rem;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: 700;
+}
+
+.places .link {
+	display: flex;
+	align-items: center;
+	min-block-size: 1.75rem;
+}
+
+@media (width < 48rem) {
+	.placesOf {
+		inline-size: 100%;
+	}
+
+	.places .link {
+		min-block-size: 2.75rem;
+	}
+}
+
 .firsts {
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
@@ -799,4 +870,43 @@ b.told {
 	.request {
 		padding-inline: 0;
 	}
+}
+
+/* Sorting: what it does and where it goes, and while it is on, the line that says so. */
+.sorting {
+	display: flex;
+	flex-direction: column;
+	align-items: start;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-medium) 0.625rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+.sortingHead,
+.sortingLine {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.sortingHead {
+	justify-content: space-between;
+	inline-size: 100%;
+}
+
+.sortingText {
+	margin: 0;
+	max-inline-size: 42rem;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.sortingLine {
+	padding-inline-start: 0.625rem;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 0.75rem;
 }

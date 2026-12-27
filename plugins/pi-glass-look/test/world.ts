@@ -208,6 +208,7 @@ export async function dressed({
 	const q = (selector: string) => `document.querySelector(${JSON.stringify(selector)})`;
 	const has = (selector: string) => browser.wait(`${q(selector)} !== null`);
 	const FIELD = "[data-composer-field] [contenteditable]";
+	const SLIDER = "[data-glass-through]";
 	return {
 		...{ page, browser, server, pi, chat, home: page.home, q, has, turns },
 		gone: (selector: string) => browser.wait(`${q(selector)} === null`),
@@ -259,20 +260,26 @@ export async function dressed({
 			await browser.evaluate(`${q("[data-inbox-open]")}.click()`);
 			await has("[data-inbox-row]");
 		},
-		/** Picks how much glass in the person's own Preferences: `amount` is its place in the list. */
-		glass: async (amount: 0 | 1 | 2) => {
-			const row = "[data-preference-choice='ram4.glass.amount']";
+		/** Opens the person's own Preferences, at the glass. */
+		preferences: async () => {
 			await browser.evaluate(`${q("[data-account]")}.click()`);
 			await has("[data-me-section='preferences']");
 			await browser.evaluate(`${q("[data-me-section='preferences']")}.click()`);
-			await has(row);
-			await browser.evaluate(`${q(row)}.scrollIntoView({ block: "center" })`);
-			await browser.evaluate(
-				`(${q(row)}.matches("button, [role=combobox]") ? ${q(row)} : ${q(row)}.querySelector("button, [role=combobox]")).click()`,
-			);
-			await has("[role=option], [role=menuitemradio]");
-			await browser.evaluate(`document.querySelectorAll("[role=option], [role=menuitemradio]")[${amount}].click()`);
-			await browser.wait(`${q("[role=option], [role=menuitemradio]")} === null`);
+			await has(SLIDER);
+			await browser.evaluate(`${q(SLIDER)}.scrollIntoView({ block: "center" })`);
+		},
+		/** Moves the slider as a hand does: the page hears each step. */
+		slide: (through: number) =>
+			browser.evaluate(`(() => {
+				const slider = ${q(SLIDER)};
+				Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(slider, "${through}");
+				slider.dispatchEvent(new Event("input", { bubbles: true }));
+			})()`),
+		/** Whether glass goes firm where scrolling is slow. */
+		eases: async (on: boolean) => {
+			const is = await browser.evaluate<string | null>(`${q("[data-glass-eases]")}.getAttribute("aria-checked")`);
+			if ((is === "true") !== on) await browser.evaluate(`${q("[data-glass-eases]")}.click()`);
+			await browser.wait(`${q("[data-glass-eases]")}.getAttribute("aria-checked") === "${on}"`);
 		},
 		shot: async (name: string) => browser.screenshot(join(SHOTS, `${name}.png`)),
 		end: async () => {

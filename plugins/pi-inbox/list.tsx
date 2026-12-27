@@ -2,27 +2,41 @@
 // what waits for the person.
 
 import { Button, IconButton, Notice, Search, SegmentedControl } from "@earendil-works/elanor-react";
-import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	ArchiveIcon,
+	AutoAwesomeIcon,
 	CheckIcon,
 	CloseIcon,
 	DeleteIcon,
 	KeyboardArrowDownIcon,
-	useLinks,
+	SettingsIcon,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { type ComponentType, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { PiInboxLink } from "./agents.tsx";
 import type { Answers, Apart, Service } from "./feeds.tsx";
 import { useHold } from "./hold.ts";
-import { AttachFileIcon, FilterIcon, MarkEmailReadIcon, MarkEmailUnreadIcon, MuteIcon, StarIcon } from "./icons.tsx";
+import { Home } from "./home.tsx";
+import {
+	AttachFileIcon,
+	FilterIcon,
+	MarkEmailReadIcon,
+	MarkEmailUnreadIcon,
+	MuteIcon,
+	PriorityHighIcon,
+	StarIcon,
+} from "./icons.tsx";
 import styles from "./inbox.module.css";
 import { merged, type Row } from "./merge.ts";
 import { messages } from "./messages.ts";
+import { Need, needing, needsOf, Places } from "./needs.tsx";
 import { type Drawn, grouped } from "./notices.ts";
 import { AGENTS, VIEWS, type View } from "./services.ts";
+import { SORTED } from "./sorted.ts";
+import { SortingLine, SortingPanel } from "./sorting-panel.tsx";
 import type { LaterAct, SourceAct } from "./source.web.ts";
+import type { Sorts } from "./use-sorting.ts";
 
 /** What is looked for: only while the person looks for it. Without one, everything there is. */
 export type Filter = {
@@ -35,29 +49,22 @@ export type Filter = {
 export const NO_FILTER = { view: "all", words: "", service: "" } as const satisfies Partial<Filter>;
 export const PAGE = 50;
 
-export type Act = SourceAct | LaterAct;
+/** The Inbox's own: what the person says of a conversation, while it sorts. */
+type OwnAct = "important" | "unimportant";
+export type Act = SourceAct | LaterAct | OwnAct;
 const ACT_ICONS: Readonly<Record<Act, ComponentType>> = {
 	...{ quiet: CheckIcon, done: CheckIcon, archive: ArchiveIcon, trash: DeleteIcon, mute: MuteIcon, unmute: MuteIcon },
 	...{ read: MarkEmailReadIcon, unread: MarkEmailUnreadIcon, always: CheckIcon },
+	...{ important: PriorityHighIcon, unimportant: CloseIcon },
 };
 /** The keys that press them, in the row one is at (`KEYS`, board.tsx). */
 const SHORT: Partial<Record<Act, string>> = { archive: "E", trash: "#", read: "U", unread: "U" };
 const WHY = { direct: "whyDirect", mention: "whyMention", agent: "whyAgent" } as const;
 
-/** A service's own section: its settings, and all that isn't in this list. */
-function Home({ workspace, desk, title }: { workspace: WorkspaceId; desk: ThingId; title: string }) {
-	const { t } = useMessages(messages);
-	const links = useLinks();
-	return (
-		<a className={styles.link} data-inbox-home={title} href={links.href({ kind: "thing", workspace, thing: desk })}>
-			{t("open", title)}
-		</a>
-	);
-}
-
 export function List({
 	workspace,
 	services,
+	sorting,
 	apart,
 	answers,
 	attention,
@@ -70,6 +77,7 @@ export function List({
 }: {
 	readonly workspace: WorkspaceId;
 	readonly services: readonly Service[];
+	readonly sorting: Sorts;
 	readonly apart: readonly Apart[];
 	/** What the filter gives; and, whatever it is, all that needs attention. */
 	readonly answers: Answers;
@@ -117,6 +125,18 @@ export function List({
 		...(words.trim() === "" ? [] : [`«${words.trim()}»`]),
 	];
 	const [choosing, setChoosing] = useState(false);
+	const [settingUp, setSettingUp] = useState(false);
+	/** Whether the ways into each service's section are in sight. */
+	const [going, setGoing] = useState(false);
+	/** Of every service, whatever is looked for: nothing else says them. */
+	const needs = services.flatMap((service) =>
+		needsOf(attention[service.id]).map((need) => ({
+			quiet: need?.quiet === true,
+			drawn: <Need key={`${service.id} ${need?.id}`} need={need} service={service} workspace={workspace} />,
+		})),
+	);
+	const asking = needs.filter(({ quiet }) => !quiet);
+	const counted = waits + needing(attention);
 	/** The one whose choices are open, and whether all are about to be done with. */
 	const [chosenRow, setChosenRow] = useState<string>();
 	const [sure, setSure] = useState(false);
@@ -129,6 +149,7 @@ export function List({
 				Icon={source.Icon}
 				key={key}
 				asked={chosenRow === key}
+				corrects={sorting.verdicts !== undefined && SORTED.has(row.source) && row.unread !== 0}
 				onAct={(act) => {
 					setChosenRow(undefined);
 					onAct(row, act);
@@ -178,6 +199,16 @@ export function List({
 					value={words}
 				/>
 				<IconButton
+					aria-expanded={going}
+					aria-label={t("places")}
+					data-inbox-places=""
+					hierarchy="tertiary"
+					onClick={() => setGoing(!going)}
+					title={t("places")}
+				>
+					<SettingsIcon />
+				</IconButton>
+				<IconButton
 					aria-expanded={choosing}
 					aria-label={t("filter")}
 					data-inbox-filter=""
@@ -187,7 +218,21 @@ export function List({
 				>
 					<FilterIcon />
 				</IconButton>
+				{sorting.state === undefined ? null : (
+					<IconButton
+						aria-expanded={settingUp}
+						aria-label={t("sort")}
+						data-inbox-sort=""
+						hierarchy="tertiary"
+						onClick={() => setSettingUp(!settingUp)}
+						title={t("sort")}
+					>
+						<AutoAwesomeIcon />
+					</IconButton>
+				)}
 			</div>
+			{going ? <Places answers={attention} services={services} workspace={workspace} /> : null}
+			{settingUp ? <SortingPanel sorting={sorting} workspace={workspace} /> : <SortingLine sorting={sorting} />}
 			{choosing ? (
 				<div className={styles.filters} data-inbox-filters="">
 					<SegmentedControl.Root
@@ -244,13 +289,14 @@ export function List({
 					)}
 				</div>
 			)}
+			{needs.map(({ quiet, drawn }) => (quiet ? drawn : null))}
 			{asked.map(({ id, title, desk }) => {
-				const state = answers[id]?.state;
-				if (state !== "late" && state !== "stopped") return null;
+				// What a service says of itself is told by it (`needs`).
+				if (answers[id]?.state !== "late" || needsOf(attention[id]).length > 0) return null;
 				return (
 					<Notice.Root data-inbox-trouble={id} key={id} live={false} semantic="warning">
 						<Notice.Icon />
-						<Notice.Title>{id === AGENTS ? t("agentsLate") : t(state, title)}</Notice.Title>
+						<Notice.Title>{id === AGENTS ? t("agentsLate") : t("late", title)}</Notice.Title>
 						<Notice.Actions>
 							{id === AGENTS ? (
 								<PiInboxLink workspace={workspace} />
@@ -261,11 +307,11 @@ export function List({
 					</Notice.Root>
 				);
 			})}
-			{waiting.length === 0 ? null : (
-				<section aria-label={t("waits")} data-inbox-attention={waits}>
+			{waiting.length + asking.length === 0 ? null : (
+				<section aria-label={t("waits")} data-inbox-attention={counted}>
 					<header className={styles.section}>
 						<h3 className={styles.sectionName}>{t("waits")}</h3>
-						<span className={styles.count}>{waits > 99 ? "99+" : waits}</span>
+						<span className={styles.count}>{counted > 99 ? "99+" : counted}</span>
 						{waiting.length < 2 ? null : (
 							<div className={styles.all} data-inbox-all={sure ? "sure" : ""}>
 								{sure ? (
@@ -302,6 +348,7 @@ export function List({
 							</div>
 						)}
 					</header>
+					{asking.map(({ drawn }) => drawn)}
 					<ul className={styles.rows}>{grouped(waiting).map(shown)}</ul>
 				</section>
 			)}
@@ -325,7 +372,8 @@ export function List({
 					);
 				})}
 			</ul>
-			{rows.length > 0 || waiting.length > 0 ? null : (
+			{/* What an account needs is no answer to a search. */}
+			{rows.length + waiting.length > 0 || (whole && asking.length > 0) ? null : (
 				<p className={styles.muted} data-inbox-empty={waited.length > 0 ? "starting" : ""}>
 					{t(
 						waited.length > 0
@@ -448,6 +496,7 @@ function ListRow({
 	account,
 	open,
 	asked,
+	corrects,
 	onOpen,
 	onAsk,
 	onAct,
@@ -459,6 +508,8 @@ function ListRow({
 	readonly open: boolean;
 	/** All that can be done with it is in sight, in words. */
 	readonly asked: boolean;
+	/** The person may say whether it is important. */
+	readonly corrects: boolean;
 	readonly onOpen: () => void;
 	readonly onAsk: (on: boolean) => void;
 	readonly onAct: (act: Act) => void;
@@ -501,7 +552,11 @@ function ListRow({
 	const known = [...also, ...acts].filter((act) => act in ACT_ICONS);
 	const ready = known.includes("done");
 	const quick = known.filter((act) => act !== "done" && act !== "quiet" && act !== "always");
-	const every = [...(ready ? (["done"] as const) : []), ...known.filter((act) => act !== "done")];
+	const every: readonly Act[] = [
+		...(ready ? (["done"] as const) : []),
+		...(corrects ? ([waits ? "unimportant" : "important"] as const) : []),
+		...known.filter((act) => act !== "done"),
+	];
 	const nameOf = (act: Act) => t(act !== "unread" ? act : row.source === AGENTS ? "asBefore" : "markUnread");
 	const hold = useHold(() => onAsk(!asked));
 	/** A link where it goes somewhere else, for whoever opens it in another tab. */

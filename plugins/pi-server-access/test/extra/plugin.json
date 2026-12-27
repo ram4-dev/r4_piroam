@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "test.extra",
+	"version": "0.1.0",
+	"title": "Extra",
+	"description": "A kind with a plugin role for agents.",
+	"requires": ["pi.sessions"]
+}

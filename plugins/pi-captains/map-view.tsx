@@ -468,7 +468,9 @@ function Board({
 	const measure = useCallback(() => {
 		const element = board.current;
 		if (element === null) return;
-		const wide = element.offsetWidth;
+		// The room for the stages and the history together: the stages alone get narrower once it is beside them, which
+		// would send it below, and beside again, without end.
+		const wide = element.parentElement!.offsetWidth;
 		setWidth((before) => (before === wide ? before : wide));
 		const boxes: Partial<Record<Stage, Box>> = {};
 		for (const box of element.querySelectorAll<HTMLElement>("[data-stage]")) {

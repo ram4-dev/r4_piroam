@@ -8,6 +8,7 @@ El uso está en el [README](README.md). Issue #35. Rama eligió una entrada para
 | Cuáles se buscan | `services.ts`, `feeds.tsx` |
 | Los pedidos de los agentes | `agents.tsx` |
 | Juntar | `merge.ts` |
+| Qué necesita una cuenta, y los caminos a su sección | `needs.web.ts` |
 | La entrada de la barra, y cuándo se oculta el botón de Pi | `rail.tsx`, `inbox.module.css` |
 | Que un servicio que falla no arrastre al resto | `guard.tsx`, `broken.ts` |
 
@@ -47,7 +48,19 @@ Una sola para los tres servicios (`ListRow`, `list.tsx`). El servicio da datos, 
 | Fondo, punto y negrita en lo no leído; adjuntos, destacado, etiquetas, dirección y cantidad | Igual |
 | `e`, `#`, `u`, `s`, `j`, `k` y `/` | Igual, y también en la fila enfocada |
 | Archivar o borrar cierra la pestaña, con deshacer | Igual |
-| Carpetas, filtro por cuenta o por dirección, traer más antiguos y buscar en el servidor | No están: **Correo** → **Abrir Correo** |
+| Carpetas, filtro por cuenta o por dirección, traer más antiguos y buscar en el servidor | No están: **Cuentas y carpetas** → **Enviados y otras carpetas** |
+
+## Una sola entrada
+
+Correo y WhatsApp no vuelven a la barra por nada que les pase: Rama lo pidió así (#114). A cambio, nada de eso puede quedar escondido.
+
+- **`needs`** dice qué cuenta, qué pasó y qué lo arregla. Suma al número y va primero en la lista, sin importar el filtro. Lo que se reintenta solo (`quiet`) se dice y no suma.
+- **`places`** son los caminos a su sección, para lo que Inbox no tiene.
+- **En un archivo aparte de `source.web.ts`,** porque ese lo copian también los que solo avisan. Un servicio que no los da se dice como antes: «te necesita», con **Abrir**.
+- **Sin parpadeo:** la entrada se recuerda en la página (`rail-entry`). La primera vez, mientras se pregunta si hay Inbox (`data-inbox-rail="starting"`), las otras dos esperan ocultas.
+- **Vuelven** si su `Feed` deja de estar dibujado: Inbox apagado, su entrada o su página rotas (`Guard`, `sectionBroke`) o el servicio roto.
+
+`test/inbox.browser.ts` mira la barra en cada cuadro que se pinta, en cada estado.
 
 ## Lo mismo, una vez
 
@@ -55,6 +68,30 @@ Una sola para los tres servicios (`ListRow`, `list.tsx`). El servicio da datos, 
 - **`origin`** es de quién es un aviso que se repite. Una persona no lo lleva: tres conversaciones con ella son tres.
 - **La barra y la lista** pasan por las mismas funciones, así que cuentan igual.
 - **Un collie que contestó no suma.** Pi no dice a quién le contestó, y la mayoría de las veces es a su rebaño.
+
+## Ordenar con IA
+
+- **Quién hace qué:** cada servicio da lo que no se leyó, mensaje por mensaje (`incoming.ts`, copiado como `inbox.contract.ts`). `private.ts` dice qué puede salir, `rules.ts` decide lo seguro, `ask.ts` lo que se le dice al modelo, `model.ts` el pedido, `engine.ts` y `worker.ts` la sesión que lo hace, y `sorter.ts` el orden, los topes y las fallas.
+- **Sale solo lo que se sabe inocuo.** Una lista de secretos nunca está completa. Primero se escribe todo de una sola manera (NFKC, sin invisibles). Después sale cada palabra que parece una palabra, y todo lo demás es una marca fija. Lo que habla de claves no sale, ni lo que le contesta (`near`). Tampoco un número dictado con palabras, ni palabras sueltas que no son de uso común (`isLoose`): así se manda una clave que alguien pidió. Las palabras más buscadas se reconocen con un error de tipeo (`NEARLY`). `test/hard.ts` y `test/review.ts` tienen los formatos raros encontrados: uno nuevo se suma ahí.
+- **Lo que alguien cita no es suyo.** `ownOf` (Correo) corta en la primera marca de cita. Si es una respuesta y no hay ninguna, no se manda. Tampoco si en lo que queda hay algo que podría empezar otra (`MAY_QUOTE`), aunque la primera se reconozca.
+- **El mensaje es de un desconocido.** El modelo no tiene herramientas, ve un mensaje por vez y solo puede contestar una palabra de `LABELS`. El motivo que se ve lo escribimos nosotros, así que nada de afuera se repite.
+- **Una vez, y a último momento:** se anota antes de mandarlo, por el id del mensaje y no por el de su chat, que puede cambiar. Lo último antes de mandar es volver a mirar si sigue sin leer y es para la persona.
+- **Ante la duda, no toca nada.** Una conversación con algo sin clasificar sigue como la dejó su servicio. Con un solo mensaje importante sin leer alcanza, haya lo que haya después. Una pregunta en persona nunca se saca por lo que diga el modelo.
+- **A quién se le cree:** conocido es a quien la persona le escribió, o quien escribió en tres días distintos a lo largo de dos semanas, hace más de una. Probado es lo que dice Google al recibirlo (`dmarc=pass`, primera línea, sin lo que va entre comillas, que lo escribe quien manda). También hace falta para lo que el modelo llama aviso de seguridad. En iCloud nadie cuenta como probado: no hay cómo saber quién puso esa línea.
+- **Una respuesta rara es de ese mensaje:** si el proveedor contesta pero se niega, los demás siguen. Sin saldo, sin red o tarde, esperan todos.
+- **Pregunta una sesión propia** (`engine.server.ts`, `worker.ts`). Pi entrega el acceso de un proveedor compatible solo con la revisión de su modelo, y esa la tiene el worker de una sesión. Así la clave queda en el código de Pi. No hay turno ni conversación: una `Task` pregunta con los modelos de la sesión. En disco queda el número de la pregunta; el texto, solo en memoria.
+- **Lo único nuestro en el camino del pedido** es `model-request.ts`: corta otra dirección o una redirección, y pide que no piense. No mira los encabezados, donde va la clave.
+- **Una actualización corta la pregunta en curso** (`Cut`). No es una falla del modelo: no avisa ni espera 10 minutos, salvo tres seguidas. Lo que no había salido se pregunta en la próxima vuelta, si el servidor de Inbox sigue siendo el mismo; lo que sí, nunca más.
+- **Está sola.** Su lugar no muestra nada de Pi salvo el proveedor: ni herramientas ni la red de agentes, que hay que esconder aparte. La sesión es privada y solo acepta respuestas. Su conversación principal no tiene modelo, así que lo que alguien escribiera ahí no le pregunta a nadie; el modelo lo tiene otra, donde nadie escribe, para que el worker lo cargue.
+- **No quedan lugares huérfanos.** Al arrancar, al prender y al apagar se borra todo lugar de este tipo que nadie tenga anotado (`sweepEngines`). No hace falta anotar la intención antes: el tipo alcanza para encontrarlo, muera Pi donde muera.
+- **Una respuesta de más de un párrafo no se manda,** salvo el saludo (`isLong`, en Correo). Lo de otro puede venir pegado sin ninguna marca.
+- **Lo que costó:** lo que facturan, aunque pase lo reservado. Si no hubo respuesta, lo que sea más.
+- **Sin pensar:** va `reasoning_effort: "none"`, y nunca una forma de respuesta (`response_format`), que en nan puede llevar el pedido a otro proveedor. Si lo rechazan, se pide una vez más sin eso.
+- **No se puede esconder del dueño ni de un Admin de todo el Pi:** Pi les muestra todo. No trabaja en ninguna máquina ni figura como trabajando, así que nadie la cuenta. Se saca de la barra por su icono (`data-inbox-engine`), como la entrada de Inbox.
+- **Apagar gana:** cuenta lo último que se apretó, aunque lo otro termine después.
+- **La plata:** se reserva antes lo más que puede costar. Si no dicen cuánto gastó, se cobra la reserva entera. Sin precio conocido se usa el de DeepSeek. El día es el de la persona.
+- **La página** pone lo dicho encima de lo que da cada servicio (`sorted.ts`), en la lista y en el número de la barra. Apagado, todo es como era.
+- **Lo guardado** va por huella (`nameOf`): ni direcciones ni teléfonos.
 
 ## Sumar un servicio
 
