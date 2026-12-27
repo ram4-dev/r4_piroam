@@ -1,9 +1,14 @@
 # Changelog
 
-## [0.8.1]
+## [0.8.3]
 
 - Ordenar con IA tapa también los números romanos.
 - Un proveedor que no acepta apagar el razonamiento se entiende aunque lo diga de otra forma. Uno que bloquea un mensaje no lo recibe dos veces.
+- Al pedirle algo a un agente, la lista no muestra las sesiones internas de ningún plugin.
+
+## [0.8.2]
+
+- Al pedirle algo a un agente, la lista no muestra la sesión con la que Feed le pregunta a su modelo.
 
 ## [0.8.0]
 

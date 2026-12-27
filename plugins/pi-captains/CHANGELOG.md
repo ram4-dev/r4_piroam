@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.22.2]
+
+- Feed can tell a person's collie from any other session, so that it may set their feed up.
+
 ## [0.22.1]
 
 - A collie's face in a round frame is round: the square of its color no longer stands out of the circle. At the top of **You**, in the line that tells what the collie said, and at the top of **Flock**, whose button some looks make round.

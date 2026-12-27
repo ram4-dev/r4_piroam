@@ -1,14 +1,14 @@
 // The desk behind the plugin's one thing: whose feed is whose, when to look for more, and what each person sees. One
 // look at a time in all of Pi, and none for who hasn't opened their feed in days.
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { statfs } from "node:fs/promises";
 import { join } from "node:path";
 import type { PersonId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { type Asked, listIn, toSuggest } from "./ask.ts";
-import type { Author, Mark, Post, Settings, Tab, Trouble } from "./contract.ts";
-import { MOST } from "./contract.ts";
-import { lastHour, nextHour, wall, zoneKnown } from "./hours.ts";
+import type { Author, Helpers, Mark, Plan, PlanChange, Post, Settings, Tab, Trouble } from "./contract.ts";
+import { MOST, PLAN } from "./contract.ts";
+import { lastHour, nextHour, zoneKnown } from "./hours.ts";
 import { handleOf, keyOf, type Line, lineOf, linesOf } from "./lines.ts";
 import { look } from "./look.ts";
 import { Media } from "./media.ts";
@@ -18,9 +18,10 @@ import { line, start } from "./plain.ts";
 import { Room } from "./room.ts";
 import { FIRST as FIRST_STATE, type Kept, Shelf, type State } from "./shelf.ts";
 import { read } from "./sources.ts";
-import type { KeptMark, KeptSettings } from "./store.ts";
+import type { HelperChange, KeptHelpers, KeptMark, KeptSettings } from "./store.ts";
 import { aboutOf, ordered, tasteOf } from "./taste.ts";
-import { FeedError } from "./trouble.ts";
+import { Cut, FeedError, Silent } from "./trouble.ts";
+import { type Part, same, undone } from "./undo.ts";
 import { now, world } from "./world.ts";
 
 const DAY = 86_400_000;
@@ -34,6 +35,11 @@ const SEEN_MS = 30 * 60_000;
 const STUCK_MS = 10 * 60_000;
 /** With less than this free, in bytes, nothing is looked for: Pi itself needs it. */
 const FREE_MIN = 200 * 1024 * 1024;
+/** How many changes of agents can be taken back, and how often one may ask to look. */
+const UNDOES = 10;
+const AGAIN_MS = 5 * 60_000;
+/** What an agent asked can't be; said to it in these words. */
+export class Refused extends Error {}
 type Suggested = { words: string[]; trouble: Trouble | null };
 const LONGEST_MS = 15 * 60_000;
 
@@ -47,13 +53,19 @@ export type Keep = {
 	marks(owner: PersonId): Promise<readonly KeptMark[]>;
 	mark(row: KeptMark): Promise<void>;
 	unmark(owner: PersonId, id: string, mark: KeptMark["mark"]): Promise<void>;
+	helpers(): Promise<readonly KeptHelpers[]>;
+	keepHelpers(row: KeptHelpers): Promise<void>;
 };
 type Parts = {
 	readonly cacheDir: string;
 	readonly keep: Keep;
 	/** One question to the model of a person's settings, as they may use it. */
-	readonly ask: (row: KeptSettings, asked: Asked, signal: AbortSignal) => Promise<Said>;
+	readonly ask: (row: KeptSettings, asked: Asked, signal: AbortSignal, most: number) => Promise<Said>;
+	/** Whether it is asked by a session of the person's own, which holds it to `most`. */
+	readonly held: (row: KeptSettings) => Promise<boolean>;
 	readonly changed: () => void;
+	/** Their settings are others: what was only for the model before isn't needed any more. */
+	readonly chose: (row: KeptSettings) => Promise<void>;
 };
 export type Mine = {
 	readonly set: boolean;
@@ -78,7 +90,13 @@ export class Desk {
 	readonly #stop = new AbortController();
 	/** Whom the disk let down, and until when it isn't tried by itself. */
 	readonly #stuck = new Map<PersonId, number>();
+	/** Of whose model, and until when, nothing is asked: it answered nobody. */
+	readonly #silent = new Map<PersonId, { readonly which: string; readonly until: number }>();
+	/** Whom the disk let down and hasn't been found well since: they are told so. */
+	readonly #full = new Set<PersonId>();
+	readonly #helpers = new Map<PersonId, KeptHelpers>();
 	readonly #suggesting = new Map<PersonId, Promise<Suggested>>();
+	#planning: Promise<unknown> = Promise.resolve();
 	#waiting = false;
 	#working: PersonId | undefined;
 	#running: Promise<void> = Promise.resolve();
@@ -91,6 +109,7 @@ export class Desk {
 		return join(this.#parts.cacheDir, "ram4.feed");
 	}
 	async start(): Promise<void> {
+		for (const row of await this.#parts.keep.helpers()) this.#helpers.set(row.owner, row);
 		for (const row of await this.#parts.keep.settings()) this.#rows.set(row.owner, row);
 	}
 	async stop(): Promise<void> {
@@ -104,11 +123,26 @@ export class Desk {
 	/** Looks at the clock: whoever's hour came goes in the queue. */
 	due(): void {
 		const at = now();
+		for (const owner of this.#full) if ((this.#stuck.get(owner) ?? 0) <= at) void this.#recheck(owner);
 		for (const [owner, { value }] of this.#rows) {
-			if (!isSet(value) || !value.on || (this.#stuck.get(owner) ?? 0) > at) continue;
+			if (this.#full.has(owner) || !isSet(value) || !value.on || (this.#stuck.get(owner) ?? 0) > at) continue;
 			const { tried, seen } = this.#state(owner);
 			const hour = lastHour(value.times, value.zone, at);
-			if (hour !== undefined && tried < hour && at - seen < RESTS_MS) this.#line(owner);
+			// However its hours are moved, one look and the next are never closer than that.
+			if (hour !== undefined && tried < hour && at - tried >= AGAIN_MS && at - seen < RESTS_MS) this.#line(owner);
+		}
+	}
+	/** Whether the disk is well again: only then the notice goes, and its hours count. */
+	async #recheck(owner: PersonId): Promise<void> {
+		this.#stuck.set(owner, now() + STUCK_MS);
+		try {
+			if (!(await this.#hasDisk())) return;
+			this.#shelf.setState(owner, { trouble: "" });
+			this.#stuck.delete(owner);
+			this.#full.delete(owner);
+			this.#changed();
+		} catch (error) {
+			this.#heard(error);
 		}
 	}
 	/** `false`: it was looking, or about to, already. */
@@ -130,6 +164,7 @@ export class Desk {
 			try {
 				await this.#look(owner);
 				this.#stuck.delete(owner);
+				this.#full.delete(owner);
 			} catch (error) {
 				this.#heard(error);
 				if (!this.#stop.signal.aborted) this.#failed(owner, error instanceof FeedError ? error.trouble : "sources");
@@ -141,12 +176,13 @@ export class Desk {
 	}
 	#failed(owner: PersonId, trouble: Trouble): void {
 		try {
-			this.#shelf.setState(owner, trouble === "disk" ? { trouble } : { trouble, last: now() });
+			this.#shelf.setState(owner, trouble === "disk" ? { trouble } : { trouble, last: now(), brought: 0 });
 			if (trouble !== "disk") return;
 		} catch (error) {
 			this.#heard(error);
 		}
 		// Told from memory, and not tried by itself again for a while.
+		this.#full.add(owner);
 		this.#stuck.set(owner, now() + STUCK_MS);
 	}
 	#changed(): void {
@@ -167,6 +203,7 @@ export class Desk {
 			return this.#shelf.state(owner);
 		} catch (error) {
 			this.#heard(error);
+			this.#full.add(owner);
 			this.#stuck.set(owner, Math.max(this.#stuck.get(owner) ?? 0, now() + STUCK_MS));
 			return FIRST_STATE;
 		}
@@ -211,30 +248,55 @@ export class Desk {
 	 * at once, nor a Pi that dies meanwhile, nor a model that fails after answering pass the day's limit.
 	 */
 	async #ask(row: KeptSettings, asked: Asked, answer: number, signal: AbortSignal): Promise<Said> {
+		for (let cuts = 0, others = 0; ; ) {
+			// The model as it is chosen now: the person may change it while this looks.
+			const { model } = this.settings(row.owner);
+			try {
+				return await this.#askOnce({ ...row, value: { ...row.value, model } }, asked, answer, signal);
+			} catch (error) {
+				if (signal.aborted) throw new FeedError("model");
+				if (!same(this.settings(row.owner).model, model) && ++others < 4) continue;
+				if (!(error instanceof Cut)) throw error;
+				this.#heard(error);
+				// An update of Pi in the middle is no trouble of the model's: once more, and counted once more.
+				if (++cuts === 2) throw new FeedError("model");
+			}
+		}
+	}
+	async #askOnce(row: KeptSettings, asked: Asked, answer: number, signal: AbortSignal): Promise<Said> {
 		const { owner, value } = row;
-		const takes = guess(asked.system + asked.text) + answer;
-		const { day } = wall(now(), value.zone);
-		this.#written(() => {
-			const used = this.#used(owner, value);
-			if (used + takes > value.tokens) throw new FeedError("tokens");
-			this.#shelf.setState(owner, { day, tokens: used + takes });
+		if (value.model === null) throw new FeedError("noModel");
+		const which = JSON.stringify([value.model.provider, value.model.model]);
+		const rests = this.#silent.get(owner);
+		if (rests !== undefined && rests.which === which && rests.until > now()) throw new FeedError("model");
+		const held = await this.#parts.held(row);
+		const most = answer * 2 + 500;
+		// One that is held to a most is written down with all of it: the day's limit isn't passed by a long answer.
+		const takes = guess(asked.system + asked.text) + (held ? most : answer);
+		const taken = this.#written(() => {
+			const at = now();
+			if (this.#shelf.used(owner, at - DAY) + takes > value.tokens) throw new FeedError("tokens");
+			return this.#shelf.take(owner, at, takes, at - DAY);
 		});
-		/** What it took after all; of another day by now, that one is closed. */
-		const settle = (tokens: number) =>
-			this.#written(() => {
-				const state = this.#shelf.state(owner);
-				if (state.day === day) this.#shelf.setState(owner, { tokens: Math.max(0, state.tokens - takes + tokens) });
-			});
+		const settle = (tokens: number) => this.#written(() => this.#shelf.settle(taken, tokens));
 		let said: Said;
 		try {
-			said = await this.#parts.ask(row, asked, signal);
+			said = await this.#parts.ask(row, asked, signal, most);
 		} catch (error) {
+			// One that was let go of because the person chose another did nothing wrong.
+			if (error instanceof Silent && same(this.settings(owner).model, value.model))
+				this.#silent.set(owner, { which, until: now() + STUCK_MS });
 			// It never got to be asked. Any other failure may have been charged, and stays as taken.
-			if (error instanceof FeedError && (error.trouble === "noModel" || error.trouble === "provider")) settle(0);
+			const unasked =
+				error instanceof Cut
+					? !error.asked
+					: error instanceof FeedError && (error.trouble === "noModel" || error.trouble === "provider");
+			if (unasked) settle(0);
 			throw error;
 		}
-		settle(said.tokens);
-		return said;
+		// One that doesn't say is charged all that was put aside.
+		if (said.tokens > 0) settle(said.tokens);
+		return { ...said, tokens: said.tokens > 0 ? said.tokens : takes };
 	}
 	async #look(owner: PersonId): Promise<void> {
 		const row = this.#rows.get(owner);
@@ -259,10 +321,18 @@ export class Desk {
 				(sizes) => new Room(value.disk * 1024 * 1024, sizes, staying, (name) => media.drop(name)),
 			);
 			room.fit();
+			let spent = 0;
 			const brought = await look({
 				...{ settings: value, marks: [...kept.values()], media, signal },
 				known: (keys) => this.#shelf.known(owner, keys),
-				ask: value.model === null ? undefined : (asked, answer) => this.#ask(row, asked, answer, signal),
+				ask:
+					value.model === null
+						? undefined
+						: async (asked, answer) => {
+								const said = await this.#ask(row, asked, answer, signal);
+								spent += said.tokens;
+								return said;
+							},
 			});
 			const at = now();
 			const gone = [...stale, ...room.gone].filter((id) => !brought.posts.some((post) => post.id === id));
@@ -272,12 +342,18 @@ export class Desk {
 					last: at,
 					trouble: trouble ?? "",
 					failed: failed.join("\n").slice(0, 2_000),
+					brought: posts.length,
+					spent,
 				}),
 			);
 			for (const each of posts) had.set(each.id, each);
 			for (const id of gone) had.delete(id);
 		} finally {
 			media.close();
+			// One asked for as the person chose another may have been made again after it was let go of.
+			const current = this.#rows.get(owner);
+			if (current !== undefined && !same(current.value.model, value.model))
+				await this.#parts.chose(current).catch((error) => this.#heard(error));
 		}
 	}
 
@@ -286,18 +362,23 @@ export class Desk {
 	settings(owner: PersonId): Settings {
 		return this.#rows.get(owner)?.value ?? FIRST;
 	}
+	/** Where their settings were kept from, whose models it uses. */
+	placeOf(owner: PersonId): WorkspaceId | undefined {
+		return this.#rows.get(owner)?.place;
+	}
 	async about(owner: PersonId) {
 		const settings = this.settings(owner);
 		const sizes = await this.#mediaOf(owner).files();
 		const disk = [...sizes.values()].reduce((sum, size) => sum + size, 0);
 		return {
 			settings,
-			used: this.#used(owner, settings),
+			used: this.#used(owner),
 			disk: Math.ceil(disk / 1024 / 1024),
 			follows: this.#follows(owner),
 		};
 	}
-	async change(owner: PersonId, place: WorkspaceId, value: Settings): Promise<void> {
+	/** `byAgent`: what it begins waits as anything an agent asks for. */
+	async change(owner: PersonId, place: WorkspaceId, value: Settings, byAgent = false): Promise<void> {
 		if (!zoneKnown(value.zone)) throw new Error("feed: no such zone");
 		const names = new Set<string>();
 		const row: KeptSettings = {
@@ -315,18 +396,152 @@ export class Desk {
 			},
 		};
 		const first = !isSet(this.settings(owner));
+		const before = this.settings(owner).model;
 		await this.#parts.keep.change(row);
 		this.#rows.set(owner, row);
-		if (first && row.value.on && isSet(row.value)) this.refresh(owner);
+		if (before !== null && !same(before, row.value.model))
+			await this.#parts.chose(row).catch((error) => this.#heard(error));
+		if (first && row.value.on && isSet(row.value)) byAgent ? this.lookNow(owner) : this.refresh(owner);
 		this.#parts.changed();
 	}
+	/** A person's own save: of what an agent did, what is no longer there needs no way back. */
+	async save(owner: PersonId, place: WorkspaceId, value: Settings): Promise<void> {
+		await this.change(owner, place, value);
+		await this.#tidyHelpers(owner);
+	}
+
+	// Their agents
+
+	async #keepHelpers(row: KeptHelpers): Promise<void> {
+		await this.#parts.keep.keepHelpers(row);
+		this.#helpers.set(row.owner, row);
+		this.#changed();
+	}
+	async #tidyHelpers(owner: PersonId): Promise<void> {
+		const helpers = this.#helpersOf(owner);
+		// Each as it would be found once those after it were taken back.
+		let then = this.settings(owner);
+		const changes: HelperChange[] = [];
+		for (const change of helpers.changes.toReversed()) {
+			const back = undone(change.before, change.after, then);
+			if (Object.keys(back).length === 0) continue;
+			changes.unshift(change);
+			then = { ...then, ...back };
+		}
+		if (changes.length < helpers.changes.length) await this.#keepHelpers({ ...helpers, changes });
+	}
+	#helpersOf(owner: PersonId): KeptHelpers {
+		return this.#helpers.get(owner) ?? { owner, on: true, changes: [] };
+	}
+	letsHelpers(owner: PersonId): boolean {
+		return this.#helpersOf(owner).on;
+	}
+	async letHelpers(owner: PersonId, on: boolean): Promise<void> {
+		await this.#keepHelpers({ ...this.#helpersOf(owner), on });
+	}
+	helpers(owner: PersonId): Helpers {
+		const { on, changes } = this.#helpersOf(owner);
+		const last = changes.at(-1);
+		if (last === undefined) return { on, last: null };
+		const { id, name, at, before, after } = last;
+		const back = undone(before, after, this.settings(owner));
+		return { on, last: { id, name, at, what: PLAN.filter((each) => each in back) } };
+	}
+	plan(owner: PersonId): Plan {
+		const { projects, sources, model, times, each, language, zone, on, tokens } = this.settings(owner);
+		const { last, brought, spent, failed, trouble } = this.#state(owner);
+		const mine = this.mine(owner);
+		return {
+			...{ projects: [...projects], sources: [...sources], model, times: [...times], each, language, zone },
+			...{ looksByItself: on, tokensUsed: this.#used(owner), tokensMost: tokens },
+			looking: mine.working,
+			last:
+				last === 0 && mine.trouble === null
+					? null
+					: {
+							...{ at: last === 0 ? "" : new Date(last).toISOString(), posts: brought, tokens: spent },
+							noAnswer: failed === "" ? [] : failed.split("\n"),
+							trouble: mine.trouble ?? ((trouble || null) as Trouble | null),
+						},
+		};
+	}
+	/** One at a time: what was before the second is what the first left. */
+	setPlan(
+		owner: PersonId,
+		place: WorkspaceId,
+		by: { session: string; name: string; run: string },
+		part: PlanChange,
+	): Promise<Plan> {
+		const turn = this.#planning.then(async () => {
+			const old = this.settings(owner);
+			const changed = PLAN.filter((each) => part[each] !== undefined && !same(part[each], old[each]));
+			const bad = (part.sources ?? []).filter((each) => typeof lineOf(each) !== "object");
+			if (bad.length > 0)
+				throw new Refused(`These can't be read, so nothing changed: ${bad.join(", ").slice(0, 600)}`);
+			if ((part.sources?.length ?? 0) > MOST.sources || (part.projects?.length ?? 0) > MOST.projects)
+				throw new Refused(`At most ${MOST.projects} projects and ${MOST.sources} sources`);
+			if ((part.times?.length ?? 0) > MOST.times) throw new Refused(`At most ${MOST.times} times`);
+			if (part.zone !== undefined && !zoneKnown(part.zone)) throw new Refused("There is no such zone");
+			if (changed.length === 0) return this.plan(owner);
+			const pick = (from: Partial<Settings>) =>
+				Object.fromEntries(changed.map((each) => [each, from[each]])) as Part;
+			const helpers = this.#helpersOf(owner);
+			const last = helpers.changes.at(-1);
+			// What the same run does one after another is one change, while nobody else touched it.
+			const goesOn =
+				last !== undefined &&
+				by.run !== "" &&
+				last.session === by.session &&
+				last.run === by.run &&
+				PLAN.every((each) => !(each in last.after) || same((last.after as Part)[each], old[each]));
+			const from = goesOn ? { ...pick(old), ...last.before } : pick(old);
+			const change = {
+				...by,
+				...{ id: randomUUID(), at: now(), before: from as HelperChange["before"] },
+				after: { ...(goesOn ? last.after : {}), ...pick(part) } as HelperChange["after"],
+			};
+			const others = goesOn ? helpers.changes.slice(0, -1) : helpers.changes;
+			// How to go back first: no change is left without it.
+			await this.#keepHelpers({ ...helpers, changes: [...others, change].slice(-UNDOES) });
+			await this.change(owner, this.#rows.get(owner)?.place ?? place, { ...old, ...pick(part) }, true);
+			// Its settings are kept a little cleaner than they were said, and back where it began it is no change.
+			const settled = Object.fromEntries(
+				Object.keys(change.after).map((each) => [each, this.settings(owner)[each as (typeof PLAN)[number]]]),
+			) as HelperChange["after"];
+			await this.#keepHelpers({ ...helpers, changes: [...others, { ...change, after: settled }].slice(-UNDOES) });
+			await this.#tidyHelpers(owner);
+			return this.plan(owner);
+		});
+		this.#planning = turn.catch(() => undefined);
+		return turn;
+	}
+	undoHelper(owner: PersonId, id: string): Promise<boolean> {
+		const turn = this.#planning.then(async () => {
+			const helpers = this.#helpersOf(owner);
+			const last = helpers.changes.at(-1);
+			const row = this.#rows.get(owner);
+			if (last?.id !== id || row === undefined) return false;
+			await this.change(owner, row.place, { ...row.value, ...undone(last.before, last.after, row.value) });
+			await this.#keepHelpers({ ...helpers, changes: helpers.changes.slice(0, -1) });
+			await this.#tidyHelpers(owner);
+			return true;
+		});
+		this.#planning = turn.catch(() => undefined);
+		return turn;
+	}
+	/** Asked by an agent: not again and again, which only a person's own hand may. */
+	lookNow(owner: PersonId): boolean {
+		if (now() - this.#state(owner).tried < AGAIN_MS) return false;
+		return this.refresh(owner);
+	}
+
 	mine(owner: PersonId): Mine {
 		const { on, times, zone, theme, ...value } = this.settings(owner);
 		const { last, seen, trouble, failed } = this.#state(owner);
 		const at = now();
 		const set = isSet(value);
 		const working = this.#working === owner || this.#queue.includes(owner);
-		const stuck = (this.#stuck.get(owner) ?? 0) > at;
+		const stuck = this.#full.has(owner);
 		return {
 			...{ set, working, last, theme },
 			next: set && on ? (nextHour(times, zone, at) ?? 0) : 0,
@@ -463,7 +678,7 @@ export class Desk {
 		const row = this.#rows.get(owner);
 		if (row === undefined || row.value.model === null) return { words: [], trouble: "noModel" };
 		try {
-			const signal = AbortSignal.any([this.#stop.signal, AbortSignal.timeout(60_000)]);
+			const signal = AbortSignal.any([this.#stop.signal, AbortSignal.timeout(150_000)]);
 			const said = await this.#ask(row, toSuggest(row.value.projects), 1_000, signal);
 			const had = new Set(linesOf(row.value.sources).map(keyOf));
 			const words = listIn(said.text)
@@ -484,9 +699,14 @@ export class Desk {
 		return this.#mediaOf(owner).path(name);
 	}
 
-	#used(owner: PersonId, { zone }: Settings): number {
-		const { day, tokens } = this.#state(owner);
-		return day === wall(now(), zone).day ? tokens : 0;
+	/** In the last 24 hours. */
+	#used(owner: PersonId): number {
+		try {
+			return this.#shelf.used(owner, now() - DAY);
+		} catch (error) {
+			this.#heard(error);
+			return 0;
+		}
 	}
 	#all(owner: PersonId): Map<string, Kept> {
 		let all = this.#posts.get(owner);

@@ -1,6 +1,6 @@
 // A plugin may keep a session of its own to ask a model with, as the Inbox does to sort messages: nobody writes to it.
 // It is known by how its place is made, whatever plugin it is of: private, with nothing of what is above in it, and of a
-// kind no person makes. The same as in Automations.
+// kind no person makes. The same as in Automations and the Inbox.
 
 import {
 	type Context,

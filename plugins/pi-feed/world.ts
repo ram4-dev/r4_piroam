@@ -9,6 +9,8 @@ export type World = {
 	/** In place of the DNS, for the real way out. */
 	readonly lookup?: (name: string, options: { readonly all: true }) => Promise<{ address: string; family: number }[]>;
 	readonly provider?: Provider;
+	/** How long the session's own waits for a model. */
+	readonly engineWait?: number;
 	/** How much of the disk is free, in bytes. */
 	readonly free?: () => number;
 	readonly now?: () => number;

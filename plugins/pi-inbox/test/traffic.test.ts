@@ -531,6 +531,7 @@ run(
 		for (const [selection, folder] of [
 			["ram4.github-prs.sessions", "pi-github-prs"],
 			["ram4.automations.targets", "pi-automations"],
+			["ram4.inbox.askable", "pi-inbox"],
 		] as const) {
 			const { internalOf } = await import(join(PLUGINS, folder, "internal.ts"));
 			const rows = await rowsOf(selection);
