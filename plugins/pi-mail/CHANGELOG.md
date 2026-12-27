@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.6.3]
+## [0.6.4]
 
 - Con **Ordenar con IA** prendido en Inbox 0.6.0, le pasa lo que no leíste desde ese momento, sin lo que cada mail cita ni su firma. Apagado, nada cambia.
 - Guarda aparte, en su copia local, las palabras propias de cada mail nuevo y si Gmail comprobó quién lo manda.
