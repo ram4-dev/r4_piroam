@@ -40,12 +40,14 @@ const Paused = plugin(captainsPlugin.name).pageSlot<boolean>("lobby-paused", {
 	initial: false,
 	stored: { version: 1, schema: bool() },
 });
+/** Its title and its buttons, in pixels. */
+const HEADER_PX = 240;
 const NO_ROWS: readonly SessionRow[] = [];
 
 export function LobbyPage({ workspace, route }: ThingViewProps<typeof LobbyKind, readonly [], LobbyRoute>) {
 	const { t } = useMessages(messages);
 	const narrow = useNarrowViewport();
-	const [bar, room] = useRowRoom();
+	const [bar, room] = useRowRoom(HEADER_PX);
 	const [, setShown] = usePageSlot(LobbyShown);
 	useEffect(() => {
 		setShown(workspace);
@@ -106,6 +108,7 @@ export function LobbyPage({ workspace, route }: ThingViewProps<typeof LobbyKind,
 			{narrow ? null : (
 				<header
 					className={styles.bar}
+					data-under={room.under ? "" : undefined}
 					ref={bar}
 					style={{ paddingInlineStart: room.start, paddingInlineEnd: room.end }}
 				>

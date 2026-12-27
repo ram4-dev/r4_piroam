@@ -13,7 +13,6 @@ import {
 	useWorkspace,
 	type WorkspaceViewProps,
 } from "@earendil-works/pi-roam/v1/web";
-import { useTitleRow, widestFree } from "@earendil-works/pi-roam/v1/web/chrome";
 import { SessionFrame } from "@earendil-works/pi-roam/v1/web/coding";
 import { markOf, reasonOf, SessionMark } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -26,13 +25,15 @@ import { CaptainMap } from "./map-view.tsx";
 import { messages } from "./messages.ts";
 import { type Peek, usePeek } from "./peek.ts";
 import { captainsPlugin } from "./plugin.ts";
+import { useRowRoom } from "./row-room.ts";
 import { endSign, movedBy, slide } from "./slide.ts";
 import { useLogbook } from "./use-logbook.ts";
 import { ToYou, YouOpen, YouScreen } from "./you-screen.tsx";
 
 const INFO = ["info"] as const;
 const ACTIVITY = ["activity"] as const;
-const NO_ROOM = { start: 0, end: 0 };
+/** Its face, a name that can be read, the two chats, the two screens and the panel's button, in pixels. */
+const HEADER_PX = 420;
 
 /**
  * Whether the person hid the panel beside a captain's chat, on this device, as the sidebar's own choice: `null` shown,
@@ -42,34 +43,6 @@ const Hidden = plugin(captainsPlugin.name).pageSlot<string | null>("panel-hidden
 	initial: null,
 	stored: { version: 1, schema: union([str(), nul()]) },
 });
-
-/**
- * The room to leave at the header's ends, in pixels: it stands in the window's title row, where the page has items of
- * its own (the account, a collapsed sidebar's button). None where the page draws no such row.
- */
-function useRowRoom(): readonly [(element: HTMLElement | null) => void, typeof NO_ROOM] {
-	const row = useTitleRow();
-	const [bar, setBar] = useState<HTMLElement | null>(null);
-	const [room, setRoom] = useState(NO_ROOM);
-	useLayoutEffect(() => {
-		if (row === null || bar === null) return setRoom(NO_ROOM);
-		const measure = () => {
-			const box = bar.getBoundingClientRect();
-			const free = widestFree(row.free(), box.left, box.right);
-			const next = free === undefined ? NO_ROOM : { start: free.left - box.left, end: box.right - free.right };
-			setRoom((before) => (before.start === next.start && before.end === next.end ? before : next));
-		};
-		measure();
-		const sized = new ResizeObserver(measure);
-		sized.observe(bar);
-		const stop = row.watch(measure);
-		return () => {
-			sized.disconnect();
-			stop();
-		};
-	}, [row, bar]);
-	return [setBar, room];
-}
 
 /** Escape, while `on`: not the one that closes a dialog or a menu over the page. */
 function useEscape(on: boolean, leave: () => void): void {
@@ -110,7 +83,7 @@ export function CaptainScreen({ workspace, route }: WorkspaceViewProps<readonly 
 	const thing = useLogbook(workspace, LOGBOOK_READ);
 	const place = useWorkspace(workspace, INFO);
 	const name = place.kind === "ready" ? place.held.data.info.name : "";
-	const [bar, room] = useRowRoom();
+	const [bar, room] = useRowRoom(HEADER_PX);
 	// Whether this page made the step to full screen: a link or a reload may start in it.
 	const stepped = useRef(false);
 	const isFull = route.value.full && route.value.issue !== null && !narrow;
@@ -187,6 +160,7 @@ export function CaptainScreen({ workspace, route }: WorkspaceViewProps<readonly 
 		<div className={styles.screen} data-captain-screen={workspace}>
 			<header
 				className={styles.bar}
+				data-under={room.under ? "" : undefined}
 				ref={bar}
 				style={{ paddingInlineStart: room.start, paddingInlineEnd: room.end }}
 			>

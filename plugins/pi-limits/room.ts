@@ -10,6 +10,8 @@ const PHONE_PX = 125;
 const TABS_PX = 232;
 /** The page's title, while the bar has one. */
 const TITLE_PX = 160;
+/** Between one item of the bar and the next. */
+const GAP_PX = 8;
 /** One provider with its fuller window, and the count of the rest. */
 const LEAST_PX = 150;
 
@@ -20,13 +22,23 @@ function lastTabs(): HTMLElement | undefined {
 	return [...bands].sort((a, b) => right(b) - right(a))[0];
 }
 
+/** What the rest of the bar's own items take, with their gaps: the page's, and other plugins'. */
+function others(): number {
+	let wide = 0;
+	for (const item of document.querySelectorAll<HTMLElement>("[data-title-bar] [data-title-bar-item]"))
+		if (item.offsetWidth > 0 && item.querySelector("[data-limits-bar]") === null) wide += item.offsetWidth + GAP_PX;
+	return wide;
+}
+
 function measured(tabs: HTMLElement | undefined): number {
-	const share = Math.min(MOST_PX, window.innerWidth * SHARE);
+	// What the others there take is of this share: the page's own header in that row keeps what is left.
+	const rest = others();
+	const share = Math.max(LEAST_PX, Math.min(MOST_PX, window.innerWidth * SHARE) - rest);
 	const group = tabs?.parentElement;
 	const end = document.querySelector("[data-title-bar] [data-title-bar-slot='end']");
 	if (group == null || end === null) return share;
 	const title = (document.querySelector<HTMLElement>("[data-title-bar-title]")?.offsetWidth ?? 0) > 1 ? TITLE_PX : 0;
-	const free = end.getBoundingClientRect().left - group.getBoundingClientRect().left - TABS_PX - title;
+	const free = end.getBoundingClientRect().left - group.getBoundingClientRect().left - TABS_PX - title - rest;
 	return Math.max(LEAST_PX, Math.min(share, free));
 }
 
@@ -51,6 +63,7 @@ export function useRoom(narrow: boolean): number {
 				else page.observe(document.body, { childList: true, subtree: true });
 				const end = document.querySelector("[data-title-bar] [data-title-bar-slot='end']");
 				if (end !== null) sizes.observe(end);
+				for (const item of document.querySelectorAll("[data-title-bar] [data-title-bar-item]")) sizes.observe(item);
 			}
 			setRoom(Math.round(measured(found)));
 		};

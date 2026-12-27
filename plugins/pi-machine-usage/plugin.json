@@ -1,9 +1,9 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "ram4.machine-usage",
-	"version": "0.1.2",
+	"version": "0.2.0",
 	"title": "Machine usage",
-	"description": "The CPU, memory and disk of each connected machine, live in the sidebar, with a small chart.",
+	"description": "The CPU, memory and disk of each connected machine, live in the title bar, with a small chart of each.",
 	"icon": "memory",
-	"requires": ["pi.coding", "pi.sessions", "pi.harness", "pi.environments"]
+	"requires": ["pi.chrome", "pi.sessions", "pi.harness", "pi.environments"]
 }

@@ -1,5 +1,9 @@
 # Cambios
 
+## [0.2.2]
+
+- Deja lugar a lo que otros plugins ponen en la barra de arriba.
+
 ## [0.2.1]
 
 - El panel y la barra siguen las esquinas del tema; antes eran siempre rectas.

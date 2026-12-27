@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.22.4]
+
+- In the owner's chat, what is pressed has the corner of Pi's other buttons: no circles nor pills. So does the button of a collie's avatar.
+- A collie's page, the owner's chat and the Lobby take a row of their own under the window's when what is there leaves them too little, whatever the window's width; before, by its width alone, and a name could be cut to a letter.
+
 ## [0.22.3]
 
 - In the sidebar a collie's face is a little larger: 64 px, where it was 56.

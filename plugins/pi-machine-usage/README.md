@@ -1,6 +1,6 @@
 # Machine usage
 
-Cómo están las máquinas conectadas a tu Pi, en la barra lateral y en vivo: CPU, memoria y un gráfico de los últimos 10 minutos. Al tocar una se abre su última hora, con el disco, el swap, la carga, hace cuánto está encendida y cuántas sesiones trabajan ahí.
+Cómo están las máquinas conectadas a tu Pi, en la barra de arriba y en vivo. Cada una es un par de columnas, su CPU y su memoria. Al pasar el puntero o tocarlas se abre la lista, con los números y un gráfico de los últimos 10 minutos; al tocar una máquina, su última hora, con el disco, el swap, la carga, hace cuánto está encendida y cuántas sesiones trabajan ahí.
 
 No hay nada que configurar: las máquinas son las que ya tiene tu Pi. No instala nada en ellas.
 
@@ -28,12 +28,12 @@ El disco es el que tiene la carpeta personal del usuario con el que entra Pi.
 
 | | Qué corre en cada máquina |
 | --- | --- |
-| Con la sección a la vista | Un solo programa que cuenta cada 3 segundos, aunque haya varias pestañas o personas |
-| Plegada, con la página oculta o el celular con la barra cerrada | Una medición por minuto, para que el gráfico de la última hora no esté vacío al volver |
+| Con la página a la vista. En el celular, con la lista abierta | Un solo programa que cuenta cada 3 segundos, aunque haya varias pestañas o personas |
+| Con la página oculta, o el celular con la lista cerrada | Una medición por minuto, para que el gráfico de la última hora no esté vacío al volver |
 | Un día sin que nadie mire | Nada |
 
 - **En la máquina, con Linux:** 1,5 milésimas de segundo de CPU por segundo, el 0,15 % de un núcleo, y 2 MB. Es un `sh` que lee `/proc`; no abre un programa por dato. La medición por minuto cuesta 10 milésimas.
-- **En Pi, con 5 máquinas:** cerca de 1 milésima de CPU por segundo, y 100 bytes por segundo a cada pestaña que mira. Plegada, no manda nada. La última hora de cada máquina está en memoria y no se escribe nada en la base. Al reiniciar Pi, el gráfico empieza de nuevo.
+- **En Pi, con 5 máquinas:** cerca de 1 milésima de CPU por segundo, y 100 bytes por segundo a cada pestaña que mira. Oculta, no manda nada. La última hora de cada máquina está en memoria y no se escribe nada en la base. Al reiniciar Pi, el gráfico empieza de nuevo.
 - `npm run cost` mide el servidor, los mensajes y las pestañas.
 
 El programa termina solo a los 5 minutos y otro lo releva, así que una conexión cortada no deja nada corriendo.

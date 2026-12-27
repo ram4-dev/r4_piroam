@@ -4,7 +4,7 @@ Una batalla corta por turnos, con dos criaturas cada uno, contra otra persona de
 
 ## Cómo se juega
 
-Abrila desde **Batalla**, abajo en la barra, o buscando «Jugar una batalla».
+Abrila desde **Batalla**, debajo de Buscar en la barra, o buscando «Jugar una batalla».
 
 - **Tu equipo.** Te tocan dos criaturas al azar, cada una con su tipo, su vida y cuatro ataques. Podés sortear otras una vez por día.
 - **Rivales.** Con **Buscar partida** aparecés en la lista de los que buscan. Si otro también busca, empiezan. Si no, cualquiera que tenga el juego abierto puede desafiarte, y vos aceptás o no. A los 20 segundos sin nadie, te ofrece la máquina.

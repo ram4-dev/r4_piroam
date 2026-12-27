@@ -1,9 +1,9 @@
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
+import { pageHold } from "@earendil-works/pi-roam/v1/web";
+import { MachinesBar } from "./bar.tsx";
 import { messages } from "./messages.ts";
-import { RAIL_SECTION } from "./section.tsx";
 
 export default defineFacet((_host, self) => {
-	self.contribute(CodingRailSections, [RAIL_SECTION]);
+	pageHold(self, MachinesBar);
 	self.contribute(Translations, messages.translations);
 });

@@ -43,8 +43,8 @@
 
 .entryLink > svg {
 	flex: none;
-	inline-size: 1.125rem;
-	block-size: 1.125rem;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
 }
 
 .entry[data-current] .entryLink {
