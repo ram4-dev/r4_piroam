@@ -244,6 +244,7 @@
 	inline-size: 100%;
 	block-size: 100%;
 	padding-block: 45px 110px;
+	scroll-padding-block: 60px 110px;
 	overflow: hidden auto;
 	overscroll-behavior-y: contain;
 	scroll-snap-align: start;
@@ -926,6 +927,8 @@ article.post[data-feed-post] {
 	padding-block-end: 170px;
 	overflow-y: auto;
 	overscroll-behavior: contain;
+	/* What is brought into sight stays clear of the bars that float over it. */
+	scroll-padding-block: 60px 160px;
 	background: var(--bg);
 	scrollbar-width: none;
 }
