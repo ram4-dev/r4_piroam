@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.7.0]
+
+- Desde Inbox 0.8.0 podés hablar con un agente sobre un mail: lee esa conversación y sus archivos, nada más de tu cuenta, y te deja la respuesta acá como borrador.
+
 ## [0.6.4]
 
 - Con **Ordenar con IA** prendido en Inbox 0.6.0, le pasa lo que no leíste desde ese momento, sin lo que cada mail cita ni su firma. Apagado, nada cambia.

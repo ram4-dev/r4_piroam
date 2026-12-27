@@ -11,6 +11,7 @@ import {
 	DeleteIcon,
 	KeyboardArrowDownIcon,
 	SettingsIcon,
+	SmartToyIcon,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { type ComponentType, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
@@ -51,15 +52,15 @@ export const NO_FILTER = { view: "all", words: "", service: "" } as const satisf
 export const PAGE = 50;
 
 /** The Inbox's own: what the person says of a conversation, while it sorts. */
-type OwnAct = "important" | "unimportant";
+type OwnAct = "important" | "unimportant" | "ask";
 export type Act = SourceAct | LaterAct | OwnAct;
 const ACT_ICONS: Readonly<Record<Act, ComponentType>> = {
 	...{ quiet: CheckIcon, done: CheckIcon, archive: ArchiveIcon, trash: DeleteIcon, mute: MuteIcon, unmute: MuteIcon },
 	...{ read: MarkEmailReadIcon, unread: MarkEmailUnreadIcon, always: CheckIcon },
-	...{ important: PriorityHighIcon, unimportant: CloseIcon },
+	...{ important: PriorityHighIcon, unimportant: CloseIcon, ask: SmartToyIcon },
 };
 /** The keys that press them, in the row one is at (`KEYS`, board.tsx). */
-const SHORT: Partial<Record<Act, string>> = { archive: "E", trash: "#", read: "U", unread: "U" };
+const SHORT: Partial<Record<Act, string>> = { ask: "A", archive: "E", trash: "#", read: "U", unread: "U" };
 const WHY = { direct: "whyDirect", mention: "whyMention", agent: "whyAgent" } as const;
 
 export function List({
@@ -575,9 +576,12 @@ function ListRow({
 		...(misses ? (["important"] as const) : []),
 	];
 	const ready = known.includes("done");
-	const quick = known.filter((act) => act !== "done" && act !== "quiet" && act !== "always");
+	/** Of what an agent asks, the person is who sees to it. */
+	const own: readonly Act[] = row.source === AGENTS ? [] : ["ask"];
+	const quick = [...own, ...known.filter((act) => act !== "done" && act !== "quiet" && act !== "always")];
 	const every: readonly Act[] = [
 		...(ready ? (["done"] as const) : []),
+		...own,
 		...(corrects && waits ? (["unimportant"] as const) : []),
 		...known.filter((act) => act !== "done"),
 	];
@@ -587,7 +591,8 @@ function ListRow({
 			: t(act !== "unread" ? act : row.source === AGENTS ? "asBefore" : "markUnread");
 	const hold = useHold(() => onAsk(!asked));
 	/** A link where it goes somewhere else, for whoever opens it in another tab. */
-	const Press = (row.href === undefined ? "button" : "a") as "button";
+	const goes = row.inside === true ? undefined : row.href;
+	const Press = (goes === undefined ? "button" : "a") as "button";
 	const via = row.account?.name || service;
 	const name = subject === "" ? who : subject;
 	return (
@@ -601,7 +606,7 @@ function ListRow({
 		>
 			<Press
 				{...hold}
-				{...(row.href === undefined ? { type: "button" as const } : { href: row.href })}
+				{...(goes === undefined ? { type: "button" as const } : { href: goes })}
 				aria-current={open ? "true" : undefined}
 				className={styles.row}
 				data-inbox-row={name}

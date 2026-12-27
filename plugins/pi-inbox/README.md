@@ -21,7 +21,7 @@ Una sola lista con todos tus avisos: tu correo, tus chats de WhatsApp, lo que te
 - **Contestar:** ahí mismo. En un chat, al pie dice por dónde sale, desde qué cuenta y para quién; en un mail lo dice su editor. A un agente se le contesta con el formulario de Pi.
 - **Primer contacto:** quien te escribe por correo por primera vez y quizá no es una persona. No suma; está plegado al pie de **Necesitan tu atención**.
 - **Al acercar el mouse a una fila:** leído o no leído, silenciar, archivar y borrar, según el servicio. Se deshacen por unos segundos. Después de **Listo** en un mail podés elegir **Siempre** o **Nunca de este remitente**.
-- **Teclas:** `/` busca, `j` y `k` recorren la lista, `Enter` abre. En un mail: `e` archiva, `#` borra, `u` lo marca como leído o no leído; abierto, `s` lo destaca.
+- **Teclas:** `a` habla con un agente, `/` busca, `j` y `k` recorren la lista, `Enter` abre. En un mail: `e` archiva, `#` borra, `u` lo marca como leído o no leído; abierto, `s` lo destaca.
 
 **Qué necesita tu atención:** un mail importante, [hasta que lo abrís](../pi-mail/README.md#qué-necesita-tu-atención); un [chat](../pi-whatsapp/README.md#uso), hasta que lo mirás; el pedido de un agente, hasta que contestás o lo pasás a **Listo**. Un pedido en **Listo** queda en la lista como **Sin contestar**. Si la sesión se archiva o el pedido vence, sale solo.
 
@@ -40,6 +40,28 @@ Una sola lista con todos tus avisos: tu correo, tus chats de WhatsApp, lo que te
 
 - **Repetido:** tres o más avisos del mismo remitente se ven como uno; tocalo para ver cada uno.
 - **Lo mismo dicho dos veces** aparece una vez: la pregunta de una sesión gana a que haya contestado.
+
+## Hablar con un agente
+
+Al pie de lo que abras, menos en lo que te pregunta un agente, está la caja **Al agente**. Es otra que la de contestarle a la persona: tiene borde punteado y su nombre siempre a la vista.
+
+1. **Escribí o tocá una sugerencia.** Recién ahí se crea la sesión.
+2. **La charla crece sobre el aviso.** Escape la achica. Al volver, sigue ahí. **Abrir la sesión completa** la muestra en grande.
+3. **Quién contesta:** siempre una sesión nueva, salvo que elijas para ese aviso un collie o una sesión que ya está. Con Balancer, él elige la máquina.
+
+| | |
+|---|---|
+| Qué puede leer | Esa conversación, sus archivos y lo que llegue en ella. Nada más de tu cuenta ni de tu Inbox. **Va a poder leer…** muestra qué va, y deja achicarlo |
+| Hasta cuándo | Hasta que toques **Cortar**, lo des por **Listo**, archives o borres el mail o el chat, o archives la sesión. Lo que ya leyó queda en la charla |
+| Qué puede hacer | Leer y dejarte un borrador. Una sesión nueva empieza sin terminal, archivos ni otras sesiones |
+| Más que eso | **Dejarlo trabajar en la máquina,** para esa charla. Avisa antes que lo que lee es de afuera |
+| Un borrador | Queda en la caja de contestar. Sale solo si lo mandás vos |
+
+- **El candado lo pone el Inbox y vale mientras está prendido.** Antes de apagarlo o de volver a una versión anterior, archivá las sesiones de estas charlas: sin él, tendrían las herramientas de cualquier sesión.
+- Un collie o una sesión que ya está conserva lo que ya podía hacer: la caja lo dice.
+- De los archivos abre fotos y textos, de hasta 25 MB. Un PDF necesita que lo dejes trabajar en la máquina.
+- Si parece traer una clave o un código, lo avisa antes. No lo frena.
+- **Quién lo ve:** una sesión nueva es privada si podés hacerla así. A un collie lo lee quien lo pueda ver.
 
 ## Ordenar con IA
 

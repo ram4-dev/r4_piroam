@@ -70,6 +70,8 @@ type Attempt = Asked & {
 /** How long an act can be taken back: until then the mail server is told nothing. */
 const UNDO_MS = 8_000;
 const REFRESH_MS = 10_000;
+/** The most of a conversation that goes to an agent. */
+const GIVEN = { messages: 40, letters: 30_000 };
 const KNOWN_MS = 7 * 86_400_000;
 const ATTEMPT_MS = 15 * 60_000;
 const SHOWN_MS = 2 * 60_000;
@@ -730,6 +732,83 @@ export class Hub {
 			});
 		}
 		return { messages, left: Math.max(0, all.length - limit) };
+	}
+
+	/** For the person to give to an agent: the last of a conversation, or as much of it as fits, newest first to stay. */
+	async given(
+		owner: PersonId,
+		account: string,
+		thread: string,
+		whole: boolean,
+	): Promise<{ messages: { who: string; at: number; text: string }[]; cut: boolean; files: string[] }> {
+		const scope = { kind: "thread", account, id: thread } as const;
+		const { messages, left } = await this.said(owner, scope, { unread: false, limit: whole ? GIVEN.messages : 1 });
+		const kept: typeof messages = [];
+		let room = GIVEN.letters;
+		for (const each of messages.toReversed()) {
+			const text = each.text.slice(0, room);
+			kept.unshift({ ...each, text });
+			room -= text.length;
+			if (room <= 0) break;
+		}
+		const long = kept.length < messages.length || room <= 0;
+		const all = this.thread(owner, account, thread)?.messages ?? [];
+		return {
+			messages: kept.map(({ who, at, text }) => ({ who, at, text })),
+			cut: long || (whole && left > 0),
+			files: all.slice(-kept.length).flatMap(({ files }) => files.map(({ name }) => name)),
+		};
+	}
+
+	/** The newest of a conversation with their files, for one agent its person is talking with. */
+	async item(owner: PersonId, account: string, thread: string, limit: number) {
+		const all = this.#threadOf(owner, account, thread);
+		if (all.length === 0) return undefined;
+		const { messages: said } = await this.said(
+			owner,
+			{ kind: "thread", account, id: thread },
+			{ unread: false, limit },
+		);
+		const own = [this.#one(owner, account).row].flatMap(({ address, others }) => [address, ...others]).map(plain);
+		const last = all.slice(-said.length);
+		return {
+			messages: last.map(({ id, from, at, files }, n) => ({
+				...{ id: String(id), who: said[n]!.who, at, mine: own.includes(plain(from.address)), text: said[n]!.text },
+				files: files.map(({ part, name, size }) => ({ id: `${id}:${part}`, name, size })),
+			})),
+			more: all.length > last.length,
+		};
+	}
+	/** Only of that conversation, whatever is asked for. */
+	async fileIn(
+		owner: PersonId,
+		account: string,
+		thread: string,
+		file: string,
+		most: number,
+	): Promise<{ path: string } | { size: number } | undefined> {
+		const at = file.indexOf(":");
+		const [id, part] = [Number(file.slice(0, at)), file.slice(at + 1)];
+		const message = this.#threadOf(owner, account, thread).find((each) => each.id === id);
+		const wanted = message?.files.find((each) => each.part === part);
+		if (wanted === undefined) return undefined;
+		// Its size is known from the mail server's word: a big one isn't asked for.
+		return wanted.size > most ? { size: wanted.size } : { path: (await this.file(owner, id, part)).path };
+	}
+	/** In no inbox: archived or thrown away, here or by another program. */
+	isAway(owner: PersonId, account: string, thread: string): boolean {
+		const open = this.#open.get(account);
+		if (open === undefined || open.row.owner !== owner) return true;
+		const inbox = new Set(this.#places(open, "inbox"));
+		const { rows, twins } = this.#messages(open, thread);
+		return ![...rows, ...twins].some(({ place }) => inbox.has(place));
+	}
+	#threadOf(owner: PersonId, account: string, thread: string): Message[] {
+		try {
+			return this.thread(owner, account, thread)?.messages ?? [];
+		} catch {
+			return [];
+		}
 	}
 
 	// Acting.

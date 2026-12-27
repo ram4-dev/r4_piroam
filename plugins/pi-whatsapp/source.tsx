@@ -1,8 +1,8 @@
 // What `source.web.ts` promises, over the desk.
 
-import type { IdOf } from "@earendil-works/pi-roam/v1";
-import { useMessages, useThing } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useRef } from "react";
+import { BACKGROUND_CONTEXT, formatTime, type IdOf } from "@earendil-works/pi-roam/v1";
+import { useHost, useMessages, useThing } from "@earendil-works/pi-roam/v1/web";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { ChatView } from "./chat.tsx";
 import { DeskKind, type Found, type Line, type Row } from "./contract.ts";
 import { useInstead } from "./elsewhere.ts";
@@ -15,6 +15,7 @@ import { useActs, useAnswer, useDesk, useKind } from "./use-desk.ts";
 
 const LIST = ["mine", "waiting"] as const;
 const CHAT = ["mine"] as const;
+const WHEN = { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" } as const;
 const STATES = {
 	...{ on: "on", waiting: "late", connecting: "late", stopped: "stopped", linking: "off", off: "off" },
 } as const satisfies Record<Line["state"], SourceAnswer["state"]>;
@@ -23,6 +24,7 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 	useInstead(instead);
 	const { t } = useMessages(messages);
 	const sayKind = useKind();
+	const host = useHost();
 	const desk = useDesk(workspace);
 	const hold = useThing(DeskKind, workspace, desk as IdOf<typeof DeskKind>, LIST);
 	const held = hold.kind === "ready" ? hold.held : undefined;
@@ -72,6 +74,33 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 			const back = { done: "undone", archive: "unarchive", mute: "unmute", unmute: "mute" } as const;
 			return () => act(id, back[what]);
 		},
+		give: async (id, whole) => {
+			const gone = new Error(t("gone"));
+			if (read === undefined) throw gone;
+			const chat = await host.root(
+				(ctx) => read.chat({ chat: id, limit: whole ? GIVEN.messages : 1 }, ctx),
+				BACKGROUND_CONTEXT,
+			);
+			if (chat.kind === "gone") throw gone;
+			const said = chat.items.map(({ mine, who, at, kind, text }) => {
+				const words = kind === "text" ? text : [`[${sayKind(kind)}]`, text].filter(Boolean).join(" ");
+				return `${mine ? t("you") : who || chat.name} · ${formatTime(at, WHEN)}\n${words}`;
+			});
+			const files = chat.items.flatMap(({ file }) => (file === undefined ? [] : [file.name || file.type]));
+			const text = said.join("\n\n");
+			return {
+				text: text.slice(-GIVEN.letters),
+				count: said.length,
+				files,
+				cut: text.length > GIVEN.letters || (whole && chat.more),
+			};
+		},
+		draft: async (id, text) => {
+			const before = drafts.get(id)?.trim() ?? "";
+			drafts.set(id, before === "" ? text : `${text}\n\n${before}`);
+			written.times += 1;
+			for (const heard of written.heard) heard();
+		},
 	};
 	const latest = useRef({ answer, onAnswer });
 	latest.current = { answer, onAnswer };
@@ -83,19 +112,37 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 
 /** What was being written in each chat, while the page is open. */
 const drafts = new Map<string, string>();
+/** Goes up when one is written from somewhere else: what shows that chat begins again with it. */
+const written = { times: 0, heard: new Set<() => void>() };
+const onWritten = (heard: () => void) => {
+	written.heard.add(heard);
+	return () => void written.heard.delete(heard);
+};
+/** As much of a chat as goes to an agent. */
+const GIVEN = { messages: 60, letters: 30_000 };
 const View: Source["View"] = ({ workspace, id, reach, look }) => {
 	const hold = useThing(DeskKind, workspace, useDesk(workspace) as IdOf<typeof DeskKind>, CHAT);
 	const held = hold.kind === "ready" ? hold.held : undefined;
+	const times = useSyncExternalStore(onWritten, () => written.times);
 	return held === undefined ? null : (
 		<ChatView
 			drafts={drafts}
 			held={held}
 			id={id}
-			key={`${id} ${reach ?? ""}`}
+			key={`${id} ${reach ?? ""} ${times}`}
 			look={look}
 			reach={reach}
 			workspace={workspace}
 		/>
 	);
 };
-export const SOURCE: Source = { id: "whatsapp", name: messages.message("whatsapp"), Icon: WhatsappIcon, Feed, View };
+export const SOURCE: Source = {
+	...{ id: "whatsapp", name: messages.message("whatsapp"), Icon: WhatsappIcon, Feed, View },
+	whole: true,
+	reads: true,
+	ideas: [
+		{ id: "reply", says: messages.message("askReply") },
+		{ id: "sum", says: messages.message("askSum") },
+		{ id: "see", says: messages.message("askSee") },
+	],
+};

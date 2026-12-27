@@ -1,6 +1,7 @@
 // What was said of each conversation, over what its service says. Plain data, the same for the list and for the number in
 // the bar: one that isn't known, or got something later, stays as its service has it.
 
+import type { Errand } from "./errand-contract.ts";
 import type { SourceAnswer, SourceRow } from "./source.web.ts";
 
 /** Whose messages are sorted: people's, and programs' that write as people do. */
@@ -11,6 +12,10 @@ export type Said = {
 	readonly at: number;
 	readonly important: boolean;
 	readonly said: string;
+	/** An agent has it (chat.tsx), read or not: the person said so, and it wins over whatever else is known. */
+	readonly firm?: true;
+	/** It says only that: what the row was, it is. */
+	readonly only?: true;
 	/** The person asked to have it there: so it is, read or not, until it is done with. */
 	readonly raised?: string;
 	/** Of one that matters: to draw it where its service has more than it gives. */
@@ -33,13 +38,25 @@ export function sortedBy(
 ): SourceAnswer {
 	const over = (row: SourceRow): SourceRow => {
 		const verdict = verdicts.get(`${source} ${row.id}`);
-		if (verdict === undefined || (row.unread === 0 && verdict.raised === undefined)) return row;
+		if (verdict?.only === true) {
+			// Done with is also how the person ends what an agent may read of it.
+			const acts = row.acts.includes("done") ? row.acts : (["done", ...row.acts] as const);
+			return { ...row, acts, note: words(verdict.said) };
+		}
+		if (verdict === undefined || (row.unread === 0 && verdict.firm !== true && verdict.raised === undefined))
+			return row;
 		// With something later, only that it matters is still so.
-		if (row.at > verdict.at && !verdict.important) return row;
-		const { why: _why, reason: _reason, first: _first, ...rest } = row;
+		if (row.at > verdict.at && !verdict.important)
+			return verdict.firm === true ? { ...row, note: words(verdict.said) } : row;
+		const { why: _why, reason: _reason, first: _first, ...shown } = row;
+		// What an agent has is read here, wherever it is of.
+		const { href: _href, ...inside } = shown;
+		const rest = verdict.firm === true ? inside : shown;
 		if (!verdict.important)
 			// Said also of what it takes out: nothing goes without a word.
-			return row.waits ? { ...rest, waits: false, note: words(verdict.said || "not") } : row;
+			return row.waits || verdict.firm === true
+				? { ...rest, waits: false, note: words(verdict.said || "not") }
+				: row;
 		const acts = row.acts.includes("done") ? row.acts : (["done", ...row.acts] as const);
 		return { ...rest, waits: true, why: "direct", reason: words(verdict.said), acts };
 	};
@@ -65,7 +82,7 @@ export function sortedBy(
 	const far = [...verdicts.values()].flatMap((verdict): SourceRow[] => {
 		const { row, conversation: id, at } = verdict;
 		if (
-			(!unread.more && verdict.raised === undefined) ||
+			(!unread.more && verdict.raised === undefined && verdict.firm !== true) ||
 			!verdict.important ||
 			verdict.source !== source ||
 			row === undefined ||
@@ -95,4 +112,30 @@ export function sortedBy(
 		...{ ...answer, ...less, waits: answer.waits - out + raised.length },
 		rows: [...rows.filter(({ waits }) => waits), ...raised].sort((a, b) => b.at - a.at),
 	};
+}
+
+/** What the person gave to an agent, over what sorting says: with whoever has it, it asks for nothing until it ends. */
+export function withErrands(verdicts: Verdicts | undefined, errands: readonly Errand[]): Verdicts | undefined {
+	const mine = errands.filter(({ state, over }) => state !== "starting" && !over);
+	if (mine.length === 0) return verdicts;
+	return new Map([
+		...(verdicts ?? []),
+		...mine.map((errand): [string, Said] => {
+			const { source, conversation, state, name, at, ended, who, subject, seen } = errand;
+			if (ended > 0 && seen)
+				return [
+					`${source} ${conversation}`,
+					{ ...{ source, conversation, important: false, only: true, said: `${state} ${name}` }, at: ended },
+				];
+			const working = state === "working";
+			return [
+				`${source} ${conversation}`,
+				{
+					...{ source, conversation, important: !working, firm: true, said: `${state} ${name}` },
+					at: working ? at : ended,
+					row: { who, subject, start: "", group: false },
+				},
+			];
+		}),
+	]);
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.1]
+
+- Chooses the machine of the sessions you open from Inbox 0.8.0 too.
+
 ## [0.3.0]
 
 - **A queue.** A session a collie, an automation or an agent asks for while no machine has room waits, and opens by itself on the first that has: in order, the urgent first, one at a time with a minute between. Whoever asked gets a message when it opens, when a day went by, or when it can't open any more. It outlives a restart, with none lost and none opened twice. One no rule lets in, or that never fits, is still refused at once.

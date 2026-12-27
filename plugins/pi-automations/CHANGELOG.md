@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.1]
+
+- Una falla se abre en Inbox 0.8.0, con el enlace a la automatización.
+
 ## [0.3.0]
 
 - With Balancer 0.3.0, a run that opens a session and finds no room waits in the balancer's queue, in order with those of collies and agents. The run says its number there and why.

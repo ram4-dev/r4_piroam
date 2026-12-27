@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.20.1]
+
+- Tells Inbox 0.8.0 which session is each collie's, to ask it for something from there.
+
 ## [0.20.0]
 
 - A quiet session looks free only when nothing of it is left. Else its sheep says what: a magnifier while another session reviews its work, and which one; an hourglass while it waits for another session or a date; the bell while it waits for you; a letter while the collie has not seen to its report, and since when.
