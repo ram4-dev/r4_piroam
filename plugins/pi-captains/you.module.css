@@ -1296,8 +1296,7 @@ button.pair > span {
 	inline-size: 52px;
 	block-size: 52px;
 	border-radius: min(14px, var(--semantic-dimension-radius-large));
-	background: linear-gradient(165deg, var(--from), var(--to));
-	color: var(--on, var(--words));
+	color: var(--words);
 	font-weight: 750;
 	font-size: 0.875rem;
 	letter-spacing: -0.03em;
