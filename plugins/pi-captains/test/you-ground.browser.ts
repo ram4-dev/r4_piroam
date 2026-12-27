@@ -31,10 +31,9 @@ const TEXTS = `(() => {
 		for (const { x, y, width, height } of range.getClientRects())
 			if (width > 2 && y >= 0 && y + height <= innerHeight) all.push({ text: node.data.trim().slice(0, 40), color: rgb(style.color), least: large ? 3 : 4.5, x, y, width, height });
 	}
-	const hide = document.createElement("style");
-	hide.id = "hide";
-	hide.textContent = "[data-you] * { color: transparent !important; transition: none !important; }";
-	document.head.append(hide);
+	const hide = new CSSStyleSheet();
+	hide.replaceSync("[data-you] * { color: transparent !important; -webkit-text-fill-color: transparent !important; transition: none !important; }");
+	document.adoptedStyleSheets = [...document.adoptedStyleSheets, hide];
 	return all;
 })()`;
 type Text = { text: string; color: Rgb; least: number; x: number; y: number; width: number; height: number };
@@ -51,7 +50,7 @@ async function unread(browser: Browser, path: string): Promise<readonly string[]
 	assert.ok(texts.length > 5, `${texts.length} texts`);
 	await new Promise((done) => setTimeout(done, 200));
 	await browser.screenshot(path);
-	await browser.evaluate(`document.querySelector("#hide").remove()`);
+	await browser.evaluate("void (document.adoptedStyleSheets = document.adoptedStyleSheets.slice(0, -1))");
 	const { width, at } = await picture(path);
 	const scale = width / (await browser.evaluate<number>("innerWidth"));
 	return texts.flatMap(({ text, color, least, ...box }) => {
