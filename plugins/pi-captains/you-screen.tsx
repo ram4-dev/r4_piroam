@@ -34,7 +34,7 @@ import {
 import { collieIn, collieOf } from "./avatar.ts";
 import type { LogbookId } from "./contract.ts";
 import { CaptainOwnIcon } from "./icon.tsx";
-import { plainStart } from "./plain.ts";
+import { plainOrCode } from "./plain.ts";
 import { captainsPlugin } from "./plugin.ts";
 import { useLogbook, useLogbookId } from "./use-logbook.ts";
 import styles from "./you.module.css";
@@ -426,7 +426,7 @@ function Chat({
 		tell({
 			text:
 				said.how === "also"
-					? `${t("also")} ${plainStart(said.text, 120)}`
+					? `${t("also")} ${plainOrCode(said.text, 120)}`
 					: [reply?.piece.title, reply?.piece.text].filter(Boolean).join(". "),
 			picture: face,
 			onPress: () => {

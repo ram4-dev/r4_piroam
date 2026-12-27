@@ -6,7 +6,7 @@ import { type Context, formatTime, sessionOf, type WorkspaceId } from "@earendil
 import { ErrorLine, SearchField, SheetFrame, useAction, useLinks, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, use, useEffect, useMemo, useState } from "react";
 import { Prose } from "./issue-parts.tsx";
-import { plainStart } from "./plain.ts";
+import { plainOrCode } from "./plain.ts";
 import { useLogbook } from "./use-logbook.ts";
 import styles from "./you.module.css";
 import { ALSO_MAX, type Exchange, type Piece, type PieceRow } from "./you-contract.ts";
@@ -286,7 +286,7 @@ function TalkLine({
 				{said.how === "also" ? (
 					<b data-you-also-said="">
 						{/* With no piece to open, it is whole here. */}
-						{t("also")} {general ? plainStart(said.text, ALSO_MAX) : plainStart(said.text)}
+						{t("also")} {general ? plainOrCode(said.text, ALSO_MAX) : plainOrCode(said.text)}
 					</b>
 				) : (
 					<>

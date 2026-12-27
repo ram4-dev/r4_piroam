@@ -6,6 +6,7 @@ import { BACKGROUND_CONTEXT as context, until, withTicks } from "@earendil-works
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { callAnswer, ids, ROOT_CONVERSATION, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
+import { plainOrCode } from "../plain.ts";
 import { captainsPlugin } from "../plugin.ts";
 import { DESCRIPTION, showTool } from "../you-tool.ts";
 import { type Aboard, as, asServer, captain, close, open, owner, t } from "./world.ts";
@@ -57,13 +58,13 @@ describe("a collie", () => {
 		const who = await captain("Shows", "Go.", [
 			callAnswer("show", { ...DECISION, title: "Mirá /home/ana/cobro.png" }),
 			callAnswer("show", DECISION),
-			"Shown.",
+			"Listo.",
 			callAnswer("show", { id: "r", kind: "text", text: "Tres pagos.", about: "cobro" }),
 			"Plain words nobody needs.",
 			callAnswer("show", { ...DECISION, text: "Probé 3 pagos." }),
 			"Done.",
 		]);
-		assert.deepEqual(await answers(who.captain, 1), ["Shown."]);
+		assert.deepEqual(await answers(who.captain, 1), ["Listo."]);
 		const [piece, ...more] = await pieces(who);
 		assert.deepEqual([piece?.piece, more], [DECISION, []]);
 
@@ -128,7 +129,7 @@ describe("a collie", () => {
 			callAnswer("show", JOB),
 			whole,
 			callAnswer("show", DECISION),
-			`So: ${DECISION.title}`.slice(4),
+			DECISION.title,
 			callAnswer("show", { ...JOB, stage: "ready" }),
 			"The price list is old.",
 		]);
@@ -154,8 +155,10 @@ describe("a collie", () => {
 		const besides = (await talkWhen(() => true, "the talk", who)).filter(({ how }) => how === "also");
 		assert.deepEqual(
 			besides.map(({ piece, title, text }) => [piece, title, text]),
-			[[JOB.id, JOB.title, "The price list is old."]],
-			"nor the question again, which is there",
+			[
+				[JOB.id, JOB.title, "The price list is old."],
+				[DECISION.id, DECISION.title, DECISION.title],
+			],
 		);
 		// Seen, and shown again with nothing new: it stays as it is. Changed, that is over.
 		const { rev } = await seeJob();
@@ -164,6 +167,27 @@ describe("a collie", () => {
 		await also("The price list is old.");
 		await show({ ...JOB, stage: "live" }, who);
 		await also(undefined);
+	});
+
+	it("shows how it ended, however short, and code alone; and only a goodbye not", async () => {
+		const CODE = "```sh\nrm -r build\n```";
+		const ends = ["¿Mergeo?", "Falló.", "No pude.", "¿Borro todo?", CODE, "Listo."];
+		const script = ends.flatMap((said, at) => [callAnswer("show", { ...JOB, id: `job-${at}` }), said]);
+		const who = await captain("Ends", "", script);
+		for (const [at] of ends.entries()) {
+			await tell(who, `Go on, ${at}.`);
+			await answers(who.captain, at + 1);
+		}
+		const talk = await talkWhen((all) => all.length >= ends.length - 1, "how it ended", who);
+		assert.deepEqual(talk.map(({ piece, text }) => [piece, text]).toReversed(), [
+			...ends.slice(0, -1).map((said, at) => [`job-${at}`, said]),
+		]);
+		const also = new Map((await pieces(who)).map(({ piece }) => [piece.id, piece.also]));
+		assert.deepEqual(
+			ends.map((_said, at) => also.get(`job-${at}`)),
+			[...ends.slice(0, -1), undefined],
+		);
+		assert.equal(plainOrCode(CODE), "rm -r build", "and its line isn't empty");
 	});
 
 	it("leaves its owner's chat alone in a run they had no part in", async () => {

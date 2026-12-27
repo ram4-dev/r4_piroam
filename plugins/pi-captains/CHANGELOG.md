@@ -5,7 +5,7 @@
 - What waits for your answer in **You** is in Pi's Inbox too, once. Answer it in either: it closes in the other, and the collie hears it once. Turned down in the Inbox, it stops waiting in **You**, and the collie is told. What went wrong and what is there to look at stay in **You** alone.
 - If what a question asks changes, the one in the Inbox is closed and the new one takes its place: nobody says yes to the words from before.
 - Told that something waits for you, the collie ends its turn with that question: the mobile app tells you of a turn that ended, by its last words, and not of what is in the Inbox.
-- What the collie says besides, as it ends a turn that showed something, is on the piece it showed last ("It also said: …"), whole in its detail and in what you talked about. A piece you had seen comes again. A goodbye of a word or two doesn't count.
+- What the collie says besides, as it ends a turn that showed something, is on the piece it showed last ("It also said: …"), whole in its detail and in what you talked about. A piece you had seen comes again. Only a plain goodbye ("Done.") doesn't count.
 - What it said in **Flock** alone stays unread until you open it there, whatever it shows later.
 - What you wrote and could not be taken is told to you with its words, also if you had left the chat, to write it again or discard it.
 - What you wrote just as Pi restarted no longer stays in the collie's queue until somebody writes again: after a minute at rest the collie is told to read it. Your message goes once.

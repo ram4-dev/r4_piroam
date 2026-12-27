@@ -8,6 +8,7 @@ import {
 	cut,
 	groupOf,
 	inOrder,
+	isGoodbye,
 	isSameMatter,
 	KINDS,
 	type Kind,
@@ -263,4 +264,12 @@ describe("what it is to its owner", () => {
 	it("is found by all it says", () => {
 		assert.match(pieceWords(row("choice", { answer: { ...ANSWER, what: "Pique" } })), /logo.*Pique.*Cancha.*Pique/);
 	});
+});
+
+it("only a goodbye of a closed list says nothing; anything else is shown", () => {
+	for (const said of ["Listo.", "¡Hecho!", "OK", "dale", "Quedo atento.", "Done.", "All set!", "**Listo**"])
+		assert.equal(isGoodbye(said), true, said);
+	const read = ["¿Mergeo?", "Falló.", "No pude.", "¿Borro todo?", "¿Listo?", "Ok?", "Listo, falta uno.", "Mergeado."];
+	for (const said of [...read, "👍", "```\nok\n```\nrm -r build", "Publicado."])
+		assert.equal(isGoodbye(said), false, said);
 });

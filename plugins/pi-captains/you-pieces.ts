@@ -302,6 +302,21 @@ export function inOrder(rows: readonly PieceRow[]): PieceRow[] {
 	return placed.map(({ row }) => row);
 }
 
+/** All that a collie may end with and not mean anything to its owner by it. */
+const GOODBYES: ReadonlySet<string> = new Set([
+	...["listo", "hecho", "ok", "okay", "dale", "quedo atento", "quedo atenta"],
+	...["done", "all set", "all done"],
+]);
+/** Whether that is all of `text`, whatever its case and signs. A question never is; and when in doubt, it is not. */
+export const isGoodbye = (text: string): boolean =>
+	!/[?¿]/.test(text) &&
+	GOODBYES.has(
+		text
+			.toLowerCase()
+			.replace(/[^\p{L}\p{N}]+/gu, " ")
+			.trim(),
+	);
+
 /** All a search for words looks through. */
 export const pieceWords = ({ piece, answer }: Told): string =>
 	[piece.title, piece.text, piece.also, piece.short, piece.value, ...choicesOf(piece), answer?.what]

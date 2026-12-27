@@ -80,11 +80,11 @@ async function fits(browser: Browser, finger: boolean): Promise<void> {
 it("the collie shows with its own tool, and its owner answers, by touch", { skip: BROWSER_SKIP }, async () => {
 	const script = [
 		callAnswer("show", PAY),
-		"Waiting.",
+		"Done.",
 		callAnswer("show", {
 			...{ id: "said", kind: "text", text: "It gives the money back.", about: "pay" },
 		}),
-		"Answered.",
+		"Done.",
 		"Published.",
 	];
 	const page = await youPage({ viewport: PHONE, script, made: { mission: "Show me the payment." }, beside });
@@ -95,7 +95,7 @@ it("the collie shows with its own tool, and its owner answers, by touch", { skip
 		await loaded(browser);
 		assert.match(await pane(browser), /Publish the card payment\?/);
 		// Nothing of its flock's chat is here: neither the mission nor what it says in plain words.
-		assert.doesNotMatch(await browser.text("[data-you]"), /Show me the payment|Waiting\./);
+		assert.doesNotMatch(await browser.text("[data-you]"), /Show me the payment|Done\./);
 		await page.shot("pay-phone");
 		await fits(browser, true);
 
