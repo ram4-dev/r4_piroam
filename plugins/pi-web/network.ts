@@ -62,4 +62,25 @@ export function publicLookup(resolve: Resolver = byDns) {
 
 /** The connections of one site: verified TLS, a few kept open, none to a private address. */
 export const siteAgent = (resolve?: Resolver): Agent =>
-	new Agent({ keepAlive: true, maxSockets: 12, maxFreeSockets: 6, timeout: 30_000, lookup: publicLookup(resolve) as never });
+	new Agent({
+		keepAlive: true,
+		maxSockets: 12,
+		maxFreeSockets: 6,
+		timeout: 30_000,
+		lookup: publicLookup(resolve) as never,
+	});
+
+const NAME = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/;
+/** A name of the public DNS: no address, no `localhost`. */
+export const isHostName = (name: string): boolean =>
+	NAME.test(name) && !/\.(local|localhost|internal|lan|home|arpa|onion|test|invalid|example)$/.test(name);
+
+/** What the person typed as an address that may be opened: HTTPS, a public name, no port, user or password. */
+export function siteUrl(text: string): URL | undefined {
+	const typed = text.trim();
+	const url = URL.parse(/^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : `https://${typed}`);
+	if (url === null) return undefined;
+	if (url.protocol === "http:") url.protocol = "https:";
+	const plain = url.protocol === "https:" && url.username === "" && url.password === "" && url.port === "";
+	return plain && isHostName(url.hostname) ? url : undefined;
+}

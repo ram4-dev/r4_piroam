@@ -1,0 +1,192 @@
+/* The site's panel (a thin bar over the frame, which fills the rest) and the bar's own rows. */
+.view {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-block-size: 0;
+	min-inline-size: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	container-type: inline-size;
+}
+
+.view[data-full] {
+	inset: 0;
+	max-inline-size: none;
+	max-block-size: none;
+	inline-size: 100%;
+	block-size: 100%;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: var(--semantic-color-background-surface);
+}
+
+.bar {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block-end: var(--semantic-dimension-space-gap-small);
+}
+
+.view[data-full] .bar {
+	display: none;
+}
+
+.bridged {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.bridged > svg {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+.short {
+	display: none;
+}
+
+@container (inline-size < 50rem) {
+	.long {
+		display: none;
+	}
+
+	.short {
+		display: inline;
+	}
+}
+
+.space {
+	flex: 1;
+}
+
+.frame {
+	flex: 1;
+	min-block-size: 0;
+	inline-size: 100%;
+	border: 0;
+	/* A site that paints no background counts on the browser's white. */
+	background: white;
+}
+
+.note {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--semantic-dimension-space-control-gap-large);
+	min-block-size: 0;
+	text-align: center;
+}
+
+.ask {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-control-gap-large);
+	padding-block-end: var(--semantic-dimension-space-gap-small);
+}
+
+/* In the middle of the top edge, where games put the least. */
+.leave {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 50%;
+	display: grid;
+	place-items: center;
+	inline-size: 3rem;
+	block-size: 1.5rem;
+	padding: 0;
+	border: 0;
+	border-end-start-radius: var(--semantic-dimension-radius-small);
+	border-end-end-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+	opacity: 0.6;
+	translate: -50% 0;
+	cursor: pointer;
+}
+
+.leave:hover,
+.leave:focus-visible {
+	opacity: 1;
+}
+
+.icon {
+	display: grid;
+	flex: none;
+	place-items: center;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	overflow: hidden;
+	font-size: 0.875em;
+	line-height: 1;
+}
+
+.entry {
+	display: flex;
+	align-items: center;
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-inline-end: var(--rail-row-end, 0);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+@media (width < 48rem) {
+	.entry {
+		min-block-size: var(--semantic-dimension-size-large);
+	}
+}
+
+@media (hover: hover) {
+	.entry:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.entry[data-current] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.entry:has(> .entryLink:focus-visible) {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
+.entryLink {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	align-self: stretch;
+	gap: var(--semantic-dimension-space-control-gap-large);
+	min-inline-size: 0;
+	padding-inline-start: var(--rail-row-start, 0);
+	outline: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-decoration: none;
+}
+
+.entryLink > svg {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+.entry[data-current] .entryLink {
+	color: var(--semantic-color-text-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.entryName {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
