@@ -215,7 +215,7 @@
 	--over: 12px;
 	--gap: -40px;
 	--least: 0px;
-	--free: calc(var(--head, 54px) + var(--over) + var(--gap) + var(--least));
+	--free: calc(var(--head, 54px) + var(--over) + max(var(--gap), 0px) + var(--least));
 }
 
 :is(.slide, .foot)[data-seen] {
@@ -1029,7 +1029,7 @@ button.card.card {
 
 /* A little wider than its words: what one chooses, and the ring of what has the focus, stand out of them. */
 .says {
-	margin-inline: -6px;
+	margin: -1px -6px -4px;
 	padding-inline: 6px;
 }
 
@@ -1043,7 +1043,7 @@ button.card.card {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: 9px;
-	padding-block: 1px 2px;
+	padding-block-end: 5px;
 }
 
 .words p {
@@ -1095,6 +1095,8 @@ button.card.card {
 	/* Its key is a word on glass, not a link. */
 	--key: var(--semantic-color-text-primary);
 
+	position: relative;
+	z-index: 1;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -1131,8 +1133,10 @@ button.card.card {
 .screen .title.title {
 	display: block;
 	inline-size: 100%;
-	padding-block: 3px;
-	margin-block: -3px;
+	/* As tall as a finger needs, with one line too. */
+	min-block-size: 38px;
+	padding-block: 6px;
+	margin-block-end: -5px;
 	text-align: start;
 }
 

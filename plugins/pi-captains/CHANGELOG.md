@@ -2,12 +2,15 @@
 
 ## [0.24.2]
 
-- **All that a piece says is read in You**, from a window of 768 by 640 on a computer and of 360 by 568 on a phone; in a lower one you scroll to it, and nothing stands over anything else. A number and its bars go by the size of their card, which is now as wide as what is said under it. Bars with much to say lie one under the other.
-- **What is seen of a piece keeps its place in a low window**: its words are smaller there and leave room to its picture, that was down to nothing.
+- **Every card of You keeps one rule, in any window**: what of it has no room is scrolled through, with a finger, the wheel or the keyboard (`↓`, `↑`, `Page Down`); its buttons stay whole and in view; and nothing is squeezed, cut or run over. What was just answered is what you see.
+- **A number is in one line**, as large as its card lets it be. The card is as wide as what is said under it. Bars that say much lie one under the other.
+- What is seen of a piece keeps a place of its own, whatever its words take. In a low window they are a little smaller.
+- What you said of a piece and what was answered is read whole on it, no longer in two lines.
 - A file that is gone says so on a face of its own: by day it was white on the grass. Where the words don't fit, a sign says it.
-- The names of the pictures to choose from are under each where all have room, whole; else only that of the one you look at. They ran over each other, or broke in the middle of a word.
+- The names of the pictures to choose from are under each where all have room, whole; else only that of the one you look at.
 - What went wrong with a picture and a number shows the number too.
 - **You** opens where the browser gives no canvas, or an error for one, with the grass alone behind it: it stopped with an error. There it doesn't offer the live field.
+- A finger that goes more than half the screen sideways over a card turns to the next piece, and no longer skips one.
 
 ## [0.24.1]
 

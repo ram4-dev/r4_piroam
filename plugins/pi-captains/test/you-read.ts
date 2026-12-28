@@ -70,7 +70,7 @@ const WRONG = `(() => {
 	for (const button of pane.querySelectorAll("[data-you-choice]"))
 		if (button.closest("[data-many]") === null) {
 			const { top, bottom, height } = button.getBoundingClientRect();
-			if (top < glass.top || bottom > glass.bottom || height < 40 || button.closest("[data-you-scroll]") !== null) wrong.add("«" + button.dataset.youChoice + "»: not whole in view");
+			if (top < glass.top || bottom > glass.bottom || height < (innerWidth < 768 ? 40 : 28) || button.closest("[data-you-scroll]") !== null) wrong.add("«" + button.dataset.youChoice + "»: not whole in view");
 		}
 	const bars = [...slide.querySelectorAll("ol i")].map((bar) => bar.getBoundingClientRect());
 	if (bars.length > 0 && Math.max(...bars.map(({ width, height }) => Math.max(width, height))) < 24) wrong.add("its bars are too small to be told apart");

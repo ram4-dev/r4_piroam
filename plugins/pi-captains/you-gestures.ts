@@ -13,8 +13,8 @@ const LIFTS = 60;
 const GIVES = 0.35;
 
 export type Moves = {
-	/** By how many pieces: 1, the next. */
-	readonly turn: (by: 1 | -1 | 0) => void;
+	/** By how many pieces from the one in front now: 1, the next. */
+	readonly turn: (by: number) => void;
 	readonly up: () => void;
 	readonly down: () => void;
 };
@@ -58,7 +58,12 @@ export function useMoves(
 				const lifted = last.type === "pointerup";
 				if (axis === "x" && onGlass) {
 					const enough = Math.abs(dx) > (last.timeStamp - start < FLICK_MS ? FLICKS : TURNS);
-					latest.current.turn(lifted && enough ? (dx < 0 ? 1 : -1) : 0);
+					// One from where it began, however far the finger went: past the half of it, the next is in front already.
+					const [began, now] = [from, strip.scrollLeft].map((at) => Math.round(at / strip.clientWidth)) as [
+						number,
+						number,
+					];
+					latest.current.turn(began - now + (lifted && enough ? (dx < 0 ? 1 : -1) : 0));
 				}
 				if (axis === "y" && !scrolls) {
 					const { transform } = pane.style;
