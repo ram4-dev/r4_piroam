@@ -40,7 +40,7 @@ print(f"cambio entre cuadros: mediana {np.median(cambios):.2f}, mayor fuera de l
 print(f"cambios de golpe (cuadro, segundo, cuánto): {saltos}")
 vistas = OBRA / "vistas"
 vistas.mkdir(exist_ok=True)
-for viejo in vistas.glob("*.webp"):
+for viejo in vistas.glob("*.jpg"):
     viejo.unlink()
-subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(VIDEO), "-vf", "fps=1:round=down,scale=960:-1", "-c:v", "libwebp", "-quality", "82", "-f", "image2", str(vistas / "%02d.webp")], check=True)
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(VIDEO), "-vf", "fps=1:round=down,scale=960:-1", "-q:v", "3", str(vistas / "%02d.jpg")], check=True)
 print(f"uno por segundo, en {vistas}")

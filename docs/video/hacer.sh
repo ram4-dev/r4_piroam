@@ -16,6 +16,11 @@ if [ -z "${EN_TURNO:-}" ] && command -v heavy-turn >/dev/null; then
 	export EN_TURNO=1
 	exec heavy-turn --mem 2500M timeout -k 30 "${LIMITE:-5400}" "$0" "$@"
 fi
+# En una Mac no hay `timeout`: el mismo límite, con lo que trae.
+command -v timeout >/dev/null || timeout() {
+	[ "$1" != -k ] || shift 2
+	perl -e 'my $s = shift; my $p = fork; if (!$p) { setpgrp; exec @ARGV or exit 127 } $SIG{ALRM} = sub { kill TERM => -$p; sleep 20; kill KILL => -$p; exit 124 }; alarm $s; waitpid $p, 0; exit($? & 127 ? 1 : $? >> 8)' "$@"
+}
 mkdir -p "$OBRA" "$TMPDIR" "$OBRA/cuadros"
 
 # Una copia de los plugins, con esto adentro: así usa sus pruebas y no los toca.
@@ -27,7 +32,8 @@ done
 mkdir -p "$OBRA/pi-captains/test/video"
 cp -r "$AQUI"/*.ts "$AQUI"/*.json "$AQUI"/reloj.js "$AQUI"/dibujos "$OBRA/pi-captains/test/video/"
 # Detrás del chat el campo se dibuja 16 veces por segundo, para ahorrar batería. Acá, 60: mismo paso, más cuadros.
-sed -i 's/^const FRAME_MS = 60;$/const FRAME_MS = 0;/' "$OBRA/pi-captains/you-ground.tsx"
+sed -i.antes 's/^const FRAME_MS = 60;$/const FRAME_MS = 0;/' "$OBRA/pi-captains/you-ground.tsx"
+rm "$OBRA/pi-captains/you-ground.tsx.antes"
 grep -q '^const FRAME_MS = 0;$' "$OBRA/pi-captains/you-ground.tsx"
 
 capturar() {

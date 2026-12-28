@@ -25,7 +25,7 @@ Hace falta el entorno de [CONTRIBUTING](../../CONTRIBUTING.md#preparar-el-entorn
 CHROMIUM_BIN=/ruta/a/chromium PYTHON=/ruta/a/python docs/video/hacer.sh
 ```
 
-Deja `vos.mp4`, `vos-liviano.mp4` y un cuadro por segundo en `vistas/`, en la carpeta `video-obra` de al lado del clon (`VIDEO_OBRA` la cambia). Usa unos 3 GB de disco y, con dos núcleos, media hora. Los cuadros quedan en `cuadros/`: borralos al terminar.
+Deja `vos.mp4`, `vos-liviano.mp4` y un cuadro por segundo en `vistas/`, en la carpeta `video-obra` de al lado del clon (`VIDEO_OBRA` la cambia). Usa unos 3 GB de disco. En una MacBook Air tarda 22 minutos; anda igual en Linux. Los cuadros quedan en `cuadros/`: borralos al terminar.
 
 - **Un plano solo:** `docs/video/hacer.sh beta`. Con `montar` al final, también arma el video.
 - **Cambiar la cámara o dónde va un cartel:** editá [montaje.json](montaje.json) y corré `docs/video/hacer.sh montar`. No vuelve a capturar.
@@ -41,7 +41,7 @@ Deja `vos.mp4`, `vos-liviano.mp4` y un cuadro por segundo en `vistas/`, en la ca
 | `capturar.ts` | Saca cada cuadro al triple de tamaño |
 | `dibujos/dibujos.ts` | Los íconos y pantallas de la app inventada |
 | `montar.py`, `montaje.json` | La cámara, el puntero, los carteles y los cortes |
-| `revisar.py` | Busca cuadros repetidos y saltos |
+| `revisar.py` | Busca cuadros repetidos y saltos. Los cambios de golpe que nombra tienen que caer donde cambia una tarjeta |
 
 ## Lo que no es tal cual
 
@@ -50,6 +50,7 @@ Deja `vos.mp4`, `vos-liviano.mp4` y un cuadro por segundo en `vistas/`, en la ca
 - **El anochecer.** El producto pasa de claro a oscuro de una vez, según el tema. Acá se funden los dos.
 - **El campo detrás del chat** se dibuja a 60 cuadros por segundo. En el producto son 16, para gastar menos batería. En el Lobby no se toca nada.
 - **El pase de una tarjeta a otra** dura 0,46 segundos con una curva parecida a la del navegador, que no deja manejar la suya.
+- **Los rebaños** se mueven al azar, como en el producto: cada vez que se rehace, las ovejas andan por otro lado.
 - **El puntero** se dibuja en el montaje, en el lugar exacto donde está el mouse.
 
 ## Origen de cada cosa
