@@ -24,4 +24,4 @@ El flujo es el de [rstack](https://github.com/ram4-dev/rstack): quién hace qué
 
 **El CI no corre los tests de los plugins**, solo los revisa e instala en un Pi vacío. Que `check` esté verde no dice que el cambio ande: el verifier corre `verificar` entero.
 
-Mergear no actualiza ningún Pi. Actualizar el del dueño es otro paso: pide su permiso y un respaldo de sus datos antes.
+Mergear no actualiza ningún Pi. Actualizar el del dueño es otro paso: pide su permiso y un respaldo de sus datos antes. [Los pasos](actualizar-un-pi.md).

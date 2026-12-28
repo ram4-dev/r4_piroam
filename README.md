@@ -75,7 +75,7 @@ pi-roam plugin install ./plugins/pi-balancer
   ```
 
 - **Antes de actualizar,** hacé una copia: [los pasos](docs/actualizar-un-pi.md).
-- **No vuelvas a una versión anterior sin esa copia:** si la nueva cambió cómo guarda algo, la anterior no lo puede abrir. Un error se arregla en la que sigue. Con la copia [se puede volver](docs/actualizar-un-pi.md#volver-atrás), y perdés lo que se guardó después.
+- **No vuelvas a una versión anterior sin esa copia:** si la nueva cambió cómo guarda algo, la anterior no lo puede abrir. Un error se arregla en la que sigue. Volver con la copia [es el último recurso](docs/actualizar-un-pi.md#volver-a-la-copia).
 
 ## Contribuir
 

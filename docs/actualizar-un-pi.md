@@ -28,11 +28,14 @@ import { backup, DatabaseSync } from "node:sqlite";
 const [from, to] = process.argv.slice(1);
 setTimeout(() => process.kill(process.pid, "SIGKILL"), 300_000).unref();
 await backup(new DatabaseSync(from, { readOnly: true }), to, { rate: 1_000_000 });
-console.log(new DatabaseSync(to, { readOnly: true }).prepare("PRAGMA quick_check").get());
-' "$DATA/server/store.sqlite" "$COPIA") && echo "$COPIA"
+const copy = new DatabaseSync(to, { readOnly: true });
+const tables = copy.prepare("SELECT count(*) AS n FROM sqlite_master").get().n;
+const check = copy.prepare("PRAGMA quick_check").get().quick_check;
+if (check !== "ok" || tables === 0) throw new Error(`la copia no sirve: ${check}, ${tables} tablas`);
+' "$DATA/server/store.sqlite" "$COPIA") && echo "COPIA BUENA: $COPIA" || echo "SIN COPIA: no sigas"
 ```
 
-Tiene que decir `quick_check: 'ok'`; a los 5 minutos se corta. Son datos privados. Es la base del servidor: **no trae** las conversaciones (`$DATA/workers/`) ni los archivos que un plugin guarda aparte, como las imágenes de «Vos» o los adjuntos de Mail.
+Tiene que decir `COPIA BUENA`: que el archivo exista no alcanza. A los 5 minutos se corta. Son datos privados. Es la base del servidor: **no trae** las conversaciones (`$DATA/workers/`) ni los archivos que un plugin guarda aparte, como las imágenes de «Vos» o los adjuntos de Mail.
 
 ## 2. Actualizá
 
@@ -59,45 +62,23 @@ roam plugin sources
 
 Salió bien si se cumplen las tres:
 
-- `apply` no dice `failed` en ninguna línea. Termina en 0 aunque algo falle, así que leelo.
+- `apply` termina en `applied` y no dice `failed` en ninguna línea. Puede salir con 0 aunque un plugin falle; si se corta, sale con 1 y dice `stopped at its … step`.
 - `status` no tiene una línea `failing`.
 - `sources` muestra el último commit de `stable`, o de `main` si la fuente no nombra una versión.
 
 **Si no salió bien,** repetir `update` no arregla nada. `roam apply` es el reintento, y alcanza si lo que falló era de afuera, como el disco lleno. Si sigue, frená y mostrale al dueño lo que dijo `apply`. Él elige:
 
 - actualizar a un commit que lo arregle;
-- apagar ese plugin, desde fuera de ese Pi: `roam restart --port <el de roam status>` y enseguida `roam plugin off <nombre>`. Sin reiniciar antes, `off` se niega;
-- [volver atrás](#volver-atrás).
+- apagar ese plugin, desde fuera de ese Pi: `roam restart` y enseguida `roam plugin off <nombre>`. Sin reiniciar antes, `off` puede negarse. `restart` solo conserva el puerto y las direcciones con que arrancó; hasta Pi Roam 1.11 no: ahí sumale su `--port`.
 
 Reiniciar solo no lo arregla: `failing` puede desaparecer con el plugin todavía roto, hasta el próximo `apply`.
 
 Después, mirá las sesiones que trabajaban, retomá las caídas y probá en la página lo que cambió.
 
-## Volver atrás
+## Volver a la copia
 
-Lo hace el dueño, o alguien desde fuera de ese Pi, porque hay que pararlo. **Necesita su OK, sabiendo qué se pierde:** todo lo que el servidor guardó después de la copia, y las sesiones creadas después. Pi no las conoce en la base vieja, y al arrancar borra sus conversaciones.
+Es el último recurso, y lo hace el dueño: hay que parar Pi, y un corte en el medio lo deja sin arrancar. Un agente no lo hace. Antes hay que saber tres cosas:
 
-Por eso primero se guarda entero lo de ahora. Fijate con `du -sh "$DATA"` y `df -h "$HOME"` que entre. Pegá el paso 0, poné en `COPIA` la ruta de la copia y seguí:
-
-```sh
-AHORA="$HOME/pi-ahora-$(date +%Y%m%d-%H%M%S)"
-PUERTO=$(roam status | awk '$1 == "port" { print $2 }')
-[ -f "$COPIA" ] && [ -n "$PUERTO" ] && roam stop &&
-	(umask 077; cp -a "$DATA" "$AHORA") && echo "Lo de ahora quedó en $AHORA" &&
-	rm -f "$DATA/server/store.sqlite" "$DATA/server/store.sqlite-wal" "$DATA/server/store.sqlite-shm" &&
-	cp "$COPIA" "$DATA/server/store.sqlite" &&
-	roam start --port "$PUERTO"
-```
-
-Si se corta después de guardar, no lo arranques: `$AHORA` tiene todo. `roam start` muestra un enlace que deja entrar como dueño: no lo pegues en ningún lado. Si lo maneja un servicio del sistema, paralo y arrancalo con él.
-
-Comprobá como en el paso 3, salvo el commit, que ahora es el viejo. Las sesiones de antes siguen, con su conversación como estaba. Si la versión nueva cambió lo que guardan, la vieja puede no abrirlas.
-
-**Para deshacerlo** y recuperar las sesiones nuevas, pegá el paso 0, poné en `AHORA` la carpeta que se guardó y seguí:
-
-```sh
-PUERTO=$(roam status | awk '$1 == "port" { print $2 }')
-[ -d "$AHORA/server" ] && [ -n "$PUERTO" ] && roam stop &&
-	mv "$DATA" "$HOME/pi-vieja-$(date +%Y%m%d-%H%M%S)" && cp -a "$AHORA" "$DATA" &&
-	roam start --port "$PUERTO"
-```
+- **Las sesiones creadas después de la copia se pierden.** La base vieja no las conoce, y Pi borra sus conversaciones al arrancar.
+- **Las automatizaciones pueden quedar paradas** hasta que alguien toque **Que corran acá**.
+- **Conviene guardar aparte la carpeta de datos entera,** con Pi parado y antes de cambiar nada. Si es un enlace, la carpeta real, no el enlace.
