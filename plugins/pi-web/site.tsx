@@ -17,7 +17,16 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
-import { type ReactNode, type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import {
+	type ReactNode,
+	type RefObject,
+	useEffect,
+	useEffectEvent,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { type SiteId, type SiteKind, Visit } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./web.module.css";
@@ -200,6 +209,24 @@ function Frame({ frame, src }: FrameProps) {
 	const { t } = useMessages(messages);
 	const isShown = usePaneShown();
 	useEffect(() => say(frame, isShown), [frame, isShown]);
+	// Pi's page only frames what was there as it loaded: a site added since waits for it to load again.
+	const [isBlocked, setBlocked] = useState(false);
+	useLayoutEffect(() => {
+		const blocked = ({ effectiveDirective, blockedURI }: SecurityPolicyViolationEvent) => {
+			if (effectiveDirective === "frame-src" && blockedURI !== "" && src.startsWith(blockedURI)) setBlocked(true);
+		};
+		document.addEventListener("securitypolicyviolation", blocked);
+		return () => document.removeEventListener("securitypolicyviolation", blocked);
+	}, [src]);
+	if (isBlocked)
+		return (
+			<div className={styles.note} data-web-blocked="">
+				<Text>{t("reloadPi")}</Text>
+				<Button data-web-reload-pi="" onClick={() => location.reload()}>
+					{t("reloadPiNow")}
+				</Button>
+			</div>
+		);
 	return (
 		<iframe
 			allow={ALLOW}

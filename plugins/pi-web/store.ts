@@ -33,6 +33,11 @@ const PinRows = webPlugin.table("pins", {
 });
 const Forwards = webPlugin.table("forwards", { version: 1, columns: { forward: str<ForwardId>() }, key: ["forward"] });
 
+/** What Pi's page may frame: each site shown by itself (`of` its id), and where the bridge's addresses are (`BRIDGE`). */
+const Sources = webPlugin.table("sources", { version: 1, columns: { of: str(), source: str() }, key: ["of"] });
+export const BRIDGE = "bridge";
+const Source = obj({ of: str(), source: str() });
+
 const Whose = { site: SiteId, person: str() };
 const Meta = obj({ at: int(), size: int() });
 const Pin = obj({ site: SiteId, workspace: WorkspaceId, at: int() });
@@ -52,6 +57,9 @@ export const Store = webPlugin.local("store", {
 		forget: method(obj(Whose)),
 		pin: method(obj({ ...Whose, workspace: WorkspaceId, at: int() })),
 		unpin: method(obj(Whose)),
+		sources: queries(Source, { all: obj({}) }),
+		/** `source` `""`: none. */
+		allow: method(Source),
 		/** Everything of a site that is gone. */
 		clear: method(obj({ site: SiteId })),
 		/** Everything of people who are gone. */
@@ -67,6 +75,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		const copies = self.table(Copies);
 		const pins = self.table(PinRows);
 		const forwards = self.table(Forwards);
+		const sources = self.table(Sources);
 		return {
 			copies: self.queries(
 				copies,
@@ -92,6 +101,17 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 							.orderBy((row) => row.site, "asc"),
 				},
 			),
+			sources: self.queries(
+				sources,
+				{ map: (row) => row },
+				{ all: (_args) => query(Sources).orderBy((row) => row.of, "asc") },
+			),
+			allow: (row, ctx) =>
+				self.tx(async (tx) => {
+					if (row.source === "") tx.delete(sources, { of: row.of });
+					else if ((await tx.get(sources, { of: row.of }))?.source !== row.source) tx.put(sources, row);
+					return null;
+				}, ctx),
 			copy: (key, ctx) =>
 				self.tx(async (tx) => {
 					const row = await tx.get(copies, key);
@@ -136,6 +156,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						tx.delete(copies, { site, person });
 					for await (const row of tx.rows(pins, query(PinRows)))
 						if (row.site === site) tx.delete(pins, { person: row.person, site });
+					tx.delete(sources, { of: site });
 					return null;
 				}, ctx),
 			removed: ({ persons }, ctx) =>

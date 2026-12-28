@@ -7,7 +7,7 @@ import { after, before, it } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { Bridge, type BridgeOptions, type Host, policyOf } from "../bridge.ts";
 import { KEEP_PATH, KEEPER_PATH } from "../keeper.ts";
-import { isPublic, publicLookup, siteUrl } from "../network.ts";
+import { isPublic, publicLookup, siblingsOf, siteUrl } from "../network.ts";
 import { GAME, HOST, PACKED, site } from "./site.ts";
 
 let there: Awaited<ReturnType<typeof site>>;
@@ -261,6 +261,8 @@ it("the rules read what the site and the person write", () => {
 		policyOf("sandbox; script-src 'self', frame-ancestors 'none'", [PI]),
 		`script-src 'self', frame-ancestors ${PI}`,
 	);
+	assert.equal(siblingsOf("https://pub--a--b.relay.example.org"), "https://*.relay.example.org");
+	assert.equal(siblingsOf("https://bridge.com"), "https://bridge.com", "never a whole ending");
 	assert.equal(siteUrl("example.com/a?b#c")?.href, "https://example.com/a?b#c");
 	assert.equal(siteUrl("http://example.com")?.href, "https://example.com/");
 	for (const bad of [

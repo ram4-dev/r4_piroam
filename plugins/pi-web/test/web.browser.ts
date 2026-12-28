@@ -24,7 +24,9 @@ const SHOTS = process.env.WEB_SHOTS;
 const BESIDE = (process.env.WEB_BESIDE ?? "").split(":").filter((each) => each !== "");
 let there: Awaited<ReturnType<typeof site>>;
 before(async () => {
-	there = await site();
+	there = await site({
+		"/open": (_asked, answer) => void answer.writeHead(200, { "content-type": "text/html" }).end("hello"),
+	});
 	// As Radius's: another name than Pi's.
 	carrier.address = (port) => `http://bridge.localhost:${port}`;
 	setWorld({ ask: there.ask, away: { all: 1_000, each: 100 } });
@@ -122,6 +124,13 @@ it("a person adds a game, plays, saves, and finds it there", { skip: BROWSER_SKI
 		// Pinned, it is in the bar with its icon.
 		await press("[data-web-pin=off]");
 		await has(`[data-web-rail="${id}"] [data-web-icon]`);
+		// One row for each site: Pi's list leaves out what is pinned, and has it again after.
+		const rows = `[...document.querySelectorAll('[data-coding-thing="${id}"]')].filter((each) => each.checkVisibility())`;
+		await browser.wait(`${rows}.length === 1 && ${rows}[0].closest("[data-web-pinned]") !== null`);
+		await press("[data-web-pin=on]");
+		await browser.wait(`${rows}.length === 1 && ${rows}[0].closest("[data-coding-places]") !== null`);
+		await press("[data-web-pin=off]");
+		await browser.wait(`${rows}.length === 1 && ${rows}[0].closest("[data-web-pinned]") !== null`);
 		await shot("panel");
 
 		// The whole screen and back, without starting over.
@@ -314,3 +323,36 @@ it("on a phone it says where it opens, and Pi goes on", { skip: BROWSER_SKIP, ti
 		await page.close(context);
 	}
 });
+
+it(
+	"Pi's page frames what was added, once it loads again, and nothing else",
+	{ skip: BROWSER_SKIP, timeout: 90_000 },
+	async () => {
+		const page = await start();
+		const { browser } = page;
+		const { has, press } = hands(page);
+		try {
+			const pi = await piOf(page.server);
+			await page.open(`/at/w/${pi}?app=${CodingApp}`);
+			await has("[data-coding-places]");
+			const id = await add(page.server, page.as, pi, `${HOST}/open`);
+			await has(`[data-coding-thing="${id}"]`);
+			await browser.evaluate(`document.querySelector('[data-coding-thing="${id}"]').click()`);
+			await has("[data-web-blocked]");
+			await press("[data-web-reload-pi]");
+			await has("[data-web-view=direct] [data-web-frame]");
+			const refused = (address: string) =>
+				browser.evaluate<boolean>(`new Promise((resolve) => {
+				document.addEventListener("securitypolicyviolation", () => resolve(true), { once: true });
+				const frame = document.createElement("iframe");
+				frame.src = ${JSON.stringify(address)};
+				document.body.append(frame);
+				setTimeout(() => { frame.remove(); resolve(false); }, 700);
+			})`);
+			assert.equal(await refused("https://other.example.org/"), true);
+			assert.equal(await refused(`https://${HOST}/open`), false);
+		} finally {
+			await page.close(context);
+		}
+	},
+);

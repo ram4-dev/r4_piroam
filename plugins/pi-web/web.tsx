@@ -1,9 +1,9 @@
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { PublicIcon, thingPage } from "@earendil-works/pi-roam/v1/web";
-import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
+import { CodingRailRows, CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { SiteKind, SiteView } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { RAIL_SECTION } from "./rail.tsx";
+import { RAIL_SECTION, SITE_ROW } from "./rail.tsx";
 import { SiteMake, SiteSettings } from "./settings.tsx";
 import { SITE_READ, SiteScreen } from "./site.tsx";
 
@@ -26,5 +26,6 @@ export default defineFacet((_host, self) => {
 		settings: { component: SiteSettings, read: SITE_READ },
 	});
 	self.contribute(CodingRailSections, [RAIL_SECTION]);
+	self.contribute(CodingRailRows, [SITE_ROW]);
 	self.contribute(Translations, messages.translations);
 });

@@ -36,14 +36,19 @@ import {
 import { type ForwardCarrier, ForwardCarriers } from "@earendil-works/pi-roam/v1/server/ports";
 import { Pins, Site, type SiteId, SiteKind, Visit } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { siteUrl } from "./network.ts";
+import { siblingsOf, siteUrl } from "./network.ts";
 import { webPlugin } from "./plugin.ts";
 import { probe } from "./probe.ts";
-import { Store, serveStore } from "./store.ts";
+import { BRIDGE, Store, serveStore } from "./store.ts";
 import { type Forwarding, NOTHING_OPEN, Visits } from "./visits.ts";
 import { AWAY, world } from "./world.ts";
 
 const HOUR_MS = 60 * 60_000;
+
+/** The bridge, for a browser on Pi's own machine. */
+const LOCAL = "http://*.localhost:*";
+/** More sites than anybody adds: the header of every page carries them. */
+const SOURCES = 200;
 
 const SiteValue = webPlugin.thingValue(SiteKind, "about", {
 	version: 1,
@@ -106,18 +111,25 @@ export default defineFacet((host) => {
 				await mine.visits.stop();
 			},
 		);
-		self.contribute(Http, {
-			// The sites are whatever the owner adds, and the bridge's address is new each time: neither is known when the
-			// page loads. What a frame may do is in its `sandbox`.
-			csp: { "frame-src": ["https:", "http://*.localhost:*"] },
-			routes: {},
-		});
 		self.contribute(PersonsRemoved, async (persons, context) => {
 			await runtime.value.host.root(
 				async (ctx) => (await ctx.get(Store, {})).removed({ persons: [...persons] }, ctx),
 				context,
 			);
 		});
+	});
+
+	// Pi's page frames what was added and nothing else. It reads this as it loads: a page open from before is told to load
+	// again (`site.tsx`).
+	contribute(host, webPlugin.id("frames"), (self) => {
+		const rows = self.liveQuery(self.get(Store, {}).sources.all, {}, { first: SOURCES });
+		self.contribute(
+			Http,
+			self.derive([rows], ([{ rows }]) => ({
+				csp: { "frame-src": [LOCAL, ...new Set(rows.map(({ source }) => source))] },
+				routes: {},
+			})),
+		);
 	});
 
 	host.serve(
@@ -192,6 +204,8 @@ export default defineFacet((host) => {
 					const { address, checkedAt } = value.value.value;
 					if (Date.now() - checkedAt < HOUR_MS) return null;
 					const found = await probe(address, outside());
+					if (found.kind === "found")
+						await store.allow({ of: thing, source: found.way === "direct" ? new URL(address).origin : "" }, ctx);
 					await value.update(
 						(site) => ({
 							...site,
@@ -226,6 +240,8 @@ export default defineFacet((host) => {
 			if (found.kind === "elsewhere") throw refused(messages.message("elsewhere", found.host));
 			if (found.kind === "failed") throw refused(messages.message("noAnswer", found.status));
 			const { address, way } = found;
+			if (way === "direct")
+				await (await ctx.get(Store, {})).allow({ of: thing, source: new URL(address).origin }, ctx);
 			await SiteValue.start(thing, { address, way, icon: input.icon.trim(), checkedAt: Date.now() }, ctx);
 		},
 		deleted: async (thing, ctx) => {
@@ -353,6 +369,7 @@ function forwarding(pi: Host, carrier: () => ForwardCarrier | undefined) {
 					await unforward(forward);
 					throw noWay();
 				}
+				await (await ctx.get(Store, {})).allow({ of: BRIDGE, source: siblingsOf(publicUrl) }, ctx);
 				return { forward, url: publicUrl };
 			}),
 		sweep: async () => {

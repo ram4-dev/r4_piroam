@@ -8,7 +8,7 @@ Abrí un sitio en un panel de Pi, al costado del chat o en pantalla completa: un
 
 - **Agregar un sitio:** **+ New → New thing → Web**. Escribí la dirección, un nombre y, si querés, un ícono: un emoji o dos letras. Solo un dueño del Pi puede.
 - **Al costado de un chat:** en la sesión, el **+** de las pestañas.
-- **Los botones:** fijar en la barra, recargar, abrir afuera y pantalla completa. De ahí se sale con la **×** de arriba; con Escape, si el navegador da la pantalla entera.
+- **Los botones:** fijar en la barra (sale de la lista y queda arriba, con su ícono), recargar, abrir afuera y pantalla completa. De ahí se sale con la **×** de arriba; con Escape, si el navegador da la pantalla entera.
 - **Las teclas** son del sitio mientras lo usás. Para volver a Pi, hacé clic afuera.
 - **Escondido detrás de otra pestaña,** el sitio se entera y puede descansar, como en un navegador.
 
@@ -64,7 +64,9 @@ Un navegador puede olvidar lo que guarda un sitio adentro de otro. Por eso, en l
 - El puente pide un solo sitio, por HTTPS y a direcciones públicas. Revisa la dirección en cada conexión: ni la red de tu casa, ni el equipo donde corre Pi, ni los metadatos de una nube. No sigue al sitio si lleva a otro.
 - Ninguna cookie, clave ni dirección de Pi llega al sitio. El sitio ve la dirección de internet del servidor de Pi.
 - Los agentes no agregan sitios, no los abren y no leen lo que hay en ellos.
-- Mientras el plugin está encendido, la página de Pi acepta marcos de cualquier dirección `https:`: el puente cambia de dirección cada vez y no se conoce de antes.
+- **Qué puede mostrar la página de Pi:** los sitios que agregó el dueño y se ven directo, y los enlaces de Radius. Nada más. Pi lee esa lista al cargar: el primer sitio por el puente, y cada uno que se ve directo, piden recargar la página una vez.
+- **Lo que queda abierto:** los enlaces de Radius cambian de nombre cada vez, así que se acepta su dominio entero, también los de otra gente. Solo un plugin tuyo podría poner uno en tu página.
+- Un sitio directo no puede pasar a otra dirección adentro del panel. Para eso, abrilo afuera.
 
 ## Desarrollo
 

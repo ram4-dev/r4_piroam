@@ -28,7 +28,7 @@ let beto: Who;
 let game: SiteId;
 const AWAY = { all: 1_500, each: 100 };
 before(async () => {
-	there = await site();
+	there = await site({ "/open": (_asked, answer) => void answer.writeHead(200).end("hello") });
 	setWorld({ ask: there.ask, away: AWAY });
 	t = await testServer({ plugins: [WEB, CARRIER], leaveOut: ["radius"] }, context);
 	pi = await piOf(t);
@@ -191,6 +191,34 @@ it("what is pinned and what is kept is each one's own, and goes when they say", 
 		asServer(t, async (ctx) => (await (await ctx.get(Store, {})).copy({ site: game, person: who }, ctx)).text);
 	assert.equal(await text(ana.person), '{"game":"level 3"}');
 	assert.equal(await text(beto.person), "");
+});
+
+it("Pi's page may frame the bridge's addresses and the sites that go by themselves, while they are there", async () => {
+	const framed = async () => {
+		const { headers } = await fetch(`http://127.0.0.1:${t.port}/`);
+		return /frame-src ([^;]*)/.exec(headers.get("content-security-policy") ?? "")?.[1] ?? "";
+	};
+	const until = async (is: (now: string) => boolean) => {
+		for (let n = 0; n < 60 && !is(await framed()); n += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+		return (await framed()).split(" ");
+	};
+	assert.ok(!(await framed()).split(" ").includes("https:"));
+	const { address } = carrier;
+	carrier.address = () => "https://pub--a--b.relay.example.org";
+	await as(t, ana, async (ctx) => {
+		const held = await ctx.get(Visit, { workspace: pi, site: game, visit: "3".repeat(32) });
+		await held.open(PAGE, ctx);
+		await held.closed(ctx);
+		held.release();
+	});
+	carrier.address = address;
+	assert.ok((await until((now) => now.includes("relay"))).includes("https://*.relay.example.org"));
+	const open = await add(t, ana, pi, `${HOST}/open`);
+	assert.ok((await until((now) => now.includes(HOST))).includes(`https://${HOST}`));
+	await as(t, ana, async (ctx) =>
+		withTicks(await ctx.get(Workspace, { workspace: pi }), "move")!.removeThing({ thing: open }, ctx),
+	);
+	assert.ok(!(await until((now) => !now.includes(HOST))).includes(`https://${HOST}`));
 });
 
 it("the newer copy is stepped on only when asked for", async () => {

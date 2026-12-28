@@ -84,3 +84,15 @@ export function siteUrl(text: string): URL | undefined {
 	const plain = url.protocol === "https:" && url.username === "" && url.password === "" && url.port === "";
 	return plain && isHostName(url.hostname) ? url : undefined;
 }
+
+/**
+ * Every address the bridge may be given, as a source of a page's policy. What carries it (Radius) makes a new name
+ * each time, all of them right below one domain; a domain of one word (`https://*.com`) is never let in whole.
+ */
+export function siblingsOf(address: string): string {
+	const url = new URL(address);
+	const above = url.hostname.split(".").slice(1);
+	return above.length < 2
+		? url.origin
+		: `${url.protocol}//*.${above.join(".")}${url.port === "" ? "" : `:${url.port}`}`;
+}
