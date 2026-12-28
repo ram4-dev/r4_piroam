@@ -13,7 +13,7 @@ NODO=
 for n in "$(dirname "$(readlink -f "$(command -v pi-roam)")")/../node/bin/node" "$(command -v node)"; do
 	[ -z "$NODO" ] && "$n" --input-type=module -e 'import { backup } from "node:sqlite"' 2>/dev/null && NODO=$n
 done
-[ -n "$NODO" ] || echo "FRENÁ: hace falta Node 24 o posterior en el PATH"
+[ -n "$NODO" ] || echo "FRENÁ: hace falta Node 26.15.1 o posterior en el PATH, el que pide Pi"
 DATA=$(roam paths --json | "$NODO" -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).data')
 [ -n "$DATA" ] || echo "FRENÁ: no sé dónde están los datos de ese Pi"
 roam status
@@ -41,7 +41,7 @@ if (check !== "ok" || tables === 0) throw new Error(`la copia no sirve: ${check}
 ' "$DATA/server/store.sqlite" "$COPIA") && rm -f "$COPIA-shm" "$COPIA-wal" && echo "COPIA BUENA: $COPIA" || echo "SIN COPIA: no sigas"
 ```
 
-Tiene que decir `COPIA BUENA`: que el archivo exista no alcanza. A los 5 minutos se corta. Son datos privados. Es la base del servidor: **no trae** las conversaciones (`$DATA/workers/`) ni los archivos que un plugin guarda aparte, como las imágenes de «Vos» o los adjuntos de Mail.
+Tiene que decir `COPIA BUENA`: que el archivo exista no alcanza. A los 5 minutos se corta. Si dice `SIN COPIA`, borrá el `pi-antes-….sqlite` que haya quedado a medias. Son datos privados. Es la base del servidor: **no trae** las conversaciones (`$DATA/workers/`) ni los archivos que un plugin guarda aparte, como las imágenes de «Vos» o los adjuntos de Mail.
 
 ## 2. Actualizá
 
@@ -58,21 +58,27 @@ Un agente puede usar `pi__control__plugins__update`, pero solo actualiza el Pi d
 
 ## 3. Comprobá
 
-Siempre, diga lo que diga `update`. La segunda vez contesta `nothing to update`, y la herramienta `none`, aunque la primera haya quedado a medias.
+Siempre, diga lo que diga `update`. Si la primera vez instaló la versión nueva y algo no cargó, la segunda contesta `nothing to update`, y la herramienta `none`.
 
 ```sh
 roam apply
 roam status
 roam plugin sources
+git ls-remote https://github.com/ram4-dev/rstack-pi-roam-plugins stable main
 ```
 
 Salió bien si se cumplen las tres:
 
 - `apply` termina en `applied` y no dice `failed` en ninguna línea. Puede salir con 0 aunque un plugin falle; si se corta, sale con 1 y dice `stopped at its … step`.
 - `status` no tiene una línea `failing`.
-- `sources` muestra el último commit de `stable`, o de `main` si la fuente no nombra una versión.
+- `sources` muestra el mismo commit que `git ls-remote`: la línea de `stable` si la fuente termina en `@stable`, o la de `main` si no nombra una versión. `sources` da los primeros 7 caracteres.
 
-**Si no salió bien,** repetir `update` no arregla nada. `roam apply` es el reintento, y alcanza si lo que falló era de afuera, como el disco lleno. Si sigue, frená y mostrale al dueño lo que dijo `apply`. Él elige:
+**Si no salió bien,** mirá qué commit muestra `sources`:
+
+- **Sigue en el viejo:** la versión nueva no se llegó a bajar o a instalar, por ejemplo sin red o sin permiso para escribir. `apply` no lo arregla, aunque diga `applied`. Resolvé lo que dijo el paso 2 y repetilo.
+- **Ya está en el nuevo y algo dice `failed`, `failing` o `stopped`:** se instaló y no cargó. Repetir el paso 2 no lo arregla. El reintento es `roam apply`, y alcanza si la causa era de afuera y ya se resolvió.
+
+Si el reintento falla igual, frená y mostrale al dueño lo que dijo. Con el plugin instalado y roto, él elige:
 
 - actualizar a un commit que lo arregle;
 - apagar ese plugin, desde fuera de ese Pi: `roam restart` y enseguida `roam plugin off <nombre>`. Sin reiniciar antes, `off` puede negarse. `restart` solo conserva el puerto y las direcciones con que arrancó; hasta Pi Roam 1.11 no: ahí sumale su `--port`.
