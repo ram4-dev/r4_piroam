@@ -72,72 +72,66 @@ const PIECES = [
 	{ id: "gone-video", kind: "video", title: "How it goes", files: files(1) },
 ];
 
+/** What of any piece can't be read, `width` wide; `back`: with the field behind, or the color of each piece. */
+async function unsaid(width: number, back: "live" | "color"): Promise<readonly string[]> {
+	const phone = width < 768;
+	// As low as that of a small phone or a laptop, and as a common one.
+	const heights = phone ? ([664, 844] as const) : ([720, 1080] as const);
+	const page = await youPage({ viewport: { width, height: heights[1], phone }, beside });
+	const { browser } = page;
+	try {
+		if (back === "color") {
+			await page.visit();
+			await browser.click("[data-you-back-is=color]");
+		}
+		for (const given of PIECES) {
+			const read = readPiece(given);
+			assert.ok("piece" in read, `${given.id}: ${"wrong" in read ? read.wrong.join("; ") : ""}`);
+			const { piece } = read;
+			if (given.id.startsWith("gone-")) await page.lead((you, ctx) => you.show({ piece, kept: [] }, ctx));
+			else await page.show(given);
+		}
+		await page.visit();
+		assert.equal(await browser.evaluate(`document.querySelector("[data-you-ground]") === null`), back === "color");
+		const wrong: string[] = [];
+		const left = new Set(PIECES.map(({ id }) => id));
+		// How it stands out is the same at any width.
+		const reads = width === 1280 || process.env.YOU_FIT === "all";
+		for (let id = await front(browser); id !== ""; id = await front(browser)) {
+			left.delete(id);
+			for (const height of heights) {
+				await browser.size({ width, height, phone });
+				await pause(450);
+				for (const each of await cutIn(browser)) wrong.push(`${id}, ${height} high: ${each}`);
+			}
+			for (const scheme of reads ? (["light", "dark"] as const) : []) {
+				await browser.colorScheme(scheme);
+				const name = `fit-${beside.length === 0 ? "pi" : "looks"}-${width}-${back}-${id}-${scheme}`;
+				await browser.screenshot(join(SHOTS, `${name}.png`));
+				for (const each of await unread(browser, join(SHOTS, `${name}-behind.png`)))
+					wrong.push(`${id}, ${scheme}: ${each}`);
+			}
+			await browser.colorScheme("light");
+			await browser.evaluate(
+				`document.querySelector("[data-you-mark][aria-current=true]").nextElementSibling.click()`,
+			);
+			await browser.wait(`document.querySelector("[data-you-pane]").dataset.youPane !== ${JSON.stringify(id)}`);
+		}
+		return [...wrong, ...Array.from(left, (id) => `${id}: never in front`)];
+	} finally {
+		await page.close();
+	}
+}
+
 const SCREENS = [
 	[390, "live"],
 	[768, "live"],
 	[1280, "live"],
-	// With the color of each piece behind it, and no field.
 	[1280, "color"],
 	[1920, "live"],
 	[3440, "live"],
 ] as const;
 for (const [width, back] of SCREENS)
-	it(
-		`says all of every piece, ${width} wide${back === "color" ? ", on its color" : ""}`,
-		{ skip: BROWSER_SKIP, timeout: 280_000 },
-		async () => {
-			const phone = width < 768;
-			// As low as that of a small phone or a laptop, and as a common one.
-			const heights = phone ? ([664, 844] as const) : ([720, 1080] as const);
-			const page = await youPage({ viewport: { width, height: heights[1], phone }, beside });
-			const { browser } = page;
-			try {
-				for (const piece of PIECES) {
-					const read = readPiece(piece);
-					assert.ok("piece" in read, `${piece.id}: ${"wrong" in read ? read.wrong.join("; ") : ""}`);
-					if (piece.id.startsWith("gone-"))
-						await page.lead((you, ctx) => you.show({ piece: read.piece, kept: [] }, ctx));
-					else await page.show(piece);
-				}
-				await page.visit();
-				if (back === "color") {
-					await browser.click("[data-you-home]");
-					await browser.click("[data-you-back-is=color]");
-					await page.visit();
-					await browser.wait(`document.querySelector("[data-you-ground]") === null`);
-				}
-				const wrong: string[] = [];
-				// How it stands out is the same at any width.
-				const reads = width === 1280 || process.env.YOU_FIT === "all";
-				const seen = new Set<string>();
-				for (let id = await front(browser); id !== ""; id = await front(browser)) {
-					seen.add(id);
-					for (const height of heights) {
-						await browser.size({ width, height, phone });
-						await pause(450);
-						for (const each of await cutIn(browser)) wrong.push(`${id}, ${height} high: ${each}`);
-					}
-					for (const scheme of reads ? (["light", "dark"] as const) : []) {
-						await browser.colorScheme(scheme);
-						const shot = join(
-							SHOTS,
-							`fit-${beside.length === 0 ? "pi" : "looks"}-${width}-${back}-${id}-${scheme}.png`,
-						);
-						await browser.screenshot(shot);
-						for (const each of await unread(browser, shot.replace(".png", "-behind.png")))
-							wrong.push(`${id}, ${scheme}: ${each}`);
-					}
-					await browser.colorScheme("light");
-					for (const type of ["keyDown", "keyUp"])
-						await browser.call("Input.dispatchKeyEvent", { type, key: "ArrowRight" });
-					await browser.wait(
-						`document.querySelector("[data-you-pane]").dataset.youPane !== ${JSON.stringify(id)}`,
-					);
-				}
-				assert.deepEqual(wrong, []);
-				assert.deepEqual([...seen].toSorted(), PIECES.map(({ id }) => id).toSorted());
-			} finally {
-				await page.close();
-			}
-		},
-	);
+	it(`says all of every piece, ${width} wide, ${back}`, { skip: BROWSER_SKIP, timeout: 280_000 }, async () => {
+		assert.deepEqual(await unsaid(width, back), []);
+	});

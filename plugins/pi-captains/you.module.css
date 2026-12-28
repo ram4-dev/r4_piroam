@@ -295,6 +295,8 @@
    the window's. */
 .plate {
 	display: grid;
+	/* What is in it shrinks, and the card never grows out of its box. */
+	grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 	place-items: center;
 	box-sizing: border-box;
 	container-type: size;
@@ -545,6 +547,8 @@ button.card.card {
 	display: grid;
 	flex: 0 1 auto;
 	grid-template-columns: auto minmax(40px, 1fr) auto;
+	grid-auto-rows: minmax(auto, 30px);
+	align-content: end;
 	align-items: center;
 	gap: 0 10px;
 	line-height: 1.3;
@@ -597,7 +601,7 @@ button.card.card {
 	}
 
 	.chart .bars[data-lying] {
-		block-size: auto;
+		align-content: center;
 	}
 }
 
@@ -1086,7 +1090,7 @@ button.card.card {
 
 .thumbs {
 	display: flex;
-	gap: 8px;
+	gap: 4px;
 	overflow-x: auto;
 	scrollbar-width: none;
 }
@@ -1097,8 +1101,8 @@ button.card.card {
 	grid-template-columns: minmax(0, 1fr);
 	justify-items: center;
 	gap: 4px;
-	min-inline-size: 60px;
-	padding: 6px 2px;
+	min-inline-size: 54px;
+	padding: 6px 1px;
 	border-radius: min(18px, var(--round));
 	font-weight: 600;
 	font-size: 0.85rem;
