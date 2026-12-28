@@ -1,0 +1,195 @@
+// On a real server of Pi: who adds a site, who opens it, what ends a visit, and what stays with the plugin off.
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { after, before, beforeEach, it } from "node:test";
+import {
+	callerKeyOf,
+	BACKGROUND_CONTEXT as context,
+	type SessionId,
+	until,
+	Workspace,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { owner as machineOwner, person, type TestServer, testServer, within } from "@earendil-works/pi-roam/v1/testing";
+import { Pins, type SiteId, SiteKind, Visit } from "../contract.ts";
+import { Store } from "../store.ts";
+import { setWorld } from "../world.ts";
+import { HOST, site } from "./site.ts";
+import { add, as, asServer, CARRIER, carrier, piOf, WEB, type Who } from "./world.ts";
+
+let t: TestServer;
+let pi: WorkspaceId;
+let there: Awaited<ReturnType<typeof site>>;
+let ana: Who;
+let beto: Who;
+let game: SiteId;
+const AWAY = { all: 1_500, each: 100 };
+before(async () => {
+	there = await site();
+	setWorld({ ask: there.ask, away: AWAY });
+	t = await testServer({ plugins: [WEB, CARRIER], leaveOut: ["radius"] }, context);
+	pi = await piOf(t);
+	ana = await machineOwner(t, context);
+	beto = await person(t, { name: "Beto", in: [pi], role: "viewer" }, context);
+	game = await add(t, ana, pi, `${HOST}/play/`, "🎮");
+});
+beforeEach(() => {
+	carrier.ready = true;
+});
+after(async () => {
+	await t.close(context);
+	assert.equal(carrier.open.size, 0, "Pi stopped, and nothing stays open");
+	setWorld({});
+	there.close();
+});
+
+/** The agent of a session `who` made in Pi. */
+const agentOf = (who: Who) =>
+	asServer(t, async (ctx) => {
+		const by = { kind: "person", person: who.person } as const;
+		const made = { workspace: pi, name: "Work", input: {}, by } as never;
+		const { workspace } = await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, made, ctx);
+		return { kind: "worker", session: workspace as string as SessionId } as const;
+	});
+const PAGE = { framers: ["https://pi.example.org"], local: false };
+const status = (url: string, cookie = "") =>
+	fetch(url, { redirect: "manual", headers: { cookie } }).then(
+		(answer) => answer.status,
+		() => 0,
+	);
+const enter = async (url: string) =>
+	(await fetch(url, { redirect: "manual" })).headers.get("set-cookie")!.split(";")[0]!;
+/** `who` with the site open in a panel, for as long as `fn` lasts. */
+const visiting = <T>(
+	who: Who,
+	fn: (open: { url: string; cookie: string; page: string; end: () => Promise<unknown> }) => Promise<T>,
+	visit = randomBytes(16).toString("hex"),
+) =>
+	as(t, who, async (ctx) => {
+		const held = await ctx.get(Visit, { workspace: pi, site: game, visit });
+		try {
+			const { url } = await held.open(PAGE, ctx);
+			const cookie = await enter(url);
+			await until(held.entered, (is) => is, within("the page", ctx));
+			return await fn({ url, cookie, page: `${new URL(url).origin}/game.js`, end: () => held.closed(ctx) });
+		} finally {
+			held.release();
+		}
+	});
+const gone = async (page: string, cookie: string, most: number) => {
+	const start = Date.now();
+	while (Date.now() - start < most) {
+		if ((await status(page, cookie)) !== 200) return Date.now() - start;
+		await new Promise((resolve) => setTimeout(resolve, 25));
+	}
+	return Number.POSITIVE_INFINITY;
+};
+
+it("only an owner adds a site: not even an admin", async () => {
+	const admin = await person(t, { name: "Caro", in: [pi], role: "admin" }, context);
+	await assert.rejects(add(t, admin, pi, `${HOST}/play/`), /owner/);
+	for (const address of ["127.0.0.1", "localhost:3000", `${HOST}/away`, `${HOST}/nothing`])
+		await assert.rejects(add(t, ana, pi, address), address);
+});
+
+it("an agent gets nothing of a site, not even of an owner's own session", async () => {
+	const agent = await agentOf(ana);
+	const ticks = await asServer(t, async (ctx) => {
+		const callerKey = callerKeyOf({ kind: "agent", session: agent.session });
+		const answer = await (await ctx.get(Things, {})).answerOf({ workspace: pi, thing: game, callerKey }, ctx);
+		return answer?.ticks ?? [];
+	});
+	assert.deepEqual(ticks, []);
+	await assert.rejects(as(t, agent, (ctx) => ctx.get(Visit, { workspace: pi, site: game, visit: "2".repeat(32) })));
+	await assert.rejects(as(t, agent, (ctx) => ctx.get(Pins, {})));
+	await assert.rejects(add(t, agent, agent.session as string as WorkspaceId, `${HOST}/play/`));
+});
+
+it("a person who may see it opens it, and it closes with the panel", async () => {
+	await visiting(beto, async ({ url, page, cookie, end }) => {
+		assert.equal(await status(page), 403, "the address alone is of no use");
+		assert.equal(await status(url), 403, "nor the ticket again");
+		assert.equal(await status(page, cookie), 200);
+		assert.equal(carrier.open.size, 1);
+		assert.equal([...carrier.open.values()][0]!.opened?.kind, "person");
+		await end();
+		assert.equal(await status(page, cookie), 0, "nobody listens there");
+	});
+	await new Promise((resolve) => setTimeout(resolve, 50));
+	assert.equal(carrier.open.size, 0);
+});
+
+it("a visit is of one person, and of pages of the web only", async () => {
+	const visit = randomBytes(16).toString("hex");
+	await visiting(
+		ana,
+		async () => {
+			await assert.rejects(visiting(beto, async () => {}, visit));
+			await as(t, ana, async (ctx) => {
+				const held = await ctx.get(Visit, { workspace: pi, site: game, visit: "0".repeat(32) });
+				for (const bad of [[], ["https://a.com; script-src *"], ["*"], ["https://a.com/x"], ["null"]])
+					await assert.rejects(held.open({ framers: bad, local: false }, ctx));
+				held.release();
+			});
+		},
+		visit,
+	);
+});
+
+it("a browser that went away has a while to come back", async () => {
+	const { page, cookie } = await visiting(ana, async (open) => open);
+	assert.equal(await status(page, cookie), 200, "a reload doesn't cut it");
+	const after = await gone(page, cookie, 5_000);
+	assert.ok(after >= AWAY.all - 500 && after < 4_000, `closed after ${after} ms`);
+});
+
+it("without the right to open it, it closes at once", async () => {
+	await visiting(beto, async ({ page, cookie }) => {
+		assert.equal(await status(page, cookie), 200);
+		await as(t, ana, async (ctx) => {
+			const share = withTicks(await ctx.get(Workspace, { workspace: pi }), "share")!;
+			await share.setRole({ party: { kind: "person", person: beto.person }, role: "none" }, ctx);
+		});
+		const after = await gone(page, cookie, 5_000);
+		assert.ok(after < AWAY.all - 300, `closed after ${after} ms`);
+	});
+});
+
+it("without a way out it says so, and on this machine it needs none", async () => {
+	carrier.ready = false;
+	await assert.rejects(visiting(ana, async () => {}));
+	await as(t, ana, async (ctx) => {
+		const held = await ctx.get(Visit, { workspace: pi, site: game, visit: "1".repeat(32) });
+		assert.match((await held.open({ ...PAGE, local: true }, ctx)).url, /^http:\/\/s[0-9a-f]+\.localhost:/);
+		await held.closed(ctx);
+		held.release();
+	});
+});
+
+it("what is pinned and what is kept is each one's own, and goes when they say", async () => {
+	await visiting(ana, async ({ page, cookie }) => {
+		const { origin } = new URL(page);
+		await fetch(`${origin}/__pi-web/keeper.js`, { headers: { cookie } });
+		const headers = { cookie, "content-type": "application/json" };
+		await fetch(`${origin}/__pi-web/keep`, { method: "POST", headers, body: '{"game":"level 3"}' });
+	});
+	await as(t, ana, async (ctx) => {
+		const held = await ctx.get(SiteKind.contract, { workspace: pi, thing: game });
+		const read = withTicks(held, "read")!;
+		await until(read.mine, ({ copy }) => copy?.size === 18, within("the copy", ctx));
+		await read.pin({ on: true }, ctx);
+		const pins = await ctx.get(Pins, {});
+		await until(pins.pins, (now) => now.length === 1 && now[0]!.site === game, within("the pin", ctx));
+		await read.pin({ on: false }, ctx);
+		await until(pins.pins, (now) => now.length === 0, within("no pin", ctx));
+		pins.release();
+		held.release();
+	});
+	const text = (who: string) =>
+		asServer(t, async (ctx) => (await (await ctx.get(Store, {})).copy({ site: game, person: who }, ctx)).text);
+	assert.equal(await text(ana.person), '{"game":"level 3"}');
+	assert.equal(await text(beto.person), "");
+});

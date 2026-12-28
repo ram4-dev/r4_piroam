@@ -1,6 +1,7 @@
 // The bridge alone, against a site on this machine: who gets in, what crosses and what doesn't.
 import assert from "node:assert/strict";
 import { get as ask, type IncomingHttpHeaders, request } from "node:http";
+import { request as secure } from "node:https";
 import { after, before, it } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { Bridge, type BridgeOptions, type Host, policyOf } from "../bridge.ts";
@@ -30,7 +31,10 @@ async function opened(options: Partial<BridgeOptions> = {}) {
 		entered: (visit) => void told.push(`entered ${visit}`),
 		tooBig: (visit) => void told.push(`tooBig ${visit}`),
 		script: async (visit) => `/* ${visit} */`,
-		keep: async (_visit, body) => (kept.push(body), "kept"),
+		keep: async (_visit, body) => {
+			kept.push(body);
+			return "kept";
+		},
 	};
 	const bridge = new Bridge({ host: HOST, pi, ask: there.ask, ...options });
 	const port = await bridge.listen();
@@ -195,7 +199,6 @@ it("an answer too big is cut, said or not", async () => {
 });
 
 it("a site that turns out to live in a private address is never reached", async () => {
-	const { ask: _ask, ...real } = { ask: undefined };
 	for (const all of [
 		[{ address: "127.0.0.1", family: 4 }],
 		[{ address: "169.254.169.254", family: 4 }],
@@ -205,11 +208,7 @@ it("a site that turns out to live in a private address is never reached", async 
 		],
 		[{ address: "::ffff:127.0.0.1", family: 6 }],
 	]) {
-		const { bridge, go, enter } = await opened({
-			...real,
-			ask: undefined,
-			resolve: (_host, done) => done(null, all),
-		} as never);
+		const { bridge, go, enter } = await opened({ ask: secure, resolve: (_host, done) => done(null, all) });
 		try {
 			assert.equal((await go("/play/", { headers: { cookie: await enter() } })).status, 502);
 		} finally {

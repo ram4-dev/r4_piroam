@@ -9,15 +9,26 @@ export const DENIES = {
 	"x-frame-options": "SAMEORIGIN",
 	"content-security-policy": "default-src 'self'; frame-ancestors 'self'; report-uri /told",
 };
-/** It counts its frames, saves what it is told to, and rests while hidden, as games do. */
+/**
+ * It counts its frames, saves when S is pressed, rests while hidden, and tells the page around it how it goes (what a
+ * test hears). T tries to take Pi's window, and R to read Pi.
+ */
 export const GAME = `<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>Game</title><script src="/game.js"></script></head><body><p id="said"></p></body></html>`;
+<html><head><meta charset="utf-8"><title>Game</title><script src="/game.js"></script></head>
+<body style="font: 24px sans-serif; background: #dff3e4"><p id="said"></p></body></html>`;
 const SCRIPT = `
-window.keys = []; window.frames_ = 0; window.found = localStorage.getItem("game"); window.rests = 0;
-addEventListener("keydown", (event) => keys.push(event.key));
-addEventListener("visibilitychange", () => { if (document.hidden) rests += 1; });
-const go = () => { if (!document.hidden) frames_ += 1; requestAnimationFrame(go); }; go();
-addEventListener("DOMContentLoaded", () => { said.textContent = "Saved: " + (found ?? "nothing"); });
+const game = { found: localStorage.getItem("game"), keys: "", drawn: 0, hidden: false, read: "", id: Math.random() };
+addEventListener("keydown", ({ key }) => {
+	game.keys += key;
+	if (key === "s") localStorage.setItem("game", "saved " + game.keys + game.id);
+	if (key === "t") try { top.location.href = "https://example.com/"; } catch {}
+	if (key === "r") try { game.read = top.document.title + top.localStorage.length; } catch { game.read = "refused"; }
+});
+addEventListener("visibilitychange", () => { game.hidden = document.hidden; });
+const go = () => { if (!document.hidden) game.drawn += 1; requestAnimationFrame(go); };
+go();
+setInterval(() => parent.postMessage({ game }, "*"), 50);
+addEventListener("DOMContentLoaded", () => { said.textContent = "Saved: " + (game.found ?? "nothing"); });
 `;
 export const PACKED = gzipSync("x".repeat(5_000));
 
