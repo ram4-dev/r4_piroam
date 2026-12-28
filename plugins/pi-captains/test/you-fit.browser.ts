@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { it } from "node:test";
 import { BROWSER_SKIP, SHOTS } from "@earendil-works/pi-roam/v1/testing";
 import { PIECES, showAll } from "./you-longest.ts";
-import { front, pause, youPage } from "./you-page.ts";
+import { front, inFront, pause, youPage } from "./you-page.ts";
 import { cutIn, unread } from "./you-read.ts";
 
 const beside = (process.env.YOU_BESIDE ?? "").split(":").filter(Boolean);
@@ -74,3 +74,25 @@ for (const [width, back] of SCREENS)
 	it(`says all of every piece, ${width} wide, ${back}`, { skip: BROWSER_SKIP, timeout: 900_000 }, async () => {
 		assert.deepEqual(await unsaid(width, back), []);
 	});
+
+it("is scrolled through by a finger where a phone is lower than all of it needs", { skip: BROWSER_SKIP }, async () => {
+	const page = await youPage({ viewport: { width: 360, height: 400, phone: true }, beside });
+	const { browser } = page;
+	try {
+		await showAll(page, ["decision-seen", "number-long"]);
+		await page.visit();
+		for (const [id, part] of [
+			["decision-seen", "[data-you-pane] [data-you-words]"],
+			["number-long", "[data-you-slide=number-long] [data-you-chart]"],
+		] as const) {
+			await browser.click(`[data-you-mark=${id}]`);
+			await inFront(browser, id);
+			await pause(700);
+			const { x, y, width, height } = await browser.box(part);
+			await browser.swipe(x + width / 2, y + height - 12, x + width / 2, y + 12);
+			await browser.wait(`document.querySelector(${JSON.stringify(part)}).scrollTop > 8`);
+		}
+	} finally {
+		await page.close();
+	}
+});

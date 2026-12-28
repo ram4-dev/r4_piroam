@@ -779,7 +779,7 @@ function Chat({
 							ref={glass}
 						>
 							{alone === undefined ? <Marks deck={deck} fresh={fresh} onTurn={turnTo} rows={byId} /> : null}
-							<div className={styles.words} key={front}>
+							<div className={styles.words} data-you-words="" key={front}>
 								{wordsOf(front)}
 							</div>
 						</section>

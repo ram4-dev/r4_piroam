@@ -379,7 +379,7 @@ function Figure({ piece: { value = "", series = [] } }: { readonly piece: Piece 
 		share: Math.abs(value) / most,
 	}));
 	return (
-		<div className={styles.chart}>
+		<div className={styles.chart} data-you-chart="">
 			<Value>{value}</Value>
 			<ol className={styles.bars} data-lying={standsUp(bars) ? undefined : ""}>
 				{bars.map(({ label, value, share }) => (

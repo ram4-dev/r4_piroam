@@ -1020,6 +1020,8 @@ button.card.card {
 	overflow: hidden auto;
 	overscroll-behavior: contain;
 	scrollbar-width: thin;
+	/* A scroller would take the finger that goes up for the detail, or down for later. */
+	touch-action: none;
 }
 
 /* All of them, wherever they are: how tall they are is what is asked. */

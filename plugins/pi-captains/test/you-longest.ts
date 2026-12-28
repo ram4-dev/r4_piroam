@@ -118,9 +118,10 @@ export const PIECES = [
 	{ id: "gone-video-long", kind: "video", title: TITLE, text: TEXT, files: files(1) },
 ];
 
-/** Shows them all to their owner. */
-export async function showAll(page: YouPage, pieces: typeof PIECES = PIECES): Promise<void> {
-	for (const given of pieces) {
+/** Shows them to their owner: all, or those of `ids`. */
+export async function showAll(page: YouPage, ids?: readonly string[]): Promise<void> {
+	for (const given of PIECES) {
+		if (ids?.includes(given.id) === false) continue;
 		const read = readPiece(given);
 		if ("wrong" in read) throw new Error(`${given.id}: ${read.wrong.join("; ")}`);
 		const { piece } = read;
