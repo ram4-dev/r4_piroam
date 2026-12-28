@@ -205,22 +205,46 @@
 }
 
 /*
- * How the height is shared out. The words of a piece take what they need and leave `--least` to what is seen of it; what
- * they don't get of it (`--most`) they scroll through. `--around` them: the edges of their glass and its marks, where one
- * writes, and what is under that. `--head`: what is over the pieces, and `--row` more where that goes under the window's
- * own. `--gap`: from what is seen to the glass, or how much of it goes on under it.
+ * How the height is shared out, the same in any window (`you-room.tsx`). The glass takes what its words need, up to what
+ * leaves `--least` to what is seen of a piece; what of the words has no room is scrolled through, and nothing of a card is
+ * squeezed. `--head` and `--around` are measured on the page. `--over` and `--gap`: from the top to what is seen, and from
+ * there to the glass, or how much of it goes on under it.
  */
 .slide,
 .foot {
-	--head: 66px;
-	--around: 115px;
+	--over: 12px;
 	--gap: -40px;
 	--least: 0px;
-	--most: max(96px, 100cqh - var(--row, 0px) - var(--head) - var(--around) - var(--gap) - var(--least));
+	--free: calc(var(--head, 54px) + var(--over) + var(--gap) + var(--least));
 }
 
 :is(.slide, .foot)[data-seen] {
-	--least: 100px;
+	--least: min(100px, 18cqh);
+}
+
+.scroll {
+	position: relative;
+	box-sizing: border-box;
+	min-inline-size: 0;
+	overflow: hidden auto;
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
+	/* A scroller takes the finger that goes up for the detail, or down for later: only while it needs it. */
+	touch-action: none;
+}
+
+.scroll[data-scrolls] {
+	touch-action: pan-y;
+}
+
+/* Sideways, over what is seen, it is the reel that goes along with the finger. */
+.reel .scroll[data-scrolls] {
+	touch-action: pan-x pan-y;
+}
+
+.scroll:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
 }
 
 /* ── The pieces, going by ── */
@@ -252,7 +276,10 @@
 	--on: var(--ram4-onBlock, var(--semantic-color-text-on-primary-fill));
 	--veil: color-mix(in srgb, var(--on) 12%, transparent);
 	/* The glass over a slide: its words (`--covered`), what is around them, and the field below. */
-	--cover: calc(min(var(--covered, 190px), var(--most)) + var(--around) + env(safe-area-inset-bottom));
+	--cover: calc(
+		min(var(--covered, var(--said, 190px)), 100cqh - var(--free) - var(--around, 125px)) +
+		var(--around, 125px)
+	);
 
 	position: relative;
 	flex: 0 0 100%;
@@ -385,7 +412,7 @@
 /* It goes on under the glass a little, where there is room: its colors show through. */
 .medium {
 	position: absolute;
-	inset: calc(var(--row, 0px) + var(--head) + env(safe-area-inset-top)) 0 calc(var(--cover) + var(--gap));
+	inset: calc(var(--head, 54px) + var(--over)) 0 calc(var(--cover) + var(--gap));
 	display: grid;
 	justify-items: center;
 	align-items: start;
@@ -396,10 +423,6 @@
 .medium > * {
 	align-self: center;
 	max-block-size: 100cqh;
-}
-
-.reel[data-writing] .medium {
-	inset-block-end: calc(200px + env(safe-area-inset-bottom));
 }
 
 /* As large as its picture allows (`--ratio`): what doesn't fit goes on under the glass, from the bottom. */
@@ -491,7 +514,7 @@ button.card.card {
 /* Of two, each says it in its own half, clear of the knob and of their names. */
 .compare .missing {
 	inset-inline-end: calc(100% - var(--share));
-	padding: 76px 34px 6px;
+	padding: 46px 34px 6px;
 }
 
 .compare .after .missing {
@@ -516,46 +539,58 @@ button.card.card {
 	object-position: center;
 }
 
-/* As large as its card lets it be whole (`--ems`: how long it is), and never too small to be read: it goes on below, with
-   no word of it broken (`--word`: how long the longest is). */
+/* What stands on it goes by its size (`cqh`), down to what can be read; from there on it is scrolled through. */
+.stand {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+:is(.chart, .told, .said) {
+	--pad: min(20px, 7cqh);
+
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	min-block-size: 100cqh;
+	padding: var(--pad) 24px;
+	color: var(--on, var(--words));
+}
+
+:is(.chart, .told) {
+	/* In one line, whatever it takes: `--ems` is how long it is. */
+	--size: min((100cqw - 48px) / var(--ems, 4), max(1.75rem, var(--tall, 34cqh)), 11rem);
+}
+
 .figure {
-	min-inline-size: 0;
+	flex: none;
+	inline-size: max-content;
 	color: var(--on, var(--words));
 	font-weight: 800;
-	--width: var(--line, calc(100cqw - 48px));
-
-	font-size: clamp(
-		max(1.25rem, min(1.75rem, var(--width) / var(--word))),
-		min(var(--width) / var(--ems), var(--tall, 34cqh)),
-		11rem
-	);
+	font-size: var(--size);
 	line-height: 0.95;
 	letter-spacing: -0.06em;
-	overflow-wrap: anywhere;
+	white-space: nowrap;
+}
+
+.chart {
+	--between: min(14px, 5cqh);
+	/* What the number leaves. */
+	--left: calc(100cqh - 2 * var(--pad) - var(--between) - 0.95 * var(--size));
+
+	justify-content: space-between;
+	gap: var(--between);
 }
 
 .chart:has([data-lying]) {
 	--tall: 18cqh;
 }
 
-.chart {
-	display: flex;
-	flex-direction: column;
-	justify-content: space-between;
-	gap: 14px;
-	box-sizing: border-box;
-	inline-size: 100%;
-	block-size: 100%;
-	padding: 20px 24px;
-	color: var(--on, var(--words));
-}
-
 .bars {
 	display: flex;
-	flex: 0 1 230px;
+	flex: none;
 	align-items: flex-end;
 	gap: 10px;
-	min-block-size: 88px;
+	block-size: clamp(100px, var(--left), 230px);
 	list-style: none;
 	font-weight: 600;
 	font-variant-numeric: tabular-nums;
@@ -565,8 +600,9 @@ button.card.card {
 
 .bars li {
 	display: flex;
-	flex: 1;
+	flex: 1 1 0;
 	flex-direction: column;
+	align-items: center;
 	justify-content: flex-end;
 	min-inline-size: 0;
 	block-size: 100%;
@@ -574,6 +610,7 @@ button.card.card {
 
 .bars i {
 	flex: 0 1 calc(var(--share) * 76%);
+	inline-size: 100%;
 	min-block-size: 6px;
 	margin-block: 4px;
 	border-radius: 10px;
@@ -588,17 +625,15 @@ button.card.card {
 	font-size: 0.8125rem;
 }
 
-/* Many, or long to say: one under the other, each with its name before it. */
+/* One under the other, each with its name before it. */
 .bars[data-lying] {
 	display: grid;
-	flex: 0 0 auto;
-	min-block-size: 0;
 	grid-template-columns: auto minmax(40px, 1fr) auto;
-	grid-auto-rows: minmax(min-content, min(7cqh, 30px));
-	align-content: end;
+	grid-auto-rows: clamp(20px, var(--left) / var(--rows), 30px);
 	align-items: center;
 	gap: 0 10px;
-	line-height: 1.3;
+	block-size: auto;
+	line-height: 20px;
 }
 
 .bars[data-lying] li {
@@ -612,7 +647,7 @@ button.card.card {
 
 .bars[data-lying] span {
 	grid-area: 1 / 3;
-	text-align: end;
+	justify-self: end;
 }
 
 .bars[data-lying] small {
@@ -627,60 +662,9 @@ button.card.card {
 	margin: 0;
 }
 
-/* On a low card, the number beside its bars. */
-@container (width >= 26rem) and (height < 300px) {
-	.chart {
-		--line: calc(42cqw - 24px);
-		--tall: 60cqh;
-
-		flex-direction: row;
-		align-items: center;
-		gap: 24px;
-	}
-
-	.chart .figure {
-		flex: 0 1 42cqw;
-	}
-
-	.chart .bars {
-		flex: 1 1 0;
-		block-size: 100%;
-	}
-
-	.chart .bars[data-lying] {
-		align-content: safe center;
-		block-size: auto;
-	}
-}
-
-/* Lower, all of it closer. */
-@container (height < 240px) or ((width < 26rem) and (height < 300px)) {
-	.chart {
-		gap: 6px 16px;
-		padding: 10px 20px;
-	}
-
-	.bars[data-lying] {
-		font-size: 0.8125rem;
-		line-height: 1.15;
-	}
-}
-
-/* And lower than all of it needs, one scrolls through it. */
-@container (height < 180px) {
-	.chart {
-		align-items: safe center;
-		justify-content: safe space-between;
-		overflow-y: auto;
-		touch-action: pan-x pan-y;
-	}
-}
-
 .told {
-	align-self: center;
-	display: grid;
-	justify-items: center;
-	color: var(--on, var(--words));
+	align-items: center;
+	justify-content: center;
 	text-align: center;
 }
 
@@ -691,17 +675,18 @@ button.card.card {
 }
 
 .told .sheep.sheep {
+	flex: none;
 	inline-size: 168px;
 	block-size: 168px;
 	margin-block-end: 8px;
 	filter: drop-shadow(0 14px 18px rgb(20 0 20 / 0.4));
 }
 
-@container (height < 340px) {
-	.told .sheep.sheep:not(:last-child) {
-		inline-size: 40cqh;
-		block-size: 40cqh;
-	}
+.told .sheep.sheep:not(:last-child) {
+	--high: clamp(48px, 100cqh - 2 * var(--pad) - 8px - 0.95 * var(--size), 168px);
+
+	inline-size: var(--high);
+	block-size: var(--high);
 }
 
 .speaker {
@@ -743,14 +728,13 @@ button.card.card {
 }
 
 .said {
-	align-self: center;
-	display: grid;
-	justify-items: center;
+	align-items: center;
+	justify-content: center;
 	gap: min(34px, 8cqh);
-	box-sizing: border-box;
-	inline-size: min(100%, 460px);
-	padding-inline: 26px;
-	color: var(--on, var(--words));
+}
+
+.said > * {
+	flex: none;
 }
 
 .said .play.play {
@@ -766,7 +750,7 @@ button.card.card {
 	align-items: center;
 	gap: 3px;
 	inline-size: 100%;
-	block-size: min(92px, 26cqh);
+	block-size: clamp(36px, 26cqh, 92px);
 }
 
 .wave i {
@@ -960,14 +944,25 @@ button.card.card {
 	position: absolute;
 	z-index: 3;
 	inset: auto 0 0;
-	display: grid;
+	display: flex;
+	flex-direction: column;
 	gap: 8px;
+	max-block-size: calc(100% - var(--free));
 	padding: 0 10px max(10px, env(safe-area-inset-bottom));
 	pointer-events: none;
 }
 
 .foot > * {
+	flex: none;
 	pointer-events: auto;
+}
+
+/* Said for a moment, over what is seen: nothing moves for it. */
+.passing {
+	position: absolute;
+	inset: auto 10px calc(100% + 8px);
+	display: grid;
+	gap: 8px;
 }
 
 .screen .refused.refused {
@@ -1008,26 +1003,47 @@ button.card.card {
 	touch-action: none;
 }
 
+.pane,
 .words {
-	display: grid;
-	gap: 9px;
-	box-sizing: border-box;
+	display: flex;
+	flex: 0 1 auto;
+	flex-direction: column;
 	min-inline-size: 0;
-	max-block-size: var(--most);
-	/* Room for what stands out of them as they come and as one is chosen: a scroller cuts it. */
-	margin: 0 -6px -10px;
-	padding: 9px 6px 10px;
-	overflow: hidden auto;
-	overscroll-behavior: contain;
-	scrollbar-width: thin;
-	/* A scroller would take the finger that goes up for the detail, or down for later. */
-	touch-action: none;
+	min-block-size: 0;
 }
 
-/* All of them, wherever they are: how tall they are is what is asked. */
-.copies .words {
-	max-block-size: none;
-	margin-block-end: 0;
+/* Its marks, what it is and its buttons keep their size: what gives is `.says`. */
+:is(.pane, .words) > * {
+	flex: none;
+}
+
+.pane > .words,
+.words > .says {
+	flex: 0 1 auto;
+}
+
+.words {
+	gap: 9px;
+	padding-block-start: 9px;
+}
+
+/* A little wider than its words: what one chooses, and the ring of what has the focus, stand out of them. */
+.says {
+	margin-inline: -6px;
+	padding-inline: 6px;
+}
+
+.says[data-scrolls] {
+	margin-inline-end: -12px;
+	padding-inline-end: 12px;
+	box-shadow: 0 1px 0 var(--semantic-color-border-secondary);
+}
+
+.says > .inside {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 9px;
+	padding-block: 1px 2px;
 }
 
 .words p {
@@ -1115,8 +1131,8 @@ button.card.card {
 .screen .title.title {
 	display: block;
 	inline-size: 100%;
-	padding-block: 9px;
-	margin-block: -9px;
+	padding-block: 3px;
+	margin-block: -3px;
 	text-align: start;
 }
 
@@ -1160,19 +1176,17 @@ button.card.card {
 }
 
 .words p[data-asked] {
-	display: -webkit-box;
-	overflow: hidden;
 	white-space: pre-line;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 4;
 }
 
-/* Of what Pi asks there may be ten, and long. */
+.words .value {
+	white-space: nowrap;
+}
+
+/* Of what Pi asks there may be ten, and long: they are among the words, and scroll with them. */
 .buttons[data-many] {
 	flex-direction: column;
 	flex-wrap: nowrap;
-	max-block-size: min(38svh, 320px);
-	overflow-y: auto;
 }
 
 .screen .buttons > button {
@@ -1194,6 +1208,11 @@ button.card.card {
 	gap: 4px;
 	overflow: auto hidden;
 	scrollbar-width: none;
+	touch-action: pan-x;
+}
+
+.scroll[data-scrolls] .thumbs {
+	touch-action: pan-x pan-y;
 }
 
 .screen .thumbs button {
@@ -1268,6 +1287,7 @@ button.card.card {
 	gap: 3px;
 	inline-size: 100%;
 	font-size: 0.95rem;
+	line-height: 1.35;
 	text-align: start;
 }
 
@@ -1278,13 +1298,6 @@ button.card.card {
 
 .pair > span {
 	overflow-wrap: anywhere;
-}
-
-button.pair > span {
-	display: -webkit-box;
-	overflow: hidden;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
 }
 
 .pair svg {
@@ -1346,9 +1359,11 @@ button.pair > span {
 	background: var(--waits);
 }
 
-/* While they write, it is out of the way but for what it is about. */
-.foot[data-writing] .words > :not(.kind, .title) {
-	display: none;
+/* While they write with the keyboard of a phone up, it is out of the way but for what it is about. */
+@media (width < 48rem) {
+	.foot[data-writing] :is(.words > :not(.kind, .title, .says), .says > .inside > :not(.title)) {
+		display: none;
+	}
 }
 
 .backs {
@@ -1797,7 +1812,7 @@ button.pair > span {
 
 	.slide,
 	.foot {
-		--head: 70px;
+		--over: 30px;
 		--gap: 30px;
 	}
 
@@ -1849,10 +1864,6 @@ button.pair > span {
 		opacity: 0.35;
 	}
 
-	.foot[data-writing] .words > :not(.kind, .title) {
-		display: revert-layer;
-	}
-
 	.key {
 		display: inline;
 	}
@@ -1867,10 +1878,6 @@ button.pair > span {
 /* Where what the page keeps in that row leaves ours too little, ours goes under it. */
 .top[data-under] {
 	margin-block-start: var(--title-row-block-size, 0px);
-}
-
-.screen:has(.top[data-under]) {
-	--row: var(--title-row-block-size, 0px);
 }
 
 /* Beside a panel there is no room for them at the sides of the column. */
@@ -1900,20 +1907,28 @@ button.pair > span {
 
 /* ── Low: a laptop's window, a small phone ── */
 
-@container you (height < 760px) {
+/* Only to look better: smaller words, so more of them are seen with no scrolling, and more of the picture. */
+@container you (height < 840px) {
 	.slide,
 	.foot {
-		--head: 60px;
-		--around: 100px;
+		--over: 8px;
 		--gap: 10px;
+	}
+
+	.foot {
+		gap: 8px;
 	}
 
 	.screen .pane.pane {
 		padding-block: 4px 10px;
 	}
 
-	.words {
+	.words,
+	.says > .inside {
 		gap: 7px;
+	}
+
+	.words {
 		padding-block-start: 4px;
 	}
 
@@ -1951,10 +1966,11 @@ button.pair > span {
 
 @container you (height < 680px) {
 	:is(.slide, .foot)[data-seen] {
-		--least: 76px;
+		--least: min(80px, 18cqh);
 	}
 
-	.words {
+	.words,
+	.says > .inside {
 		gap: 5px;
 	}
 
@@ -1980,15 +1996,8 @@ button.pair > span {
 }
 
 @container you (height < 600px) {
-	.slide,
-	.foot {
-		--head: 54px;
-		--around: 82px;
-		--gap: 8px;
-	}
-
 	:is(.slide, .foot)[data-seen] {
-		--least: 66px;
+		--least: min(66px, 18cqh);
 	}
 
 	.screen .marks button {
@@ -2012,10 +2021,6 @@ button.pair > span {
 		line-height: 1.25;
 	}
 
-	.words {
-		padding-block-start: 3px;
-	}
-
 	.write textarea {
 		block-size: 36px;
 		padding-block: 6px;
@@ -2023,15 +2028,8 @@ button.pair > span {
 }
 
 @media (width >= 48rem) {
-	@container you (height < 760px) {
-		.slide,
+	@container you (height < 840px) {
 		.foot {
-			--head: 50px;
-			--around: 104px;
-		}
-
-		.foot {
-			gap: 8px;
 			padding-block-end: 14px;
 		}
 	}
@@ -2041,8 +2039,9 @@ button.pair > span {
 	/* Too little of it would be over the glass: it is seen whole, smaller. */
 	@container you (height < 760px) {
 		.screen.screen .card {
-			margin: 0;
 			--wide: min(100cqw - 28px, 100cqh * var(--ratio, 0.5625));
+
+			margin: 0;
 		}
 	}
 
@@ -2060,22 +2059,23 @@ button.pair > span {
 		.foot {
 			padding-block-end: max(8px, env(safe-area-inset-bottom));
 		}
-
-		:root:root:root:root .screen .buttons > button[data-hierarchy] {
-			min-block-size: 42px;
-		}
 	}
 }
 
-/* Lower than this not all of it has room: one scrolls through the words too, and a press on the title opens them. */
-@container you (height < 500px) {
+/* So low that a card's buttons alone would fill it: they are scrolled to as well. */
+@container you (height < 440px) {
 	.words {
+		overflow: hidden auto;
 		touch-action: pan-y;
+	}
+
+	.words > .says {
+		flex: none;
 	}
 }
 
 @media (prefers-reduced-motion: no-preference) {
-	.pane > .words > * {
+	.pane > .words {
 		animation: comes 300ms var(--out);
 	}
 

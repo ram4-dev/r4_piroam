@@ -1,5 +1,4 @@
-// How wide a few words are, near enough to give them the size at which they fit. Pure: the page has their size at once,
-// with nothing measured; and where a font is wider than this, they go on in another line.
+// How wide a few words are, near enough to know whether they have room in a thumb.
 
 const NARROW = /[\s.,:;'’|!¡iljtfrI()[\]/°-]/u;
 const WIDE = /[MWmw@%€£¥&+=<>—…]/u;
@@ -22,11 +21,3 @@ export function emsOf(text: string): number {
 						: 1.3;
 	return Math.max(1, Math.round(ems * 100) / 100);
 }
-
-/** The least room of a chart, on the narrowest phone, and what is between two of its bars. */
-const ROOM = 284;
-const GAP = 10;
-/** Whether what each bar says has room side by side, on any screen: else they lie one under the other. */
-export const standsUp = (bars: readonly { readonly value: string; readonly label: string }[]): boolean =>
-	bars.length * (Math.max(...bars.map(({ value, label }) => Math.max(emsOf(value) * 16, emsOf(label) * 13))) + GAP) <=
-	ROOM + GAP;

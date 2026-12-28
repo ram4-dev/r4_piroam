@@ -41,6 +41,7 @@ export function Top({
 	return (
 		<header
 			className={styles.top}
+			data-you-top=""
 			data-under={room.under ? "" : undefined}
 			ref={bar}
 			style={{ "--room-start": `${room.start}px`, "--room-end": `${room.end}px` } as CSSProperties}

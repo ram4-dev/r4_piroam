@@ -2,15 +2,24 @@
 
 import { formatNumber } from "@earendil-works/pi-roam/v1";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type CSSProperties, type PointerEvent, type ReactNode, use, useEffect, useRef, useState } from "react";
+import {
+	type CSSProperties,
+	type PointerEvent,
+	type ReactNode,
+	use,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import sheepStyles from "./sheep.module.css";
 import type { Sheep } from "./sheep.ts";
 import styles from "./you.module.css";
 import type { Piece } from "./you-contract.ts";
 import { type PieceFile, useAddress } from "./you-file.ts";
-import { emsOf, standsUp } from "./you-fit.ts";
 import { Doings, doingOf, lookOf } from "./you-flock.ts";
 import { youMessages } from "./you-messages.ts";
+import { Scroll } from "./you-room.tsx";
 import type { Voice } from "./you-voice.ts";
 
 const TONES = ["sky", "leaf", "dusk", "plum"] as const;
@@ -79,7 +88,9 @@ export function Stage({ onField, ...props }: StageProps & { readonly onField: bo
 						data-tone={onField ? tone : undefined}
 						data-you-solid=""
 					>
-						<Medium {...props} />
+						<Scroll className={styles.stand}>
+							<Medium {...props} />
+						</Scroll>
 					</div>
 				) : (
 					<Medium {...props} />
@@ -191,10 +202,15 @@ function Missing() {
 	);
 }
 
+/** Whether the names of two pictures have room over them, side by side; else they are among the words of the piece. */
+export const haveShortNames = ({ files = [] }: Pick<Piece, "files">): boolean =>
+	files.every(({ label = "" }) => label.length <= 14);
+
 /** Two pictures and a line between: dragged, pressed anywhere, or moved with the arrows. */
 function Compare({ before, after }: { readonly before: PieceFile; readonly after: PieceFile }) {
 	const { t } = useMessages(youMessages);
 	const [share, setShare] = useState(50);
+	const isShort = haveShortNames({ files: [before, after] });
 	const [ratio, setRatio] = useState<number>();
 	const box = useRef<HTMLDivElement>(null);
 	const put = (x: number) => {
@@ -239,8 +255,8 @@ function Compare({ before, after }: { readonly before: PieceFile; readonly after
 				<Sign d="M9 6.5 3.5 12 9 17.5M15 6.5 20.5 12 15 17.5" />
 			</span>
 			<span aria-hidden="true" className={styles.tags}>
-				<span>{before.label ?? t("before")}</span>
-				<span>{after.label ?? t("now")}</span>
+				<span>{(isShort && before.label) || t("before")}</span>
+				<span>{(isShort && after.label) || t("now")}</span>
 			</span>
 		</div>
 	);
@@ -360,37 +376,77 @@ function PlayButton({
 	);
 }
 
-/** A few words as large as their card lets them be, whole. */
-const Value = ({ children }: { readonly children: string }) => (
-	<b
-		className={styles.figure}
-		style={{ "--ems": emsOf(children), "--word": Math.max(...children.split(/\s+/).map(emsOf)) } as CSSProperties}
-	>
-		{children}
-	</b>
-);
+/**
+ * A few words in one line, as large as their card lets them be. Its styles do the rest, of how long they are by the size
+ * of their letters (`--ems`): measured, as each font has its own.
+ */
+function Value({ children }: { readonly children: string }) {
+	const line = useRef<HTMLElement>(null);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `children`: others are longer or shorter.
+	useLayoutEffect(() => {
+		const box = line.current;
+		const card = box?.parentElement;
+		if (box == null || card == null) return;
+		let known = 0;
+		const measure = () => {
+			const ems = box.getBoundingClientRect().width / Number.parseFloat(getComputedStyle(box).fontSize);
+			// The same letters, larger, are not as wide to the last hundredth.
+			if (ems === 0 || Math.abs(ems - known) < 0.03) return;
+			known = ems;
+			card.style.setProperty("--ems", (ems + 0.04).toFixed(3));
+		};
+		measure();
+		const sized = new ResizeObserver(measure);
+		sized.observe(box);
+		return () => sized.disconnect();
+	}, [children]);
+	return (
+		<b className={styles.figure} data-you-figure="" ref={line}>
+			{children}
+		</b>
+	);
+}
 
 /** A number as large as fits, and how it went. */
 function Figure({ piece: { value = "", series = [] } }: { readonly piece: Piece }) {
-	const most = Math.max(...series.map((each) => Math.abs(each.value)), Number.MIN_VALUE);
-	const bars = series.map(({ label, value }) => ({
-		label,
-		value: formatNumber(value),
-		share: Math.abs(value) / most,
-	}));
 	return (
-		<div className={styles.chart} data-you-chart="">
+		<div className={styles.chart} style={{ "--rows": series.length } as CSSProperties}>
 			<Value>{value}</Value>
-			<ol className={styles.bars} data-lying={standsUp(bars) ? undefined : ""}>
-				{bars.map(({ label, value, share }) => (
-					<li key={label} style={{ "--share": share } as CSSProperties}>
-						<span>{value}</span>
-						<i aria-hidden="true" />
-						<small>{label}</small>
-					</li>
-				))}
-			</ol>
+			<Bars series={series} />
 		</div>
+	);
+}
+
+/** Between two bars that stand. */
+const GAP = 10;
+/** Bars side by side; where what one of them says has no room so, one under the other. */
+function Bars({ series }: { readonly series: NonNullable<Piece["series"]> }) {
+	const list = useRef<HTMLOListElement>(null);
+	const [stands, setStands] = useState(true);
+	const most = Math.max(...series.map(({ value }) => Math.abs(value)), Number.MIN_VALUE);
+	useLayoutEffect(() => {
+		const box = list.current;
+		if (box === null) return;
+		const measure = () => {
+			const words = [...box.querySelectorAll<HTMLElement>("span, small")];
+			const widest = Math.max(...words.map(({ offsetWidth }) => offsetWidth));
+			setStands(series.length * (widest + GAP) - GAP <= box.clientWidth);
+		};
+		measure();
+		const sized = new ResizeObserver(measure);
+		for (const each of [box, ...box.querySelectorAll("span, small")]) sized.observe(each);
+		return () => sized.disconnect();
+	}, [series]);
+	return (
+		<ol className={styles.bars} data-lying={stands ? undefined : ""} ref={list}>
+			{series.map(({ label, value }) => (
+				<li key={label} style={{ "--share": Math.abs(value) / most } as CSSProperties}>
+					<span>{formatNumber(value)}</span>
+					<i aria-hidden="true" />
+					<small>{label}</small>
+				</li>
+			))}
+		</ol>
 	);
 }
 

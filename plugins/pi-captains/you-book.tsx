@@ -431,6 +431,7 @@ export function KeysSheet({ onClose }: { readonly onClose: () => void }) {
 		["1 2 3", "keyChoice"],
 		["D", "keyLater"],
 		["↑", "keyDetail"],
+		["↓ ↑", "keyScroll"],
 		[t("space"), "keyPlay"],
 		["E", "keyWrite"],
 		["B", "keyFind"],

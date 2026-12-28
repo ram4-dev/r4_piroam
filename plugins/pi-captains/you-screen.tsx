@@ -55,6 +55,7 @@ import { useHold } from "./you-hold.ts";
 import { youMessages } from "./you-messages.ts";
 import { type Out, useOutbox } from "./you-outbox.ts";
 import { CHAT, groupOf, inOrder } from "./you-pieces.ts";
+import { scrollOn, useShares } from "./you-room.tsx";
 import { isSeen, Picture, Stage } from "./you-stage.tsx";
 import { Top, Turn } from "./you-top.tsx";
 import { useViewer } from "./you-viewer.tsx";
@@ -269,6 +270,8 @@ function Chat({
 
 	const reel = useRef<HTMLDivElement>(null);
 	const glass = useRef<HTMLElement>(null);
+	const foot = useRef<HTMLDivElement>(null);
+	useShares(foot, front);
 	const field = useRef<HTMLTextAreaElement>(null);
 	const turned = useRef(0);
 
@@ -601,6 +604,11 @@ function Chat({
 		{
 			turn,
 			detail: () => row !== undefined && detail(row),
+			scroll: (by, page) =>
+				scrollOn([glass.current, reel.current?.querySelector(`[data-you-slide="${CSS.escape(front)}"]`)], by, {
+					page,
+					still,
+				}),
 			later: leave,
 			play: () => pressIn(reel.current, `[data-you-slide="${CSS.escape(front)}"] [data-you-play]`),
 			write: () => field.current?.focus(),
@@ -668,7 +676,8 @@ function Chat({
 										over.open("sheep");
 									}}
 									key={id}
-									style={covers.get(id)}
+									// Of the one in front it is known how tall its words are now (`useShares`).
+									style={id === front ? undefined : covers.get(id)}
 								>
 									{one === undefined ? (
 										onField ? null : (
@@ -733,6 +742,7 @@ function Chat({
 						className={styles.foot}
 						data-seen={piece !== undefined && isSeen(piece) ? "" : undefined}
 						data-writing={writing ? "" : undefined}
+						ref={foot}
 					>
 						{refused === undefined ? null : (
 							<div
@@ -757,20 +767,27 @@ function Chat({
 								</div>
 							</div>
 						)}
-						{outbox.going.length === 0 ? null : (
-							<output className={`${styles.glass} ${styles.outbox}`} data-glass-tint="field" data-you-outbox="">
-								{connected ? t("sendingIt", outbox.going.at(-1)!.text || t("noNeed")) : t("sendsLater")}
-							</output>
-						)}
-						{held === undefined ? null : (
-							<output className={styles.held} data-you-held="" key={held.says}>
-								<i aria-hidden="true" style={{ animationDuration: `${held.ms}ms` }} />
-								{held.says}
-								<button data-you-undo="" onClick={undo} type="button">
-									{t("undo")}
-								</button>
-							</output>
-						)}
+						{/* They pass by: over what is seen, and none of it moves for them. */}
+						<div className={styles.passing}>
+							{outbox.going.length === 0 ? null : (
+								<output
+									className={`${styles.glass} ${styles.outbox}`}
+									data-glass-tint="field"
+									data-you-outbox=""
+								>
+									{connected ? t("sendingIt", outbox.going.at(-1)!.text || t("noNeed")) : t("sendsLater")}
+								</output>
+							)}
+							{held === undefined ? null : (
+								<output className={styles.held} data-you-held="" key={held.says}>
+									<i aria-hidden="true" style={{ animationDuration: `${held.ms}ms` }} />
+									{held.says}
+									<button data-you-undo="" onClick={undo} type="button">
+										{t("undo")}
+									</button>
+								</output>
+							)}
+						</div>
 						<section
 							aria-label={piece?.title ?? piece?.text ?? t("going")}
 							className={`${styles.glass} ${styles.pane}`}
