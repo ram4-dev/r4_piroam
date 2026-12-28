@@ -35,7 +35,7 @@ The brief stands alone:
 - how to install and verify, what never to run, and what you know that the issue doesn't say;
 - what done means: every criterion shown to work where it is used, a test that fails without the change, documents that the change makes old put right, a **draft** pull request with `Closes #N` if it ends the issue;
 - never to merge, mark ready, deploy, or touch production or secrets;
-- to end what it left running and delete its own temporary files before it reports, each by its exact id or path;
+- to end what it left running and delete its own temporary files before it reports, each by its exact id or path; its worktree stays, for it may be told to go on;
 - what to report: the pull request, its full commit, what was run and how it came out, decisions taken, what is left. A question goes into the report too, once all that doesn't hang on it is done.
 
 If its machine has a skill for this, such as `issue-worker`, name it. Then set the issue to `doing`.
@@ -49,7 +49,7 @@ By its role. A worker that takes over from another, with a branch or a pull requ
 | `queued` | Issue on `doing`. It opens by itself: never start it again | The same; the pull request stays a draft |
 | Refused, no model, or it fell out of the queue | Issue back to `todo`; try when you are next woken | Issue stays `doing`, pull request a draft; start it again when you are next woken |
 | You cancelled it | Issue back to `todo` | Issue stays `doing`, pull request a draft; start another if it is still needed |
-| A person cancelled it | Issue to `blocked`; ask your owner before you start another | The same; the pull request stays a draft |
+| A person cancelled it | Issue to `blocked`; ask your owner before you start another | The same; the pull request stays a draft. Once your owner answers, the issue is `doing` again |
 
 If waiting won't help, as when no rule lets it on any machine, tell your owner the first time. If the pull request has a new commit while a verifier or an audit waits, cancel it and start one for that commit. An audit that didn't open has not failed: it keeps its second try.
 
@@ -123,7 +123,7 @@ Not the worker's report, not your opinion, not the verifier's verdict. The verif
 - **Its work changes while it is at it:** `tell` with `steer: "now"`. Without it the message waits for the run to end, which may take hours. What doesn't change its work can wait.
 - **It shows as working, with nothing new for long** (`lastEntryAt` in `list_crew`): you are told when its process fell, but never of a command that hangs. Have its machine looked at: whether a process of it runs, and whether it gets anywhere (CPU, a log that grows, a commit). If not, `stop_crew`, and treat it as one that ended without doing its work.
 - **It reports something that stops it:** don't send it again as it was. Settle what is missing, or ask your owner.
-- **Before you start several:** you can't see how much usage is left. The Limits plugin shows it to people, not to you, so ask your owner what is left and when it resets; with no answer, go on until an error says the limit is reached. On a subscription don't hold back, for what isn't used is lost at the reset. With a key paid by use, keep to the limit your owner gave. If it won't do for all, finish what is under way first, and note what goes next.
+- **Before you start several:** you can't see how much usage is left. The Limits plugin shows it to people, not to you, so ask your owner what is left and when it resets. On a subscription, with no answer, go on until an error says the limit is reached, and don't hold back, for what isn't used is lost at the reset. With a key paid by use, keep to the limit your owner gave; with none given, don't start several until you have one, answer or not. If it won't do for all, finish what is under way first, and note what goes next.
 - **A usage limit:** make sure it is one and not a passing error. Start nothing with that provider until it resets, and don't change model, provider or credit unless your owner says so. Then `tell` the same session to go on; for a verifier or a UI audit, check first that its commit is still the newest. If you have `save_automation`, have it wake you at that hour. Waiting is no failure.
 
 ## When it is over
