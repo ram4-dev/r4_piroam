@@ -301,6 +301,8 @@ it(
 			await key("s");
 			await press("[data-web-keep-this]:not([disabled], [data-disabled])");
 			await page.browser.wait(`${q("[data-web-newer]")} === null`);
+			// The question is gone as soon as it is answered; Pi has it a moment later.
+			for (let n = 0; n < 60 && !(await kept()).includes("saved s"); n += 1) await pause(50);
 			assert.match(await kept(), /saved s/);
 		} finally {
 			await page.close(context);
