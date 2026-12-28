@@ -12,5 +12,5 @@ Cómo preparar el entorno: [CONTRIBUTING.md](CONTRIBUTING.md). El flujo, los com
 - **Nada que cueste plata o cupo sale sin tope.** Reservá antes lo más que puede costar, y sin precio conocido contá uno alto. También está en Inbox.
 - **El repo es público:** nada de claves, IPs, correos ni nombres de máquinas reales, tampoco en los tests.
 - **Antes de la PR:** `pi-roam plugin check .` en la raíz, y `npm run check` y `npm test` en el plugin que tocaste. El CI corre el primero e instala todo el repo en un Pi vacío; los tests, no.
-- **Después del merge**, [actualizar un Pi](docs/issue-workflow.md#actualizar-un-pi) es otro paso, y lo decide el dueño.
+- **Después del merge**, actualizar el Pi del dueño es otro paso: pide su permiso y un respaldo antes.
 - **Publicar una versión** lo pide el dueño: [cómo](CONTRIBUTING.md#publicar-una-versión). Nunca muevas `stable` ni un tag a mano.

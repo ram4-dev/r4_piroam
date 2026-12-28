@@ -74,7 +74,7 @@ pi-roam plugin install ./plugins/pi-balancer
   pi-roam plugin install git:github.com/ram4-dev/rstack-pi-roam-plugins@stable
   ```
 
-- **No vuelvas a una versión anterior sin una copia de los datos:** si la nueva cambió cómo guarda algo, la anterior no lo puede abrir. Un error se arregla en la que sigue. Si hiciste [la copia antes de actualizar](docs/issue-workflow.md#actualizar-un-pi), [podés volver](docs/issue-workflow.md#volver-atrás), y perdés lo que se guardó después.
+- **No vuelvas a una versión anterior:** si la nueva cambió cómo guarda algo, la anterior no lo puede abrir. Un error se arregla en la que sigue.
 
 ## Contribuir
 

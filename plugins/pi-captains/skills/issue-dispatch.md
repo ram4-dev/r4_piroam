@@ -51,6 +51,8 @@ By its role. A worker that takes over from another, with a branch or a pull requ
 | You cancelled it | Issue back to `todo` | Issue stays `doing`, pull request a draft; start another if it is still needed |
 | A person cancelled it | Issue to `blocked`; ask your owner before you start another | The same; the pull request stays a draft. Once your owner answers, the issue is `doing` again |
 
+"When you are next woken" must not depend on luck. If nothing else will wake you (no session at work, none in the queue), make sure something does: with `save_automation`, one that runs once in half an hour or so; without it, `attend` a report of this work as waiting for a date. With neither, tell your owner that it waits, and for what.
+
 If waiting won't help, as when no rule lets it on any machine, tell your owner the first time. If the pull request has a new commit while a verifier or an audit waits, cancel it and start one for that commit. An audit that didn't open has not failed: it keeps its second try.
 
 ## 3. The verifier
