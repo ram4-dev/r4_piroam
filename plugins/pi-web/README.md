@@ -40,7 +40,7 @@ Un servidor chico, adentro del de Pi, que trae ese sitio para una sola persona.
 
 - Saca `X-Frame-Options`, y en `Content-Security-Policy` cambia quién puede mostrarlo: solo tu Pi. De esa política saca también `sandbox` y a quién le avisa el navegador.
 - Saca las cookies, los avisos a terceros y algunos encabezados de la conexión.
-- Agrega un script propio al principio de la página, para la copia, para avisarle que está escondida y para salir con Escape. Si la política del sitio no lo deja entrar, le suma la dirección de ese script y la de la copia, o un permiso de un solo uso, y nada más.
+- Agrega un script propio al principio de la página: repone lo guardado, le pasa al panel cada cambio, le avisa al sitio que está escondido y sale con Escape. No manda nada por la red. Si la política del sitio no lo deja entrar, le suma la dirección de ese script, o un permiso de un solo uso, y nada más.
 - El resto pasa igual, por partes y sin guardarse. La caché es la del navegador, con las reglas del sitio.
 
 ### Qué no anda
@@ -52,14 +52,20 @@ Un servidor chico, adentro del de Pi, que trae ese sitio para una sola persona.
 
 ## La copia de lo guardado
 
-Un navegador puede olvidar lo que guarda un sitio adentro de otro. Por eso, en los que van por el puente, Pi guarda una copia de su `localStorage` y la repone al abrir.
+El puente cambia de dirección en cada apertura, así que el sitio no encuentra lo que guardó antes. Por eso Pi guarda una copia de su `localStorage` y la repone al abrir. Las reglas, caso por caso, están en [DESIGN.md](DESIGN.md).
 
-- **No todos los sitios lo permiten.** Si la página misma prohíbe enviar datos, el panel lo avisa apenas abre, antes de que juegues: ahí no hay copia.
-- **Se copia cada dos segundos** si algo cambió. Si Pi deja de recibirla, el panel lo dice y ofrece abrir de nuevo sin perder lo que falta.
-- **Es de cada persona,** de hasta 4 MB por sitio. Si no entra, lo dice.
-- **Con dos equipos o dos pestañas:** si la otra guardó algo más nuevo, pregunta cuál queda. No pisa nada solo.
+- **Es de cada persona,** de hasta 4 MB por sitio.
+- **Lo que Pi todavía no confirmó queda en tu navegador,** en la página de Pi, y se manda solo. Está ahí después de recargar, cerrar el panel o cerrar el navegador. Pasa a Pi cuando volvés a abrir el sitio **en ese mismo navegador**: hasta entonces, otro equipo no lo ve.
+- **Si Pi no contesta en 10 segundos,** el panel lo dice. Recargar espera a Pi, y no abre algo viejo.
+- **Si Pi tiene otra** de otro equipo o pestaña, pregunta cuál queda. Nada sin confirmar se pisa ni se borra sin que elijas.
+- **Lo que pesa más de 4 MB** no va a Pi: sigue en ese navegador, y el panel lo avisa.
 - **Apagar el plugin no la borra.** Se borra en los ajustes del sitio, o al borrar el sitio.
-- **No copia** otras formas de guardar (IndexedDB). Los sitios que se ven directo guardan solo en el navegador.
+
+**Qué se puede perder:**
+
+- **El último medio segundo** antes de recargar o cerrar. El script mira dos veces por segundo si algo cambió.
+- **Lo no confirmado, si el navegador no conserva nada:** una ventana privada, los datos borrados, o Safari con Pi abierto adentro de otra página, como la de Radius.
+- **Lo que un sitio guarda de otra forma** (IndexedDB). Y todo, en un sitio donde el script no entra: el panel lo avisa al abrir. Los sitios que se ven directo guardan solo en el navegador.
 
 ## Seguridad
 

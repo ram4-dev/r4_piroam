@@ -16,7 +16,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { type PagePerson, type TestServer, within } from "@earendil-works/pi-roam/v1/testing";
-import { type SiteId, SiteKind, type Visit } from "../contract.ts";
+import { HAND_MAX, type SiteId, SiteKind, type Visit } from "../contract.ts";
 import type { Carrier } from "./carrier/server.ts";
 
 const at = (name: string) => fileURLToPath(new URL(name, import.meta.url)).replace(/\/$/, "");
@@ -66,8 +66,8 @@ export async function handed(
 	{ by = randomBytes(16).toString("hex"), seq = 1, base = 0 } = {},
 ) {
 	const whole = gzipSync(JSON.stringify(copy)).toString("base64");
-	const [name, half] = [randomBytes(8).toString("hex"), Math.ceil(whole.length / 2)];
-	await held.hand({ name, at: 0, part: whole.slice(0, half) }, ctx);
-	await held.hand({ name, at: half, part: whole.slice(half) }, ctx);
+	const name = randomBytes(8).toString("hex");
+	const step = Math.min(HAND_MAX, Math.ceil(whole.length / 2));
+	for (let at = 0; at < whole.length; at += step) await held.hand({ name, at, part: whole.slice(at, at + step) }, ctx);
 	return held.keep({ name, by, seq, base }, ctx);
 }
