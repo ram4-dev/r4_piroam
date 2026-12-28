@@ -1,67 +1,96 @@
-// Where else the other pages still have the words a captain just took out of one, so that it puts right there too what
-// no longer holds. It doesn't guess which of them matter: it looks for each as it was written, shows the lines most like
-// the one that changed, and says how many there are of the rest. No I/O.
+// Where else the other pages still have the words a captain just took out of one, for it to put right there too what no
+// longer holds. A help and no proof: it looks for those words as they were written, and says which it looked for, which
+// it did not, and how many lines it doesn't show. No I/O.
 
 import type { FoundLine, StoredPage } from "./wiki-contract.ts";
-import { type Line, shown } from "./wiki-find.ts";
-import { fold, isEmptyWord, WORD } from "./wiki-words.ts";
+import { shown, whereIs } from "./wiki-find.ts";
+import { fold, WORD } from "./wiki-words.ts";
 
-/** Lines shown, and words whose count is told. */
+/** Lines shown, and words told of in each list. */
 const ALSO_MAX = 6;
-const WORDS_MAX = 10;
-/** Lines of the page looked at, of all that changed. */
+const TOLD_MAX = 10;
+/** Lines of the page looked at, of all that changed; and words looked for. */
 const CHANGES_MAX = 60;
-/** How long it looks, in all: what it had no time for, it says. */
+const WORDS_MAX = 200;
+/** How long it looks, in all. */
 const LOOK_MS = 300;
+/** Of a word that is all over, so many lines are compared with the one that changed. */
+const COMPARED_MAX = 60;
+/** How much of a line is compared, around the word. */
+const AROUND = 300;
 
-/** A word that is out, and how much of it the other pages still have. */
 export type StillSaid = { readonly word: string; readonly lines: number; readonly pages: number };
 export type Also = {
 	/** The lines most like what changed, best first. */
 	readonly lines: readonly FoundLine[];
-	/** The words not all of whose lines are there, the least said first. */
+	/** The words not all of whose lines are there, the least said first; `more`: words there was no room to tell of. */
 	readonly still: readonly StillSaid[];
-	/** Words there was no room to tell of. */
 	readonly more: number;
+	/** The words that went and were looked for, and those that were not, as they were written. */
+	readonly sought: readonly string[];
+	readonly skipped: readonly string[];
 	/** Not all was looked at: the counts may be higher. */
 	readonly isPart: boolean;
 };
 
-/** What the new line tells of before: `(antes, 7461)`, `ya no Ivo`. It is as good as out. */
+/** Articles, prepositions and conjunctions, in the languages collies write in. */
+const EMPTY = new Set(
+	(
+		"el la los las lo un una unos unas al del a ante bajo con contra de desde durante en entre hacia hasta mediante para " +
+		"por segun sin sobre tras y e ni o u pero sino que si como porque aunque " +
+		"the a an of to in on at by for from with without into over under about against between through during and or but " +
+		"nor so yet if as than that because although while"
+	).split(" "),
+);
+/** A word that says little by itself, or a letter or two: looked for only when nothing else of its line went. */
+const isSlight = (word: string) => !/\p{N}/u.test(word) && (word.length < 3 || EMPTY.has(word));
+
+/** What a new line tells of before: `(antes, 7461)`, `ya no Ivo`. It is as good as out. */
 const BEFORE =
 	/(?<!\p{L})(?:antes(?! del? )|antigu[ao]|anterior|era|eran|ya no|dejo de|en vez de|en lugar de|reemplaza a?|was|were|formerly|previously|no longer|instead of|used to be)(?!\p{L})[^;)\n]*?(?=[;)]|\. |$)/gu;
 
-/** The words of a line that count, folded, each with how it was written: numbers and codes whole and by their parts. */
-function wordsOf(text: string): Map<string, string> {
+/** The words of a line by how they are looked for, each as it was written: those joined in one, and each part too. */
+function* wordsOf(text: string): Generator<undefined, Map<string, string>> {
 	const words = new Map<string, string>();
-	const put = (word: string, said: string) => {
-		if (!isEmptyWord(word) && !words.has(oneOf(word))) words.set(oneOf(word), said);
-	};
-	for (const [said] of text.matchAll(WORD)) {
-		const word = fold(said);
-		put(word, said);
-		// `https://faro.test/v2` is said where `faro.test` is, `puerto:7461` where `7461` is.
-		if (/\p{L}/u.test(word)) for (const part of said.split(/[:/@,]+/)) if (part !== said) put(fold(part), part);
+	let count = 0;
+	for (const [whole] of text.matchAll(WORD)) {
+		// `node:22-alpine` has a `22`, and `app-2.4.zip` a `2.4`; `15.6`, `12/12` and `1.800` are one thing each.
+		// But `80:3000` is two.
+		const parts = /[\p{L}:]/u.test(whole) ? (whole.match(/\d+(?:[.,]\d+)+(?!\p{L})|[\p{L}\p{N}]+/gu) ?? []) : [];
+		for (const said of [whole, ...parts]) if (!words.has(fold(said))) words.set(fold(said), said);
+		if (++count % 500 === 0) yield;
 	}
 	return words;
 }
-/** `1.800` as `1800`; `afiches` as `afiche`. */
-const oneOf = (word: string) =>
-	/^\d{1,3}(?:[.,]\d{3})+$/.test(word)
-		? word.replace(/[.,]/g, "")
-		: word.length > 4 && word.endsWith("s") && !/\p{N}/u.test(word)
-			? word.slice(0, -1)
-			: word;
 /** The same, less what the line itself tells of before. */
 const nowIn = (text: string) => wordsOf(fold(text).replace(BEFORE, " "));
 
-/** A line that changed: the words it lost, as they were written, and all it was about, its page's name too. */
-type Change = { readonly out: ReadonlyMap<string, string>; readonly about: ReadonlySet<string> };
+/** `18.000`, `18,000` and `18000` are one number. */
+function formsOf(word: string): string[] {
+	const digits = /^\d{1,3}(?:[.,]\d{3})+$/.test(word) ? word.replace(/[.,]/g, "") : word;
+	if (!/^\d{4,}$/.test(digits)) return [word];
+	const parted = (mark: string) => digits.replace(/\B(?=(?:\d{3})+$)/g, mark);
+	return [digits, parted("."), parted(",")];
+}
 
-type Word = { said: string; lines: number; pages: number; last: string; best: Hit[] };
-type Hit = { readonly line: Line; readonly score: number };
+/** A line that changed: the words it lost, as they were written, and what it was about, its page's name too. */
+type Change = { readonly out: ReadonlyMap<string, string>; readonly about: readonly string[] };
+type Hit = {
+	readonly page: StoredPage;
+	readonly line: number;
+	readonly score: number;
+	readonly wanted: readonly string[];
+};
+type Word = {
+	readonly said: string;
+	readonly forms: readonly string[];
+	readonly about: readonly string[];
+	lines: number;
+	pages: number;
+	hits: Hit[];
+};
 
-/** `clock`: for its time to be told. It yields now and then (`wiki-slices.ts`). */
+/** `clock`: for its time to be told. It yields after each little text it looks at (`wiki-slices.ts`). */
 export function* alsoSaid(
 	pages: readonly StoredPage[],
 	before: Pick<StoredPage, "text"> | undefined,
@@ -70,64 +99,104 @@ export function* alsoSaid(
 ): Generator<undefined, Also> {
 	const end = clock() + LOOK_MS;
 	const { changes, isAll } = yield* changesOf(before?.text ?? "", after);
-	const out = new Map<string, Word>();
-	const lostBy = new Map<string, Change[]>();
-	for (const change of changes)
-		for (const [word, said] of change.out) {
-			out.set(word, { said, lines: 0, pages: 0, last: "", best: [] });
-			// Of a word many lines lost, some are enough to compare with.
-			const by = lostBy.get(word) ?? [];
-			if (by.length < 8) lostBy.set(word, [...by, change]);
-		}
+	const words = new Map<string, Word>();
+	const skipped = new Map<string, string>();
+	for (const { out, about } of changes) {
+		const isOnlySlight = [...out.keys()].every(isSlight);
+		for (const [word, said] of out)
+			if (words.has(word)) continue;
+			else if ((isSlight(word) && !isOnlySlight) || words.size >= WORDS_MAX) skipped.set(word, said);
+			else words.set(word, { said, forms: formsOf(word), about, lines: 0, pages: 0, hits: [] });
+		yield;
+	}
+	for (const word of words.keys()) skipped.delete(word);
 	let isPart = !isAll;
-	look: for (const page of out.size === 0 ? [] : pages) {
+	look: for (const page of words.size === 0 ? [] : pages) {
 		if (page.key === after.key) continue;
-		for (const [at, text] of page.text.split("\n").entries()) {
-			if (at % 8 === 0) {
-				yield;
-				if (clock() > end) {
-					isPart = true;
-					break look;
-				}
-			}
-			const words = wordsOf(text);
-			for (const word of words.keys()) {
-				const found = out.get(word);
-				if (found === undefined) continue;
-				found.lines++;
-				if (found.last !== page.key) found.pages++;
-				found.last = page.key;
-				const score = Math.max(...lostBy.get(word)!.map(({ about }) => sharedBy(words, about)));
-				if (found.best.length === ALSO_MAX && score <= found.best.at(-1)!.score) continue;
-				found.best.push({ line: { page, line: at + 1, text }, score });
-				found.best.sort((a, b) => b.score - a.score).splice(ALSO_MAX);
-			}
+		const text = fold(page.text);
+		yield;
+		for (const word of words.values()) {
+			yield* lookFor(word, page, text);
+			if (clock() <= end) continue;
+			isPart = true;
+			break look;
 		}
 	}
-	return { ...chosen([...out.values()].filter(({ lines }) => lines > 0)), isPart };
+	const { lines, still, more } = yield* chosen([...words.values()].filter((word) => word.lines > 0));
+	return {
+		lines,
+		still,
+		more,
+		sought: [...words.values()].map(({ said }) => said),
+		skipped: [...skipped.values()],
+		isPart,
+	};
 }
 
-const sharedBy = (words: ReadonlyMap<string, string>, about: ReadonlySet<string>) => {
-	let shared = 0;
-	for (const word of words.keys()) if (about.has(word)) shared++;
-	return shared;
+/** Counts the lines of `page` with the word, and keeps those most like the one that lost it. `text`: the page's, folded. */
+function* lookFor(word: Word, page: StoredPage, text: string): Generator<undefined, void> {
+	let lines = 0;
+	let line = 1;
+	let counted = 0;
+	for (let from = 0; from < text.length; ) {
+		const at = firstOf(word.forms.map((form) => whereIs(text, form, { from, isWhole: true })));
+		if (at === undefined) break;
+		for (let next = text.indexOf("\n", counted); next !== -1 && next < at; next = text.indexOf("\n", counted)) {
+			line++;
+			counted = next + 1;
+		}
+		const stop = text.indexOf("\n", at);
+		const end = stop === -1 ? text.length : stop;
+		if (word.lines + lines < COMPARED_MAX) {
+			const near = text.slice(Math.max(counted, at - AROUND), Math.min(end, at + AROUND));
+			const name = fold(page.name.replaceAll("-", " "));
+			const has = (about: string) =>
+				whereIs(near, about, { isWhole: true }) !== -1 || whereIs(name, about, { isWhole: true }) !== -1;
+			word.hits.push({ page, line, score: word.about.filter(has).length, wanted: word.forms });
+		}
+		if (++lines % 20 === 0) yield;
+		from = end + 1;
+	}
+	word.lines += lines;
+	if (lines > 0) word.pages++;
+	word.hits = word.hits.sort((a, b) => b.score - a.score).slice(0, COMPARED_MAX);
+	yield;
+}
+const firstOf = (places: readonly number[]): number | undefined => {
+	const found = places.filter((at) => at !== -1);
+	return found.length === 0 ? undefined : Math.min(...found);
 };
 
 /** Of each word its likest line, the least said first; then the likest of all. The rest is told by its count. */
-function chosen(found: readonly Word[]): Omit<Also, "isPart"> {
+function* chosen(found: readonly Word[]): Generator<undefined, Pick<Also, "lines" | "still" | "more">> {
 	const rare = [...found].sort((a, b) => a.lines - b.lines);
-	const all = rare.flatMap(({ best }) => best).sort((a, b) => b.score - a.score);
+	const all = rare.flatMap(({ hits }) => hits).sort((a, b) => b.score - a.score);
 	const picked = new Map<string, Hit>();
-	const keyOf = ({ line: { page, line } }: Hit) => `${page.key}:${line}`;
-	for (const hit of [...rare.map(({ best }) => best[0]!), ...all])
+	const keyOf = ({ page, line }: Hit) => `${page.key}:${line}`;
+	for (const hit of [...rare.map(({ hits }) => hits[0]!), ...all])
 		if (picked.size < ALSO_MAX) picked.set(keyOf(hit), hit);
-	const lines = [...picked.values()].sort((a, b) => b.score - a.score);
-	const said = rare.map(({ said }) => fold(said));
-	const left = rare.filter(({ lines, best }) => lines > best.filter((hit) => picked.has(keyOf(hit))).length);
+	const lines: FoundLine[] = [];
+	for (const { page, line, wanted } of [...picked.values()].sort((a, b) => b.score - a.score)) {
+		lines.push(shown({ page, line, text: page.text.split("\n")[line - 1] ?? "" }, wanted));
+		yield;
+	}
+	const left = rare
+		.filter(({ lines, hits }) => lines > hits.filter((hit) => picked.has(keyOf(hit))).length)
+		// A part that is only where its whole is says nothing more.
+		.filter(
+			(word, _, some) =>
+				!some.some(
+					(other) =>
+						other !== word &&
+						other.lines === word.lines &&
+						fold(other.said).includes(fold(word.said)) &&
+						other.said.length > word.said.length,
+				),
+		);
 	return {
-		lines: lines.map(({ line }) => shown(line, said)),
-		still: left.slice(0, WORDS_MAX).map(({ said, lines, pages }) => ({ word: said, lines, pages })),
-		more: Math.max(0, left.length - WORDS_MAX),
+		lines,
+		still: left.slice(0, TOLD_MAX).map(({ said, lines, pages }) => ({ word: said, lines, pages })),
+		more: Math.max(0, left.length - TOLD_MAX),
 	};
 }
 
@@ -138,53 +207,59 @@ function* changesOf(was: string, after: StoredPage): Generator<undefined, { chan
 	const isText = (line: string) => line.trim() !== "";
 	const put = [...is].filter((line) => !before.has(line) && isText(line));
 	const out = [...before].filter((line) => !is.has(line) && isText(line));
-	const name = [...wordsOf(after.name.replaceAll("-", " ")).keys()];
 	yield;
+	const name = [...(yield* wordsOf(after.name.replaceAll("-", " "))).keys()];
 	const kept: Map<string, string>[] = [];
-	const said = new Set<string>();
-	for (const [at, line] of [...is].entries()) {
-		const words = nowIn(line);
-		for (const word of words.keys()) said.add(word);
-		if (before.has(line)) kept.push(words);
-		if (at % 32 === 0) yield;
-	}
-	const olds = out
-		.slice(0, CHANGES_MAX)
-		.map((text) => ({ words: wordsOf(text), now: undefined as Set<string> | undefined }));
-	const changes: Change[] = [];
-	const lost = (words: ReadonlyMap<string, string>, now: ReadonlySet<string>, isInPlace = true) => {
-		const gone = new Map([...words].filter(([word]) => !now.has(word)));
-		if (gone.size > 0)
-			changes.push({ out: gone, about: new Set([...words.keys(), ...(isInPlace ? now : []), ...name]) });
-	};
-	for (const text of put.slice(0, CHANGES_MAX)) {
-		const now = nowIn(text);
-		const about = new Set(now.keys());
-		const old = likest(olds, about, ({ words }) => words);
-		if (old !== undefined) old.now = new Set([...(old.now ?? []), ...about]);
-		else {
-			// Put in beside the line it corrects, which stays: `Puerto: 7461.`, and `18/11: el puerto pasó al 7538`.
-			const beside = likest(kept, about, (words) => words);
-			if (beside !== undefined && sharedBy(beside, about) * 2 >= beside.size) lost(beside, about);
-		}
+	for (const line of is) {
+		if (before.has(line)) kept.push(yield* wordsOf(line));
 		yield;
 	}
-	// With none in its place, what the page says no more.
-	for (const { words, now } of olds) lost(words, now ?? said, now !== undefined);
+	const news: Set<string>[] = [];
+	for (const text of put.slice(0, CHANGES_MAX)) news.push(new Set((yield* nowIn(text)).keys()));
+	const changes: Change[] = [];
+	const lost = (words: ReadonlyMap<string, string>, now: ReadonlySet<string>) => {
+		const gone = new Map([...words].filter(([word]) => !now.has(word)));
+		const about = [...words.keys(), ...name].filter((word) => !isSlight(word)).slice(0, ABOUT_MAX);
+		if (gone.size > 0) changes.push({ out: gone, about });
+	};
+	const used = new Set<Set<string>>();
+	for (const text of out.slice(0, CHANGES_MAX)) {
+		const words = yield* wordsOf(text);
+		// In its place is the line most like it. Of several as like, what one of them lacks went too: `Encargada: Lucía`
+		// took the place of `Encargada: Marta`, though a line beside it says `Marta pasa a compras`. With none, all went.
+		const [first, ...rest] = yield* likest(news, (now) => sharedBy(words, now));
+		for (const now of [first, ...rest]) if (now !== undefined) used.add(now);
+		lost(words, new Set([...(first ?? [])].filter((word) => rest.every((now) => now.has(word)))));
+		yield;
+	}
+	for (const now of news) {
+		if (used.has(now)) continue;
+		// Put in beside the line it corrects, which stays: `Puerto: 7461.`, and `18/11: el puerto pasó al 7538`.
+		const [beside] = yield* likest(kept, (words) => sharedBy(words, now));
+		const least = beside === undefined ? 0 : [...beside.keys()].filter((word) => !isSlight(word)).length / 2;
+		if (beside !== undefined && sharedBy(beside, now) >= least) lost(beside, now);
+		yield;
+	}
 	return { changes, isAll: put.length <= CHANGES_MAX && out.length <= CHANGES_MAX };
 }
+/** Words of a line it is compared by. */
+const ABOUT_MAX = 30;
 
-/** The one of `some` with the most words of `about`, if any has one. */
-function likest<T>(
-	some: readonly T[],
-	about: ReadonlySet<string>,
-	wordsOf: (each: T) => ReadonlyMap<string, string>,
-): T | undefined {
-	let best: T | undefined;
-	let most = 0;
-	for (const each of some) {
-		const shared = sharedBy(wordsOf(each), about);
-		if (shared > most) [best, most] = [each, shared];
+function sharedBy(words: ReadonlyMap<string, string>, about: ReadonlySet<string>): number {
+	let shared = 0;
+	for (const word of words.keys()) if (about.has(word) && !isSlight(word)) shared++;
+	return shared;
+}
+
+/** Those of `some` with the highest score, if any has one. */
+function* likest<T>(some: readonly T[], scoreOf: (each: T) => number): Generator<undefined, T[]> {
+	let best: T[] = [];
+	let most = 1;
+	for (const [at, each] of some.entries()) {
+		const score = scoreOf(each);
+		if (score > most) [best, most] = [[each], score];
+		else if (score === most) best.push(each);
+		if (at % 50 === 49) yield;
 	}
 	return best;
 }

@@ -134,35 +134,38 @@ export function wikiMembers({ thing, caller, book, kept }: Logbook) {
 		});
 	};
 	/** Where else something was said of what a page now says anew. */
-	const alsoNote = ({ lines, still, more, isPart }: Also): string | undefined => {
+	const alsoNote = ({ lines, still, more, sought, skipped, isPart }: Also): string => {
 		const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
-		const told = [
+		const list = (words: readonly string[]) => {
+			const told = words.slice(0, 10).map((word) => `"${word.length > 60 ? `${word.slice(0, 60)}…` : word}"`);
+			return `${told.join(", ")}${words.length > 10 ? ` and ${words.length - 10} more` : ""}`;
+		};
+		if (sought.length === 0)
+			return `Other pages were not looked through: ${skipped.length === 0 ? "no word was taken out" : `only ${list(skipped)} went`}.`;
+		return [
 			...(lines.length === 0
-				? []
+				? [`No other page has what you took out, as it was written: ${list(sought)}.`]
 				: [
 						"Other pages still have words you took out. Change now what no longer holds (read_pages gives the page's `rev`), and leave what still does:",
 						...lines.map(({ page, line, text, sources }) => {
 							const from = sources === undefined ? "" : ` {data from ${sources.join(", ")}}`;
 							return `- ${page}, line ${line}${from}: ${text}`;
 						}),
+						`Looked for, as they were written: ${list(sought)}.`,
 					]),
 			...(still.length === 0
 				? []
 				: [
-						`Not all are shown (find_text gives them): ${still
+						`Not all their lines are shown (find_text gives them): ${still
 							.map(
 								({ word, lines, pages }) =>
-									`"${word}" is still in ${count(lines, "line")} of ${count(pages, "page")}`,
+									`"${word}" is in ${count(lines, "line")} of ${count(pages, "page")}`,
 							)
 							.join("; ")}${more === 0 ? "" : `; and ${count(more, "other word")}`}.`,
 					]),
-			...(isPart
-				? [
-						"There was too much to look through it all: there may be more. Look with find_text for what you changed.",
-					]
-				: []),
-		];
-		return told.length === 0 ? undefined : told.join("\n");
+			...(skipped.length === 0 ? [] : [`Not looked for: ${list(skipped)}.`]),
+			...(isPart ? ["There was too much to look through it all: there may be more."] : []),
+		].join("\n");
 	};
 	/** Why a pinned page doesn't come whole. */
 	const pinNote = ({ key, pinned, sources }: StoredPage): string | undefined => {

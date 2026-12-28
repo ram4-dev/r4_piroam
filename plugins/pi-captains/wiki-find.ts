@@ -16,13 +16,18 @@ function stems(text: string): string[] {
 const stem = (word: string) =>
 	/\p{N}/u.test(word) || word.length < 5 ? word : word.slice(0, Math.max(4, word.length - 2));
 
-/** Where a word of `text`, already folded, starts with `wanted`; a number has to be the whole of it. -1: nowhere. */
-function whereIs(text: string, wanted: string): number {
-	const isWhole = /\p{N}/u.test(wanted) || wanted.length < 4;
-	for (let at = text.indexOf(wanted); at !== -1; at = text.indexOf(wanted, at + 1)) {
-		const isStart = at === 0 || !/[\p{L}\p{N}]/u.test(text[at - 1]!);
-		if (isStart && !(isWhole && /[\p{L}\p{N}]/u.test(text[at + wanted.length] ?? " "))) return at;
-	}
+/**
+ * Where `text`, already folded, has `wanted`, at or after `from`, with no letter or number before it; nor after it when
+ * `isWhole`, which a number and a short word always are. So `22` is in `node:22-alpine`, and not in `2200`. -1: nowhere.
+ */
+export function whereIs(
+	text: string,
+	wanted: string,
+	{ from = 0, isWhole = /\p{N}/u.test(wanted) || wanted.length < 4 }: { from?: number; isWhole?: boolean } = {},
+): number {
+	const isPart = (at: number) => /[\p{L}\p{N}]/u.test(text[at] ?? " ");
+	for (let at = text.indexOf(wanted, from); at !== -1; at = text.indexOf(wanted, at + 1))
+		if (!(at > 0 && isPart(at - 1)) && !(isWhole && isPart(at + wanted.length))) return at;
 	return -1;
 }
 const has = (text: string, wanted: string) => whereIs(text, wanted) !== -1;

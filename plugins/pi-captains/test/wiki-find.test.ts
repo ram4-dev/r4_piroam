@@ -156,6 +156,51 @@ describe("what else is said of a change", () => {
 			"Guardamos los afiches en la oficina.",
 			"El electricista va al galpón.",
 		],
+		// The word is a part of another there.
+		["servidor", "- Node 22.", "- Node 26.", "FROM node:22-alpine"],
+		["servidor", "- Python 3.11.", "- Python 3.13.", "FROM python:3.11-slim"],
+		["faro", "- Puerto: 80.", "- Puerto: 443.", "docker run -p 80:3000 tienda"],
+		["app", "- Versión 2.4.", "- Versión 2.5.", "Bajar app-2.4.zip del servidor."],
+		["dominio", "- Proveedor: donweb.", "- Proveedor: nic.", "Entrar a panel.donweb.com con la cuenta de Nora."],
+		["dominio", "- Dominio: faro.test.", "- Dominio: boya.test.", "El alta es https://www.faro.test/alta"],
+		["turnos", "- Máquina: faro.", "- Máquina: boya.", "El respaldo se llama faro-db."],
+		// It is still said of something else in the page.
+		[
+			"equipo",
+			"- Encargada: Marta.",
+			"- Encargada: Lucía.\n- Marta pasa a compras.",
+			"Mandarle las facturas a Marta.",
+		],
+		[
+			"equipo",
+			"- Encargada: Marta.\n- Compras: Marta.",
+			"- La lleva Lucía.\n- Compras: Marta.",
+			"Las facturas, a Marta.",
+		],
+		// And here, where it was.
+		["compose", "image: node:22-alpine", "image: node:24-alpine", "El CI usa Node 22."],
+		["compose", "ports: 80:3000", "ports: 443:3000", "- El monitor mira el 80."],
+		[
+			"dominio",
+			"- Alta: https://www.faro.test/alta",
+			"- Alta: https://www.boya.test/alta",
+			"El certificado es de faro.test.",
+		],
+		// Words of a letter or two, or that say little, when they are all that changed.
+		["equipos", "- Impresora HP.", "- Impresora Epson.", "Comprar tóner HP."],
+		["lenguaje", "- Escrito en Go.", "- Escrito en Rust.", "Contratar a alguien que sepa Go."],
+		["pais", "- País: UY.", "- País: AR.", "Los precios van en la moneda de UY."],
+		["pagos", "- Encargada: Jo.", "- Encargada: Lucía.", "Mandarle las facturas a Jo."],
+		["ropa", "- Talle M.", "- Talle L.", "Pedir remeras M para todos."],
+		["planes", "- Vamos con el plan B.", "- Vamos con el plan C.", "Avisar que sigue el plan B."],
+		["fiesta", "- ¿Hay fiesta? Sí.", "- ¿Hay fiesta? No.", "Fiesta: sí, comprar bebida."],
+		["flags", "- cache: on", "- cache: off", "Con cache on, reiniciar dos veces."],
+		["entrada", "- Gratis para todos.", "- Gratis para socios.", "El cartel dice gratis para todos."],
+		["turno", "- Avisar antes.", "- Avisar después.", "En la guía: avisar antes."],
+		["reparto", "- Sale sin remito.", "- Sale con remito.", "El chofer lo lleva sin remito."],
+		["precio", "- Sale 18000.", "- Sale 26500.", "La lista dice 18.000 pesos."],
+		["horario", "- Cierra 17:30.", "- Cierra 18:30.", "El cartel dice 17:30."],
+		["mail", "- Escribir a ventas@faro.test.", "- Escribir a hola@faro.test.", "La firma dice ventas@faro.test."],
 	];
 	const change = (some: readonly StoredPage[], is: string) =>
 		all(also.alsoSaid(some, some[0], { ...some[0]!, text: is }));
@@ -170,6 +215,10 @@ describe("what else is said of a change", () => {
 			assert.deepEqual(at(change(some, is)), ["otra:2"]);
 		});
 
+	it("takes a word whole, with no letter nor number beside it", () => {
+		const some = pages({ faro: "- Node 22.", otra: "- Puerto 2200, a122, b22c, 3.224." });
+		assert.deepEqual(at(change(some, "- Node 26.")), []);
+	});
 	it("never keeps quiet about what is all over: it shows the likest lines and counts them all", () => {
 		const others = Object.fromEntries(
 			Array.from({ length: 7 }, (_, n) => [`p${n}`, `- Tema ${n}.\n- Usa el 9317 para algo.`]),
@@ -188,22 +237,22 @@ describe("what else is said of a change", () => {
 		assert.deepEqual(still[0], { word: "dato0", lines: 2, pages: 1 });
 		assert.deepEqual([still.length, more], [10, 4]);
 	});
-	it("has nothing to say where nothing went, or nobody else has it", () => {
-		const some = pages({
-			faro: "- Puerto: 7461. Teléfono: 444-1234.\n- Entrega en 5 días.",
-			otra: "- Llamar al 444-1234.\n- Va por el 7538.\n- Los puertos los abre Ivo.",
-		});
-		const nothing = { lines: [], still: [], more: 0, isPart: false };
-		const was = some[0]!.text;
-		assert.deepEqual(change(some, was), nothing);
-		assert.deepEqual(change(some, was.replace("7461", "7538")), nothing);
-		assert.deepEqual(change(some, was.replace("5 días", "9 días")), nothing);
-		assert.deepEqual(change(some, `${was}\n- Abre los sábados.`), nothing);
-		assert.deepEqual(all(also.alsoSaid(some, undefined, { ...some[0]!, key: "x", name: "nueva" })), nothing);
+	it("says what it looked for, and what not", () => {
+		const some = pages({ faro: "- El puerto de HP es 7461.", otra: "- Nada.\n- HP de la casa." });
+		const { lines, sought, skipped } = change(some, "- Un puerto: 7538.");
+		assert.deepEqual([lines, sought, skipped], [[], ["7461"], ["El", "de", "HP", "es"]]);
+		const { sought: none, skipped: nor } = change(some, `${some[0]!.text}\n- Abre los sábados.`);
+		assert.deepEqual([none, nor], [[], []]);
+		assert.deepEqual(all(also.alsoSaid(some, undefined, { ...some[0]!, key: "x", name: "nueva" })).sought, []);
 	});
-	it("doesn't take a line that was moved or cut in two for words that went", () => {
-		const some = pages({ a: "- Uno: rojo y grande.\n- Dos: chico.", b: "- El rojo grande y el chico." });
-		assert.deepEqual(at(change(some, "- Dos: chico.\n- Uno: rojo.\n- Uno: grande.")), []);
+	it("doesn't look for what stays: other words of the line, or a line moved", () => {
+		const some = pages({
+			faro: "- Puerto: 7461. Teléfono: 444-1234.",
+			otra: "- Llamar al 444-1234.\n- El rojo grande y el chico.",
+		});
+		assert.deepEqual(change(some, "- Puerto: 7538. Teléfono: 444-1234.").sought, ["7461"]);
+		const two = pages({ a: "- Uno: rojo, grande.\n- Dos: chico.", b: "- El rojo grande y el chico." });
+		assert.deepEqual(at(change(two, "- Dos: chico.\n- Uno: rojo, grande.")), []);
 	});
 });
 
@@ -221,7 +270,7 @@ describe("with as much as there may be", () => {
 		return text;
 	};
 	/** The longest the thread was held, and how long it all took. */
-	async function held(work: () => Promise<unknown>): Promise<{ longest: number; took: number }> {
+	async function once(work: () => Promise<unknown>): Promise<{ longest: number; took: number }> {
 		let longest = 0;
 		let last = performance.now();
 		let isOn = true;
@@ -240,11 +289,28 @@ describe("with as much as there may be", () => {
 		isOn = false;
 		return { longest, took: performance.now() - began };
 	}
+	/** The best of a few: what else the machine does can only add to it. */
+	async function held(work: () => Promise<unknown>) {
+		let best = await once(work);
+		for (let n = 0; n < 4 && best.longest > 40; n++) {
+			const again = await once(work);
+			if (again.longest < best.longest) best = again;
+		}
+		return best;
+	}
 	const shapes: Record<string, [count: number, chars: number, one?: () => string]> = {
 		"6 pages of 56,000": [6, 56_000],
 		"40 pages of 6,000": [40, 6_000],
 		"100 pages, all there may be": [100, WIKI_MAX / 100 - 10],
 		"pages of one line": [6, PAGE_MAX - 10, () => `- ${Array.from({ length: 5_900 }, word).join(" ")} ${next(99)}`],
+		"pages of one line, no word twice": [
+			6,
+			PAGE_MAX - 1_990,
+			() =>
+				Array.from({ length: 8_200 }, () => `x${next(99_999_999).toString(36)}`)
+					.join(" ")
+					.slice(0, PAGE_MAX - 2_000),
+		],
 		"pages of one word a line": [6, PAGE_MAX - 10, () => `${next(9_999)}`],
 		"pages that say the same over and over": [6, PAGE_MAX - 10, () => `- la misma palabra ${next(9)}`],
 	};
@@ -266,7 +332,7 @@ describe("with as much as there may be", () => {
 			console.log(`${what}: written anew, edited, looked through (held/took ms): ${times.join(", ")}`);
 		});
 	it("says when it had no time for all", () => {
-		const some = pages({ a: "- Puerto: 7461.", b: page(20_000) });
+		const some = pages({ a: "- Puerto: 7461.", b: page(20_000), c: page(2_000), d: page(2_000) });
 		let now = 0;
 		const slow = () => {
 			now += 200;

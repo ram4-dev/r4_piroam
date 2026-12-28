@@ -115,9 +115,9 @@ export function wikiTools(thing: LogbookId, named: (verb: string) => string): re
 				"Makes a page of your memory, one per topic, or replaces the whole text of one you read (`rev`, as you read it). " +
 				"`about`: in a line, what it holds, with the words you would look for; `when`: in which situations to read it. " +
 				"Both are its line in the index, the only thing you see of it later. `source`: where the text came from when " +
-				"neither you nor your owner wrote it (an issue, a session's report, a web page). `note` in the answer: where " +
-				"other pages still have the words you took out, to put right what no longer holds. It looks for them as they were " +
-				"written: what says it in other words it misses.",
+				"neither you nor your owner wrote it (an issue, a session's report, a web page). `note` in the answer: which words " +
+				"you took out it looked for in the other pages, where they are, and which it did not look for. It finds them whole and " +
+				"as they were written, not in another form or in other words.",
 			parameters: obj(PUT),
 			structuredOutputSchema: Saved,
 			execute: async (args, _api, context) => {

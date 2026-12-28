@@ -38,27 +38,36 @@ async function held(work: () => Promise<unknown>): Promise<number> {
 	return longest;
 }
 
-for (const [count, chars] of [
-	[6, 56_000],
-	[98, 4_000],
+/** One line, and no word of it twice. */
+const line = (chars: number) =>
+	Array.from({ length: chars / 6 }, () => `x${next(99_999_999).toString(36)}`)
+		.join(" ")
+		.slice(0, chars);
+
+for (const [count, chars, text, what] of [
+	[6, 56_000, page, "pages"],
+	[98, 4_000, page, "pages"],
+	[6, 58_000, line, "pages of one line"],
 ] as const)
-	it(`saves one of ${count} pages of ${chars} characters without holding the thread for 100 ms`, async () => {
+	it(`saves one of ${count} ${what} of ${chars} characters without holding the thread for 100 ms`, async () => {
 		const captain = await captainServer(ROOT, { mission: "" });
 		try {
 			await captain.lead(async (book, ctx) => {
-				for (let n = 0; n < count; n++) await book.putPage({ page: `p${n}`, text: page(chars), about: "x" }, ctx);
+				for (let n = 0; n < count; n++) await book.putPage({ page: `p${n}`, text: text(chars), about: "x" }, ctx);
 			});
-			for (const what of ["anew", "edited"]) {
+			for (const how of ["anew", "edited"]) {
 				const times: number[] = [];
 				for (let n = 0; n < 4; n++) {
 					const [now] = (await captain.lead((book, ctx) => book.readPages({ pages: ["p1"] }, ctx))).pages;
-					const text = what === "anew" ? page(chars) : now!.text.replace(/\d+/, String(70_000 + n));
+					const next = how === "anew" ? text(chars) : now!.text.replace(/\w+/, `y${70_000 + n}`);
 					await rest(200);
 					times.push(
-						await held(() => captain.lead((book, ctx) => book.putPage({ page: "p1", text, rev: now!.rev }, ctx))),
+						await held(() =>
+							captain.lead((book, ctx) => book.putPage({ page: "p1", text: next, rev: now!.rev }, ctx)),
+						),
 					);
 				}
-				console.log(`${count} of ${chars}, ${what}: ${times.map(Math.round).join(", ")} ms`);
+				console.log(`${count} ${what} of ${chars}, ${how}: ${times.map(Math.round).join(", ")} ms`);
 				// Other work of the machine can only add to it: the second best is what the saving itself takes.
 				assert.ok(times.sort((a, b) => a - b)[1]! < 100, `${times}`);
 			}
