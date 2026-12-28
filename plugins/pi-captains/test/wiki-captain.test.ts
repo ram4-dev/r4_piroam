@@ -120,7 +120,7 @@ describe("a captain's pages", () => {
 		const { note, found } = JSON.parse((await captain.bookWhen(() => true, "what it got")).crew);
 		assert.match(
 			note,
-			/These lines of other pages may say what no longer holds[\s\S]*\n- gastos, line 2: - Afiches: 90 pesos cada uno\./,
+			/Other pages still have words you took out[\s\S]*\n- gastos, line 2: - Afiches: 90 pesos cada uno\./,
 		);
 		assert.deepEqual(
 			found.lines.map(({ page, line }: { page: string; line: number }) => [page, line]),
