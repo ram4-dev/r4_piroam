@@ -294,7 +294,8 @@ function Chat({
 		setFresh(first);
 		tell({
 			text: t("came", came.piece.title ?? came.piece.text ?? ""),
-			picture: came.piece.files?.[0] === undefined ? undefined : <Picture file={came.piece.files[0]} name="" />,
+			picture:
+				came.piece.files?.[0] === undefined ? undefined : <Picture file={came.piece.files[0]} name="" small />,
 			onPress: () => latest.current.see(came),
 		});
 	});

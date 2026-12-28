@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+- **All that a piece says is read in You, however wide the window**: a number and its bars go by the size of their card, which is now as wide as what is said under it. A long number was cut from 768 px on. Bars with much to say lie one under the other.
+- A file that is gone says so on a face of its own: by day it was white on the grass.
+- **You** opens where the browser gives no canvas, with the grass alone behind it: it stopped with an error.
+- The names of four things to choose from no longer run over each other.
+
 ## [0.24.0]
 
 - **The Lobby's field is behind You**, live: this collie with its flock and nobody else's. With nothing waiting for you it is all there is to see. Of a flock of more than thirty, those that wait for you, went wrong or are at work are drawn first, and nobody stands under the cards. A press on a sheep tells what it does.

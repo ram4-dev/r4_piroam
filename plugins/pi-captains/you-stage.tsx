@@ -8,6 +8,7 @@ import type { Sheep } from "./sheep.ts";
 import styles from "./you.module.css";
 import type { Piece } from "./you-contract.ts";
 import { type PieceFile, useAddress } from "./you-file.ts";
+import { emsOf, standsUp } from "./you-fit.ts";
 import { Doings, doingOf, lookOf } from "./you-flock.ts";
 import { youMessages } from "./you-messages.ts";
 import type { Voice } from "./you-voice.ts";
@@ -58,27 +59,29 @@ export function Stage({ onField, ...props }: StageProps & { readonly onField: bo
 	const { kind, files = [], value } = piece;
 	const isWritten = kind === "audio" || kind === "number";
 	const isPicture = files.length > 0 && !isWritten;
-	const medium = <Medium {...props} />;
-	if (!onField)
-		return (
-			<>
-				<div aria-hidden="true" className={styles.ground} data-tone={toneOf(piece, at)} />
-				<div className={styles.medium}>{medium}</div>
-			</>
-		);
+	const isSaid = isWritten || (!isPicture && value !== undefined);
 	// With nothing of its own to look at, what is seen is the field, and its words say the rest.
-	if (!isPicture && !isWritten && value === undefined) return null;
+	if (onField && !isPicture && !isSaid) return null;
+	const tone = toneOf(piece, at);
 	return (
-		<div className={styles.medium}>
-			{/* A picture is a card by itself; what is drawn or written stands on one of its color. */}
-			{isPicture ? (
-				medium
-			) : (
-				<div className={styles.plate} data-tone={toneOf(piece, at)} data-you-solid="">
-					{medium}
-				</div>
-			)}
-		</div>
+		<>
+			{onField ? null : <div aria-hidden="true" className={styles.ground} data-tone={tone} />}
+			<div className={styles.medium}>
+				{/* A picture is a card by itself; what is drawn or written stands on one of its color. */}
+				{isSaid ? (
+					<div
+						className={styles.plate}
+						data-bare={onField ? undefined : ""}
+						data-tone={onField ? tone : undefined}
+						data-you-solid=""
+					>
+						<Medium {...props} />
+					</div>
+				) : (
+					<Medium {...props} />
+				)}
+			</div>
+		</>
 	);
 }
 
@@ -105,7 +108,7 @@ function Medium({ piece, at, front, voice, onEnlarge, face }: StageProps) {
 	return (
 		<div className={styles.told}>
 			<SheepFace look={kind === "job" ? of : kind === "trouble" ? "negra" : "campana"} />
-			{piece.value === undefined ? null : <b className={styles.figure}>{piece.value}</b>}
+			{piece.value === undefined ? null : <Value>{piece.value}</Value>}
 		</div>
 	);
 }
@@ -149,17 +152,21 @@ export const SheepFace = ({ look, style }: { readonly look: Sheep; readonly styl
 export function Picture({
 	file,
 	name,
+	small = false,
 	onRatio,
 }: {
 	readonly file: PieceFile;
 	readonly name: string;
+	/** As large as a thumb, with no room for words: that it is gone is a sign. */
+	readonly small?: boolean;
 	/** Told its width by its height once it is in. */
 	readonly onRatio?: (ratio: number) => void;
 }) {
 	const { t } = useMessages(youMessages);
 	const [address, failed] = useAddress(file);
 	if (address === "loading") return <span aria-hidden="true" className={styles.coming} />;
-	if (address === "none") return <span className={styles.missing}>{t("noFile")}</span>;
+	if (address === "none")
+		return <span className={styles.missing}>{small ? <Sign d="M4 5h16v14H4zM4 5l16 14" /> : t("noFile")}</span>;
 	return (
 		<img
 			alt={name}
@@ -240,7 +247,12 @@ function Film({ file, front, title }: { readonly file: PieceFile; readonly front
 	useEffect(() => {
 		if (!front) film.current?.pause();
 	}, [front]);
-	if (address === "none") return <span className={styles.missing}>{t("noFile")}</span>;
+	if (address === "none")
+		return (
+			<div className={styles.card}>
+				<span className={styles.missing}>{t("noFile")}</span>
+			</div>
+		);
 	const toggle = () => {
 		const now = film.current;
 		if (now === null) return;
@@ -338,18 +350,30 @@ function PlayButton({
 	);
 }
 
+/** A few words as large as their card lets them be, whole. */
+const Value = ({ children }: { readonly children: string }) => (
+	<b className={styles.figure} style={{ "--ems": emsOf(children) } as CSSProperties}>
+		{children}
+	</b>
+);
+
 /** A number as large as fits, and how it went. */
-function Figure({ piece: { value, series = [] } }: { readonly piece: Piece }) {
+function Figure({ piece: { value = "", series = [] } }: { readonly piece: Piece }) {
 	const most = Math.max(...series.map((each) => Math.abs(each.value)), Number.MIN_VALUE);
+	const bars = series.map(({ label, value }) => ({
+		label,
+		value: formatNumber(value),
+		share: Math.abs(value) / most,
+	}));
 	return (
 		<div className={styles.chart}>
-			<b className={styles.figure}>{value}</b>
-			<ol className={styles.bars}>
-				{series.map((each) => (
-					<li key={each.label}>
-						<span>{formatNumber(each.value)}</span>
-						<i aria-hidden="true" style={{ blockSize: `${(Math.abs(each.value) / most) * 76}%` }} />
-						<small>{each.label}</small>
+			<Value>{value}</Value>
+			<ol className={styles.bars} data-lying={standsUp(bars) ? undefined : ""}>
+				{bars.map(({ label, value, share }) => (
+					<li key={label} style={{ "--share": share } as CSSProperties}>
+						<span>{value}</span>
+						<i aria-hidden="true" />
+						<small>{label}</small>
 					</li>
 				))}
 			</ol>

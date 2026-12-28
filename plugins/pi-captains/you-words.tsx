@@ -243,7 +243,7 @@ function Buttons({
 							type="button"
 						>
 							<span className={styles.thumb}>
-								<Picture file={file} name="" />
+								<Picture file={file} name="" small />
 							</span>
 							{file.label === undefined ? null : <span>{file.label}</span>}
 						</button>

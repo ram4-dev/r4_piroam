@@ -291,7 +291,8 @@
 	display: none;
 }
 
-/* What is drawn or written in a piece stands on a card of its color. */
+/* What is drawn or written in a piece stands on a card of its color: what is in it goes by the card's size, and never by
+   the window's. */
 .plate {
 	display: grid;
 	place-items: center;
@@ -303,6 +304,13 @@
 	margin-block-end: 24px;
 	border-radius: min(30px, calc(var(--round) * 1.2));
 	box-shadow: var(--semantic-shadow-popup);
+}
+
+/* All behind the piece is its color already. */
+.plate[data-bare] {
+	overflow: visible;
+	background: none;
+	box-shadow: none;
 }
 
 :is(.ground, .plate, .mini)[data-tone="blue"] {
@@ -420,14 +428,35 @@ button.card.card {
 	background: var(--veil);
 }
 
+/* On a face of its own: what is behind may be the field, and by day that is as light as the words on a color. */
 .missing {
 	position: absolute;
 	inset: 0;
 	display: grid;
 	place-items: center;
 	padding: 16px;
-	color: var(--on, var(--words));
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
 	text-align: center;
+}
+
+:is(.thumb, .mini, .notice) .missing {
+	padding: 0;
+	color: var(--semantic-color-text-secondary);
+}
+
+:is(.card, .compare):has(.missing) {
+	--ratio: 1.2;
+}
+
+/* Of two, each says it in its own half, clear of the knob. */
+.compare .missing {
+	inset-inline-end: calc(100% - var(--share));
+	padding-inline: 34px;
+}
+
+.compare .after .missing {
+	inset-inline: var(--share) 0;
 }
 
 .emblem {
@@ -448,36 +477,42 @@ button.card.card {
 	object-position: center;
 }
 
+/* As large as its card lets it be whole (`--ems`: how long it is), and never too small to be read: it goes on below. */
 .figure {
+	--line: calc(100cqw - 48px);
+
+	min-inline-size: 0;
 	color: var(--on, var(--words));
 	font-weight: 800;
-	font-size: clamp(3.5rem, 21vw, 7rem);
+	font-size: clamp(2.25rem, min(var(--line) / var(--ems), 36cqh), 11rem);
 	line-height: 0.95;
 	letter-spacing: -0.06em;
 	overflow-wrap: anywhere;
 }
 
 .chart {
-	align-self: stretch;
 	display: flex;
 	flex-direction: column;
 	justify-content: space-between;
+	gap: 14px;
 	box-sizing: border-box;
-	inline-size: min(100%, 460px);
-	block-size: 100cqh;
-	padding-inline: 24px;
+	inline-size: 100%;
+	block-size: 100%;
+	padding: 20px 24px;
 	color: var(--on, var(--words));
 }
 
 .bars {
 	display: flex;
+	flex: 0 1 230px;
 	align-items: flex-end;
 	gap: 10px;
-	block-size: min(56%, 230px);
+	min-block-size: 0;
 	list-style: none;
 	font-weight: 600;
 	font-variant-numeric: tabular-nums;
 	text-align: center;
+	white-space: nowrap;
 }
 
 .bars li {
@@ -490,6 +525,7 @@ button.card.card {
 }
 
 .bars i {
+	flex: 0 1 calc(var(--share) * 76%);
 	min-block-size: 6px;
 	margin-block: 4px;
 	border-radius: 10px;
@@ -500,20 +536,69 @@ button.card.card {
 	background: var(--on);
 }
 
-/* The names of the days stand clear of the glass. */
 .bars small {
-	overflow: hidden;
 	font-size: 0.8125rem;
-	text-overflow: ellipsis;
-	white-space: nowrap;
 }
 
-.chart {
-	padding-block-end: 48px;
+/* Many, or long to say: one under the other, each with its name before it. */
+.bars[data-lying] {
+	display: grid;
+	flex: 0 1 auto;
+	grid-template-columns: auto minmax(40px, 1fr) auto;
+	align-items: center;
+	gap: 0 10px;
+	line-height: 1.3;
 }
 
-.plate .chart {
-	padding: 20px 24px;
+.bars[data-lying] li {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
+	align-items: center;
+	block-size: auto;
+	text-align: start;
+}
+
+.bars[data-lying] span {
+	grid-area: 1 / 3;
+	text-align: end;
+}
+
+.bars[data-lying] small {
+	grid-area: 1 / 1;
+}
+
+.bars[data-lying] i {
+	grid-area: 1 / 2;
+	inline-size: calc(var(--share) * 100%);
+	min-inline-size: 6px;
+	block-size: 12px;
+	margin: 0;
+}
+
+/* On a low card, the number beside its bars. */
+@container (width >= 26rem) and (height < 300px) {
+	.chart {
+		flex-direction: row;
+		align-items: center;
+		gap: 24px;
+	}
+
+	.chart .figure {
+		--line: calc(42cqw - 24px);
+
+		flex: 0 1 42cqw;
+		font-size: clamp(2.25rem, min(var(--line) / var(--ems), 60cqh), 11rem);
+	}
+
+	.chart .bars {
+		flex: 1 1 0;
+		block-size: 100%;
+	}
+
+	.chart .bars[data-lying] {
+		block-size: auto;
+	}
 }
 
 .told {
@@ -535,6 +620,13 @@ button.card.card {
 	block-size: 168px;
 	margin-block-end: 8px;
 	filter: drop-shadow(0 14px 18px rgb(20 0 20 / 0.4));
+}
+
+@container (height < 340px) {
+	.told .sheep.sheep:not(:last-child) {
+		inline-size: 40cqh;
+		block-size: 40cqh;
+	}
 }
 
 .speaker {
@@ -579,7 +671,7 @@ button.card.card {
 	align-self: center;
 	display: grid;
 	justify-items: center;
-	gap: 34px;
+	gap: min(34px, 8cqh);
 	box-sizing: border-box;
 	inline-size: min(100%, 460px);
 	padding-inline: 26px;
@@ -588,8 +680,8 @@ button.card.card {
 
 .said .play.play {
 	position: static;
-	inline-size: 116px;
-	block-size: 116px;
+	inline-size: min(116px, 36cqh);
+	block-size: min(116px, 36cqh);
 	margin: 0;
 	color: var(--semantic-color-text-primary);
 }
@@ -599,7 +691,7 @@ button.card.card {
 	align-items: center;
 	gap: 3px;
 	inline-size: 100%;
-	block-size: 92px;
+	block-size: min(92px, 26cqh);
 }
 
 .wave i {
@@ -673,6 +765,9 @@ button.card.card {
 	color: var(--semantic-color-text-on-inverse-fill);
 	font-weight: 600;
 	font-size: 0.8125rem;
+	overflow-wrap: anywhere;
+	/* Two of them are over the same picture. */
+	max-inline-size: calc(50% - 40px);
 	pointer-events: none;
 }
 
@@ -937,7 +1032,8 @@ button.card.card {
 }
 
 .title h2 > span {
-	white-space: nowrap;
+	display: inline-block;
+	max-inline-size: 100%;
 }
 
 .title[data-long] h2 {
@@ -998,6 +1094,7 @@ button.card.card {
 .screen .thumbs button {
 	display: grid;
 	flex: 1 1 0;
+	grid-template-columns: minmax(0, 1fr);
 	justify-items: center;
 	gap: 4px;
 	min-inline-size: 60px;
@@ -1005,6 +1102,8 @@ button.card.card {
 	border-radius: min(18px, var(--round));
 	font-weight: 600;
 	font-size: 0.85rem;
+	overflow-wrap: anywhere;
+	white-space: normal;
 }
 
 .screen .thumbs [aria-pressed="true"] {
@@ -1587,8 +1686,10 @@ button.pair > span {
 		inline-size: min(78cqh, 100cqw, 420px);
 	}
 
-	.figure {
-		font-size: clamp(5rem, 11vw, 11rem);
+	/* As wide as what is said under it, and in the same shape as on a phone. */
+	.plate {
+		inline-size: min(100cqw, var(--column));
+		block-size: min(100cqh - 24px, 484px);
 	}
 
 	.screen .turn.turn.turn {

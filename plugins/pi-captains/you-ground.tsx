@@ -79,16 +79,21 @@ export function Ground({
 		};
 	}, [sheets]);
 	// Before it is seen: a canvas is black until it is drawn on.
-	useLayoutEffect(
-		() => stage?.show({ still, paused, night, chosen: undefined, foot, head: HEAD }),
-		[stage, still, paused, night, foot],
-	);
-	useLayoutEffect(() => stage?.tell(told), [stage, told]);
+	useLayoutEffect(() => {
+		if (
+			stage !== undefined &&
+			!drew(stage, () => stage.show({ still, paused, night, chosen: undefined, foot, head: HEAD }))
+		)
+			setStage(undefined);
+	}, [stage, still, paused, night, foot]);
+	useLayoutEffect(() => {
+		if (stage !== undefined && !drew(stage, () => stage.tell(told))) setStage(undefined);
+	}, [stage, told]);
 	return (
 		<div
 			aria-hidden="true"
 			className={styles.back}
-			data-moves={still || paused ? undefined : ""}
+			data-moves={still || paused || stage === undefined ? undefined : ""}
 			data-you-ground={Math.min(MOST_SHEEP, doings.length)}
 			ref={field}
 		>
@@ -98,6 +103,18 @@ export function Ground({
 			</div>
 		</div>
 	);
+}
+
+/** Whether `draw` could be done. Where the browser gives no canvas, or no more of them, the grass alone is behind the chat. */
+function drew(stage: Stage, draw: () => void): boolean {
+	try {
+		draw();
+		return true;
+	} catch (error) {
+		console.warn("collies: the field behind You can't be drawn", error);
+		stage.stop();
+		return false;
+	}
 }
 
 /** The time, told again as the collie is to fall asleep. */
