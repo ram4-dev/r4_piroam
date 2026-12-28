@@ -1,6 +1,6 @@
 {
   "name": "r4code-working-sessions",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "type": "module",
   "peerDependencies": {
