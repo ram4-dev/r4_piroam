@@ -93,22 +93,37 @@ const sizeOf = (lines: readonly string[]) => lines.reduce((sum, line) => sum + l
 const changedAt = ({ at, checked }: PageLine) => Math.max(at, checked);
 
 /**
- * The pinned pages that come whole, by key: each in turn while all that always comes stays within its room. One that
- * doesn't fit is not cut: it stays a line of the index, which says so. Nor does one with others' words come, for what is
- * here is read as instructions.
+ * The pinned pages that come whole, by key, each in turn while they stay within their room. First those there was room
+ * for when the index took its part of it, so that none a captain had goes for one that fits only now; then the rest.
+ * One that doesn't fit is not cut: it stays a line of the index, which says so. Nor does one with others' words come,
+ * for what is here is read as instructions.
  */
-export function wholePages(book: Pick<Book, "mission" | "rules" | "issues">, wiki: WikiIndex): Set<string> {
+export function wholePages(
+	book: Pick<Book, "mission" | "rules" | "issues">,
+	wiki: WikiIndex,
+	now: number,
+): Set<string> {
 	const whole = new Set<string>();
-	if (!wiki.pages.some(({ pinned }) => pinned)) return whole;
-	let room = PINNED_MAX - book.mission.length - book.rules.length - (issuesPrompt(book)?.length ?? 0);
-	for (const page of wiki.pages) {
-		if (!page.pinned || page.text === null) continue;
-		const size = pinnedText(page).length;
-		if (size > room) continue;
-		room -= size;
-		whole.add(page.key);
-	}
+	const pinned = wiki.pages.filter((page) => page.pinned && page.text !== null);
+	if (pinned.length === 0) return whole;
+	const room = PINNED_MAX - book.mission.length - book.rules.length - (issuesPrompt(book)?.length ?? 0);
+	let used = 0;
+	for (const most of [room - formerIndex(wiki, now), room])
+		for (const page of pinned) {
+			const size = pinnedText(page).length;
+			if (whole.has(page.key) || used + size > most) continue;
+			used += size;
+			whole.add(page.key);
+		}
 	return whole;
+}
+
+/** How long the index was in Collies 0.24, where it had 4,000 characters of the same room. */
+function formerIndex({ pages }: WikiIndex, now: number): number {
+	const sizes = [300, 120, 60].map((most) => sizeOf(pages.map((page) => lineOf(page, now, most, NONE))));
+	const names =
+		"Too many pages to describe each: join some.\n".length + pages.map(({ name }) => name).join(", ").length;
+	return sizes.find((size) => size <= 4_000) ?? names;
 }
 
 export const pinnedText = ({ name, rev, text }: Pick<PageLine, "name" | "rev" | "text">) =>

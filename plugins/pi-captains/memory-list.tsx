@@ -74,7 +74,7 @@ export function MemoryList({
 	const { wiki } = held.data;
 	const edit = readOnly ? undefined : held.can.edit;
 	const action = useAction(edit);
-	const whole = wholePages(book, wiki);
+	const whole = wholePages(book, wiki, Date.now());
 	const [showsGone, setShowsGone] = useState(false);
 	const bring = async (key: string, rev: number) => {
 		if (edit === undefined) return;

@@ -104,7 +104,7 @@ function serveHarness(self: FacetSelf, given: RegistryValue<readonly CaptainTool
 						key: "captain_pinned",
 						render: () => {
 							const wiki = held.ref.wiki?.value;
-							return wiki === undefined ? undefined : pinnedPrompt(book.value, wiki);
+							return wiki === undefined ? undefined : pinnedPrompt(book.value, wiki, epochNow());
 						},
 					},
 					{ key: "captain_issues", render: () => issuesPrompt(book.value) },

@@ -134,23 +134,39 @@ export function wikiMembers({ thing, caller, book, kept }: Logbook) {
 		});
 	};
 	/** Where else something was said of what a page now says anew. */
-	const alsoNote = ({ lines, more, isPart }: Also): string | undefined => {
-		const part =
-			"Not all your pages were looked through for what else says this: there was too much. Look with find_text for what you changed.";
-		if (lines.length === 0) return isPart ? part : undefined;
-		return [
-			"These lines of other pages may say what no longer holds; there may be more. Change now what does (read_pages gives the page's `rev`), and leave what still holds:",
-			...lines.map(({ page, line, text, sources }) => {
-				const from = sources === undefined ? "" : ` {data from ${sources.join(", ")}}`;
-				return `- ${page}, line ${line}${from}: ${text}`;
-			}),
-			...(more === 0 ? [] : [`${more} more like these: look with find_text.`]),
-			...(isPart ? [part] : []),
-		].join("\n");
+	const alsoNote = ({ lines, still, more, isPart }: Also): string | undefined => {
+		const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+		const told = [
+			...(lines.length === 0
+				? []
+				: [
+						"Other pages still have words you took out. Change now what no longer holds (read_pages gives the page's `rev`), and leave what still does:",
+						...lines.map(({ page, line, text, sources }) => {
+							const from = sources === undefined ? "" : ` {data from ${sources.join(", ")}}`;
+							return `- ${page}, line ${line}${from}: ${text}`;
+						}),
+					]),
+			...(still.length === 0
+				? []
+				: [
+						`Not all are shown (find_text gives them): ${still
+							.map(
+								({ word, lines, pages }) =>
+									`"${word}" is still in ${count(lines, "line")} of ${count(pages, "page")}`,
+							)
+							.join("; ")}${more === 0 ? "" : `; and ${count(more, "other word")}`}.`,
+					]),
+			...(isPart
+				? [
+						"There was too much to look through it all: there may be more. Look with find_text for what you changed.",
+					]
+				: []),
+		];
+		return told.length === 0 ? undefined : told.join("\n");
 	};
 	/** Why a pinned page doesn't come whole. */
 	const pinNote = ({ key, pinned, sources }: StoredPage): string | undefined => {
-		if (!pinned || wholePages(book.value.value, index()).has(key)) return undefined;
+		if (!pinned || wholePages(book.value.value, index(), epochNow()).has(key)) return undefined;
 		return sources.length > 0
 			? "Pinned, but it does not come with your requests: it holds text from others. It stays in the index."
 			: "Pinned, but there is no room for it whole in what comes with every request: it stays in the index, uncut. Shorten it, or unpin another.";

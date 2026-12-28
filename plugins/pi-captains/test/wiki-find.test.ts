@@ -25,7 +25,6 @@ function all<T>(work: Generator<undefined, T>): T {
 	}
 }
 const findText = (some: readonly StoredPage[], text: string, most?: number) => all(find.findText(some, text, most));
-const alsoSaid = (...asked: Parameters<typeof also.alsoSaid>) => all(also.alsoSaid(...asked)).lines;
 const where = (all: readonly StoredPage[], text: string) =>
 	findText(all, text).lines.map(({ page, line }) => `${page}:${line}`);
 
@@ -84,136 +83,127 @@ describe("find_text of much", () => {
 });
 
 describe("what else is said of a change", () => {
-	const texts = {
-		imprenta: "Imprenta Sol.\n- Cada afiche sale 90 pesos.\n- Entrega en 5 días.",
-		gastos: "Del mes.\n- Afiches: 90 pesos cada uno, unos 200.\n- Alquiler: 300 mil.",
-		gente: "- Marta: pagos.\n- Raúl: depósito.",
-	};
-	const [imprenta, ...rest] = pages(texts);
-	const after = (text: string) => alsoSaid([imprenta!, ...rest], imprenta, { ...imprenta!, text });
-	const at = (text: string) => after(text).map(({ page, line }) => `${page}:${line}`);
-	it("is the lines of other pages about the same, whether the old line was changed or one was added", () => {
-		assert.deepEqual(at(texts.imprenta.replace("90", "120")), ["gastos:2"]);
-		assert.deepEqual(at(`${texts.imprenta}\n- 03/12: cada afiche pasó a 120 pesos.`), ["gastos:2"]);
-	});
-	it("is not a line that is only alike", () => {
-		const alike = pages({ ...texts, sellos: "- Cada sello sale 45 pesos.\n- Entrega en 7 días." });
-		const [first] = alike;
-		const changed = { ...first!, text: texts.imprenta.replace("90", "120") };
-		assert.deepEqual(
-			alsoSaid(alike, first, changed).map(({ page }) => page),
-			["gastos"],
-		);
-	});
-	it("is nothing where nothing else speaks of it, or what does is up to date", () => {
-		assert.deepEqual(at(texts.imprenta.replace("5 días", "9 días")), []);
-		assert.deepEqual(at(texts.imprenta), []);
-		const fresh = pages({ ...texts, gastos: texts.gastos.replace("90", "120") });
-		assert.deepEqual(alsoSaid(fresh, imprenta, { ...imprenta!, text: texts.imprenta.replace("90", "120") }), []);
-	});
-	it("holds for a new page too", () => {
-		const page = { ...imprenta!, key: "new", name: "afiches", text: "Los afiches salen ahora 120 pesos cada uno." };
-		assert.deepEqual(
-			alsoSaid([imprenta!, ...rest], undefined, page)
-				.map(({ page }) => page)
-				.sort(),
-			["gastos", "imprenta"],
-		);
-	});
-});
-
-describe("an old value", () => {
 	/** Each: the page as it was and is, and the line of another that still says what it said. */
-	const cases: Record<string, [name: string, was: string, is: string, other: string]> = {
-		"a port, in other words": [
-			"faro",
-			"- Puerto: 7461.",
-			"- Puerto: 7538.",
-			"La tienda corre en faro, en el puerto 7461 detrás de nginx.",
+	const cases: [name: string, was: string, is: string, other: string][] = [
+		["faro", "- Puerto: 7461.", "- Puerto: 7538.", "La tienda corre en faro, en el puerto 7461 detrás de nginx."],
+		["faro", "- Puerto: 7461.", "- Puerto: 7538.", "- Abrir 7461 en el cortafuegos."],
+		["faro", "- Puerto: 80.", "- Puerto: 443.", "- El monitor mira el 80."],
+		["faro", "- Puerto: 7461.", "- Puerto: 7538 (antes, 7461).", "nginx manda al 7461."],
+		["faro", "- Puerto: 7461.", "- Puerto: 7461.\n- 26/12: el puerto pasó al 7538.", "nginx manda al 7461."],
+		[
+			"reparto",
+			"El reparto sale los martes.",
+			"El reparto sale los jueves.",
+			"Dejar las cajas en el depósito el martes temprano.",
 		],
-		"a port nothing else tells of": ["faro", "- Puerto: 7461.", "- Puerto: 7538.", "- Abrir 7461 en el cortafuegos."],
-		"an address": [
+		["pagos", "- Encargada: Marta.", "- Encargada: Lucía.", "Mandarle las facturas a Marta los viernes."],
+		["pagos", "- Los aprueba Marta Ledesma.", "- Los aprueba Raúl Ortiz.", "Mandar la planilla a Ledesma."],
+		["pagos", "Los aprueba Marta.", "Los aprueba Raúl, ya no Marta.", "Mandar la planilla a Marta."],
+		["owners", "- Owner: Dana.", "- Owner: Kim.", "Ask Dana before a release."],
+		["envios", "- Cuesta $45.", "- Cuesta $60.", "La web dice $45 por envío."],
+		["flete", "- Sale 18.000 pesos.", "- Sale 26.500 pesos.", "Viajes: 18000 cada uno."],
+		["agencias", "- Sur: comisión del 12 %.", "- Sur: comisión del 9 %.", "Restar el 12% antes de pagar."],
+		["servidor", "- Node 22.", "- Node 26.", "El CI usa Node 22."],
+		["api", "- Versión v3.", "- Versión v4.", "La app llama a la v3."],
+		["base", "- Postgres 15.6.", "- Postgres 16.1.", "El respaldo pide la 15.6 instalada."],
+		["dominio", "- Proveedor: donweb.", "- Proveedor: nic.", "La factura de donweb llega en marzo."],
+		["marca", "- El botón es verde.", "- El botón es azul.", "Las capturas tienen el botón verde."],
+		["sala", "- La sala nueva está cerrada.", "- La sala nueva está abierta.", "Desviar a la gente: sigue cerrada."],
+		["mudanza", "- Corte: 14 de enero.", "- Corte: 3 de febrero.", "Avisar a todos antes del 14 de enero."],
+		["mudanza", "- Corte: 12/12.", "- Corte: 09/01.", "Avisar a todos antes del 12/12."],
+		["imprenta", "Somos el cliente LQ-20931.", "Somos el cliente LQ-30877.", "En el remito va LQ-20931."],
+		[
 			"api",
 			"Está en https://api.faro.test/v2.",
 			"Está en https://nueva.faro.test/v3.",
 			"- La app llama a https://api.faro.test/v2 al abrir.",
 		],
-		"a version": ["base", "- Postgres 15.6.", "- Postgres 16.1.", "El respaldo pide la 15.6 instalada."],
-		"a name": ["pagos", "- Los aprueba Marta Ledesma.", "- Los aprueba Raúl Ortiz.", "Mandar la planilla a Ledesma."],
-		"a machine, marked as code": ["turnos", "Corre en `faro`.", "Corre en `boya`.", "- `faro`: apagar los lunes."],
-		"a state, with no number": [
-			"sala",
-			"- La sala nueva está cerrada.",
-			"- La sala nueva está abierta.",
-			"La sala nueva sigue cerrada.",
+		[
+			"api",
+			"Está en https://api.faro.test/v2.",
+			"Está en https://nueva.faro.test/v3.",
+			"- El DNS de api.faro.test vence en mayo.",
 		],
-		"a code": ["imprenta", "Somos el cliente LQ-20931.", "Somos el cliente LQ-30877.", "En el remito va LQ-20931."],
-		"a date": ["mudanza", "- Corte: 12/12.", "- Corte: 09/01.", "Avisar a todos antes del 12/12."],
-		"a price, written another way": [
-			"flete",
-			"- Sale 18.000 pesos.",
-			"- Sale 26.500 pesos.",
-			"Viajes: 18000 cada uno.",
-		],
-		"a file": [
-			"copias",
-			"Quedan en /srv/acopio/a7.",
-			"Quedan en /srv/gemelo/b2.",
-			"Borrar lo viejo de /srv/acopio/a7.",
-		],
-		"a small number, of the same matter": [
+		["copias", "Quedan en /srv/acopio/a7.", "Quedan en /srv/gemelo/b2.", "Borrar lo viejo de /srv/acopio/a7."],
+		["turnos", "Corre en `faro`.", "Corre en `boya`.", "- Apagar faro los lunes."],
+		[
 			"reservas",
 			"- Se cancela hasta 5 horas antes.",
 			"- Se cancela hasta 9 horas antes.",
-			"En la ayuda dice que se cancela con 5 horas.",
+			"En la ayuda dice 5 horas.",
 		],
-		"a small one the page still has, of something else": [
+		["horario", "- Abre de 9 a 17.", "- Abre de 10 a 18.", "El cartel dice de 9 a 17."],
+		["equipo", "- Somos 8.", "- Somos 11.", "Pedir almuerzo para 8."],
+		["ramas", "- La rama es main.", "- La rama es estable.", "Publicar desde main."],
+		[
+			"avisos",
+			"- Se manda por correo.",
+			"- Se manda por WhatsApp.",
+			"La plantilla del correo está en la carpeta azul.",
+		],
+		["clave", "- La guarda Efraín.", "- La guarda Inés.", "Si se pierde la llave, llamar a Efraín."],
+		["stock", "- Mínimo: 500 cajas.", "- Mínimo: 200 cajas.", "Imprenta: pedir 500 por vez."],
+		["pausa", "- Release freeze: yes.", "- Release freeze: lifted.", "Freeze: yes, until Nora says."],
+		[
 			"acuerdos",
 			"- La agencia Sur cobra 12 por ciento.\n- Grupos de hasta 12.",
 			"- La agencia Sur cobra 9 por ciento.\n- Grupos de hasta 12.",
 			"- Agencia Sur: 12 por ciento.",
 		],
-		"one told of beside the new": [
-			"faro",
-			"- Puerto: 7461.",
-			"- Puerto: 7538 (antes, 7461).",
-			"nginx manda al 7461.",
+		[
+			"lugar",
+			"Guardamos los afiches en el galpón.",
+			"Guardamos los afiches en la oficina.",
+			"El electricista va al galpón.",
 		],
-		"one left in the page, the new one added below": [
-			"faro",
-			"- Puerto: 7461.",
-			"- Puerto: 7461.\n- 26/12: el puerto pasó al 7538.",
-			"nginx manda al 7461.",
-		],
-		"another one than the page had": ["faro", "- Puerto: 7461.", "- Puerto: 7538.", "- Puerto de faro: 7000."],
-	};
-	for (const [what, [name, was, is, other]] of Object.entries(cases))
-		it(`is found in another page: ${what}`, () => {
+	];
+	const change = (some: readonly StoredPage[], is: string) =>
+		all(also.alsoSaid(some, some[0], { ...some[0]!, text: is }));
+	const at = ({ lines }: also.Also) => lines.map(({ page, line }) => `${page}:${line}`);
+	for (const [name, was, is, other] of cases)
+		it(`shows the line that still says it: ${was.split("\n")[0]} → ${is.split("\n").at(-1)} | ${other}`, () => {
 			const some = pages({
 				[name]: was,
 				otra: `Del mes.\n${other}\n- Alquiler al día.`,
 				clima: "- Llovió 300 veces.",
 			});
-			assert.deepEqual(
-				alsoSaid(some, some[0], { ...some[0]!, text: is }).map(({ page, line }) => `${page}:${line}`),
-				["otra:2"],
-			);
+			assert.deepEqual(at(change(some, is)), ["otra:2"]);
 		});
-	it("is not one that didn't change, a small one of something else, nor a line that has the new one", () => {
-		const some = pages({
-			faro: "- Puerto: 7461. Teléfono: 444-1234.\n- Abre 5 días.",
-			otra: "- Llamar al 444-1234.\n- Hay 5 mesas.\n- Va por el 7538 (era el 7461).",
-		});
-		const is = "- Puerto: 7538. Teléfono: 444-1234.\n- Abre 6 días.";
-		assert.deepEqual(alsoSaid(some, some[0], { ...some[0]!, text: is }), []);
+
+	it("never keeps quiet about what is all over: it shows the likest lines and counts them all", () => {
+		const others = Object.fromEntries(
+			Array.from({ length: 7 }, (_, n) => [`p${n}`, `- Tema ${n}.\n- Usa el 9317 para algo.`]),
+		);
+		const some = pages({ faro: "- Puerto: 9317.", ...others, nginx: "- El puerto de faro es 9317." });
+		const { lines, still, more } = change(some, "- Puerto: 9400.");
+		assert.equal(lines.length, 6);
+		assert.equal(`${lines[0]!.page}:${lines[0]!.line}`, "nginx:1", "the likest first");
+		assert.deepEqual([still, more], [[{ word: "9317", lines: 8, pages: 8 }], 0]);
 	});
-	it("is not told of where it is all over, but beside a word of the matter", () => {
+	it("counts each word that went, the least said first, and says how many it left out", () => {
+		const gone = Array.from({ length: 14 }, (_, n) => `dato${n}`);
+		const other = gone.flatMap((word, n) => Array.from({ length: n + 2 }, () => `Va ${word}.`)).join("\n");
+		const { lines, still, more } = change(pages({ a: `Usa ${gone.join(" ")}.`, b: other }), "Usa nada.");
+		assert.equal(lines.length, 6);
+		assert.deepEqual(still[0], { word: "dato0", lines: 2, pages: 1 });
+		assert.deepEqual([still.length, more], [10, 4]);
+	});
+	it("has nothing to say where nothing went, or nobody else has it", () => {
 		const some = pages({
-			faro: "- Puerto: 8080.",
-			otra: `${"- Algo en 8080.\n".repeat(20)}- El puerto 8080 de faro.`,
+			faro: "- Puerto: 7461. Teléfono: 444-1234.\n- Entrega en 5 días.",
+			otra: "- Llamar al 444-1234.\n- Va por el 7538.\n- Los puertos los abre Ivo.",
 		});
-		const { lines, more } = all(also.alsoSaid(some, some[0], { ...some[0]!, text: "- Puerto: 9090." }));
-		assert.deepEqual([lines.map(({ line }) => line), more], [[21], 0]);
+		const nothing = { lines: [], still: [], more: 0, isPart: false };
+		const was = some[0]!.text;
+		assert.deepEqual(change(some, was), nothing);
+		assert.deepEqual(change(some, was.replace("7461", "7538")), nothing);
+		assert.deepEqual(change(some, was.replace("5 días", "9 días")), nothing);
+		assert.deepEqual(change(some, `${was}\n- Abre los sábados.`), nothing);
+		assert.deepEqual(all(also.alsoSaid(some, undefined, { ...some[0]!, key: "x", name: "nueva" })), nothing);
+	});
+	it("doesn't take a line that was moved or cut in two for words that went", () => {
+		const some = pages({ a: "- Uno: rojo y grande.\n- Dos: chico.", b: "- El rojo grande y el chico." });
+		assert.deepEqual(at(change(some, "- Dos: chico.\n- Uno: rojo.\n- Uno: grande.")), []);
 	});
 });
 

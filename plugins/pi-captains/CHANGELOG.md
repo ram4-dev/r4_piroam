@@ -3,9 +3,9 @@
 ## [0.25.0]
 
 - A collie finds words in the text of all its pages at once (`find_text`): the lines that have them, with their page and line. Case, accents and a word's ending don't matter. Before it answers something that may have changed, or says it has no note, it looks.
-- When it changes a page, the answer shows it lines of other pages that may say what no longer holds: those with the number, address, version, code or name it just replaced, and those about the same. It may miss some, and tells the collie so.
+- When it changes a page, the answer shows it where other pages still have the words it took out: the lines most like the one it changed, and how many there are of the rest. It looks for them as they were written, so what says the same in other words it misses, and it is told so.
 - The index has room for 13,000 characters, not 4,000: with 27 pages or more it had been down to their names. Where there is still no room for all, the pages in use and those changed last are described whole, and it says what it lacks.
-- Pinned pages have at least the room they had: 12,000 characters with the mission, the rules and the issues. The index, which has its own now, no longer takes from it.
+- Pinned pages have more room: 12,000 characters with the mission, the rules and the issues, from which the index no longer takes. Every one that came before comes still; the room there is besides goes to the others.
 - Looking through the pages is done a little at a time, so no other session waits for it.
 - Nothing of what is kept changes.
 
