@@ -1811,6 +1811,11 @@ button.pair > span {
 		margin: 0;
 	}
 
+	/* Never too narrow for the names of the two. */
+	.screen.screen .compare {
+		--wide: max(min(100cqw, 300px), min(100cqw, 640px, 100cqh * var(--ratio, 0.5625)));
+	}
+
 	.emblem {
 		inline-size: min(max(78cqh, 100cqh - 60px), 100cqh, 100cqw, 420px);
 	}
@@ -2033,7 +2038,7 @@ button.pair > span {
 @media (width < 48rem) {
 	/* Too little of it would be over the glass: it is seen whole, smaller. */
 	@container you (height < 760px) {
-		.screen.screen :is(.card, .compare) {
+		.screen.screen .card {
 			margin: 0;
 			--wide: min(100cqw - 28px, 100cqh * var(--ratio, 0.5625));
 		}

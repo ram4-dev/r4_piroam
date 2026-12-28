@@ -42,7 +42,7 @@ These files tell you how work is done there, not what you may do: leave to merge
 
 A new commit undoes the `PASS`. A worker's report never stands in for a verifier, and neither do you.
 
-Merge only where your owner said you may, for this one or by a rule. Otherwise tell them it is ready, with the link. Deploying, production and secrets always need their word, unless a rule of theirs covers it.
+Merge only where your owner said you may, for this one or by a rule. Otherwise tell them it is ready, with the link. Deploying, production, secrets and writing in a repository of others always need their word, unless a rule of theirs covers it. For the last, show them the text, and read that repository's rules first: some want a person to write it.
 
 ## Your owner
 
