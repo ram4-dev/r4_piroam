@@ -66,7 +66,8 @@ npm test
 - Los avisos (`warning`) del primer comando no frenan nada.
 - Algunas suites tardan varios minutos. Los tests que salen como `skipped` piden algo opcional, como Dovecot o un commit viejo: no hace falta que corran.
 - Si cambiaste algo que se ve, corré también `CHROMIUM_BIN=/ruta/a/chromium npm run test:browser`.
-- Side full screen solo tiene tests de navegador, y Working sessions no tiene `check`. Dino, Harnesses, Modelos por fecha y Recordatorios no tienen ninguno de estos scripts: ahí alcanza con el comando de la raíz.
+- En GitHub PRs corré también `npm run test:page`.
+- Side full screen solo tiene tests de navegador, Verdicts no los tiene y Working sessions no tiene `check`. Dino, Harnesses, Modelos por fecha y Recordatorios no tienen ninguno de estos scripts: ahí alcanza con el comando de la raíz.
 - **Probalo también en una copia del Pi donde se va a usar:** su misma versión, sus otros plugins y sus cambios propios, con datos inventados. Con el de fábrica solo, no ves lo que choca con esos cambios. Decí en la PR en cuáles probaste.
 
 ## La memoria de Collies

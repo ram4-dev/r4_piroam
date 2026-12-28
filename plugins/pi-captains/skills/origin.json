@@ -1,25 +1,25 @@
 {
 	"repo": "ram4-dev/rstack",
-	"commit": "77c606bd22231ec04ad339785a45ce1719ee33e1",
+	"commit": "4a37adf5865dc2d1dfb78446f689ce6b6071d337",
 	"skills": {
 		"captain": {
-			"skills/captain/SKILL.md": "8e830110ffabfe8d9e2e0f7b85737e1a51bc4714",
+			"skills/captain/SKILL.md": "d87b337bae12d3850ccf57833667b4483eb7dcca",
 			"skills/captain/plantillas/proyecto.md": "37564d1ca42147b0848cc32e1264128733ed5230",
 			"skills/captain/plantillas/reglas.md": "59bce3af6ebef74870f0fd843a42114106550a42",
 			"skills/captain/plantillas/tripulacion.md": "e8adb5e95900be5afb8a74092b9d8b2335a815ea",
-			"skills/issue-worker/roles.md": "1f697f25526922e4f372ea6112be47b6f423854b",
-			"skills/issue-worker/perfil.md": "62c7fb4f0e092e501f4ad2b6d66240ed1a9c4c3a"
+			"skills/issue-worker/roles.md": "c716e27c1f125a5668eea9fc3bed371ccb57d5a1",
+			"skills/issue-worker/perfil.md": "27b9ed83279161df427e884d5631f830be340ea1"
 		},
 		"plan-issues": {
 			"skills/plan-issues/SKILL.md": "0f4f1c34cc138f295307b11a2e8a448d9a77c52f"
 		},
 		"issue-dispatch": {
-			"skills/issue-dispatch/SKILL.md": "b183412f27cc2809784aa2ab2edb807692783c50",
-			"agents/verifier.md": "e82b713196aec4fc94f45d7c93977e800b3d141b",
-			"docs/harness/pi-roam.md": "04f381296333af5ac7e5f05f0d911929be7fc4c7",
-			"agents/ui-auditor.md": "7b1bd4927b99444149a03a4fa13193c023b1225a",
+			"skills/issue-dispatch/SKILL.md": "f0086d4572165475237961951e824a538e23ce17",
+			"agents/verifier.md": "6e035cf9b1561e11ee4b3d6356f175a818c0b3ca",
+			"docs/harness/pi-roam.md": "0213e91e83588be81cf06ccdb035519b0d9dad31",
+			"agents/ui-auditor.md": "5081cb427177dbce1616775c33cd5edb173438f7",
 			"scripts/ui-audit.mjs": "b511b05eb87dceddd8e8141551f670d973022db8",
-			"skills/issue-worker/perfil.md": "62c7fb4f0e092e501f4ad2b6d66240ed1a9c4c3a"
+			"skills/issue-worker/perfil.md": "27b9ed83279161df427e884d5631f830be340ea1"
 		},
 		"deploy": {
 			"skills/deploy/SKILL.md": "43d76a3295828bd0dec8c0a657e6d5dd7bb60dff"
