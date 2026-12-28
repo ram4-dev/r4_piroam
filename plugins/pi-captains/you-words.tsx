@@ -1,11 +1,13 @@
 // What is said of the piece in front, on the glass: what it is to its owner, its words, its buttons, and the last they
 // said about it.
 
-import { Button } from "@earendil-works/elanor-react";
+import { Button, SegmentedControl } from "@earendil-works/elanor-react";
 import { ChevronRightIcon, HistoryIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { createContext, type ReactNode } from "react";
 import { plainOrCode } from "./plain.ts";
 import styles from "./you.module.css";
+import { answeredBy } from "./you-asked.ts";
+import { BACKS, type Back } from "./you-back.ts";
 import type { Exchange, PieceRow } from "./you-contract.ts";
 import { countOf, type Deck, END } from "./you-deck.ts";
 import { STEPS, type Stage, sheepOfWork, stepOf } from "./you-field.tsx";
@@ -22,6 +24,8 @@ export type Acts = {
 	readonly later: () => void;
 	readonly detail: (row: PieceRow) => void;
 	readonly back: () => void;
+	/** To the chat with its flock. */
+	readonly flock: () => void;
 };
 
 /** The letters that press them, for who has a keyboard; hidden from a screen reader, that has the buttons. */
@@ -151,7 +155,8 @@ export function Words({
 					{voice.sentences[voice.at] ?? ""}
 				</p>
 			) : more === undefined ? null : (
-				<p>{more}</p>
+				// What Pi asks may be long: it is whole in the detail.
+				<p data-asked={answeredBy(piece) === undefined ? undefined : ""}>{more}</p>
 			)}
 			<Buttons acts={acts} at={at} may={may} row={row} />
 			{piece.also === undefined ? null : (
@@ -210,8 +215,13 @@ function Buttons({
 	const { t } = useMessages(youMessages);
 	const { piece, answer } = row;
 	const { kind, files = [], actions = [], url } = piece;
+	const by = answeredBy(piece);
 	if (answer !== null)
-		return (
+		return by !== undefined && answer.what === "" ? (
+			<p className={styles.stamp} data-you-answer="">
+				{t("noLonger")}
+			</p>
+		) : (
 			<p className={styles.stamp} data-you-answer={answer.what}>
 				<Sign d="M5 12.5 10 17.5 19.5 7" />
 				{t("told", answer.what)}
@@ -272,9 +282,15 @@ function Buttons({
 			</div>
 		);
 	const choices = choicesOf(piece);
-	if (choices.length === 0 || !may) return thumbs;
+	if ((choices.length === 0 && by === undefined) || !may) return thumbs;
 	return (
-		<div className={styles.buttons}>
+		<div className={styles.buttons} data-many={choices.length > 3 ? "" : undefined}>
+			{by === "flock" ? (
+				<Button data-you-choice="flock" hierarchy="primary" onClick={acts.flock}>
+					{t("answerInFlock")}
+					<Key>1</Key>
+				</Button>
+			) : null}
 			{choices.map((choice, nth) => (
 				<Button
 					data-you-choice={choice}
@@ -286,6 +302,11 @@ function Buttons({
 					<Key>{nth + 1}</Key>
 				</Button>
 			))}
+			{by === undefined ? null : (
+				<Button data-you-dismiss="" hierarchy="tertiary" onClick={() => acts.choose(row, "")}>
+					{t("noNeed")}
+				</Button>
+			)}
 		</div>
 	);
 }
@@ -295,21 +316,24 @@ export function Calm({
 	waiting,
 	works,
 	ever,
-	asks,
 	flockUnread,
 	onSee,
 	onWork,
 	onFlock,
+	back,
+	onBack,
 }: {
 	readonly waiting: number;
 	readonly works: readonly Work[];
 	/** Whether it ever showed something. */
 	readonly ever: boolean;
-	/** The collie asks them something in the chat with its flock; or said something there they didn't read. */
-	readonly asks: boolean;
+	/** The collie said something in the chat with its flock that they didn't read. */
 	readonly flockUnread: boolean;
 	readonly onSee: () => void;
 	readonly onFlock: () => void;
+	/** What is behind it all. What moves by itself has to have a way to be stopped. */
+	readonly back: Back;
+	readonly onBack: (back: Back) => void;
 	readonly onWork: (work: Work) => void;
 }) {
 	const { t } = useMessages(youMessages);
@@ -318,14 +342,14 @@ export function Calm({
 	const asking = waitingIn(works);
 	return (
 		<>
-			<div className={styles.title} data-you-calm={waiting + asking + Number(asks)}>
+			<div className={styles.title} data-you-calm={waiting + asking.all}>
 				<h2>
 					{waiting > 0
 						? t("left", waiting)
-						: asks
-							? t("asks")
-							: asking > 0
-								? t("flockWaits", asking)
+						: asking.asks > 0
+							? t("flockWaits", asking.asks)
+							: asking.all > 0
+								? t("flockLeft")
 								: flockUnread
 									? t("flockUnread")
 									: t("nothing")}
@@ -338,14 +362,14 @@ export function Calm({
 						<Key>1</Key>
 					</Button>
 				</div>
-			) : asks || (flockUnread && asking === 0) ? (
+			) : flockUnread && asking.all === 0 ? (
 				<div className={styles.buttons}>
 					<Button data-you-choice="flock" hierarchy="primary" onClick={onFlock}>
 						{t("seeFlock")}
 						<Key>1</Key>
 					</Button>
 				</div>
-			) : asking > 0 ? null : (
+			) : asking.all > 0 ? null : (
 				<p>{going > 0 ? t("goesOn", going) : ever ? t("quiet") : t("firstTime")}</p>
 			)}
 			{works.length === 0 ? null : (
@@ -355,6 +379,21 @@ export function Calm({
 					))}
 				</div>
 			)}
+			<div className={styles.backs}>
+				<span>{t("back_")}</span>
+				<SegmentedControl.Root<Back>
+					aria-label={t("back_")}
+					density="compact"
+					onValueChange={([next]) => next !== undefined && onBack(next)}
+					value={[back]}
+				>
+					{BACKS.map((each) => (
+						<SegmentedControl.Item data-you-back-is={each} key={each} value={each}>
+							{t(`back_${each}`)}
+						</SegmentedControl.Item>
+					))}
+				</SegmentedControl.Root>
+			</div>
 		</>
 	);
 }
@@ -367,7 +406,13 @@ function WorkItem({ work, onPress }: { readonly work: Work; readonly onPress: ()
 		<button data-sheep-of={sheep} data-you-work={work.id} onClick={onPress} type="button">
 			<SheepFace look={sheep} />
 			<b>{work.name}</b>
-			<span>{work.doing?.says ?? (stage === undefined ? "" : t("stage", stage))}</span>
+			<span>
+				{work.doing === undefined
+					? stage === undefined
+						? ""
+						: t("stage", stage)
+					: [work.doing.says, work.doing.why].filter(Boolean).join(": ")}
+			</span>
 			{stage === undefined ? null : <Steps stage={stage} />}
 		</button>
 	);

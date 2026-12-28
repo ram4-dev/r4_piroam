@@ -2,7 +2,7 @@
 
 Un collie tiene dos chats. En **Rebaño** habla con sus sesiones: informes, avisos, automatizaciones y sus propios pasos. En **Vos** ves solo lo que él decide mostrarte, de a una pieza por pantalla, y le contestás.
 
-![Una decisión, elegir un logo en oscuro y cómo va todo, en un celular; y las pantallas nuevas en una computadora](vos.webp)
+![Una decisión y la pantalla tranquila, en una computadora y en un celular, con el rebaño en el campo de fondo](vos.webp)
 
 La app de las capturas es inventada.
 
@@ -11,6 +11,7 @@ La app de las capturas es inventada.
 - **Pasar y volver:** deslizá hacia los costados, sobre la imagen o sobre el vidrio. En la computadora, las flechas.
 - **Qué va primero:** lo que te espera, después lo que salió mal, después lo que hay para mirar. Arriba del texto dice cuántas quedan ("Te espera · 1 de 3").
 - **Contestar:** con los botones. Hay unos segundos para deshacer, más si gasta plata o no se puede volver atrás. Recién entonces le llega al collie.
+- **Lo que el collie te pregunta por su cuenta,** con la pregunta de Pi, es una pieza más: su texto, sus opciones o un campo para tu respuesta. **«Ya no hace falta»** la cierra y el collie se entera. Si la retira él mientras la mirás, lo dice.
 - **Desde el Inbox de Pi:** lo que espera tu respuesta también está ahí, una sola vez. Contestado en un lado, se cierra en el otro. Si lo rechazás ahí, en **Vos** queda como «Preferiste no contestar» y el collie se entera. A los 7 días Pi lo saca del Inbox, y en **Vos** sigue esperando. Si el collie cambia la pregunta, la vieja se cierra y aparece la nueva.
 - **Después:** deslizá hacia abajo o tocá el reloj. Va al final y vuelve la próxima vez.
 - **El detalle:** deslizá hacia arriba o tocá el título. Están lo que hablaron de esa pieza y el último informe de la sesión que la hizo.
@@ -22,7 +23,9 @@ La app de las capturas es inventada.
 - **«Dijo además: …»** es lo que agregó al terminar una vuelta en la que te mostró algo. Va en la última pieza, entero en su detalle, y en «Lo que hablamos». Si ya la habías visto, vuelve a aparecer.
 - **Si algo tuyo no se pudo mandar,** queda abajo con su texto, también si habías salido, para volver a escribirlo o descartarlo.
 - **Si no pudo contestarte,** lo dice en vez de «Te lee enseguida».
-- **Con nada pendiente** ves el rebaño en su loma, cada oveja tan arriba como su trabajo. Cada una dice lo mismo que en la pestaña **Rebaño**: «Trabajando», «En revisión», «Espera a…». Si una sesión te espera, aparece aunque el collie no te haya mostrado nada de ella.
+- **De fondo está el campo del Lobby,** en vivo, con este collie y sus ovejas y nadie más. Tocá una oveja y ves qué hace, su último informe y la entrada a su sesión. Con más de 30, se dibujan primero las que te esperan, las que fallaron y las que trabajan.
+- **El fondo se elige** abajo, cuando no te espera nada: Campo, Quieto o Color. Se detiene solo mientras escribís o deslizás, y con poca batería si el navegador la dice (Safari no).
+- **Con nada pendiente** ves el campo entero y cómo va cada trabajo. Con el fondo en Color, el rebaño está en una loma, cada oveja tan arriba como su trabajo. Cada una dice lo mismo que en la pestaña **Rebaño**: «Trabajando», «En revisión», «Espera a…». Dice que una sesión te espera solo si ahí hay algo para contestar. Si el collie te dejó algo pendiente de ella, dice qué, con sus palabras.
 
 Con el teclado: `← →` pasar, `1 2 3` los botones, `D` después, `↑` el detalle, `Espacio` ver o escuchar, `E` escribir, `B` buscar, `?` esta lista.
 
@@ -48,6 +51,7 @@ Los colores salen del tema de Pi y de tu paleta. Con [Glass look](../../pi-glass
 | `you-pieces.ts` | Qué es una pieza, cómo se lee lo que manda el modelo, y en qué orden se miran |
 | `you-contract.ts`, `you.ts`, `you-store.ts` | El contrato, quién puede qué, y dónde se guarda |
 | `you-media.ts`, `you-send.ts`, `you-shelf.ts`, `you-disk.ts`, `you-route.ts` | Los archivos: cuáles se aceptan, cómo viajan, dónde quedan y cómo los pide la página |
+| `you-asked.ts` | Lo que el collie pregunta por su cuenta, como pieza |
 | `you-asks.ts` | El pedido de Pi de cada cosa que espera respuesta: lo abre, lo cierra, y decide quién contestó primero |
 | `you-tool.ts` | La herramienta `show` del collie, y la red para una respuesta que se olvidó de mostrar |
 | `you-outbox.ts` | Lo que dijiste y el servidor no confirmó: queda en tu equipo y sale una sola vez |
@@ -56,6 +60,7 @@ Los colores salen del tema de Pi y de tu paleta. Con [Glass look](../../pi-glass
 | `you-flock.ts` | Qué hace cada sesión, por la misma regla que la pestaña Rebaño, la barra y el Lobby |
 | `you-stage.tsx`, `you-words.tsx`, `you-field.tsx` | La pieza, lo que se dice de ella sobre el vidrio, y la loma |
 | `you-write.tsx`, `you-book.tsx`, `you-viewer.tsx`, `you-said.tsx` | Dónde escribís, las ventanas, las imágenes en grande, y cómo se lee lo tuyo en el chat del rebaño |
+| `you-ground.tsx`, `you-herd.ts`, `you-back.ts` | El campo de fondo, a quién dibuja, y cuál fondo eligió cada uno. El dibujo es el del Lobby (`lobby-stage.ts`) |
 | `you-gestures.ts`, `you-hold.ts`, `you-voice.ts`, `you-heard.ts`, `you-file.ts` | El dedo y las teclas, deshacer, la voz, lo que ya viste y las direcciones de los archivos |
 
 `npm run test:browser` prueba el recorrido entero; `YOU_BESIDE` dice qué looks poner al lado.

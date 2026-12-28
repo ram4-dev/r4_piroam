@@ -25,7 +25,7 @@ Antes se llamaban **Captains** y su rebaño, **tripulación**. Por dentro siguen
 
 ## Vos
 
-![Una decisión, elegir un logo en oscuro y cómo va todo, en un celular; y las pantallas nuevas en una computadora](docs/vos.webp)
+![Una decisión y la pantalla tranquila, en una computadora y en un celular, con el rebaño en el campo de fondo](docs/vos.webp)
 
 El collie pone ahí solo lo que le pediste o esperás, lo que tenés que decidir y lo que salió mal. Los informes, la coordinación y los avisos quedan en **Rebaño**. Son dos vistas de un mismo collie, con una sola memoria: lo que contestás en una lo sabe en la otra. Más en [El chat del dueño](docs/vos.md).
 
@@ -239,7 +239,7 @@ Todo collie sabe dirigir desde que se crea, sin instalar nada en ninguna máquin
 | --- | --- |
 | `captain` | Llevar un proyecto, desde la primera mirada a sus repos hasta el merge |
 | `plan-issues` | Dimensionar un pedido y partirlo en issues |
-| `issue-dispatch` | Repartir un issue, hacer verificar su PR y manejar fallas y límites de uso |
+| `issue-dispatch` | Repartir un issue, hacer verificar su PR, [auditar su UI](#la-auditoría-de-ui) y manejar fallas y límites de uso |
 | `deploy` | Publicar o desplegar como lo hace cada repo, con tu OK |
 | `recall` | Reconstruir en qué quedó un trabajo |
 | `sharpen` | Hacer más profundo un encargo antes de mandarlo |
@@ -251,6 +251,17 @@ Todo collie sabe dirigir desde que se crea, sin instalar nada en ninguna máquin
 - **Apagarlas:** en **Ajustes → Skills**, todas o de a una. Vienen encendidas.
 
 Son una adaptación de las de [rstack](https://github.com/ram4-dev/rstack), que las escribió para otras herramientas. Las licencias, la suya y la de pstack, están en `skills/LICENSES.txt`.
+
+### La auditoría de UI
+
+Si una PR toca UI web, el collie abre a la vez dos sesiones nuevas sobre el mismo commit: el verifier y un auditor de UI, que solo lee.
+
+- **Cuándo:** una vez por PR. Se repite solo si un commit nuevo agrega una pantalla o un componente. Si la PR no toca UI, no se abre ninguna sesión de más: lo decide un script de rstack.
+- **Quién decide:** los hallazgos graves van al verifier, que ya cerró su propia revisión. Los confirma o los descarta, y vale su veredicto final.
+- **Qué frena:** por defecto, nada: solo avisa. Se cambia con la clave `auditoría de UI` del `Perfil rstack`, en `docs/issue-workflow.md` del repo: `aviso`, `frena` (un grave confirmado hace fallar la PR) o `no`.
+- **Si falla dos veces,** vale el veredicto del verifier y el comentario de la PR lo dice.
+- **Qué necesita:** `git`, `gh` y Node en la máquina del collie. El script y el rol del auditor salen del repo público de rstack.
+- **Cómo se ve:** en el rebaño figura como `verifier`, porque no tiene un rol propio.
 
 ## Issues en GitHub
 

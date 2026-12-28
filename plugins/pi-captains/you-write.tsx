@@ -38,7 +38,7 @@ export function Write({
 	readonly book: string;
 	readonly name: string;
 	/** The piece in front, and how it is called; none where there is no piece. */
-	readonly about: { readonly id: string; readonly called: string } | undefined;
+	readonly about: { readonly id: string; readonly called: string; readonly isAnswer: boolean } | undefined;
 	/** They said it is about something else. */
 	readonly elsewhere: boolean;
 	readonly onElsewhere: (elsewhere: boolean) => void;
@@ -111,7 +111,9 @@ export function Write({
 					}
 					if (event.key === "Escape") event.currentTarget.blur();
 				}}
-				placeholder={on === undefined ? t("writeTo", name) : t("writeAbout", on.called)}
+				placeholder={
+					on === undefined ? t("writeTo", name) : on.isAnswer ? t("yourAnswer") : t("writeAbout", on.called)
+				}
 				ref={field}
 				rows={1}
 				value={text}

@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.24.0]
+
+- **The Lobby's field is behind You**, live: this collie with its flock and nobody else's. With nothing waiting for you it is all there is to see. Of a flock of more than thirty, those that wait for you, went wrong or are at work are drawn first, and nobody stands under the cards. A press on a sheep tells what it does.
+- **On a computer it all is in the middle**: what is said, its buttons, where you write, the notices and the top. The panel used to stand at the right by design, beside the piece: up to 356 px off the middle.
+- What has a picture of its own shows it over the field; what has none leaves the field to be seen.
+- With nothing else to look at you choose what is behind: the field, the field still, or each piece's color as before. It is kept on that device.
+- The field asks the server for nothing. It stops while you write, have a window open or slide, in a tab you don't see, with less motion asked for, and with little battery where the browser tells.
+- On a phone the answers' buttons are as tall as a finger needs with Glass look too.
+
+## [0.23.0]
+
+- A pull request that touches web UI gets a **UI audit** beside its verifier, as in [rstack](https://github.com/ram4-dev/rstack): a session of its own that only reads, once per pull request. A script of rstack says whether it touches UI; one that doesn't opens no session more.
+- The collie waits for both. What the audit finds serious goes to the verifier once it gave its verdict, to confirm or drop; its last verdict counts.
+- It tells and holds nothing back, unless the repository's `Perfil rstack` says `frena` (a confirmed one fails the pull request) or `no` under `auditoría de UI`.
+- It is in the skills `issue-dispatch` and `captain`. The collie gets the script and the auditor's role from rstack's public repository: nothing to install.
+
+## [0.22.5]
+
+- What the collie asks you by itself, with Pi's own question, is a piece in **You** as any other: its words, its answers, or a field for yours. **No longer needed** closes it, and the collie is told. **You** no longer says that it asked you something without saying what.
+- What it asked for with Pi's own form, a permission for one, says what it is and takes you to answer it in **Flock**.
+- The collie finds what it asked and is still open in `list_reports` (`asked`), to take it away once it doesn't matter.
+- A session of the flock is said to wait for you only while it asks something there. What its collie left for you is said as that, with the collie's note.
+
 ## [0.22.4]
 
 - In the owner's chat, what is pressed has the corner of Pi's other buttons: no circles nor pills. So does the button of a collie's avatar.

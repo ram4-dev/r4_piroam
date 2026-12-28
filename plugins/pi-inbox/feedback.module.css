@@ -203,3 +203,50 @@
 		flex: none;
 	}
 }
+
+.pool {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.pool > .answers {
+	max-block-size: 22rem;
+	overflow-y: auto;
+	padding-inline: 0.75rem;
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.pool > .answers:empty {
+	display: none;
+}
+
+.sample {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: 0.5rem;
+}
+
+.sample + .sample {
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.arms {
+	align-self: flex-start;
+	border-collapse: collapse;
+	font-variant-numeric: tabular-nums;
+}
+
+.arms th,
+.arms td {
+	padding: 0.25rem 1rem 0.25rem 0;
+	text-align: start;
+	font-weight: 400;
+}
+
+.arms td,
+.arms thead th {
+	font-weight: 700;
+}

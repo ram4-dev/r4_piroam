@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.7.3]
+
+- Le dice a Inbox 0.9.0 qué remitentes están en **Siempre**, para que lo que contestaste de ellos no salga como ejemplo.
+
 ## [0.7.2]
 
 - Con Gmail, si «Todos los mensajes» está oculto para otros programas, un mail archivado ya no se toma por borrado.

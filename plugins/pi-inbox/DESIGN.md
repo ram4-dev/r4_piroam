@@ -116,6 +116,10 @@ Correo y WhatsApp no vuelven a la barra por nada que les pase: Rama lo pidió as
 - **Cuál, si hay varios:** el que el clasificador llamó importante; si no se sabe, el último.
 - **Lo que la persona subió** va encima de lo que diga el clasificador (`Said.raised`, `sorted.ts`), leído o no. Con la IA prendida, además se lo enseña (`correct`).
 - **La huella** de un remitente o de un chat (`nameOf`) sirve para agrupar, no para esconder: quien lee los datos de Pi puede probar un número de teléfono y compararla. En el archivo exportado va un número cualquiera.
+- **Como ejemplos** (`examples.ts`, `examples.server.ts`): `chosen` elige, `going` le pregunta al servicio cuáles pueden salir ahora, y `Beside.still` lo repite después de reservar la plata, como lo último antes de mandar. Si falta uno, no va ninguno: los que quedan se inclinarían para un lado. Sin ejemplos, el pedido es igual byte por byte al de antes.
+- **Contra los engaños,** la garantía no depende del modelo: ni a un desconocido ni a un grupo le llega ningún ejemplo. Queda uno: quien falsifica la dirección de un conocido. Correo solo puede comprobarla en Gmail, y ahí el modelo decide como con cualquier otro. Además no se muestra nada que el clasificador puso en duda ni lo que le habla a quien clasifica (`mayTeach`), van como JSON en el mensaje, y las reglas dicen que mandan ellas.
+- **El sí es para un lugar:** se guarda con el proveedor y la dirección (`feedback-examples`). Lo compara con quien clasifica cada vez.
+- **Medir** (`measure.ts`): las apartadas son las más nuevas y ninguna de sus conversaciones queda entre los ejemplos. «Ayudan» pide una prueba de signos con p ≤ 0,1. Mide como si todos los remitentes fueran conocidos, así que con muchos desconocidos la mejora real es menor.
 - **Afinar un modelo** con esto: [qué haría falta](../../docs/inbox-afinar-un-modelo.md).
 
 ## Sumar un servicio

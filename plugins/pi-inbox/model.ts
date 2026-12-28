@@ -13,9 +13,10 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import { type Api, callerKey, type Model, Things } from "@earendil-works/pi-roam/v1/server";
-import { answered, asked, RULES } from "./ask.ts";
+import { answered, asked, rulesFor } from "./ask.ts";
 import { engineOf } from "./engine.server.ts";
 import { Asking } from "./engine.ts";
+import type { Example } from "./examples.ts";
 import type { Label } from "./labels.ts";
 import { refusesQuiet } from "./model-request.ts";
 import type { Sent } from "./private.ts";
@@ -104,6 +105,8 @@ export async function whereTo(place: WorkspaceId, choice: Choice, ctx: Root): Pr
 /** It answers, but not to this: it is of the message, and the others need not wait. */
 const REFUSED = /finish_reason|content|policy|risk|safety|moderat|filter/i;
 
+export type Beside = { readonly examples: readonly Example[]; readonly still: () => Promise<readonly Example[]> };
+const NONE: Beside = { examples: [], still: async () => [] };
 /** Those that don't take being told not to think, while this runs. */
 const LOUD = new Set<string>();
 /** Sorts one message, in the person's own session. Nothing goes out before `may`, nor to another machine than `host`. */
@@ -113,6 +116,8 @@ export async function sortOne(
 	signal: AbortSignal,
 	may: (micros: number) => Promise<void>,
 	ctx: Root,
+	/** The examples to go with it, and those that still may, asked right before it goes: then fewer, or none. */
+	{ examples, still }: Beside = NONE,
 ): Promise<{ label: Label | undefined; micros: number | undefined; failed?: Error }> {
 	const { model } = await modelOf(place, choice, signal, ctx);
 	if (host === "" || hostOf(model) !== host) throw new NotSent("host");
@@ -127,11 +132,15 @@ export async function sortOne(
 	// It can take a while to start: all of that is before the last look at the message.
 	if (!(await asking.ready(choice, within).catch(cut))) throw new NotSent("login");
 	const price = priceOf(model);
-	const text = asked(sent);
-	const most = Math.ceil(((RULES.length + text.length) / LETTERS) * price.input + MOST_TOKENS * price.output);
+	const most = Math.ceil(
+		((rulesFor(examples).length + asked(sent, examples).length) / LETTERS) * price.input + MOST_TOKENS * price.output,
+	);
 	await may(most);
+	const beside = examples.length === 0 ? examples : await still();
+	signal.throwIfAborted();
+	const [rules, text] = [rulesFor(beside), asked(sent, beside)];
 	const ask = async (hush: boolean) => {
-		const question = { ...choice, host, rules: RULES, text, most: MOST_TOKENS, waitMs: WAIT_MS, hush };
+		const question = { ...choice, host, rules, text, most: MOST_TOKENS, waitMs: WAIT_MS, hush };
 		const answer = await asking.ask(question, within).catch(cut);
 		signal.throwIfAborted();
 		return answer;

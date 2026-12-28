@@ -272,7 +272,8 @@ export type Group = (typeof GROUPS)[number];
 type Told = Pick<PieceRow, "piece" | "answer">;
 
 export function groupOf({ piece, answer }: Told): Group {
-	if (choicesOf(piece).length > 0) return answer === null ? "waits" : "state";
+	// One Pi has may be answered in their own words (`you-asked.ts`).
+	if (choicesOf(piece).length > 0 || piece.kind === "question") return answer === null ? "waits" : "state";
 	if (piece.kind === "trouble" || piece.stage === "stuck") return "trouble";
 	return piece.kind === "job" ? "state" : "look";
 }
