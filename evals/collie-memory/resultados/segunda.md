@@ -37,3 +37,11 @@ Los 12 casos de anotar, en las dos memorias, una sola vez, con el código ya arr
 **Confirma: 23 de 24, ningún dato viejo.** El dato nuevo quedó siempre en su página, ninguna de ellas siguió diciendo el viejo, y otro collie lo encontró las 24 veces. Antes del arreglo habían sido 22 de 24: es lo mismo dentro del ruido, no una mejora. Los tokens casi no cambian.
 
 La falla, `edi-anota-alcon` en la memoria grande, es de la corrección: el collie anotó bien y, de paso, cambió una línea vieja por la corrección que ya estaba anotada debajo. No se retocó.
+
+### Otra vez, con el aviso rehecho
+
+La revisión siguiente mostró que el aviso todavía callaba en casos simples. Ahora busca, tal como estaban escritas, las palabras que la edición sacó, y da la cuenta de lo que no muestra. Se corrieron las mismas 24 con ese código (`851c6c8`) y la misma regla.
+
+**Confirma, justo en el mínimo: 21 de 24, ningún dato viejo.** El dato nuevo quedó siempre en su página y otro collie lo encontró las 24 veces. Las tres fallas son de la corrección: el collie, además de anotar, puso al día líneas que ya estaban corregidas en otra página (`hos-anota-viento` en las dos memorias y `edi-anota-libreria` en la grande), y la marca las cuenta como perdidas. Gasta un 16 % más de tokens de entrada que antes: 72.000 por corrida contra 62.000.
+
+Una corrida la rechazó el aislamiento, por un recordatorio propio de `claude`, y se hizo de nuevo.
