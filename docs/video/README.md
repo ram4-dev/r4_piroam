@@ -1,6 +1,6 @@
 # El video de «Vos»
 
-Cuenta que ya no hace falta leer pilas de texto: en «Vos» ves solo lo que te necesita. 45 segundos, 1920 × 1080, 60 cuadros por segundo, con una voz que susurra. Se entiende también sin sonido. El mp4 no está en el repo: se rehace con un comando.
+Cuenta que ya no hace falta leer pilas de texto: en «Vos» ves solo lo que te necesita. 45 segundos, 1920 × 1080, 60 cuadros por segundo, con una voz que susurra y música suave. Se entiende también sin sonido. El mp4 no está en el repo: se rehace con un comando.
 
 Cada cuadro es el producto andando en un Pi de prueba. La historia es inventada: Sofi lanza Maceta, una app para acordarse de regar las plantas.
 
@@ -32,7 +32,9 @@ Deja `vos-voz.mp4`, `vos-voz-liviano.mp4` y un cuadro por segundo en `vistas/`, 
 
 - **Un plano solo:** `docs/video/hacer.sh beta`. Con `montar` al final, también arma el video.
 - **Cambiar la cámara o dónde va un texto:** editá [montaje.json](montaje.json) y corré `docs/video/hacer.sh montar`. No vuelve a capturar.
-- **La voz:** un mp3 por frase, con los nombres de `voz` en los textos (`pila.mp3`, `falta.mp3`…), en la carpeta que diga `VOCES`. No están en el repo. Sin ellos el video sale igual, solo con la brisa y los clics. Con otra voz hay que corregir en los textos cuándo cae cada palabra.
+- **La voz:** un mp3 por frase, con los nombres de `voz` en los textos (`pila.mp3`, `falta.mp3`…), en la carpeta que diga `VOCES`. No están en el repo. Sin ellos el video sale igual, sin voz. Con otra voz hay que corregir en los textos cuándo cae cada palabra.
+- **La música:** `python musica.py <herramientas/musica.py de ram4-dev/presentation> musica.wav`, y su ruta en `MUSICA`. Sin ella sale sin música.
+- **Cambiar solo el sonido:** `python montar.py <obra> textos.es.json sonido`. No toca la imagen.
 - **`VIDEO_TMP`** tiene que ser una ruta corta: ahí van los sockets del Pi de prueba.
 
 ## Cómo está hecho
@@ -45,6 +47,7 @@ Deja `vos-voz.mp4`, `vos-voz-liviano.mp4` y un cuadro por segundo en `vistas/`, 
 | `capturar.ts` | Saca cada cuadro al triple de tamaño |
 | `dibujos/dibujos.ts` | Los íconos y pantallas de la app inventada |
 | `montar.py`, `montaje.json` | La cámara, el puntero, las letras, el sonido y los cortes |
+| `musica.py` | La versión corta del tema, con el último acorde en el cartel del cierre |
 | `revisar.py` | Busca cuadros repetidos y saltos. Los cambios de golpe que nombra tienen que caer donde cambia una tarjeta |
 
 ## Lo que no es tal cual
@@ -60,6 +63,7 @@ Deja `vos-voz.mp4`, `vos-voz-liviano.mp4` y un cuadro por segundo en `vistas/`, 
 ## Origen de cada cosa
 
 - **Voz:** «Melody - Meditative & Gentle», argentina, de la biblioteca de ElevenLabs, hecha en su web con Eleven v4 y la indicación `[whispers]`. Donde volvía a voz plena se le sacó el tono, para que susurre de punta a punta. Se hizo con el plan gratis: antes de un uso comercial hay que ver su licencia.
+- **Música:** «First light», para piano, de Ramiro. La compone por síntesis el script de [presentation](https://github.com/ram4-dev/presentation), sin samples. Va unos 17 dB por debajo de la voz mientras habla y unos 8 cuando calla.
 - **Brisa y clics:** los genera `montar.py`.
 - **Dibujos de la app:** hechos para este video.
 - **Letra:** Niphra Sans, la de Pi.

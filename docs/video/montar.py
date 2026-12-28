@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Arma el video con los cuadros de capturar.ts: la cámara, el puntero y los carteles. Uso: montar.py <obra> <textos> [plano]
+"""Arma el video con los cuadros de capturar.ts: la cámara, el puntero y los carteles. Uso: montar.py <obra> <textos> [plano | sonido]
+«sonido» cambia el audio de los mp4 que ya están, sin tocar la imagen.
 
 Cada cuadro del video sale de uno capturado, achicado: la cámara elige qué parte y nunca la estira.
 """
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import wave
@@ -20,11 +22,16 @@ from PIL import Image, ImageDraw, ImageFont
 AQUI = Path(__file__).parent
 OBRA, TEXTOS = Path(sys.argv[1]), Path(sys.argv[2])
 SOLO = sys.argv[3] if len(sys.argv) > 3 else None
+SOLO_SONIDO = SOLO == "sonido"
+SOLO = None if SOLO_SONIDO else SOLO
 W, H = 1920, 1080
 TODO = json.loads(TEXTOS.read_text())
 CARTELES, VOZ = TODO["carteles"], TODO["voz"]
 VOCES = Path(os.environ.get("VOCES", AQUI / "voz"))
+MUSICA = Path(os.environ.get("MUSICA", OBRA / "musica.wav"))
 MUESTRAS = 48000
+# La música, en LUFS: cuando nadie habla y debajo de la voz, que está en -20.
+MUSICA_SOLA, MUSICA_DEBAJO = -26, -35
 PLANOS = [p for p in json.loads((AQUI / "montaje.json").read_text())["planos"] if SOLO in (None, p["plano"])]
 FUENTE = os.environ["FONT"]
 COLORES = {"tinta": (16, 16, 24), "papel": (253, 253, 255)}
@@ -169,13 +176,49 @@ def cuadro(pedido):
     return sale.tobytes()
 
 
-def onda(archivo):
-    pide = ["ffmpeg", "-v", "error", "-i", str(archivo), "-ar", str(MUESTRAS), "-ac", "1", "-f", "f32le", "-"]
-    return np.frombuffer(subprocess.run(pide, capture_output=True, check=True).stdout, np.float32).copy()
+def onda(archivo, canales=1):
+    pide = ["ffmpeg", "-v", "error", "-i", str(archivo), "-ar", str(MUESTRAS), "-ac", str(canales), "-f", "f32le", "-"]
+    leida = np.frombuffer(subprocess.run(pide, capture_output=True, check=True).stdout, np.float32).copy()
+    return leida if canales == 1 else leida.reshape(-1, canales)
+
+
+def guardar(nombre, pista):
+    with wave.open(str(OBRA / nombre), "wb") as sale:
+        sale.setnchannels(2)
+        sale.setsampwidth(2)
+        sale.setframerate(MUESTRAS)
+        sale.writeframes((np.clip(pista, -0.89, 0.89) * 32767).astype("<i2").tobytes())
+
+
+def volumen(archivo):
+    """En LUFS, como lo mide ffmpeg."""
+    pide = ["ffmpeg", "-hide_banner", "-i", str(archivo), "-af", "ebur128", "-f", "null", "-"]
+    dice = subprocess.run(pide, capture_output=True, text=True, check=True).stderr
+    return float(re.findall(r"I:\s+(-?[\d.]+) LUFS", dice)[-1])
+
+
+def musica(total, tramos):
+    """El tema, que baja antes de cada frase y vuelve despacio; entre frases seguidas se queda abajo."""
+    if not MUSICA.exists():
+        print(f"sin música: no está {MUSICA}")
+        return np.zeros((round(total * MUESTRAS), 2), np.float32)
+    n = round(total * MUESTRAS)
+    tema = onda(MUSICA, 2)[:n]
+    tema = np.pad(tema, ((0, n - len(tema)), (0, 0)))
+    tema *= 10 ** ((MUSICA_SOLA - volumen(MUSICA)) / 20)
+    t = np.arange(n) / MUESTRAS
+    abajo = np.zeros(n)
+    for desde, hasta in tramos:
+        baja = np.clip((t - desde + 0.45) / 0.45, 0, 1)
+        vuelve = np.clip((hasta + 0.6 - t) / 0.6, 0, 1)
+        abajo = np.maximum(abajo, np.minimum(baja * baja * (3 - 2 * baja), vuelve * vuelve * (3 - 2 * vuelve)))
+    tema *= (10 ** (abajo * (MUSICA_DEBAJO - MUSICA_SOLA) / 20))[:, None]
+    entra, sale = np.clip(t / 1.5, 0, 1), np.clip((total - t) / 1.8, 0, 1)
+    return (tema * (np.sin(entra * np.pi / 2) * np.sin(sale * np.pi / 2))[:, None]).astype(np.float32)
 
 
 def sonido(total, clics, voces):
-    """La voz, un toque en cada clic y una brisa muy baja: todo menos la voz se hace acá, sin nada de terceros."""
+    """La voz, la música muy por debajo, un toque en cada clic y una brisa que apenas se oye."""
     azar = np.random.default_rng(164)
     pista = np.zeros(round(total * MUESTRAS) + MUESTRAS, np.float32)
     # Brisa: ruido con pocos agudos, que sube y baja despacio.
@@ -194,6 +237,7 @@ def sonido(total, clics, voces):
     if not VOCES.is_dir():
         print(f"sin voz: no están las frases en {VOCES}")
         voces = []
+    tramos, sola = [], np.zeros(len(pista), np.float32)
     for cuando, frase, a, b in voces:
         habla = onda(VOCES / f"{frase}.mp3")
         habla = habla[round(a * MUESTRAS) : None if b is None else round(b * MUESTRAS)]
@@ -201,13 +245,15 @@ def sonido(total, clics, voces):
         habla[:borde] *= np.linspace(0, 1, borde)
         habla[-borde:] *= np.linspace(1, 0, borde)
         i = round(cuando * MUESTRAS)
-        pista[i : i + len(habla)] += habla[: len(pista) - i]
-    pista = np.clip(pista[: round(total * MUESTRAS)], -0.89, 0.89)
-    with wave.open(str(OBRA / "sonido.wav"), "wb") as sale:
-        sale.setnchannels(1)
-        sale.setsampwidth(2)
-        sale.setframerate(MUESTRAS)
-        sale.writeframes((pista * 32767).astype("<i2").tobytes())
+        sola[i : i + len(habla)] += habla[: len(sola) - i]
+        tramos.append((cuando, cuando + len(habla) / MUESTRAS))
+    n = round(total * MUESTRAS)
+    abajo = musica(total, tramos)
+    # Aparte, para medir cada una.
+    guardar("solo-voz.wav", np.repeat(sola[:n, None], 2, 1))
+    guardar("solo-musica.wav", abajo)
+    (OBRA / "tramos.json").write_text(json.dumps(tramos))
+    guardar("sonido.wav", (pista + sola)[:n, None] + abajo)
 
 
 def main():
@@ -229,6 +275,13 @@ def main():
     fps = pedidos[0][1]["fps"]
     (OBRA / "tabla.json").write_text(json.dumps({"fps": fps, "cuadros": van, "planos": tabla}))
     sonido(van / fps, clics, voces)
+    if SOLO_SONIDO:
+        for nombre in ("vos-voz.mp4", "vos-voz-liviano.mp4"):
+            nuevo = OBRA / f"nuevo-{nombre}"
+            entra = ["-i", str(OBRA / nombre), "-i", str(OBRA / "sonido.wav"), "-map", "0:v", "-map", "1:a", "-c:v", "copy"]
+            subprocess.run(["ffmpeg", "-v", "error", "-y", *entra, "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(nuevo)], check=True)
+            nuevo.replace(OBRA / nombre)
+        return
     maestro = OBRA / (f"prueba-{SOLO}.mp4" if SOLO else "maestro.mp4")
     a_video = ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(fps), "-i", "-"]
     a_video += ["-vf", "scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p"]
