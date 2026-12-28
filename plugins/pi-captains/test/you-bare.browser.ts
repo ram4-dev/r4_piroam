@@ -26,12 +26,14 @@ for (const after of [0, 1])
 					source: `{
 					const gives = (window.gives = HTMLCanvasElement.prototype.getContext);
 					let left = ${after};
-					HTMLCanvasElement.prototype.getContext = function (...given) { return left-- > 0 ? gives.apply(this, given) : null; };
+					HTMLCanvasElement.prototype.getContext = function (...given) { if (left-- > 0) return gives.apply(this, given); window.refused = true; return null; };
 				}`,
 				});
 				await page.visit();
 				await inFront(browser, "pay");
-				await browser.wait(`document.querySelector("[data-you-ground] canvas").hidden`);
+				// Not before it was asked for one: until then there is nothing to go wrong.
+				await browser.wait("window.refused === true");
+				await browser.wait(`document.querySelector("[data-you-ground] canvas")?.hidden === true`);
 				assert.equal(
 					await browser.evaluate(`document.querySelector("[data-you-ground]").dataset.moves`),
 					undefined,

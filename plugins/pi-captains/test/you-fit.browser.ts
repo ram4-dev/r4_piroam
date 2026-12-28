@@ -92,7 +92,7 @@ async function unsaid(width: number, back: "live" | "color"): Promise<readonly s
 			else await page.show(given);
 		}
 		await page.visit();
-		assert.equal(await browser.evaluate(`document.querySelector("[data-you-ground]") === null`), back === "color");
+		await browser.wait(`(document.querySelector("[data-you-ground]") === null) === ${back === "color"}`);
 		const wrong: string[] = [];
 		const left = new Set(PIECES.map(({ id }) => id));
 		// How it stands out is the same at any width.
