@@ -28,7 +28,7 @@ Todo lo que sigue usa `roam`, `$NODO` y `$DATA`. En una terminal nueva, o en cad
 Con Pi andando. **Un agente nunca para el Pi donde vive:** se apaga a sí mismo y nadie lo vuelve a arrancar.
 
 ```sh
-COPIA="$HOME/pi-antes-$(date +%Y%m%d-%H%M%S).sqlite"
+COPIA="$HOME/pi-antes-$(basename "$DATA")-$(date +%Y%m%d-%H%M%S).sqlite"
 (umask 077; "$NODO" --input-type=module -e '
 import { backup, DatabaseSync } from "node:sqlite";
 const [from, to] = process.argv.slice(1);
@@ -41,7 +41,7 @@ if (check !== "ok" || tables === 0) throw new Error(`la copia no sirve: ${check}
 ' "$DATA/server/store.sqlite" "$COPIA") && rm -f "$COPIA-shm" "$COPIA-wal" && echo "COPIA BUENA: $COPIA" || echo "SIN COPIA: no sigas"
 ```
 
-Tiene que decir `COPIA BUENA`: que el archivo exista no alcanza. A los 5 minutos se corta. Si dice `SIN COPIA`, borrá el `pi-antes-….sqlite` que haya quedado a medias. Son datos privados. Es la base del servidor: **no trae** las conversaciones (`$DATA/workers/`) ni los archivos que un plugin guarda aparte, como las imágenes de «Vos» o los adjuntos de Mail.
+Tiene que decir `COPIA BUENA`: que el archivo exista no alcanza. A los 5 minutos se corta. Si dice `SIN COPIA`, borrá el `pi-antes-….sqlite` que haya quedado a medias, y su `.sqlite-journal`. Son datos privados. Es la base del servidor: **no trae** las conversaciones (`$DATA/workers/`) ni los archivos que un plugin guarda aparte, como las imágenes de «Vos» o los adjuntos de Mail.
 
 ## 2. Actualizá
 
@@ -89,8 +89,13 @@ Después, mirá las sesiones que trabajaban, retomá las caídas y probá en la 
 
 ## Volver a la copia
 
-Es el último recurso, y lo hace el dueño: hay que parar Pi, y un corte en el medio lo deja sin arrancar. Un agente no lo hace. Antes hay que saber tres cosas:
+Es el último recurso, y lo hace el dueño, con Pi parado. Un agente no lo hace.
+
+**Sin la base entera en su lugar, no arranques Pi:** si falta, arranca vacío, como uno nuevo, y borra todas las conversaciones. Volver a poner la base después no las trae.
+
+Por eso, **guardar aparte la carpeta de datos entera es obligatorio,** con Pi parado y antes de cambiar nada. Si es un enlace, la carpeta real, no el enlace.
+
+Aunque salga bien:
 
 - **Las sesiones creadas después de la copia se pierden.** La base vieja no las conoce, y Pi borra sus conversaciones al arrancar.
 - **Las automatizaciones pueden quedar paradas** hasta que alguien toque **Que corran acá**.
-- **Conviene guardar aparte la carpeta de datos entera,** con Pi parado y antes de cambiar nada. Si es un enlace, la carpeta real, no el enlace.
