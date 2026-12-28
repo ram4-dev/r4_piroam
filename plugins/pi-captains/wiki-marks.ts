@@ -4,19 +4,18 @@ import type { Book } from "./contract.ts";
 import { PAGE_LONG, PAGE_OLD_MS, type PageLine, type WikiIndex } from "./wiki-contract.ts";
 
 /**
- * How long all of it should be, in characters (some 5,000 tokens). The index and the issues are cut to their part, in
+ * How long all of it should be, in characters (some 6,000 tokens). The index and the issues are cut to their part, in
  * the index each page at least by its name; the mission and the rules never: past the whole the captain is told, and
  * its owner sees it in the panel.
  */
-export const ALWAYS_MAX = 21_000;
+export const ALWAYS_MAX = 25_000;
 /** Room for a line of some 300 characters for each of 40 pages: with less, the captain picks pages by their names. */
 export const INDEX_MAX = 13_000;
 export const ISSUES_MAX = 3_000;
-/** What pinned pages take together with the mission, the rules, the issues and so much of the index. */
-export const PINNED_MAX = 12_000;
-const PINNED_INDEX = 4_000;
+/** What pinned pages take together with the mission, the rules and the issues: the index has its own room. */
+export const PINNED_MAX = ALWAYS_MAX - INDEX_MAX;
 /** What the mission and the rules may take before all of it is too long. */
-export const RULES_MAX = ALWAYS_MAX - INDEX_MAX - ISSUES_MAX;
+export const RULES_MAX = 5_000;
 
 export const isOver = ({ mission, rules }: Pick<Book, "mission" | "rules">) =>
 	mission.length + rules.length > RULES_MAX;
@@ -98,20 +97,10 @@ const changedAt = ({ at, checked }: PageLine) => Math.max(at, checked);
  * doesn't fit is not cut: it stays a line of the index, which says so. Nor does one with others' words come, for what is
  * here is read as instructions.
  */
-export function wholePages(
-	book: Pick<Book, "mission" | "rules" | "issues">,
-	wiki: WikiIndex,
-	now: number,
-): Set<string> {
+export function wholePages(book: Pick<Book, "mission" | "rules" | "issues">, wiki: WikiIndex): Set<string> {
 	const whole = new Set<string>();
 	if (!wiki.pages.some(({ pinned }) => pinned)) return whole;
-	// The index at its longest: as if none came.
-	let room =
-		PINNED_MAX -
-		book.mission.length -
-		book.rules.length -
-		Math.min(indexText(wiki, now).length, PINNED_INDEX) -
-		(issuesPrompt(book)?.length ?? 0);
+	let room = PINNED_MAX - book.mission.length - book.rules.length - (issuesPrompt(book)?.length ?? 0);
 	for (const page of wiki.pages) {
 		if (!page.pinned || page.text === null) continue;
 		const size = pinnedText(page).length;

@@ -101,7 +101,7 @@ export function MemoryPage({
 						<div className={styles.facts}>
 							<Writer by={line.by} home={home} />
 							{line.at === 0 ? null : <TimeAgo at={line.at as EpochMs} />}
-							<Marks page={line} whole={wholePages(book, held.data.wiki, Date.now())} />
+							<Marks page={line} whole={wholePages(book, held.data.wiki)} />
 						</div>
 						{line.described ? <Fact name={t("aboutField")}>{line.about}</Fact> : null}
 						{line.when === "" ? null : <Fact name={t("whenField")}>{line.when}</Fact>}

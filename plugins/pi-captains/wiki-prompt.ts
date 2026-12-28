@@ -9,7 +9,7 @@ import { indexText, isOver, pinnedText, wholePages } from "./wiki-marks.ts";
 /** `used`: the pages whose lines come first where there is no room for all (`usedBefore`). */
 export function memoryPrompt(book: Book, wiki: WikiIndex, now: number, used: readonly string[] = []): string {
 	return [
-		indexText(wiki, now, wholePages(book, wiki, now), used),
+		indexText(wiki, now, wholePages(book, wiki), used),
 		"- crew: the rules every flock session gets | Read when: you change them, or your brief may repeat or contradict them",
 		...(isOver(book)
 			? [
@@ -20,8 +20,8 @@ export function memoryPrompt(book: Book, wiki: WikiIndex, now: number, used: rea
 }
 
 /** The pinned pages there is room for, whole; the index says which are not here. */
-export function pinnedPrompt(book: Book, wiki: WikiIndex, now: number): string | undefined {
-	const whole = wholePages(book, wiki, now);
+export function pinnedPrompt(book: Book, wiki: WikiIndex): string | undefined {
+	const whole = wholePages(book, wiki);
 	if (whole.size === 0) return undefined;
 	return [
 		"Your pinned pages, as they are now:",

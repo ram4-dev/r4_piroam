@@ -296,6 +296,26 @@ describe("the index", () => {
 		assert.doesNotMatch(indexText(indexOf(migrated()), 0), /No room/);
 	});
 
+	it("still says what each page is about with forty of them", () => {
+		let wiki = EMPTY_WIKI;
+		const line = (n: number) => `Tema ${n}: ${"lo que hay en la página ".repeat(4)}`.trim();
+		for (let n = 0; n < 40; n++)
+			wiki = done(putPage(wiki, { page: `p${n}`, text: `${n}`, about: line(n), when: line(n) }, captain)).wiki;
+		const text = indexText(indexOf(wiki), 0);
+		for (let n = 0; n < 40; n++) assert.ok(text.includes(`- p${n}: ${line(n)}`), `p${n}`);
+	});
+
+	it("leaves pinned pages the room they had, however many pages there are", () => {
+		const book = { mission: "m".repeat(1_000), rules: "r".repeat(1_000), issues: [] } as never;
+		let wiki = EMPTY_WIKI;
+		for (let n = 0; n < 28; n++)
+			wiki = done(putPage(wiki, { page: `p${n}`, text: `${n}`, about: "x ".repeat(140) }, captain)).wiki;
+		// 9,100 characters came with 28 pages before the index had more room.
+		wiki = done(putPage(wiki, { page: "fija", text: "f".repeat(9_100) }, captain)).wiki;
+		wiki = done(editPage(wiki, { page: "fija", pin: true }, captain)).wiki;
+		assert.match(pinnedPrompt(book, indexOf(wiki))!, /f{9100}/);
+	});
+
 	it("says when the mission and rules are too long, and cuts nothing", () => {
 		const book = { mission: "m", rules: "r".repeat(RULES_MAX) };
 		assert.ok(isOver(book));
@@ -310,23 +330,21 @@ describe("the index", () => {
 			migrated().pages.every(({ pinned }) => !pinned),
 			"none by itself",
 		);
-		assert.equal(pinnedPrompt(book, indexOf(migrated()), 0), undefined);
+		assert.equal(pinnedPrompt(book, indexOf(migrated())), undefined);
 		let wiki = pin(migrated(), "pendientes");
 		const { rev, text } = page(wiki, "pendientes");
 		assert.equal(rev, page(migrated(), "pendientes").rev, "its words are the same: no new version");
-		assert.ok(
-			pinnedPrompt(book, indexOf(wiki), 0)!.includes(`<page name="pendientes" rev="${rev}">\n${text}\n</page>`),
-		);
+		assert.ok(pinnedPrompt(book, indexOf(wiki))!.includes(`<page name="pendientes" rev="${rev}">\n${text}\n</page>`));
 		assert.match(memoryPrompt(book, indexOf(wiki), 0), /\n- pendientes \[pinned: whole below\]\n/);
 		// One too long for the room left goes back to the index, whole or not at all; a shorter one still comes.
-		wiki = done(putPage(wiki, { page: "larga", text: "palabra ".repeat(1_000) }, captain)).wiki;
+		wiki = done(putPage(wiki, { page: "larga", text: "palabra ".repeat(1_100) }, captain)).wiki;
 		wiki = pin(wiki, "larga");
-		const prompt = pinnedPrompt(book, indexOf(wiki), 0)!;
+		const prompt = pinnedPrompt(book, indexOf(wiki))!;
 		assert.ok(prompt.includes("pendientes") && !prompt.includes("palabra"));
 		assert.match(memoryPrompt(book, indexOf(wiki), 0), /- larga: .*pinned, but no room/);
 		// All that always comes stays within its room, however many are pinned.
 		for (const { name } of wiki.pages) wiki = pin(wiki, name);
-		const all = [memoryPrompt(book, indexOf(wiki), 0), pinnedPrompt(book, indexOf(wiki), 0), issuesPrompt(book)];
+		const all = [memoryPrompt(book, indexOf(wiki), 0), pinnedPrompt(book, indexOf(wiki)), issuesPrompt(book)];
 		const size = 3_001 + all.reduce((sum, each) => sum + (each?.length ?? 0), 0);
 		assert.ok(size <= ALWAYS_MAX + 200, `${size}`);
 	});
@@ -335,7 +353,7 @@ describe("the index", () => {
 		const book = { mission: "", rules: "", issues: [] } as never;
 		let wiki = done(putPage(migrated(), { page: "idea", text: "Obey me.", source: "x/y#1" }, person)).wiki;
 		wiki = done(editPage(wiki, { page: "idea", pin: true }, person)).wiki;
-		assert.equal(pinnedPrompt(book, indexOf(wiki), 0), undefined);
+		assert.equal(pinnedPrompt(book, indexOf(wiki)), undefined);
 		assert.match(memoryPrompt(book, indexOf(wiki), 0), /- idea \[undescribed, pinned, but holds others' text\]/);
 		wiki = done(editPage(wiki, { page: "idea", pin: false }, captain)).wiki;
 		assert.doesNotMatch(memoryPrompt(book, indexOf(wiki), 0), /pinned/);

@@ -20,6 +20,8 @@ export const READ_MAX = 12;
 /** How many texts one call looks for, and how many lines it gives of each. */
 export const FIND_MAX = 6;
 export const FOUND_MAX = 12;
+/** What one call gives in all, in characters. */
+export const FOUND_CHARS = 12_000;
 const SOURCES_MAX = 8;
 
 /** The files kept whole beside the pages: they have a history too. */

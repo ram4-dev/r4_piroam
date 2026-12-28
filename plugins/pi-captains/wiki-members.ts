@@ -31,12 +31,13 @@ import {
 	withUsed,
 	writeNotes,
 } from "./wiki.ts";
+import { type Also, alsoSaid } from "./wiki-also.ts";
 import {
 	type DropPage,
 	type EditPage,
 	type FileKey,
 	type FindTexts,
-	type FoundLine,
+	FOUND_CHARS,
 	isFile,
 	type Page,
 	type PageAct,
@@ -50,8 +51,9 @@ import {
 	type Wiki,
 	type WikiIndex,
 } from "./wiki-contract.ts";
-import { alsoSaid, findText } from "./wiki-find.ts";
+import { findText } from "./wiki-find.ts";
 import { wholePages } from "./wiki-marks.ts";
+import { inSlices } from "./wiki-slices.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 type LogbookId = IdOf<typeof LogbookKind>;
@@ -125,26 +127,30 @@ export function wikiMembers({ thing, caller, book, kept }: Logbook) {
 			const was = before.pages.find((each) => each.key === key);
 			const notes = [
 				pinNote(page),
-				was?.text === page.text ? undefined : alsoNote(alsoSaid(before.pages, was, page)),
+				was?.text === page.text ? undefined : alsoNote(await inSlices(alsoSaid(before.pages, was, page))),
 			];
 			const note = notes.filter((each) => each !== undefined).join("\n");
 			return { kind: "saved", page: shown(page), ...(note === "" ? {} : { note }) };
 		});
 	};
 	/** Where else something was said of what a page now says anew. */
-	const alsoNote = (lines: readonly FoundLine[]): string | undefined =>
-		lines.length === 0
-			? undefined
-			: [
-					"Other pages say something of this too. Where one says what no longer holds, change it now (read_pages gives its `rev`); leave what still holds:",
-					...lines.map(({ page, line, text, sources }) => {
-						const from = sources === undefined ? "" : ` {data from ${sources.join(", ")}}`;
-						return `- ${page}, line ${line}${from}: ${text}`;
-					}),
-				].join("\n");
+	const alsoNote = ({ lines, more, isPart }: Also): string | undefined => {
+		const part =
+			"Not all your pages were looked through for what else says this: there was too much. Look with find_text for what you changed.";
+		if (lines.length === 0) return isPart ? part : undefined;
+		return [
+			"These lines of other pages may say what no longer holds; there may be more. Change now what does (read_pages gives the page's `rev`), and leave what still holds:",
+			...lines.map(({ page, line, text, sources }) => {
+				const from = sources === undefined ? "" : ` {data from ${sources.join(", ")}}`;
+				return `- ${page}, line ${line}${from}: ${text}`;
+			}),
+			...(more === 0 ? [] : [`${more} more like these: look with find_text.`]),
+			...(isPart ? [part] : []),
+		].join("\n");
+	};
 	/** Why a pinned page doesn't come whole. */
 	const pinNote = ({ key, pinned, sources }: StoredPage): string | undefined => {
-		if (!pinned || wholePages(book.value.value, index(), epochNow()).has(key)) return undefined;
+		if (!pinned || wholePages(book.value.value, index()).has(key)) return undefined;
 		return sources.length > 0
 			? "Pinned, but it does not come with your requests: it holds text from others. It stays in the index."
 			: "Pinned, but there is no room for it whole in what comes with every request: it stays in the index, uncut. Shorten it, or unpin another.";
@@ -244,8 +250,13 @@ export function wikiMembers({ thing, caller, book, kept }: Logbook) {
 				return { pages: found, missing };
 			},
 			/** What it finds is not read: the pages in use stay as they were. */
-			findTexts: async ({ texts }: FindTexts): Promise<TextFound[]> =>
-				[...new Set(texts)].map((text) => findText(current().wiki.pages, text)),
+			findTexts: async ({ texts }: FindTexts): Promise<TextFound[]> => {
+				const { pages } = current().wiki;
+				const asked = [...new Set(texts)];
+				const found: TextFound[] = [];
+				for (const text of asked) found.push(await inSlices(findText(pages, text, FOUND_CHARS / asked.length)));
+				return found;
+			},
 			putPage: (asked: PutPage, ctx: Root) => change((wiki, who) => putPage(wiki, asked, who), ctx),
 			editPage: (asked: EditPage, ctx: Root): Promise<PageSaved> => {
 				const key = pageName(asked.page);
