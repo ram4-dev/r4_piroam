@@ -273,6 +273,8 @@ it("the newer copy is stepped on only when asked for", async () => {
 });
 
 it("a Pi that stops with a panel open closes its address as it starts again, and has the copy", async () => {
+	const saved = { site: game, person: ana.person, text: '{"game":"level 4"}', base: -1, at: 1 };
+	await asServer(t, async (ctx) => (await ctx.get(Store, {})).keep(saved, ctx));
 	const open = await visiting(ana, async (now) => now);
 	assert.equal(carrier.open.size, 1);
 	t = await t.restart(context);
@@ -281,6 +283,6 @@ it("a Pi that stops with a panel open closes its address as it starts again, and
 	assert.equal(carrier.open.size, 0);
 	await visiting(ana, async ({ page, cookie }) => {
 		const script = await fetch(`${new URL(page).origin}/__pi-web/keeper.js`, { headers: { cookie } });
-		assert.match(await script.text(), /level 3/);
+		assert.match(await script.text(), /level 4/);
 	});
 });

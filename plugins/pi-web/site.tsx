@@ -531,6 +531,12 @@ function useFull(box: RefObject<HTMLDivElement | null>, page: RefObject<HTMLIFra
 			shown.popover = null;
 		};
 	}, [isFull, box, page]);
+	// The keys go on being the site's, there and back.
+	const was = useRef(isFull);
+	useEffect(() => {
+		if (was.current !== isFull) page.current?.focus();
+		was.current = isFull;
+	}, [isFull, page]);
 	const toggle = async () => {
 		if (isFull === undefined) {
 			const isScreen =
@@ -544,8 +550,6 @@ function useFull(box: RefObject<HTMLDivElement | null>, page: RefObject<HTMLIFra
 			if (document.fullscreenElement !== null) await document.exitFullscreen();
 			setFull(undefined);
 		}
-		// Once it is drawn there.
-		requestAnimationFrame(() => page.current?.focus());
 	};
 	return { isFull: isFull !== undefined, toggle: () => void toggle() };
 }

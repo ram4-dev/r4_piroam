@@ -33,13 +33,14 @@ Un servidor chico, adentro del de Pi, que trae ese sitio para una sola persona.
 - **Desde la misma computadora donde corre Pi** no sale a internet.
 - **Desde otra** usa un enlace público de Radius, con el acceso remoto prendido. También si entrás a Pi por una dirección tuya. Sin acceso remoto, lo dice y ofrece abrir afuera.
 - **El enlace solo no sirve:** hace falta un pase que Pi le da a quien abrió el sitio. Vale una vez y por un minuto. Sin él, contesta 403.
+- **Cada panel tiene su puente,** también dos del mismo sitio en el mismo navegador.
 - **Se cierra** al cerrar el panel, al apagar el plugin y al sacarle el acceso a la persona. Si el navegador se cortó, espera un minuto. La dirección es otra cada vez, así que el sitio se descarga de nuevo.
 
 ### Qué cambia de la respuesta del sitio
 
-- Saca `X-Frame-Options`, y en `Content-Security-Policy` cambia quién puede mostrarlo: solo tu Pi.
+- Saca `X-Frame-Options`, y en `Content-Security-Policy` cambia quién puede mostrarlo: solo tu Pi. De esa política saca también `sandbox` y a quién le avisa el navegador.
 - Saca las cookies, los avisos a terceros y algunos encabezados de la conexión.
-- Agrega un script propio al principio de la página, para la copia y para avisarle que está escondida.
+- Agrega un script propio al principio de la página, para la copia, para avisarle que está escondida y para salir con Escape. Si la política del sitio no lo deja entrar, le suma la dirección de ese script y la de la copia, o un permiso de un solo uso, y nada más.
 - El resto pasa igual, por partes y sin guardarse. La caché es la del navegador, con las reglas del sitio.
 
 ### Qué no anda
@@ -47,14 +48,16 @@ Un servidor chico, adentro del de Pi, que trae ese sitio para una sola persona.
 - **Nada que necesite cookies:** entrar con una cuenta, o vincular otro equipo con el sistema del propio sitio.
 - **Lo que el sitio trae de otros servidores** va directo desde tu navegador, y puede fallar.
 - **WebSockets,** y los sitios que funcionan sin conexión.
-- **Respuestas de más de 64 MB,** o de más de tres minutos.
+- **Lo que pasa los topes:** respuestas de más de 64 MB o de más de tres minutos, envíos de más de 1 MB y más de 48 pedidos a la vez.
 
 ## La copia de lo guardado
 
 Un navegador puede olvidar lo que guarda un sitio adentro de otro. Por eso, en los que van por el puente, Pi guarda una copia de su `localStorage` y la repone al abrir.
 
+- **No todos los sitios lo permiten.** Si la página misma prohíbe enviar datos, el panel lo avisa apenas abre, antes de que juegues: ahí no hay copia.
+- **Se copia cada dos segundos** si algo cambió. Si Pi deja de recibirla, el panel lo dice y ofrece abrir de nuevo sin perder lo que falta.
 - **Es de cada persona,** de hasta 4 MB por sitio. Si no entra, lo dice.
-- **Con dos equipos:** si el otro guardó algo más nuevo, pregunta cuál queda. No pisa nada solo.
+- **Con dos equipos o dos pestañas:** si la otra guardó algo más nuevo, pregunta cuál queda. No pisa nada solo.
 - **Apagar el plugin no la borra.** Se borra en los ajustes del sitio, o al borrar el sitio.
 - **No copia** otras formas de guardar (IndexedDB). Los sitios que se ven directo guardan solo en el navegador.
 

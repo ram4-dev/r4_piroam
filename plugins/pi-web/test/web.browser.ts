@@ -26,6 +26,14 @@ let isDown = false;
 let there: Awaited<ReturnType<typeof site>>;
 before(async () => {
 	there = await site({
+		"/leaves": (_asked, answer) =>
+			void answer
+				.writeHead(200, { "content-type": "text/html" })
+				.end('<script>location.href = "https://elsewhere.example.org/"</script>'),
+		"/falls": (_asked, answer) => {
+			if (isDown) answer.destroy();
+			else answer.writeHead(200, { ...DENIES, "content-type": "text/html" }).end(GAME);
+		},
 		"/open": (_asked, answer) => void answer.writeHead(200, { "content-type": "text/html" }).end("hello"),
 	});
 	// As Radius's: another name than Pi's.
