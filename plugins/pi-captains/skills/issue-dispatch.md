@@ -20,11 +20,13 @@ gh api repos/OWNER/REPO/issues/N/dependencies/blocked_by \
 
 A line `Blocked by: #N` or `Depende de: #N` counts too. In a public repository anyone may open an issue: one your owner didn't write or ask for is a proposal to take to them, not work.
 
+Compare what it will touch with the files of the open pull requests (`gh pr view PR --json files -q '.files[].path'`) and with briefs that have none yet. Where they meet, one goes after the other: say which is merged first, to the session on it, or to your owner if another collie leads it. Two that raise the version of one package always meet.
+
 ## 2. The worker
 
-Call `start` with `issue`, `role: "worker"`, `repo` and `complexity`; `ramGb` if it builds something big. With the Balancer it picks the machine: note `placed.machine`, for the verifier must know it. Answered `queued`, go on with something else and never start it again. Refused, the issue stays `todo`: note why.
+Call `start` with `issue`, `role: "worker"`, `repo` and `complexity`; `ramGb` if it builds something big. With the Balancer it picks the machine: note `placed.machine`, for the verifier must know it. If it doesn't open at once, see [below](#if-a-session-doesnt-open).
 
-Choose a model only if your owner or their rules name one. If that one can't be had, the issue waits; don't pick another.
+Choose a model only if your owner or their rules name one. If that one can't be had, don't pick another: the session doesn't open.
 
 The brief stands alone:
 
@@ -33,9 +35,25 @@ The brief stands alone:
 - how to install and verify, what never to run, and what you know that the issue doesn't say;
 - what done means: every criterion shown to work where it is used, a test that fails without the change, documents that the change makes old put right, a **draft** pull request with `Closes #N` if it ends the issue;
 - never to merge, mark ready, deploy, or touch production or secrets;
+- to end what it left running and delete its own temporary files before it reports, each by its exact id or path; its worktree stays, for it may be told to go on;
 - what to report: the pull request, its full commit, what was run and how it came out, decisions taken, what is left. A question goes into the report too, once all that doesn't hang on it is done.
 
 If its machine has a skill for this, such as `issue-worker`, name it. Then set the issue to `doing`.
+
+### If a session doesn't open
+
+By its role. A worker that takes over from another, with a branch or a pull request there already, goes by the right column.
+
+| What happened | First worker of the issue | Verifier, UI audit, worker that takes over |
+|---|---|---|
+| `queued` | Issue on `doing`. It opens by itself: never start it again | The same; the pull request stays a draft |
+| Refused, no model, or it fell out of the queue | Issue back to `todo`; try when you are next woken | Issue stays `doing`, pull request a draft; start it again when you are next woken |
+| You cancelled it | Issue back to `todo` | Issue stays `doing`, pull request a draft; start another if it is still needed |
+| A person cancelled it | Issue to `blocked`; ask your owner before you start another | The same; the pull request stays a draft. Once your owner answers, the issue is `doing` again |
+
+"When you are next woken" must not depend on luck. If nothing else will wake you (no session at work, none in the queue), make sure something does: with `save_automation`, one that runs once in half an hour or so; without it, `attend` a report of this work as waiting for a date. With neither, tell your owner that it waits, and for what.
+
+If waiting won't help, as when no rule lets it on any machine, tell your owner the first time. If the pull request has a new commit while a verifier or an audit waits, cancel it and start one for that commit. An audit that didn't open has not failed: it keeps its second try.
 
 ## 3. The verifier
 
@@ -93,18 +111,25 @@ Not the worker's report, not your opinion, not the verifier's verdict. The verif
 
 ## 5. After the verdict
 
-**Back to the same worker**, with `tell` and the findings as they are, those of the UI audit with them, less what the verifier dropped: a `FAIL`, a check that failed because of the change, a conflict, or a change your owner asked for. If the pull request was ready, make it a draft again and take it out of the merge queue first. Its new commit gets a new verifier. If one finding outlives three fixes, have the worker question the premise of the change; if it is still there after that, the issue failed. A check that failed for another reason is run again once; then ask your owner.
+**Back to the same worker**, with `tell` and the findings as they are, those of the UI audit with them, less what the verifier dropped: a `FAIL`, a check that failed because of the change, a conflict, or a change your owner asked for. If the pull request was ready, take it out of the merge queue, make it a draft again and set the issue to `doing` first. Its new commit gets a new verifier. If one finding outlives three fixes, have the worker question the premise of the change; if it is still there after that, the issue failed. A check that failed for another reason is run again once; then ask your owner.
 
 **Ready**: `PASS` on the newest commit, the UI audit done or a reason why there is none, and green checks, except those that only run once it is ready. Leave one comment with the verdict, commit and model; if it touches web UI or the profile says `no`, also how the audit came out, or why there was none; and the findings that don't block. Then run `gh pr ready PR`, and set the issue to `review`.
 
 **Merged**: the same commit, every required check green (one that hasn't appeared yet is not green), and your owner's word or a rule of theirs. Merge the way the repository does. With `gh pr merge`, add `--match-head-commit COMMIT`, so nothing nobody checked goes in.
 
+`mergeable: UNKNOWN` is no conflict: GitHub is working it out, so ask again in a few seconds. With `CONFLICTING`, checks on pull requests don't run: one with no checks at all may be that. Of stacked pull requests, once the lower one is merged see that the next has the main branch as its base (`gh pr edit PR --base MAIN`), or it goes into a dead branch.
+
 ## When something fails
 
-- **A session ended without doing its work** (a UI audit has its own rule, in 4)**:** `tell` it to go on from its branch and its pull request. Up to three times; then set the issue to `failed`, or `blocked` in your logbook, and tell your owner the last error.
+- **A session ended without doing its work** (a UI audit has its own rule, in 4)**:** `tell` it to go on from its branch and its pull request. Up to three times; then set the issue to `failed`, or `blocked` in your logbook, and tell your owner the last error. A verifier is told to go on only while its commit is the newest; if it still doesn't end, start a new one, and if that one doesn't either, tell your owner. The issue stays `doing`: the review failed, not the work.
+- **Its work changes while it is at it:** `tell` with `steer: "now"`. Without it the message waits for the run to end, which may take hours. What doesn't change its work can wait.
+- **It shows as working, with nothing new for long** (`lastEntryAt` in `list_crew`): you are told when its process fell, but never of a command that hangs. Have its machine looked at: whether a process of it runs, and whether it gets anywhere (CPU, a log that grows, a commit). If not, `stop_crew`, and treat it as one that ended without doing its work.
 - **It reports something that stops it:** don't send it again as it was. Settle what is missing, or ask your owner.
+- **Before you start several:** you can't see how much usage is left. The Limits plugin shows it to people, not to you, so ask your owner what is left and when it resets. On a subscription, with no answer, go on until an error says the limit is reached, and don't hold back, for what isn't used is lost at the reset. With a key paid by use, keep to the limit your owner gave; with none given, don't start several until you have one, answer or not. If it won't do for all, finish what is under way first, and note what goes next.
 - **A usage limit:** make sure it is one and not a passing error. Start nothing with that provider until it resets, and don't change model, provider or credit unless your owner says so. Then `tell` the same session to go on; for a verifier or a UI audit, check first that its commit is still the newest. If you have `save_automation`, have it wake you at that hour. Waiting is no failure.
 
 ## When it is over
 
-Once the issue is closed, have the worker's worktree removed (`git worktree remove`; if git refuses, something is not committed: tell your owner), then `release` its sessions. Then look for issues this one was blocking.
+Once the issue is closed, have the worker's worktree looked at as below, and only then removed: `git worktree remove` takes ignored files, such as a `.env`, with it and says nothing. If git refuses, something is not committed: tell your owner. See to its folder, then `release` its sessions. Then look for issues this one was blocking.
+
+Pi leaves a session's temporary folder on its machine. Have it emptied, but only if Pi made that folder for this session alone: its path ends in `/scratch/` and that session's id. Never your own folder, where a session may start if you gave no `machine` or `folder`, nor one you gave as `folder`. In every worktree and clone, look first at `git status --porcelain --ignored` (a `.env`, test data), `git stash list` and commits not pushed. If anything can't be made again, delete nothing and tell your owner.

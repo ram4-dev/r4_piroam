@@ -9,6 +9,12 @@
 - Looking through the pages is done a little at a time, so no other session waits for it.
 - Nothing of what is kept changes.
 
+## [0.24.1]
+
+- The skills say what leading a flock taught: when a message must go into a run under way, how to tell a session that hangs from one at work, how to order pull requests that touch the same files, what GitHub's `UNKNOWN` means, who cleans up on a machine and what is never deleted, and what to do before the usage runs out.
+- One table says what becomes of the issue when a session waits for a machine, is refused or is cancelled, by its role: an issue with its pull request made is not handed out twice.
+- Writing in a repository of others needs the owner's word, with the text in sight.
+
 ## [0.24.0]
 
 - **The Lobby's field is behind You**, live: this collie with its flock and nobody else's. With nothing waiting for you it is all there is to see. Of a flock of more than thirty, those that wait for you, went wrong or are at work are drawn first, and nobody stands under the cards. A press on a sheep tells what it does.

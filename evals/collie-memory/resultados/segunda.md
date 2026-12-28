@@ -27,5 +27,13 @@ Opus 5.6 (medium), 119 de los 120 casos nuevos, una vez cada uno, cada corrida a
 - **Los casos son nuevos, pero quien los escribió sabía dónde fallaba C.** En la vida real la ventaja depende de cuán seguido se corrige un dato en otra página.
 - Se leyeron a mano las 23 fallas y 30 aciertos al azar. Las 14 de C son reales. Las 3 de N y una de las 6 de B son de la corrección, que fue demasiado estricta: el collie había resumido una línea en otra, o dado el motivo con otras palabras. No se retocaron.
 - Se midió sobre Collies 0.15.0. La versión que se propone trae además lo que entró después, que no toca la memoria pero sí otras instrucciones del collie.
-- **El código cambió un poco después.** La revisión encontró que el aviso al anotar callaba en casos simples y podía trabar el servidor; se rehízo, y también su instrucción. Contestar no cambia; anotar sí, y son 12 de los 119 casos.
+- **El código cambió un poco después.** La revisión encontró que el aviso al anotar callaba en casos simples y podía trabar el servidor; se rehízo, y también su instrucción. Las búsquedas dan lo mismo: se repitieron sin modelo las 773 que hizo el collie. Lo de anotar se volvió a correr una vez, abajo.
 - No se midió: memorias de más de 60.000 caracteres, páginas fijadas, otro modelo, ni un collie trabajando días.
+
+## Confirmación de anotar
+
+Los 12 casos de anotar, en las dos memorias, una sola vez, con el código ya arreglado (`e378ed2`). La regla se fijó antes de correr: 21 aciertos o más de 24, y ningún dato viejo.
+
+**Confirma: 23 de 24, ningún dato viejo.** El dato nuevo quedó siempre en su página, ninguna de ellas siguió diciendo el viejo, y otro collie lo encontró las 24 veces. Antes del arreglo habían sido 22 de 24: es lo mismo dentro del ruido, no una mejora. Los tokens casi no cambian.
+
+La falla, `edi-anota-alcon` en la memoria grande, es de la corrección: el collie anotó bien y, de paso, cambió una línea vieja por la corrección que ya estaba anotada debajo. No se retocó.
