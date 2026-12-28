@@ -109,7 +109,7 @@ export const Visit = webPlugin.remote("visit", {
 		/** A part of a text, packed (gzip, in base 64): a page's link takes no more at once. `at`: how much went before. */
 		hand: method(obj({ name: str({ max: 100 }), at: int({ min: 0 }), part: str({ max: HAND_MAX }) })),
 		/**
-		 * What was handed over as `name`, for Pi's copy: number `seq` that opening `by` saved, from revision `base` on.
+		 * What was handed over as `name` (`""`: nothing, it wouldn't fit), for Pi's copy: number `seq` that opening `by` saved, from revision `base` on.
 		 * `newer`: Pi's isn't the one it started from, and stays as it is; `gone`: the person deleted it. `big`: it doesn't fit.
 		 */
 		keep: method(

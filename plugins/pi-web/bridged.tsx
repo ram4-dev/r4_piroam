@@ -3,11 +3,12 @@
 import { Button, Text } from "@earendil-works/elanor-react";
 import { ErrorLine, useAction, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type RefObject, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { HAND_MAX, Visit } from "./contract.ts";
+import { COPY_MAX, HAND_MAX, Visit } from "./contract.ts";
 import { type Answer, CALM, Copies, type CopyState, type Entry, type Ready } from "./copy.ts";
 import { goesOn, journalOf } from "./journal.ts";
 import { messages } from "./messages.ts";
 import { Ask, Frame, openOutside, Panel, type SiteProps } from "./panel.tsx";
+import { type Moved, Sender } from "./sender.ts";
 import styles from "./web.module.css";
 
 /** A browser's own machine, where the bridge is reached without going out. */
@@ -89,6 +90,7 @@ export function Bridged({ held, workspace, thing }: SiteProps) {
 	const again = (isAnyway = false, local = tried.local) =>
 		setTried(({ round }) => ({ round: round + 1, local, isAnyway }));
 
+	const [sender] = useState(() => new Sender());
 	const opening = useRef<Opening>(undefined);
 	const [copy, setCopy] = useState<CopyState>(CALM);
 	const [known, setKnown] = useState<Known>("no");
@@ -101,7 +103,7 @@ export function Bridged({ held, workspace, thing }: SiteProps) {
 	}, []);
 
 	/** Hands `text` over to Pi's server as `name`, in parts. */
-	const hand = useEffectEvent(async (name: string, text: string, moved: () => void = () => undefined) => {
+	const hand = useEffectEvent(async (name: string, text: string, moved: Moved) => {
 		if (visit === undefined) throw new Error("web: no link");
 		const whole = await packed(text);
 		for (let at = 0; at < whole.length; at += HAND_MAX) {
@@ -111,9 +113,10 @@ export function Bridged({ held, workspace, thing }: SiteProps) {
 			moved();
 		}
 	});
-	const keep = useEffectEvent(async ({ by, seq, base, text }: Entry, moved: () => void): Promise<Answer> => {
-		const name = newName();
-		await hand(name, text, moved);
+	const keep = useEffectEvent(async ({ by, seq, base, text }: Entry, moved: Moved): Promise<Answer> => {
+		// What won't fit isn't sent: Pi only says what there is.
+		const name = new Blob([text]).size > COPY_MAX ? "" : newName();
+		if (name !== "") await hand(name, text, moved);
 		if (visit === undefined) throw new Error("web: no link");
 		const done = await run((ctx) => visit.keep({ name, by, seq, base }, ctx));
 		if (done.kind !== "done") throw new Error("web: not kept");
@@ -122,7 +125,7 @@ export function Bridged({ held, workspace, thing }: SiteProps) {
 	const begin = useEffectEvent(async (who: string): Promise<Opening> => {
 		const by = newName();
 		const copies: Copies = new Copies({
-			...{ by, journal: journalOf(`${who} ${thing}`), keep: (entry, moved) => keep(entry, moved) },
+			...{ by, journal: journalOf(`${who} ${thing}`), keep: (entry, moved) => keep(entry, moved), sender },
 			changed: (state) => opening.current?.copies === copies && setCopy(state),
 		});
 		return { copies, release: await goesOn(by) };
@@ -146,21 +149,44 @@ export function Bridged({ held, workspace, thing }: SiteProps) {
 		setOpened(undefined);
 		setLoaded(false);
 		const { start } = ready;
-		if (start !== undefined) {
-			await next.copies.adopt(start);
-			await hand(next.copies.by, start.text);
-		}
-		return { start: start === undefined ? "" : next.copies.by, base: start?.base ?? 0 };
+		if (start !== undefined) await next.copies.adopt(start);
+		return { by: next.copies.by, start };
 	});
+	/** Opens the site: with what Pi has, or with `start`, that goes first and by the same way as all the rest. */
+	const open = useEffectEvent((by: string, start: Entry | undefined) => {
+		if (visit === undefined) return undefined;
+		const asked = {
+			...{ framers: framers(), local: tried.local },
+			...{ start: start === undefined ? "" : by, base: start?.base ?? 0 },
+		};
+		const ask = () => run((ctx) => visit.open(asked, ctx));
+		if (start === undefined) return ask();
+		const work = async (moved: Moved) => {
+			await hand(by, start.text, moved);
+			return ask();
+		};
+		return sender.send(`open ${by}`, work, () => opening.current?.copies.by === by);
+	});
+	/** The one that is on its way to be opened. Asked for again, it is waited for, and nothing is sent twice. */
+	const coming = useRef<{ readonly by: typeof visit; readonly answer: ReturnType<typeof open> }>(undefined);
 	useEffect(() => {
 		if (visit === undefined || person === undefined) return;
 		let isCurrent = true;
 		setError(undefined);
 		void (async () => {
-			const from = await settle(person, () => isCurrent);
-			if (from === undefined || !isCurrent) return;
-			const done = await run((ctx) => visit.open({ framers: framers(), local: tried.local, ...from }, ctx));
-			if (!isCurrent) return;
+			if (coming.current?.by !== visit || tried.isPast === true) {
+				const from = await settle(person, () => isCurrent);
+				if (from === undefined || !isCurrent) return;
+				const answer = open(from.by, from.start);
+				const mine = { by: visit, answer };
+				coming.current = mine;
+				const forget = () => {
+					if (coming.current === mine) coming.current = undefined;
+				};
+				void Promise.resolve(answer).then(forget, forget);
+			}
+			const done = await coming.current?.answer;
+			if (!isCurrent || done === undefined) return;
 			if (done.kind === "done") setOpened(done.value);
 			else if (done.kind === "failed") setError(done.error);
 		})().catch(() => isCurrent && setError(t("failed")));

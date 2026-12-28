@@ -181,7 +181,7 @@ export default defineFacet((host) => {
 					return null;
 				},
 				keep: async ({ name, by, seq, base }, ctx) => {
-					const text = textOf(name, COPY_MAX);
+					const text = name === "" ? undefined : textOf(name, COPY_MAX);
 					if (text === undefined) return store.place({ site, person, base, by, seq }, ctx);
 					copyOf(text);
 					return store.keep({ site, person, text, base, by, seq, at: Date.now() }, ctx);

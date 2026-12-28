@@ -1,6 +1,6 @@
 # La copia de la partida
 
-Qué pasa con lo que guarda un sitio que va por el puente, desde que lo escribe hasta que Pi lo confirma. El código es `copy.ts` (las reglas), `journal.ts` (el cuaderno), `keeper.ts` (el script en la página) y `keep` en `store.ts` (Pi).
+Qué pasa con lo que guarda un sitio que va por el puente, desde que lo escribe hasta que Pi lo confirma. El código es `copy.ts` (las reglas), `sender.ts` (de a un envío), `journal.ts` (el cuaderno), `keeper.ts` (el script en la página) y `keep` en `store.ts` (Pi).
 
 ## Dónde está cada cosa
 
@@ -23,7 +23,7 @@ El script le pasa cada cambio al panel, el panel lo anota en el cuaderno y reci�
 ```
 
 - **Sin partida:** el panel no manda nada hasta que la página dice qué `rev` recibió. Si no lo dice, avisa.
-- **Falta enviar:** está en el cuaderno. Se manda solo, en partes. A los 10 segundos sin confirmar, avisa. Se vuelve a empezar solo si pasa un minuto sin que llegue ninguna parte.
+- **Falta enviar:** está en el cuaderno. Se manda solo, en partes, y **de a una cosa por panel** (`sender.ts`): lo que se pide mientras tanto espera su turno, y pedir lo mismo otra vez se suma a lo que ya va. A los 10 segundos sin confirmar, avisa. Se vuelve a empezar solo si pasa un minuto sin que llegue ninguna parte.
 - **Espera elección:** sigue en el cuaderno hasta que la persona elige. Lo nuevo que guarde el sitio se suma ahí.
 - **No entra:** falta enviar, pero pesa más de 4 MB. Queda en el cuaderno, avisa, y se reabre desde ahí en este navegador.
 

@@ -651,6 +651,52 @@ it(
 	},
 );
 
+it(
+	"over a slow way, a long one gets there once however many times it is opened again",
+	{ skip: BROWSER_SKIP, timeout: 150_000 },
+	async () => {
+		const page = await start();
+		const { browser } = page;
+		const { has, press, key, hear, wait } = hands(page);
+		try {
+			// 800 kbit/s up, from the first moment of each page.
+			await browser.call("Page.addScriptToEvaluateOnNewDocument", {
+				source: `(() => {
+				const { prototype } = WebSocket;
+				const { send } = prototype;
+				let line = Promise.resolve();
+				window.went = 0;
+				prototype.send = function (what) {
+					const size = what.length ?? what.byteLength ?? what.size;
+					line = line.then(() => new Promise((go) => setTimeout(go, size / 100)));
+					line.then(() => { went += size; send.call(this, what); });
+				};
+			})()`,
+			});
+			const { pi, game: id } = await addGame(page);
+			const address = `/at/w/${pi}/t/${id}?app=${CodingApp}`;
+			await page.open(address);
+			await hear();
+			await wait("game.found === null");
+			await key("m");
+			await pause(1_500);
+			await page.open(address);
+			await has("[data-web-opening]");
+			for (let n = 0; n < 4; n += 1) {
+				await press("[data-web-reload]");
+				await pause(500);
+			}
+			await hear();
+			await wait('game.found?.startsWith("saved m")');
+			assert.ok((await inPi(page, id)).length > 400_000);
+			const went = await browser.evaluate<number>("went");
+			assert.ok(went < 800_000, `${went} bytes for one of 400 KB`);
+		} finally {
+			await page.close(context);
+		}
+	},
+);
+
 it("a page that never got its copy is told why, and Pi's stays", { skip: BROWSER_SKIP, timeout: 90_000 }, async () => {
 	const page = await start();
 	const { has, key, hear, wait, shot } = hands(page);
@@ -738,6 +784,7 @@ it(
 			await browser.evaluate('Object.defineProperty(document, "fullscreenEnabled", { value: false }); true');
 			await hear();
 			await wait("game.found === null");
+			await browser.settled("[data-web-full]");
 			await press("[data-web-full]");
 			await has("[data-web-leave]");
 			await browser.wait(`document.activeElement === ${q("[data-web-frame]")}`);

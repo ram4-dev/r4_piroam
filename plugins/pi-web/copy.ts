@@ -2,6 +2,8 @@
 // sent and what waits for the person to choose. No page and no network in here: `journal` is what outlives the page, and
 // `keep` is Pi.
 
+import type { Moved, Sender } from "./sender.ts";
+
 /** One thing that Pi hasn't confirmed: the last that opening `by` saved, from revision `base` on. */
 export type Entry = {
 	readonly by: string;
@@ -29,8 +31,7 @@ export type Answer = {
 	readonly rev: number;
 	readonly at: number;
 };
-/** `moved` is called with each part that got there; it throws once nobody waits for it. */
-export type Pi = (entry: Entry, moved: () => void) => Promise<Answer>;
+export type Pi = (entry: Entry, moved: Moved) => Promise<Answer>;
 
 /** What Pi has: revision `rev`, number `seq` of opening `by`; of one deleted, by nobody. Numbers never come back. */
 type Row = { readonly rev: number; readonly by: string; readonly seq: number };
@@ -65,13 +66,14 @@ export type Parts = {
 	readonly by: string;
 	readonly journal: Journal;
 	readonly keep: Pi;
+	/** The panel's: every opening of it sends by the same one. */
+	readonly sender: Sender;
 	readonly changed: (state: CopyState) => void;
 	readonly now?: () => number;
-	/** How long Pi may take to confirm before it is told. It is sent again after a longer time in which nothing moved. */
+	/** How long Pi may take to confirm before it is told. */
 	readonly patience?: number;
 };
 const PATIENCE_MS = 10_000;
-const LONGER = 6;
 
 export class Copies {
 	readonly by: string;
@@ -86,6 +88,7 @@ export class Copies {
 	/** Every write of the journal, one after another. */
 	#writes: Promise<unknown> = Promise.resolve();
 	#sending: Promise<void> | undefined;
+	#settling: Promise<Ready> | undefined;
 	#isOver = false;
 
 	constructor(parts: Parts) {
@@ -157,29 +160,22 @@ export class Copies {
 			if (answer !== undefined && !(await this.#heard(entry, answer))) return;
 		}
 	}
-	/** Pi's answer. `undefined`: it couldn't, or nothing moved in a long while: it is to be asked again. */
+	/** Pi's answer. `undefined`: it didn't get there, and is to be asked again. */
 	async #ask(entry: Entry): Promise<Answer | undefined> {
-		const late = new Promise<void>((resolve) => setTimeout(resolve, this.#patience)).then(() => undefined);
 		let isDone = false;
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		const answer = await new Promise<Answer | undefined>((resolve) => {
-			const still = () => {
-				clearTimeout(timer);
-				timer = setTimeout(resolve, this.#patience * LONGER, undefined);
-			};
-			still();
-			void late.then(() => isDone || this.#say({ isLate: true }));
-			this.#parts
-				.keep(entry, () => {
-					if (isDone || this.#isOver) throw new Error("web: nobody waits for it");
-					still();
-				})
-				// Refused at once is no reason to ask again at once.
-				.catch(() => late)
-				.then(resolve);
+		const late = new Promise<void>((resolve) => setTimeout(resolve, this.#patience)).then(() => {
+			if (!isDone) this.#say({ isLate: true });
 		});
+		const { keep, sender } = this.#parts;
+		const answer = await sender
+			.send(
+				`${entry.by} ${entry.seq} ${entry.base}`,
+				(moved) => keep(entry, moved),
+				() => !this.#isOver,
+			)
+			// Refused at once is no reason to ask again at once.
+			.catch(() => late.then(() => undefined));
 		isDone = true;
-		clearTimeout(timer);
 		if (answer !== undefined && this.#state.isLate) this.#say({ isLate: false });
 		return answer;
 	}
@@ -214,9 +210,15 @@ export class Copies {
 
 	/**
 	 * Before the site is opened, or opened again: everything not confirmed is, or is asked about. Nothing is opened over
-	 * what is still to be resolved.
+	 * what is still to be resolved. Asked for again meanwhile, it is the same one.
 	 */
-	async settle(): Promise<Ready> {
+	settle(): Promise<Ready> {
+		this.#settling ??= this.#settle().finally(() => {
+			this.#settling = undefined;
+		});
+		return this.#settling;
+	}
+	async #settle(): Promise<Ready> {
 		await this.#writes;
 		if (this.#state.question !== undefined) return { kind: "wait" };
 		const { journal } = this.#parts;
@@ -248,7 +250,12 @@ export class Copies {
 	async choose(mine: boolean): Promise<void> {
 		const { question } = this.#state;
 		if (question === undefined) return;
-		if (question.kind === "silent") return this.#say({ question: undefined });
+		if (question.kind === "silent") {
+			this.#say({ question: undefined });
+			// What was left goes on its way: nothing was sent while it was asked.
+			void this.#send();
+			return;
+		}
 		const { rev } = question;
 		// While it was asked the site may have saved more.
 		const entry = this.#own?.by === question.entry.by ? this.#own : question.entry;

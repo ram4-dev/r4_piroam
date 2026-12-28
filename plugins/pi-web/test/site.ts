@@ -22,6 +22,14 @@ addEventListener("keydown", ({ key }) => {
 	game.keys += key;
 	if (key === "s") localStorage.setItem("game", "saved " + game.keys + game.id);
 	if (key === "x") localStorage.setItem("game", "saved " + game.keys + "x".repeat(4500000));
+	if (key === "m") {
+		const bytes = new Uint8Array(3000);
+		let text = "";
+		// Nothing of it packs: as many KB as the address says.
+		for (let n = Number(new URLSearchParams(location.search).get("kb") ?? 400) / 4; n > 0; n -= 1)
+			text += btoa(String.fromCharCode(...crypto.getRandomValues(bytes)));
+		localStorage.setItem("game", "saved " + game.keys + text);
+	}
 	// From here on nobody gets an answer about what it saved.
 	if (key === "h") Storage.prototype.getItem = () => { throw new Error("broken"); };
 	if (key === "t") try { top.location.href = "https://example.com/"; } catch {}
