@@ -207,7 +207,8 @@
 /*
  * How the height is shared out. The words of a piece take what they need and leave `--least` to what is seen of it; what
  * they don't get of it (`--most`) they scroll through. `--around` them: the edges of their glass and its marks, where one
- * writes, and what is under that. `--gap`: from what is seen to the glass, or how much of it goes on under it.
+ * writes, and what is under that. `--head`: what is over the pieces, and `--row` more where that goes under the window's
+ * own. `--gap`: from what is seen to the glass, or how much of it goes on under it.
  */
 .slide,
 .foot {
@@ -215,7 +216,7 @@
 	--around: 115px;
 	--gap: -40px;
 	--least: 0px;
-	--most: max(96px, 100cqh - var(--head) - var(--around) - var(--gap) - var(--least));
+	--most: max(96px, 100cqh - var(--row, 0px) - var(--head) - var(--around) - var(--gap) - var(--least));
 }
 
 :is(.slide, .foot)[data-seen] {
@@ -384,7 +385,7 @@
 /* It goes on under the glass a little, where there is room: its colors show through. */
 .medium {
 	position: absolute;
-	inset: calc(var(--head) + env(safe-area-inset-top)) 0 calc(var(--cover) + var(--gap));
+	inset: calc(var(--row, 0px) + var(--head) + env(safe-area-inset-top)) 0 calc(var(--cover) + var(--gap));
 	display: grid;
 	justify-items: center;
 	align-items: start;
@@ -1802,9 +1803,9 @@ button.pair > span {
 		inset-inline: max(14px, min(100px, 50% - 260px));
 	}
 
-	/* All of it is seen: nothing is under the glass. */
-	.screen :is(.card, .compare) {
-		--wide: min(100cqw, 100cqh * var(--ratio, 0.5625));
+	/* All of it is seen: nothing is under the glass, whatever its shape. */
+	.screen.screen :is(.card, .compare) {
+		--wide: min(100cqw, 640px, 100cqh * var(--ratio, 0.5625));
 
 		align-self: center;
 		margin: 0;
@@ -1861,8 +1862,8 @@ button.pair > span {
 	margin-block-start: var(--title-row-block-size, 0px);
 }
 
-.screen:has(.top[data-under]) .medium {
-	inset-block-start: calc(78px + var(--title-row-block-size, 0px));
+.screen:has(.top[data-under]) {
+	--row: var(--title-row-block-size, 0px);
 }
 
 /* Beside a panel there is no room for them at the sides of the column. */
@@ -2032,7 +2033,8 @@ button.pair > span {
 @media (width < 48rem) {
 	/* Too little of it would be over the glass: it is seen whole, smaller. */
 	@container you (height < 760px) {
-		.screen :is(.card, .compare) {
+		.screen.screen :is(.card, .compare) {
+			margin: 0;
 			--wide: min(100cqw - 28px, 100cqh * var(--ratio, 0.5625));
 		}
 	}
