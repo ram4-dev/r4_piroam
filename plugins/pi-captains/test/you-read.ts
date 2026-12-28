@@ -6,30 +6,40 @@ import { picture, type Rgb } from "./pixels.ts";
 
 /**
  * What of the piece in front can't be read whole: a text or a bar out of what clips it or of its button, under the glass
- * or over another text; and one that ends in dots.
+ * or over another text; one that ends in dots; a picture too small to be told; and the glass over the top. `scrolls`: what
+ * one can scroll to is no less read.
  */
-const CUT = `(() => {
+const cut = (scrolls: boolean) => `(() => {
 	const screen = document.querySelector("[data-you]");
 	const pane = screen.querySelector("[data-you-pane]");
 	const slide = screen.querySelector('[data-you-slide="' + CSS.escape(pane.dataset.youPane) + '"]');
-	const glass = pane.getBoundingClientRect().top;
+	const glass = pane.getBoundingClientRect();
 	const wrong = new Set();
-	const inside = (what, box, from) => {
+	const say = (what, by, how) => by > 1 && wrong.add(what + ": " + Math.round(by) + " px " + how);
+	/** What is seen of it, once it was scrolled to where that can be done. */
+	const seen = (what, whole, from) => {
+		let box = whole;
 		for (let at = from; at !== screen.parentElement; at = at.parentElement) {
 			const { overflowX, overflowY } = getComputedStyle(at);
 			if (overflowX === "visible" && overflowY === "visible" && at.localName !== "button") continue;
 			const clip = at.getBoundingClientRect();
-			const out = Math.max(clip.left - box.left, box.right - clip.right, clip.top - box.top, box.bottom - clip.bottom);
-			if (out > 1) wrong.add(what + ": " + Math.round(out) + " px cut");
+			say(what, Math.max(clip.left - box.left, box.right - clip.right), "cut at a side");
+			if (${scrolls} && overflowY === "auto" && at.scrollHeight > at.clientHeight) {
+				say(what, clip.top - box.top - at.scrollTop, "over where one can scroll to");
+				say(what, box.bottom - clip.top + at.scrollTop - at.scrollHeight, "under where one can scroll to");
+				box = { ...box, top: Math.max(box.top, clip.top), bottom: Math.min(box.bottom, clip.bottom) };
+				if (box.bottom - box.top < 1) return undefined;
+			} else say(what, Math.max(clip.top - box.top, box.bottom - clip.bottom), "cut");
 		}
-		if (slide.contains(from) && box.bottom > glass + 1) wrong.add(what + ": " + Math.round(box.bottom - glass) + " px under the glass");
+		if (slide.contains(from)) say(what, box.bottom - glass.top, "under the glass");
+		return box;
 	};
 	for (const part of [slide, pane]) {
 		const texts = [];
 		const walk = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
 		for (let node = walk.nextNode(); node !== null; node = walk.nextNode()) {
 			const of = node.parentElement;
-			if (node.data.trim() === "" || !of.checkVisibility({ opacityProperty: true })) continue;
+			if (node.data.trim() === "" || !of.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
 			const what = node.data.trim().slice(0, 30);
 			const { fontSize, textOverflow } = getComputedStyle(of);
 			if (textOverflow === "ellipsis" && of.scrollWidth > of.clientWidth) wrong.add(what + ": ends in dots");
@@ -38,21 +48,38 @@ const CUT = `(() => {
 			for (const { left, right, top, bottom } of range.getClientRects()) {
 				// As tall as its letters, and not as its font.
 				const [middle, half] = [(top + bottom) / 2, parseFloat(fontSize) * 0.42];
-				const box = { left, right, top: middle - half, bottom: middle + half };
-				inside(what, box, of);
+				const box = seen(what, { left, right, top: middle - half, bottom: middle + half }, of);
+				if (box === undefined) continue;
 				for (const other of texts)
 					if (other.node !== node && Math.min(box.right, other.right) - Math.max(box.left, other.left) > 1 && Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top) > 1)
 						wrong.add(what + ": over " + other.what);
 				texts.push({ ...box, node, what });
 			}
 		}
+		const bars = [...part.querySelectorAll("ol i")].map((bar) => [bar, bar.getBoundingClientRect()]);
+		for (const [bar, whole] of bars) {
+			const box = seen("a bar", whole, bar.parentElement);
+			if (box !== undefined && texts.some((text) => Math.min(box.right, text.right) - Math.max(box.left, text.left) > 1 && Math.min(box.bottom, text.bottom) - Math.max(box.top, text.top) > 1)) wrong.add("a bar: over a text");
+		}
+		if (bars.length > 0 && Math.max(...bars.map(([, { width, height }]) => Math.max(width, height))) < 24) wrong.add("its bars are too small to be told apart");
 	}
-	const bars = [...slide.querySelectorAll("ol i")].map((bar) => [bar, bar.getBoundingClientRect()]);
-	for (const [bar, box] of bars) inside("a bar", box, bar.parentElement);
-	if (bars.length > 0 && Math.max(...bars.map(([, { width, height }]) => Math.max(width, height))) < 40) wrong.add("its bars are too small to be told apart");
+	for (const [box, least] of [[slide.querySelector("img, video, [data-you-gone]"), 64], ...[...pane.querySelectorAll("[data-you-thumb] > :first-child")].map((thumb) => [thumb, 40])]) {
+		if (box === null) continue;
+		const { width, height, top, bottom } = box.getBoundingClientRect();
+		const shown = Math.min(width, slide.contains(box) ? Math.min(bottom, glass.top) - top : height);
+		if (shown < least) wrong.add("a picture " + Math.round(shown) + " px large");
+	}
+	for (const thumb of pane.querySelectorAll("[data-you-thumb]")) {
+		const [box, clip] = [thumb.getBoundingClientRect(), thumb.parentElement.getBoundingClientRect()];
+		say("a small picture", box.right - clip.right, "cut at a side");
+	}
+	const top = screen.querySelector("[data-you-home]").getBoundingClientRect().bottom;
+	say("the glass", top - glass.top, "over the top");
+	const write = screen.querySelector("[data-you-write]")?.getBoundingClientRect();
+	if (write !== undefined) say("the glass", glass.bottom - write.top, "over where they write");
 	return [...wrong];
 })()`;
-export const cutIn = (browser: Browser) => browser.evaluate<readonly string[]>(CUT);
+export const cutIn = (browser: Browser, { scrolls = false } = {}) => browser.evaluate<readonly string[]>(cut(scrolls));
 
 /** The texts of the chat, each with its color and where it is; and from then on, none of them drawn. */
 const TEXTS = `(() => {
@@ -62,7 +89,7 @@ const TEXTS = `(() => {
 	const walk = document.createTreeWalker(document.querySelector("[data-you]"), NodeFilter.SHOW_TEXT);
 	for (let node = walk.nextNode(); node !== null; node = walk.nextNode()) {
 		const of = node.parentElement;
-		if (node.data.trim() === "" || !of.checkVisibility({ opacityProperty: true }) || of.closest("[inert], [aria-hidden=true], [disabled]") !== null) continue;
+		if (node.data.trim() === "" || !of.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || of.closest("[inert], [aria-hidden=true], [disabled]") !== null) continue;
 		const range = document.createRange();
 		range.selectNodeContents(node);
 		const style = getComputedStyle(of);

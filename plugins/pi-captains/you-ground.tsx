@@ -2,7 +2,16 @@
 // what the chat reads already (`you-flock.ts`) and asks nothing. For the eyes alone: the pieces and the Flock tab say it.
 
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+	type Ref,
+	useEffect,
+	useEffectEvent,
+	useImperativeHandle,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import type { CollieName } from "./avatar.ts";
 import lobby from "./lobby.module.css";
 import { useNight, useSheets } from "./lobby-canvas.tsx";
@@ -29,6 +38,7 @@ export function Ground({
 	facts,
 	still,
 	paused,
+	onBroke,
 	ref,
 }: {
 	readonly workspace: WorkspaceId;
@@ -38,6 +48,8 @@ export function Ground({
 	readonly facts: Omit<CollieFacts, "herds">;
 	readonly still: boolean;
 	readonly paused: boolean;
+	/** It can't be drawn here. */
+	readonly onBroke: () => void;
 	/** The field itself, for who is under a finger and to have it stand still for a moment. */
 	readonly ref: Ref<GroundHandle>;
 }) {
@@ -59,6 +71,11 @@ export function Ground({
 		const move = collieMove({ asks, status, herds, changedAt }, now);
 		return [{ id: workspace, look: collie, move, arrives: false, more: false, sheep }];
 	}, [workspace, collie, doings, asks, status, changedAt, now]);
+	const broke = useEffectEvent(() => {
+		stage?.stop();
+		setStage(undefined);
+		onBroke();
+	});
 	useEffect(() => {
 		if (typeof sheets === "string") return;
 		const box = field.current!;
@@ -66,28 +83,38 @@ export function Ground({
 		measure();
 		const sized = new ResizeObserver(measure);
 		sized.observe(box);
-		const made = new Stage(
-			{ field: box, ground: ground.current!, canvas: canvas.current!, names: names.current! },
-			sheets,
-			() => undefined,
-			{ every: FRAME_MS, fits: true },
+		const made = tried(
+			() =>
+				new Stage(
+					{ field: box, ground: ground.current!, canvas: canvas.current!, names: names.current! },
+					sheets,
+					() => undefined,
+					{ every: FRAME_MS, fits: true },
+				),
 		);
 		setStage(made);
+		if (made === undefined) broke();
 		return () => {
 			sized.disconnect();
-			made.stop();
+			made?.stop();
 		};
 	}, [sheets]);
 	// Before it is seen: a canvas is black until it is drawn on.
 	useLayoutEffect(() => {
-		if (
-			stage !== undefined &&
-			!drew(stage, () => stage.show({ still, paused, night, chosen: undefined, foot, head: HEAD }))
-		)
-			setStage(undefined);
+		if (stage === undefined) return;
+		const shown = tried(() => {
+			stage.show({ still, paused, night, chosen: undefined, foot, head: HEAD });
+			return true;
+		});
+		if (shown === undefined) broke();
 	}, [stage, still, paused, night, foot]);
 	useLayoutEffect(() => {
-		if (stage !== undefined && !drew(stage, () => stage.tell(told))) setStage(undefined);
+		if (stage === undefined) return;
+		const known = tried(() => {
+			stage.tell(told);
+			return true;
+		});
+		if (known === undefined) broke();
 	}, [stage, told]);
 	return (
 		<div
@@ -105,15 +132,13 @@ export function Ground({
 	);
 }
 
-/** Whether `draw` could be done. Where the browser gives no canvas, or no more of them, the grass alone is behind the chat. */
-function drew(stage: Stage, draw: () => void): boolean {
+/** `undefined`: it failed. Where the browser gives no canvas, or no more of them, the grass alone is behind the chat. */
+function tried<T>(draw: () => T): T | undefined {
 	try {
-		draw();
-		return true;
+		return draw();
 	} catch (error) {
 		console.warn("collies: the field behind You can't be drawn", error);
-		stage.stop();
-		return false;
+		return undefined;
 	}
 }
 

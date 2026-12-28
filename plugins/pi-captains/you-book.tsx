@@ -205,7 +205,7 @@ function Mini({ piece }: { readonly piece: Piece }) {
 	return (
 		<span aria-hidden="true" className={styles.mini} data-tone={toneOf(piece, 0)}>
 			{file !== undefined && piece.kind !== "video" ? (
-				<Picture file={file} name="" small />
+				<Picture file={file} name="" />
 			) : piece.kind === "number" && emsOf(piece.value ?? "") <= MINI_EMS ? (
 				piece.value
 			) : piece.kind === "job" ? (

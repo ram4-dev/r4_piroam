@@ -25,7 +25,9 @@ La app de las capturas es inventada.
 - **Si no pudo contestarte,** lo dice en vez de «Te lee enseguida».
 - **De fondo está el campo del Lobby,** en vivo, con este collie y sus ovejas y nadie más. Tocá una oveja y ves qué hace, su último informe y la entrada a su sesión. Con más de 30, se dibujan primero las que te esperan, las que fallaron y las que trabajan.
 - **El fondo se elige** abajo, cuando no te espera nada: Campo, Quieto o Color. Se detiene solo mientras escribís o deslizás, y con poca batería si el navegador la dice (Safari no).
-- **Si el navegador no puede dibujar el campo,** queda un pasto liso y todo lo demás anda igual.
+- **Si el navegador no puede dibujar el campo,** queda un pasto liso, todo lo demás anda igual y el fondo se elige entre Quieto y Color.
+- **En una ventana baja** los textos se achican un poco para dejarle lugar a la imagen. Nada se corta desde 768 × 640 en una computadora y 360 × 568 en un celular. Más baja, se desplaza lo que no entra, o tocás el título y lees el texto entero.
+- **Los nombres de las imágenes** van debajo de cada una si entran todos en dos líneas. Si no, ves el nombre completo de la que estás mirando.
 - **Con nada pendiente** ves el campo entero y cómo va cada trabajo. Con el fondo en Color, el rebaño está en una loma, cada oveja tan arriba como su trabajo. Cada una dice lo mismo que en la pestaña **Rebaño**: «Trabajando», «En revisión», «Espera a…». Dice que una sesión te espera solo si ahí hay algo para contestar. Si el collie te dejó algo pendiente de ella, dice qué, con sus palabras.
 
 Con el teclado: `← →` pasar, `1 2 3` los botones, `D` después, `↑` el detalle, `Espacio` ver o escuchar, `E` escribir, `B` buscar, `?` esta lista.

@@ -53,6 +53,10 @@ export type StageProps = {
 	readonly face: ReactNode;
 };
 
+/** Whether there is something to see of a piece, besides its words. */
+export const isSeen = ({ kind, files = [], value }: Piece): boolean =>
+	files.length > 0 || value !== undefined || kind === "audio";
+
 /** `onField`: the field is behind, and not the color of the piece. */
 export function Stage({ onField, ...props }: StageProps & { readonly onField: boolean }) {
 	const { piece, at } = props;
@@ -61,7 +65,7 @@ export function Stage({ onField, ...props }: StageProps & { readonly onField: bo
 	const isPicture = files.length > 0 && !isWritten;
 	const isSaid = isWritten || (!isPicture && value !== undefined);
 	// With nothing of its own to look at, what is seen is the field, and its words say the rest.
-	if (onField && !isPicture && !isSaid) return null;
+	if (onField && !isSeen(piece)) return null;
 	const tone = toneOf(piece, at);
 	return (
 		<>
@@ -152,21 +156,16 @@ export const SheepFace = ({ look, style }: { readonly look: Sheep; readonly styl
 export function Picture({
 	file,
 	name,
-	small = false,
 	onRatio,
 }: {
 	readonly file: PieceFile;
 	readonly name: string;
-	/** As large as a thumb, with no room for words: that it is gone is a sign. */
-	readonly small?: boolean;
 	/** Told its width by its height once it is in. */
 	readonly onRatio?: (ratio: number) => void;
 }) {
-	const { t } = useMessages(youMessages);
 	const [address, failed] = useAddress(file);
 	if (address === "loading") return <span aria-hidden="true" className={styles.coming} />;
-	if (address === "none")
-		return <span className={styles.missing}>{small ? <Sign d="M4 5h16v14H4zM4 5l16 14" /> : t("noFile")}</span>;
+	if (address === "none") return <Missing />;
 	return (
 		<img
 			alt={name}
@@ -176,6 +175,19 @@ export function Picture({
 			onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => onRatio?.(naturalWidth / naturalHeight)}
 			src={address}
 		/>
+	);
+}
+
+/** That a file is gone: in words, or by a sign where there is no room for them. */
+function Missing() {
+	const { t } = useMessages(youMessages);
+	return (
+		<span className={styles.missing} data-you-gone="">
+			<span>{t("noFile")}</span>
+			<span aria-label={t("noFile")} role="img">
+				<Sign d="M4 5h16v14H4zM4 5l16 14" />
+			</span>
+		</span>
 	);
 }
 
@@ -226,11 +238,9 @@ function Compare({ before, after }: { readonly before: PieceFile; readonly after
 			<span aria-hidden="true" className={`${styles.glass} ${styles.knob}`} data-glass-tint="field">
 				<Sign d="M9 6.5 3.5 12 9 17.5M15 6.5 20.5 12 15 17.5" />
 			</span>
-			<span aria-hidden="true" className={styles.tag}>
-				{before.label ?? t("before")}
-			</span>
-			<span aria-hidden="true" className={styles.tag} data-end="">
-				{after.label ?? t("now")}
+			<span aria-hidden="true" className={styles.tags}>
+				<span>{before.label ?? t("before")}</span>
+				<span>{after.label ?? t("now")}</span>
 			</span>
 		</div>
 	);
@@ -250,7 +260,7 @@ function Film({ file, front, title }: { readonly file: PieceFile; readonly front
 	if (address === "none")
 		return (
 			<div className={styles.card}>
-				<span className={styles.missing}>{t("noFile")}</span>
+				<Missing />
 			</div>
 		);
 	const toggle = () => {
@@ -352,7 +362,10 @@ function PlayButton({
 
 /** A few words as large as their card lets them be, whole. */
 const Value = ({ children }: { readonly children: string }) => (
-	<b className={styles.figure} style={{ "--ems": emsOf(children) } as CSSProperties}>
+	<b
+		className={styles.figure}
+		style={{ "--ems": emsOf(children), "--word": Math.max(...children.split(/\s+/).map(emsOf)) } as CSSProperties}
+	>
 		{children}
 	</b>
 );

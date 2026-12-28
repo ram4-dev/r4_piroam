@@ -40,7 +40,7 @@ import { captainsPlugin } from "./plugin.ts";
 import { useLogbook, useLogbookId } from "./use-logbook.ts";
 import styles from "./you.module.css";
 import { answeredBy, askedId, askedPiece, type Question, requestOf } from "./you-asked.ts";
-import { useLowBattery, YouBack } from "./you-back.ts";
+import { givesCanvas, useLowBattery, YouBack } from "./you-back.ts";
 import { Detail, Everything, KeysSheet, type Reads, SheepSheet, type Tab } from "./you-book.tsx";
 import { type Exchange, type Piece, type PieceRow, You } from "./you-contract.ts";
 import { useCovers } from "./you-covers.tsx";
@@ -55,7 +55,7 @@ import { useHold } from "./you-hold.ts";
 import { youMessages } from "./you-messages.ts";
 import { type Out, useOutbox } from "./you-outbox.ts";
 import { CHAT, groupOf, inOrder } from "./you-pieces.ts";
-import { Picture, Stage } from "./you-stage.tsx";
+import { isSeen, Picture, Stage } from "./you-stage.tsx";
 import { Top, Turn } from "./you-top.tsx";
 import { useViewer } from "./you-viewer.tsx";
 import { useVoice } from "./you-voice.ts";
@@ -185,6 +185,8 @@ function Chat({
 	const lowBattery = useLowBattery();
 	const [back, setBack] = usePageSlot(YouBack);
 	const onField = back !== "color";
+	/** Whether the field can be drawn here. */
+	const [draws, setDraws] = useState(givesCanvas);
 	const behind = useRef<GroundHandle>(null);
 	const logbook = useLogbook(workspace, BOOK);
 	const kept = logbook.kind === "ready" ? logbook.held.data : undefined;
@@ -294,8 +296,7 @@ function Chat({
 		setFresh(first);
 		tell({
 			text: t("came", came.piece.title ?? came.piece.text ?? ""),
-			picture:
-				came.piece.files?.[0] === undefined ? undefined : <Picture file={came.piece.files[0]} name="" small />,
+			picture: came.piece.files?.[0] === undefined ? undefined : <Picture file={came.piece.files[0]} name="" />,
 			onPress: () => latest.current.see(came),
 		});
 	});
@@ -555,6 +556,7 @@ function Chat({
 				<Calm
 					ever={rows.length > 0}
 					back={back}
+					draws={draws}
 					flockUnread={flockUnread}
 					onBack={setBack}
 					onFlock={onFlock}
@@ -628,6 +630,7 @@ function Chat({
 							facts={{ asks: waiting.length > 0, status: self === undefined ? undefined : mark, changedAt }}
 							// What they do goes first: it stops while they write, or have a window over it.
 							paused={back === "still" || lowBattery || writing || !open}
+							onBroke={() => setDraws(false)}
 							ref={behind}
 							still={still}
 							workspace={workspace}
@@ -652,6 +655,7 @@ function Chat({
 								<article
 									aria-label={id === END ? t("going") : (one?.piece.title ?? one?.piece.text)}
 									className={styles.slide}
+									data-seen={one !== undefined && isSeen(one.piece) ? "" : undefined}
 									data-you-slide={id}
 									inert={id !== front}
 									// A sheep that is seen is opened by a press: a finger that slides makes none.
@@ -725,7 +729,11 @@ function Chat({
 							<Turn at="end" disabled={place === deck.ids.length - 1} name={t("next")} onPress={() => turn(1)} />
 						</>
 					) : null}
-					<div className={styles.foot} data-writing={writing ? "" : undefined}>
+					<div
+						className={styles.foot}
+						data-seen={piece !== undefined && isSeen(piece) ? "" : undefined}
+						data-writing={writing ? "" : undefined}
+					>
 						{refused === undefined ? null : (
 							<div
 								className={`${styles.glass} ${styles.refused}`}

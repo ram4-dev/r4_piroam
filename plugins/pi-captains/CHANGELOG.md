@@ -2,10 +2,12 @@
 
 ## [0.24.2]
 
-- **All that a piece says is read in You, however wide the window**: a number and its bars go by the size of their card, which is now as wide as what is said under it. A long number was cut from 768 px on. Bars with much to say lie one under the other.
-- A file that is gone says so on a face of its own: by day it was white on the grass.
-- **You** opens where the browser gives no canvas, with the grass alone behind it: it stopped with an error.
-- The names of four things to choose from no longer run over each other.
+- **All that a piece says is read in You**, from a window of 768 by 640 on a computer and of 360 by 568 on a phone; in a lower one you scroll to it, and nothing stands over anything else. A number and its bars go by the size of their card, which is now as wide as what is said under it. Bars with much to say lie one under the other.
+- **What is seen of a piece keeps its place in a low window**: its words are smaller there and leave room to its picture, that was down to nothing.
+- A file that is gone says so on a face of its own: by day it was white on the grass. Where the words don't fit, a sign says it.
+- The names of the pictures to choose from are under each where all have room, whole; else only that of the one you look at. They ran over each other, or broke in the middle of a word.
+- What went wrong with a picture and a number shows the number too.
+- **You** opens where the browser gives no canvas, or an error for one, with the grass alone behind it: it stopped with an error. There it doesn't offer the live field.
 
 ## [0.24.0]
 

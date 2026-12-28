@@ -3,12 +3,12 @@
 
 import { Button, SegmentedControl } from "@earendil-works/elanor-react";
 import { ChevronRightIcon, HistoryIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { createContext, type ReactNode } from "react";
+import { createContext, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { plainOrCode } from "./plain.ts";
 import styles from "./you.module.css";
 import { answeredBy } from "./you-asked.ts";
 import { BACKS, type Back } from "./you-back.ts";
-import type { Exchange, PieceRow } from "./you-contract.ts";
+import type { Exchange, Piece, PieceRow } from "./you-contract.ts";
 import { countOf, type Deck, END } from "./you-deck.ts";
 import { STEPS, type Stage, sheepOfWork, stepOf } from "./you-field.tsx";
 import { goesOn, MOST_WORKS, type Work, waitingIn } from "./you-flock.ts";
@@ -158,6 +158,12 @@ export function Words({
 				// What Pi asks may be long: it is whole in the detail.
 				<p data-asked={answeredBy(piece) === undefined ? undefined : ""}>{more}</p>
 			)}
+			{/* Its picture has the place where it would stand. */}
+			{piece.value === undefined || piece.files === undefined ? null : (
+				<p>
+					<b>{piece.value}</b>
+				</p>
+			)}
 			<Buttons acts={acts} at={at} may={may} row={row} />
 			{piece.also === undefined ? null : (
 				<button className={styles.pair} data-you-also="" onClick={() => acts.detail(row)} type="button">
@@ -229,27 +235,7 @@ function Buttons({
 		);
 	const thumbs =
 		(kind === "images" && files.length > 1) || kind === "choice" ? (
-			<div className={styles.thumbs}>
-				{files.map((file, nth) => {
-					const name = file.label ?? t("picture", nth + 1, files.length);
-					return (
-						<button
-							aria-label={piece.pick === nth + 1 ? `${name}. ${t("mine")}` : name}
-							aria-pressed={nth === at}
-							data-you-thumb={nth}
-							// biome-ignore lint/suspicious/noArrayIndexKey: a picture is its place among them.
-							key={nth}
-							onClick={() => acts.pick(piece.id, nth)}
-							type="button"
-						>
-							<span className={styles.thumb}>
-								<Picture file={file} name="" small />
-							</span>
-							{file.label === undefined ? null : <span>{file.label}</span>}
-						</button>
-					);
-				})}
-			</div>
+			<Thumbs at={at} isSaid={kind === "choice" && may} onPick={(nth) => acts.pick(piece.id, nth)} piece={piece} />
 		) : null;
 	if (kind === "choice") {
 		const name = files[at]?.label ?? "";
@@ -311,6 +297,70 @@ function Buttons({
 	);
 }
 
+/** Whether each name has room under its picture: in two lines, with no word broken. */
+const haveRoom = (row: HTMLElement) =>
+	[...row.querySelectorAll<HTMLElement>("[data-you-name]")].every(
+		(name) =>
+			name.scrollWidth <= name.clientWidth &&
+			name.offsetHeight < Number.parseFloat(getComputedStyle(name).lineHeight) * 2.5,
+	);
+
+/** The pictures to go through, each with its name; where one has no room for its own, only that of the one looked at. */
+function Thumbs({
+	piece: { files = [], pick },
+	at,
+	isSaid,
+	onPick,
+}: {
+	readonly piece: Piece;
+	readonly at: number;
+	/** The name of the one looked at is in the button under them. */
+	readonly isSaid: boolean;
+	readonly onPick: (nth: number) => void;
+}) {
+	const { t } = useMessages(youMessages);
+	const row = useRef<HTMLDivElement>(null);
+	const [named, setNamed] = useState(true);
+	const names = files.map(({ label }) => label).join("\n");
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `names`: others have another room.
+	useLayoutEffect(() => {
+		const box = row.current;
+		if (box === null) return;
+		const measure = () => setNamed(haveRoom(box));
+		measure();
+		const sized = new ResizeObserver(measure);
+		sized.observe(box);
+		return () => sized.disconnect();
+	}, [names]);
+	const label = files[at]?.label;
+	return (
+		<>
+			<div className={styles.thumbs} data-you-named={named ? "" : undefined} ref={row}>
+				{files.map((file, nth) => {
+					const name = file.label ?? t("picture", nth + 1, files.length);
+					return (
+						<button
+							aria-label={pick === nth + 1 ? `${name}. ${t("mine")}` : name}
+							aria-pressed={nth === at}
+							data-you-thumb={nth}
+							// biome-ignore lint/suspicious/noArrayIndexKey: a picture is its place among them.
+							key={nth}
+							onClick={() => onPick(nth)}
+							type="button"
+						>
+							<span className={styles.thumb}>
+								<Picture file={file} name="" />
+							</span>
+							{file.label === undefined ? null : <span data-you-name="">{file.label}</span>}
+						</button>
+					);
+				})}
+			</div>
+			{named || isSaid || label === undefined ? null : <p className={styles.name}>{label}</p>}
+		</>
+	);
+}
+
 /** Nothing left to go through: how everything goes. */
 export function Calm({
 	waiting,
@@ -321,6 +371,7 @@ export function Calm({
 	onWork,
 	onFlock,
 	back,
+	draws,
 	onBack,
 }: {
 	readonly waiting: number;
@@ -333,6 +384,8 @@ export function Calm({
 	readonly onFlock: () => void;
 	/** What is behind it all. What moves by itself has to have a way to be stopped. */
 	readonly back: Back;
+	/** Whether the field can be drawn: where it can't, what is left of it is its grass, still. */
+	readonly draws: boolean;
 	readonly onBack: (back: Back) => void;
 	readonly onWork: (work: Work) => void;
 }) {
@@ -385,9 +438,9 @@ export function Calm({
 					aria-label={t("back_")}
 					density="compact"
 					onValueChange={([next]) => next !== undefined && onBack(next)}
-					value={[back]}
+					value={[!draws && back === "live" ? "still" : back]}
 				>
-					{BACKS.map((each) => (
+					{BACKS.filter((each) => draws || each !== "live").map((each) => (
 						<SegmentedControl.Item data-you-back-is={each} key={each} value={each}>
 							{t(`back_${each}`)}
 						</SegmentedControl.Item>
