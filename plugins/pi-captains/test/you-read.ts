@@ -5,8 +5,8 @@ import type { Browser } from "@earendil-works/pi-roam/v1/testing";
 import { picture, type Rgb } from "./pixels.ts";
 
 /**
- * What of the piece in front can't be read whole: a text or a bar out of what clips it, under the glass or over another
- * text; and one that ends in dots.
+ * What of the piece in front can't be read whole: a text or a bar out of what clips it or of its button, under the glass
+ * or over another text; and one that ends in dots.
  */
 const CUT = `(() => {
 	const screen = document.querySelector("[data-you]");
@@ -17,7 +17,7 @@ const CUT = `(() => {
 	const inside = (what, box, from) => {
 		for (let at = from; at !== screen.parentElement; at = at.parentElement) {
 			const { overflowX, overflowY } = getComputedStyle(at);
-			if (overflowX === "visible" && overflowY === "visible") continue;
+			if (overflowX === "visible" && overflowY === "visible" && at.localName !== "button") continue;
 			const clip = at.getBoundingClientRect();
 			const out = Math.max(clip.left - box.left, box.right - clip.right, clip.top - box.top, box.bottom - clip.bottom);
 			if (out > 1) wrong.add(what + ": " + Math.round(out) + " px cut");

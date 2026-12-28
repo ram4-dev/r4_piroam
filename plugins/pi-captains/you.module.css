@@ -486,7 +486,7 @@ button.card.card {
 	min-inline-size: 0;
 	color: var(--on, var(--words));
 	font-weight: 800;
-	font-size: clamp(2.25rem, min(var(--line) / var(--ems), 36cqh), 11rem);
+	font-size: clamp(1.75rem, min(var(--line) / var(--ems), 36cqh), 11rem);
 	line-height: 0.95;
 	letter-spacing: -0.06em;
 	overflow-wrap: anywhere;
@@ -580,6 +580,19 @@ button.card.card {
 	margin: 0;
 }
 
+/* On a low card of a phone, all of it closer. */
+@container (width < 26rem) and (height < 300px) {
+	.chart {
+		gap: 6px;
+		padding: 12px 20px;
+	}
+
+	.bars[data-lying] {
+		font-size: 0.8125rem;
+		line-height: 1.15;
+	}
+}
+
 /* On a low card, the number beside its bars. */
 @container (width >= 26rem) and (height < 300px) {
 	.chart {
@@ -592,7 +605,7 @@ button.card.card {
 		--line: calc(42cqw - 24px);
 
 		flex: 0 1 42cqw;
-		font-size: clamp(2.25rem, min(var(--line) / var(--ems), 60cqh), 11rem);
+		font-size: clamp(1.75rem, min(var(--line) / var(--ems), 60cqh), 11rem);
 	}
 
 	.chart .bars {
@@ -1083,9 +1096,16 @@ button.card.card {
 
 .screen .buttons > button {
 	flex: 1 1 auto;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	block-size: auto;
 	min-block-size: 50px;
+	padding-block: 6px;
 	font-weight: 650;
 	font-size: 1.05rem;
+	line-height: 1.2;
+	overflow-wrap: anywhere;
+	white-space: normal;
 }
 
 .thumbs {
@@ -1101,8 +1121,8 @@ button.card.card {
 	grid-template-columns: minmax(0, 1fr);
 	justify-items: center;
 	gap: 4px;
-	min-inline-size: 54px;
-	padding: 6px 1px;
+	min-inline-size: 52px;
+	padding: 6px 0;
 	border-radius: min(18px, var(--round));
 	font-weight: 600;
 	font-size: 0.85rem;
