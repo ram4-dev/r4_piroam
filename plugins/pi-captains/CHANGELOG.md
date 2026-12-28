@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.23.1]
+
+- The skills say what leading a flock taught: when a message must go into a run under way, how to tell a session that hangs from one at work, how to order pull requests that touch the same files, what GitHub's `UNKNOWN` means, who cleans up on a machine, and what to do as usage runs low.
+- Writing in a repository of others needs the owner's word, with the text in sight.
+
 ## [0.23.0]
 
 - A pull request that touches web UI gets a **UI audit** beside its verifier, as in [rstack](https://github.com/ram4-dev/rstack): a session of its own that only reads, once per pull request. A script of rstack says whether it touches UI; one that doesn't opens no session more.
