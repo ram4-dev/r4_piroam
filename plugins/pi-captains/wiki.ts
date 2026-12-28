@@ -20,7 +20,7 @@ import {
 	type Wiki,
 	type WikiIndex,
 } from "./wiki-contract.ts";
-import { ALWAYS_MAX } from "./wiki-marks.ts";
+import { PINNED_MAX } from "./wiki-marks.ts";
 
 export const EMPTY_WIKI: Wiki = { next: 1, pages: [], past: [], files: [], known: [], used: [], notes: null };
 
@@ -396,14 +396,25 @@ const LIKE = 0.6;
 /** For each page, the first other one that holds most of the smaller of the two. */
 function alike(pages: readonly StoredPage[]): Map<string, string> {
 	const sets = pages.map(({ text }) => threes(text));
+	// How many each two share, from the pages each is in: comparing every page with every other held the server's thread.
+	const shared = pages.map(() => new Uint32Array(pages.length));
+	const isIn = new Map<string, number[]>();
+	for (const [b, set] of sets.entries()) {
+		if (set.size < THREES_MIN) continue;
+		for (const each of set) {
+			const before = isIn.get(each);
+			if (before === undefined) isIn.set(each, [b]);
+			else {
+				for (const a of before) shared[a]![b]!++;
+				before.push(b);
+			}
+		}
+	}
 	const found = new Map<string, string>();
 	for (let a = 0; a < pages.length; a++)
 		for (let b = a + 1; b < pages.length; b++) {
-			const [small, big] = sets[a]!.size < sets[b]!.size ? [sets[a]!, sets[b]!] : [sets[b]!, sets[a]!];
-			if (small.size < THREES_MIN) continue;
-			let shared = 0;
-			for (const each of small) if (big.has(each)) shared++;
-			if (shared / small.size < LIKE) continue;
+			const least = Math.min(sets[a]!.size, sets[b]!.size);
+			if (least < THREES_MIN || shared[a]![b]! / least < LIKE) continue;
 			if (!found.has(pages[a]!.key)) found.set(pages[a]!.key, pages[b]!.name);
 			if (!found.has(pages[b]!.key)) found.set(pages[b]!.key, pages[a]!.name);
 		}
@@ -440,7 +451,7 @@ export function indexOf(wiki: Wiki): WikiIndex {
 				sources: [...sources],
 				like: like.get(key) ?? null,
 				pinned,
-				text: pinned && sources.length === 0 && text.length <= ALWAYS_MAX ? text : null,
+				text: pinned && sources.length === 0 && text.length <= PINNED_MAX ? text : null,
 			};
 		}),
 		gone: [...gone.values()].reverse(),

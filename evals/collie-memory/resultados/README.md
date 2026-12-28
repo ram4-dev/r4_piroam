@@ -1,3 +1,5 @@
+> Esta es la primera corrida. Después se cambió la memoria y se volvió a medir, con casos nuevos: [segunda corrida](segunda.md).
+
 # ¿Mejoró la memoria de los collies? — 26/12/2026
 
 **En aciertos, no: quedó igual o algo peor.** Con las páginas, el collie acertó 5 puntos menos que con el texto único (−4,9; intervalo del 95 %: −10,1 a −0,3). Queda justo debajo de los 5 que [los criterios](../criterios.md) pedían para decir «empeoró», así que el veredicto formal es **no alcanza para saber**. No hay ninguna señal de que haya mejorado en aciertos, y con un modelo más chico empeoró con claridad. Sí mejoró otra cosa: anotar cuesta mucho menos.
