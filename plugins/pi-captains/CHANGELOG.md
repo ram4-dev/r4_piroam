@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.24.2]
 
 - **All that a piece says is read in You, however wide the window**: a number and its bars go by the size of their card, which is now as wide as what is said under it. A long number was cut from 768 px on. Bars with much to say lie one under the other.
 - A file that is gone says so on a face of its own: by day it was white on the grass.
