@@ -21,8 +21,19 @@ import {
 	writeNotes,
 } from "../wiki.ts";
 import { HISTORY_MAX, PAGE_OLD_MS, VERSIONS_MAX, type Wiki } from "../wiki-contract.ts";
-import { ALWAYS_MAX, INDEX_MAX, indexText, isOver, issuesPrompt, marksOf, RULES_MAX } from "../wiki-marks.ts";
-import { memoryPrompt, pinnedPrompt, usedPrompt } from "../wiki-prompt.ts";
+import {
+	ALWAYS_MAX,
+	INDEX_MAX,
+	indexText,
+	isOver,
+	issuesPrompt,
+	marksOf,
+	PINNED_MAX,
+	pinnedText,
+	RULES_MAX,
+	wholePages,
+} from "../wiki-marks.ts";
+import { memoryPrompt, pinnedPrompt, usedBefore, usedPrompt } from "../wiki-prompt.ts";
 
 const NOTES = readFileSync(new URL("./memory/notes.md", import.meta.url), "utf8");
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -276,6 +287,112 @@ describe("the index", () => {
 		for (const { name } of wiki.pages) assert.ok(text.includes(name));
 	});
 
+	it("describes first what was in use and what changed last, and says what it lacks", () => {
+		let wiki = EMPTY_WIKI;
+		const about = `${"palabra ".repeat(36)}fin`;
+		for (let n = 0; n < 60; n++)
+			wiki = done(
+				putPage(wiki, { page: `p${n}`, text: `${n}`, about, when: about }, { ...captain, at: 1_000 + n }),
+			).wiki;
+		const lines = indexText(indexOf(wiki), 0, new Set(), ["p7"]).split("\n");
+		assert.match(lines[0]!, /No room.*find_text/);
+		assert.deepEqual(
+			lines.slice(1).map((line) => /^- (p\d+)/.exec(line)?.[1]),
+			wiki.pages.map(({ name }) => name),
+			"in their order",
+		);
+		const whole = lines.filter((line) => line.endsWith("fin")).map((line) => /^- (p\d+)/.exec(line)![1]);
+		assert.ok(whole.includes("p7") && whole.includes("p59") && !whole.includes("p8"), `${whole}`);
+		// With room for all there is nothing to say.
+		assert.doesNotMatch(indexText(indexOf(migrated()), 0), /No room/);
+	});
+
+	it("still says what each page is about with forty of them", () => {
+		let wiki = EMPTY_WIKI;
+		const line = (n: number) => `Tema ${n}: ${"lo que hay en la página ".repeat(4)}`.trim();
+		for (let n = 0; n < 40; n++)
+			wiki = done(putPage(wiki, { page: `p${n}`, text: `${n}`, about: line(n), when: line(n) }, captain)).wiki;
+		const text = indexText(indexOf(wiki), 0);
+		for (let n = 0; n < 40; n++) assert.ok(text.includes(`- p${n}: ${line(n)}`), `p${n}`);
+	});
+
+	it("leaves pinned pages the room they had, however many pages there are", () => {
+		const book = { mission: "m".repeat(1_000), rules: "r".repeat(1_000), issues: [] } as never;
+		let wiki = EMPTY_WIKI;
+		for (let n = 0; n < 28; n++)
+			wiki = done(putPage(wiki, { page: `p${n}`, text: `${n}`, about: "x ".repeat(140) }, captain)).wiki;
+		// 9,100 characters came with 28 pages before the index had more room.
+		wiki = done(putPage(wiki, { page: "fija", text: "f".repeat(9_100) }, captain)).wiki;
+		wiki = done(editPage(wiki, { page: "fija", pin: true }, captain)).wiki;
+		assert.match(pinnedPrompt(book, indexOf(wiki), 0)!, /f{9100}/);
+	});
+
+	it("has every pinned page come that came when the index took of the same room, among any", () => {
+		let seed = 11;
+		const next = (most: number) => {
+			seed = (seed * 48_271) % 2_147_483_647;
+			return seed % most;
+		};
+		/** The rule of Collies 0.24, whole: `room` is what the index leaves, in the order of the pages. */
+		const cameBefore = (book: { mission: string; rules: string }, index: ReturnType<typeof indexOf>) => {
+			const clip = (text: string, most: number) =>
+				text.length <= most ? text : `${text.slice(0, most).replace(/\s+\S*$/, "")}…`;
+			const sized = [300, 120, 60].map(
+				(most) =>
+					index.pages
+						.map(({ name, about, when }) => `- ${name}: ${clip(about, most)} | Read when: ${clip(when, most)}`)
+						.map((line, at) => line + (index.pages[at]!.pinned ? " [pinned, but no room]" : ""))
+						.join("\n").length,
+			);
+			const names = `Too many pages to describe each: join some.\n${index.pages.map(({ name }) => name).join(", ")}`;
+			let room =
+				12_000 - book.mission.length - book.rules.length - (sized.find((size) => size <= 4_000) ?? names.length);
+			return index.pages.flatMap(({ pinned, name, rev, text }) => {
+				const size = `<page name="${name}" rev="${rev}">\n${text}\n</page>`.length;
+				if (!pinned || size > room) return [];
+				room -= size;
+				return [name];
+			});
+		};
+		let more = 0;
+		for (let n = 0; n < 4_000; n++) {
+			const book = { mission: "m".repeat(next(3_000)), rules: "r".repeat(next(4_000)), issues: [] };
+			const words = (most: number) => `${"dato ".repeat(1 + next(most))}fin`;
+			const count = 2 + next(45);
+			const pages = Array.from({ length: count }, (_, at) => {
+				const pinned = next(count) < 5;
+				return { name: `p${at}`, about: words(50), when: words(50), text: "t".repeat(20 + next(9_000)), pinned };
+			});
+			const index = {
+				pages: pages.map((page, at) => ({
+					...page,
+					key: page.name,
+					described: true,
+					chars: 100,
+					rev: at,
+					at: 0,
+					checked: 0,
+					by: { kind: "captain" as const, person: null },
+					sources: [],
+					like: null,
+					text: page.pinned ? page.text : null,
+				})),
+				gone: [],
+				files: [],
+				used: [],
+			};
+			const came = wholePages(book, index, 0);
+			const before = cameBefore(book, index);
+			for (const name of before) assert.ok(came.has(name), `${n}: ${name} of ${before}, now ${[...came]}`);
+			if (came.size > before.length) more++;
+			const size = index.pages
+				.filter(({ key }) => came.has(key))
+				.reduce((sum, page) => sum + pinnedText(page).length, 0);
+			assert.ok(size + book.mission.length + book.rules.length <= PINNED_MAX);
+		}
+		assert.ok(more > 100, `more came in ${more}`);
+	});
+
 	it("says when the mission and rules are too long, and cuts nothing", () => {
 		const book = { mission: "m", rules: "r".repeat(RULES_MAX) };
 		assert.ok(isOver(book));
@@ -299,7 +416,7 @@ describe("the index", () => {
 		);
 		assert.match(memoryPrompt(book, indexOf(wiki), 0), /\n- pendientes \[pinned: whole below\]\n/);
 		// One too long for the room left goes back to the index, whole or not at all; a shorter one still comes.
-		wiki = done(putPage(wiki, { page: "larga", text: "palabra ".repeat(1_000) }, captain)).wiki;
+		wiki = done(putPage(wiki, { page: "larga", text: "palabra ".repeat(1_100) }, captain)).wiki;
 		wiki = pin(wiki, "larga");
 		const prompt = pinnedPrompt(book, indexOf(wiki), 0)!;
 		assert.ok(prompt.includes("pendientes") && !prompt.includes("palabra"));
@@ -319,6 +436,20 @@ describe("the index", () => {
 		assert.match(memoryPrompt(book, indexOf(wiki), 0), /- idea \[undescribed, pinned, but holds others' text\]/);
 		wiki = done(editPage(wiki, { page: "idea", pin: false }, captain)).wiki;
 		assert.doesNotMatch(memoryPrompt(book, indexOf(wiki), 0), /pinned/);
+	});
+
+	it("keeps the index as it is while the context lasts, whatever is read meanwhile", () => {
+		const read = (...names: string[]) =>
+			indexOf(
+				withUsed(
+					migrated(),
+					names.map((name) => page(migrated(), name).key),
+				),
+			);
+		assert.deepEqual(usedBefore("k", read("pagos", "gente"), {}), ["pagos", "gente"]);
+		const shown = { k: `<k>\n${usedPrompt("k", read("pagos", "gente"), {})}\n</k>` };
+		assert.deepEqual(usedBefore("k", read("correos"), shown), ["pagos", "gente"]);
+		assert.deepEqual(usedBefore("k", read("correos"), { k: `<k>\n${usedPrompt("k", read(), {})}\n</k>` }), []);
 	});
 
 	it("names the pages used before the context, the same all through it", () => {

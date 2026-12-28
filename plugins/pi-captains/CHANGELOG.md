@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.25.0]
+
+- A collie finds words in the text of all its pages at once (`find_text`): the lines that have them, with their page and line. Case, accents and a word's ending don't matter. Before it answers something that may have changed, or says it has no note, it looks.
+- When it changes a page, the answer helps it see where else the same is said: it looks in the other pages for the words the change took out, shows up to 6 lines, the likest first, and counts the rest. It looks for each word whole and as it was written, whatever its case and accents: another form of it (`afiches` for `afiche`, `14 de enero` for `14/01`) or another word for it is not found. The answer says what was looked for and what was not. It is a help, not a guarantee.
+- The index has room for 13,000 characters, not 4,000: with 27 pages or more it had been down to their names. Where there is still no room for all, the pages in use and those changed last are described whole, and it says what it lacks.
+- Pinned pages have more room: 12,000 characters with the mission, the rules and the issues, from which the index no longer takes. Every one that came before comes still; the room there is besides goes to the others.
+- Looking through the pages is done a little at a time, so no other session waits for it.
+- Nothing of what is kept changes.
+
 ## [0.24.1]
 
 - The skills say what leading a flock taught: when a message must go into a run under way, how to tell a session that hangs from one at work, how to order pull requests that touch the same files, what GitHub's `UNKNOWN` means, who cleans up on a machine and what is never deleted, and what to do before the usage runs out.

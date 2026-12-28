@@ -42,6 +42,7 @@ import { ROOM_ASKED, StartedOrWaits, WaitingId, WaitingNews, Waitings } from "./
 import {
 	DropPage,
 	EditPage,
+	FindTexts,
 	Page,
 	PageName,
 	PageSaved,
@@ -49,6 +50,7 @@ import {
 	PageVersion,
 	PutPage,
 	READ_MAX,
+	TextFound,
 	WikiIndex,
 } from "./wiki-contract.ts";
 
@@ -604,7 +606,7 @@ const LogbookKindV11 = LogbookKindV10.evolve((e) =>
 
 const STARTS = { ...START, issue: opt(union([int({ min: 1 }), IssueRef])) };
 /** Version 12: who reviews whose work, so that a session under review doesn't look free. */
-export const LogbookKind = LogbookKindV11.evolve((e) =>
+const LogbookKindV12 = LogbookKindV11.evolve((e) =>
 	e
 		.addState("reviews", Reviewing)
 		.args(
@@ -623,6 +625,12 @@ export const LogbookKind = LogbookKindV11.evolve((e) =>
 		.args("attend", obj({ reports: arr(AttendReview, { min: 1, max: 100 }) }))
 		.result("listCrew", arr(CrewRow))
 		.changeTick("read", { gives: [...READ_V9, "waiting", "owed", "owedPast", "reviews"] }),
+);
+/** Version 13: words are looked for in the text of all the pages. */
+export const LogbookKind = LogbookKindV12.evolve((e) =>
+	e
+		.addMethod("findTexts", FindTexts, arr(TextFound))
+		.changeTick("read", { gives: [...READ_V9, "waiting", "owed", "owedPast", "reviews", "findTexts"] }),
 );
 export type LogbookId = IdOf<typeof LogbookKind>;
 export const LogbookId = str<LogbookId>();
