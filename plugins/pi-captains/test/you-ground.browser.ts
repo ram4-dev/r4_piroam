@@ -135,17 +135,22 @@ it(
 			await browser.colorScheme("light");
 
 			// What is read over it, by day and by night.
-			for (const scheme of ["light", "dark"] as const) {
-				await browser.colorScheme(scheme);
-				assert.deepEqual(await unread(browser, join(SHOTS, `ground-read-${scheme}.png`)), [], scheme);
-			}
-			await browser.colorScheme("light");
+			const reads = async (name: string) => {
+				for (const scheme of ["light", "dark"] as const) {
+					await browser.colorScheme(scheme);
+					const low = await unread(browser, join(SHOTS, `ground-read-${name}-${scheme}.png`));
+					assert.deepEqual(low, [], `${name}, ${scheme}`);
+				}
+				await browser.colorScheme("light");
+			};
+			await reads("desktop");
 
 			await sessions(home, MOST_SHEEP, 4);
 			await drawn(MOST_SHEEP);
 			await shot("many");
 			await browser.size(PHONE);
 			await shot("phone");
+			await reads("phone");
 			assert.ok(await browser.evaluate(`document.documentElement.scrollWidth <= innerWidth`));
 
 			// It stops as they write; as they say so, and that is kept; and it may be no field at all, as it was.
@@ -163,6 +168,11 @@ it(
 			// Small to the eye, and with room for a finger.
 			const zone = `(() => { const b = document.querySelector("[data-you-back-is=still]"); const { x, y, width, height } = b.getBoundingClientRect(); return [y - 7, y + height + 7].every((at) => b.contains(document.elementFromPoint(x + width / 2, at))); })()`;
 			assert.ok(await browser.evaluate(zone));
+			await reads("calm-phone");
+			await browser.size(DESKTOP);
+			await reads("calm-desktop");
+			await browser.size(PHONE);
+			await browser.settled("[data-you-back-is=still]");
 
 			// A press on a sheep that is seen tells of it; one on the grass, of nothing.
 			const pressed = await browser.evaluate<string | undefined>(`(async () => {
