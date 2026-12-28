@@ -37,14 +37,7 @@ export async function plugin(edits: Readonly<Record<string, (text: string) => st
   const at = await mkdtemp(join(tmpdir(), "pi-working-sessions-"));
   const folder = join(at, "plugin");
   await cp(ROOT, folder, { recursive: true, filter: (from) => !/\/(node_modules|test)$/.test(from) });
-  const all = { ...edits };
-  // Without them, only those go.
-  if (!ROW_BUTTONS)
-    all["web.tsx"] = (text) =>
-      text
-        .replace("  CodingRailRowControls,\n", "")
-        .replace(/ {2}self\.contribute\(CodingRailRowControls, \[[\s\S]*?\n {2}\]\);\n/, "");
-  for (const [file, edit] of Object.entries(all)) {
+  for (const [file, edit] of Object.entries(edits)) {
     const text = await readFile(join(folder, file), "utf8");
     const edited = edit(text);
     if (edited === text) throw new Error(`${file}: the edit changed nothing`);

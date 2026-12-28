@@ -1,7 +1,7 @@
 // A Pi with the real Captains and Working sessions, from clones beside this one (CAPTAINS_DIR, WORKING_DIR), and a
 // captain whose crew works for as long as a test says. Without the clones, the tests that need them are skipped.
 import { existsSync, writeFileSync } from "node:fs";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -50,18 +50,8 @@ export async function realPlugins() {
 		join(ROOT, "node_modules/@earendil-works/pi-roam/plugins/coding/contract.web.ts"),
 		"utf8",
 	);
-	// Rama's copy gives rows two buttons through a registry Pi Roam 1.10.0 doesn't have: without it, only those go.
+	// It gives rows two buttons through a registry not every Pi Roam has: without it, only those go.
 	const whole = coding.includes("CodingRailRowControls");
-	if (!whole) {
-		const web = join(working, "web.tsx");
-		const text = await readFile(web, "utf8");
-		const without = text
-			.replace("  CodingRailRowControls,\n", "")
-			.replace(/ {2}self\.contribute\(CodingRailRowControls, \[[\s\S]*?\n {2}\]\);\n/, "");
-		if (without.includes("CodingRailRowControls"))
-			throw new Error("Working sessions changed: look at its row controls");
-		await writeFile(web, without);
-	}
 	const side = existsSync(join(SIDE, "plugin.json")) ? [SIDE] : [];
 	return { captains: CAPTAINS, side, working, whole, at, remove: () => rm(at, { recursive: true, force: true }) };
 }
