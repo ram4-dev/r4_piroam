@@ -9,13 +9,19 @@ En la máquina donde corre ese Pi y con su mismo usuario. `pi-roam list` muestra
 ```sh
 pi-roam list
 roam() { pi-roam "$@" --pi NOMBRE; }
-DATA=$(roam paths --json | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).data')
+NODO=
+for n in "$(dirname "$(readlink -f "$(command -v pi-roam)")")/../node/bin/node" "$(command -v node)"; do
+	[ -z "$NODO" ] && "$n" --input-type=module -e 'import { backup } from "node:sqlite"' 2>/dev/null && NODO=$n
+done
+[ -n "$NODO" ] || echo "FRENÁ: hace falta Node 24 o posterior en el PATH"
+DATA=$(roam paths --json | "$NODO" -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).data')
+[ -n "$DATA" ] || echo "FRENÁ: no sé dónde están los datos de ese Pi"
 roam status
 ```
 
-**Frená si `roam status` no dice `running`, o si la carpeta o el puerto no son los del Pi que te pidieron.** Si sos un agente y te pidieron el Pi donde vivís, `ls -d "$DATA/workers/<id de tu sesión>"` tiene que encontrar la carpeta: si no, es otro Pi.
+`NODO` es el Node que trae Pi; si no está ahí, el de tu PATH. **Frená si algo dice `FRENÁ`, si `roam status` no dice `running`, o si la carpeta o el puerto no son los del Pi que te pidieron.** Si sos un agente y te pidieron el Pi donde vivís, `ls -d "$DATA/workers/<id de tu sesión>"` tiene que encontrar la carpeta: si no, es otro Pi.
 
-Todo lo que sigue usa `roam` y `$DATA`. En una terminal nueva, o en cada comando de un agente, pegá antes este bloque: sin él fallan, en vez de ir al Pi `default`.
+Todo lo que sigue usa `roam`, `$NODO` y `$DATA`. En una terminal nueva, o en cada comando de un agente, pegá antes este bloque: sin él fallan, en vez de ir al Pi `default`.
 
 ## 1. Copiá la base
 
@@ -23,7 +29,7 @@ Con Pi andando. **Un agente nunca para el Pi donde vive:** se apaga a sí mismo 
 
 ```sh
 COPIA="$HOME/pi-antes-$(date +%Y%m%d-%H%M%S).sqlite"
-(umask 077; node --input-type=module -e '
+(umask 077; "$NODO" --input-type=module -e '
 import { backup, DatabaseSync } from "node:sqlite";
 const [from, to] = process.argv.slice(1);
 setTimeout(() => process.kill(process.pid, "SIGKILL"), 300_000).unref();
@@ -32,7 +38,7 @@ const copy = new DatabaseSync(to, { readOnly: true });
 const tables = copy.prepare("SELECT count(*) AS n FROM sqlite_master").get().n;
 const check = copy.prepare("PRAGMA quick_check").get().quick_check;
 if (check !== "ok" || tables === 0) throw new Error(`la copia no sirve: ${check}, ${tables} tablas`);
-' "$DATA/server/store.sqlite" "$COPIA") && echo "COPIA BUENA: $COPIA" || echo "SIN COPIA: no sigas"
+' "$DATA/server/store.sqlite" "$COPIA") && rm -f "$COPIA-shm" "$COPIA-wal" && echo "COPIA BUENA: $COPIA" || echo "SIN COPIA: no sigas"
 ```
 
 Tiene que decir `COPIA BUENA`: que el archivo exista no alcanza. A los 5 minutos se corta. Son datos privados. Es la base del servidor: **no trae** las conversaciones (`$DATA/workers/`) ni los archivos que un plugin guarda aparte, como las imágenes de «Vos» o los adjuntos de Mail.
