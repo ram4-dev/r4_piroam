@@ -29,7 +29,7 @@ import { nameOf, type Sorter } from "./sorter.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 /** This plugin's (`test/feedback.test.ts` says that it is): the rules that decided are of then. */
-export const VERSION = "0.8.4";
+export const VERSION = "0.9.0";
 const DAY_MS = 86_400_000;
 /** What was deleted or left out in the phone is known by then; from here, it is told at once (`watch`). */
 const SWEEP_MS = 60_000;

@@ -1,4 +1,4 @@
-// The section and a machine's detail in a real browser. PI_ROAM_SHOTS: where the pictures go.
+// The title bar's machines, their list and a machine's detail in a real browser. PI_ROAM_SHOTS: where the pictures go.
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -22,7 +22,8 @@ import { asPerson, eventually, MACHINES, machine, piOf, ROOT } from "./world.ts"
 
 const LOOK = fileURLToPath(new URL("../../pi-ram4-look/", import.meta.url));
 const HOUR = 3_600_000;
-const SECTION = "[data-machine-usage]";
+const BAR = "[data-title-bar] [data-machines-bar]";
+const LIST = "[data-machines-list]";
 const DETAIL = "[data-machine-detail]";
 const row = (id: string) => `[data-machine="${id}"]`;
 const count = (selector: string) => `document.querySelectorAll(${JSON.stringify(selector)}).length`;
@@ -92,22 +93,38 @@ async function start(viewport: Viewport, colorScheme: "light" | "dark", language
 	};
 }
 type World = Awaited<ReturnType<typeof start>>;
-const ready = ({ browser, ids }: World, off = "sin conexión desde") =>
-	browser.wait(
+/** The list open, with all the figures it will have. */
+const opened = async ({ browser, ids }: World, off = "sin conexión desde") => {
+	await browser.wait(`${count(BAR)} === 1`);
+	if ((await browser.evaluate(count(LIST))) === 0) await browser.click(BAR);
+	await browser.wait(
 		`${text(row(ids.taller))}.includes("%") && ${text(row(ids.off))}.includes(${JSON.stringify(off)}) && ${count(`${row(ids.full)} svg`)} >= 3`,
 	);
+};
 /** Whether nothing in `selector` is wider than its room. */
 const fits = (selector: string) =>
 	`[...document.querySelectorAll(${JSON.stringify(selector)})].every((each) => each.scrollWidth <= each.clientWidth + 1)`;
 const running = (id: MachineId) => shared().running.get(id) ?? 0;
 
-it("a desktop, dark: the rows, the fold, and what is measured", { skip: BROWSER_SKIP }, async () => {
+it("a desktop, dark: the bar, the list, and what is measured", { skip: BROWSER_SKIP }, async () => {
 	const world = await start(DESKTOP, "dark");
 	const { page, browser, ids, shot, close } = world;
 	try {
 		await page.open(`/?app=${CodingApp}`);
-		await ready(world);
-		assert.equal(await browser.evaluate(count(SECTION)), 1, "one entry in the sidebar");
+		await browser.wait(`document.querySelector("${BAR}")?.dataset.machinesBar === "short"`);
+		assert.match(
+			await browser.evaluate<string>(label(BAR)),
+			/^Máquinas\..*oficina: CPU \d+%, memoria \d+% en uso\. Poca memoria: quedan \d+ MB.*taller: CPU/,
+			"the button says it all without being opened",
+		);
+		assert.equal(await browser.evaluate(count(`${BAR} [data-of]`)), 2 * 5, "a pair of columns for each machine");
+		assert.equal(
+			await browser.evaluate(count("[data-coding-rail] [data-machine-usage]")),
+			0,
+			"nothing in the sidebar",
+		);
+		await shot("escritorio-oscuro-barra");
+		await opened(world);
 		assert.match(
 			await browser.evaluate<string>(label(row(ids.taller))),
 			/^taller: CPU \d+%, memoria \d+% en uso\. CPU en los últimos 10 minutos: entre \d+% y \d+%$/,
@@ -118,18 +135,19 @@ it("a desktop, dark: the rows, the fold, and what is measured", { skip: BROWSER_
 		);
 		assert.equal(await browser.evaluate(count(`${row(ids.off)} svg`)), 0);
 		assert.doesNotMatch(await browser.evaluate<string>(text(row(ids.off))), /%/, "no figure of one that is off");
-		assert.ok(await browser.evaluate(fits(`${SECTION}, ${SECTION} *:not(svg, svg *, [class*=name])`)));
-		await shot("escritorio-oscuro-barra");
-		// A figure that changes draws its own row and nothing else of the sidebar.
+		assert.ok(await browser.evaluate(fits(`${LIST}, ${LIST} *:not(svg, svg *, [class*=name])`)));
+		await pause(400);
+		await shot("escritorio-oscuro-lista");
+		// A figure that changes draws the bar's own piece and the list, and nothing else of the page.
 		await browser.evaluate(`(() => {
 			window.changed = new Set();
 			new MutationObserver((all) => all.forEach(({ target }) => {
 				const at = target.nodeType === 1 ? target : target.parentElement;
-				window.changed.add(at.closest("${SECTION}") ? "section" : at.closest("[data-coding-rail]") ? "rail" : "page");
-			})).observe(document.querySelector("[data-coding-rail]"), { subtree: true, childList: true, attributes: true, characterData: true });
+				window.changed.add(at.closest("${LIST}, ${BAR}") ? "machines" : at.outerHTML.slice(0, 120));
+			})).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
 		})()`);
 		await pause(8_000);
-		assert.deepEqual(await browser.evaluate("[...window.changed]"), ["section"]);
+		assert.deepEqual(await browser.evaluate("[...window.changed]"), ["machines"]);
 
 		// By the keyboard: the detail, and back.
 		await browser.evaluate(`document.querySelector('${row(ids.taller)}').focus()`);
@@ -148,7 +166,7 @@ it("a desktop, dark: the rows, the fold, and what is measured", { skip: BROWSER_
 				const root = document.documentElement.style;
 				const sizes = [100, 200, 300].map((size) => "--primitive-dimension-radius-" + size);
 				for (const size of sizes) root.setProperty(size, "0px", "important");
-				const round = [...document.querySelectorAll("${DETAIL} *, ${SECTION} *")].filter((each) => {
+				const round = [...document.querySelectorAll("${DETAIL} *, ${BAR}")].filter((each) => {
 					const radius = Number.parseFloat(getComputedStyle(each).borderTopLeftRadius);
 					return radius > 0 && radius < Math.min(each.offsetWidth, each.offsetHeight) / 2;
 				});
@@ -160,8 +178,9 @@ it("a desktop, dark: the rows, the fold, and what is measured", { skip: BROWSER_
 		);
 		await browser.escape();
 		await browser.wait(`${count(DETAIL)} === 0`);
-		assert.ok(await browser.evaluate(`document.activeElement === document.querySelector('${row(ids.taller)}')`));
+		assert.ok(await browser.evaluate(`document.activeElement === document.querySelector("${BAR}")`));
 
+		await opened(world);
 		await browser.evaluate(`document.querySelector('${row(ids.full)}').click()`);
 		await browser.wait(`${text(DETAIL)}.includes("promedio")`);
 		await pause(600);
@@ -169,19 +188,19 @@ it("a desktop, dark: the rows, the fold, and what is measured", { skip: BROWSER_
 		await browser.back();
 		await browser.wait(`${count(DETAIL)} === 0`);
 
-		// Folded, nothing runs on the machines; kept over a reload.
+		// By the pointer alone it opens and goes.
 		assert.equal(running(ids.taller), 1);
-		await browser.evaluate(`document.querySelector("${SECTION} [aria-expanded]").click()`);
-		await browser.wait(`document.querySelector("${SECTION}").dataset.machineUsage === "folded"`);
-		await eventually("it stops", () => running(ids.taller) === 0);
-		await shot("escritorio-oscuro-plegada");
-		await browser.reload();
-		await browser.wait(`document.querySelector("${SECTION}")?.dataset.machineUsage === "folded"`);
-		await pause(1_500);
-		assert.equal(running(ids.taller), 0);
-		await browser.evaluate(`document.querySelector("${SECTION} [aria-expanded]").click()`);
-		await ready(world);
-		// Behind another tab, neither.
+		const { x, y, width, height } = await browser.box(BAR);
+		const point = (at: number, to: number) =>
+			browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: at, y: to });
+		await point(400, 500);
+		await pause(300);
+		await point(x + width / 2, y + height / 2);
+		await browser.wait(`${count(LIST)} === 1`);
+		await point(400, 500);
+		await browser.wait(`${count(LIST)} === 0`);
+		await opened(world);
+		// Behind another tab nothing runs on the machines.
 		await browser.evaluate(`(() => {
 			Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
 			document.dispatchEvent(new Event("visibilitychange"));
@@ -192,7 +211,7 @@ it("a desktop, dark: the rows, the fold, and what is measured", { skip: BROWSER_
 			delete document.visibilityState;
 			document.dispatchEvent(new Event("visibilitychange"));
 		})()`);
-		await ready(world);
+		await opened(world);
 		assert.deepEqual(browser.errors, []);
 	} finally {
 		await close();
@@ -204,14 +223,16 @@ it("a desktop, light, in English", { skip: BROWSER_SKIP }, async () => {
 	const { page, browser, ids, shot, close } = world;
 	try {
 		await page.open(`/?app=${CodingApp}`);
-		await ready(world, "offline since");
-		await shot("escritorio-claro-barra-en");
+		await opened(world, "offline since");
+		await pause(400);
+		await shot("escritorio-claro-lista-en");
 		await browser.evaluate(`document.querySelector('${row(ids.nube)}').click()`);
 		await browser.wait(`${text(DETAIL)}.includes("average")`);
 		await pause(600);
 		await shot("escritorio-claro-detalle-en");
 		await browser.escape();
 		await browser.wait(`${count(DETAIL)} === 0`);
+		await opened(world, "offline since");
 		await browser.evaluate(`document.querySelector('${row(ids.off)}').click()`);
 		await browser.wait(`${text(DETAIL)}.includes("It doesn't answer")`);
 		await browser.wait(`${text(DETAIL)}.includes("No data of the last hour yet")`);
@@ -226,26 +247,26 @@ for (const [scheme, name] of [
 	["dark", "oscuro"],
 	["light", "claro"],
 ] as const)
-	it(`a phone, ${scheme}: only with its drawer open`, { skip: BROWSER_SKIP }, async () => {
+	it(`a phone, ${scheme}: only with its list open`, { skip: BROWSER_SKIP }, async () => {
 		const world = await start(PHONE, scheme);
 		const { page, browser, ids, shot, close } = world;
 		try {
 			await page.open(`/?app=${CodingApp}`);
-			await browser.wait(`${count("[data-coding-open-rail], [data-title-bar] button")} > 0`);
+			await browser.wait(`${count(BAR)} === 1`);
 			await eventually("the hour's look is over", () => running(ids.taller) === 0);
 			await pause(2_000);
-			assert.equal(running(ids.taller), 0, "the drawer is closed: nothing is measured");
-			await browser.swipe(100, 400, 360, 400);
-			await ready(world);
+			assert.equal(running(ids.taller), 0, "the list is closed: nothing is measured");
+			const bar = await browser.box(BAR);
+			assert.ok(bar.width >= 44 && bar.height >= 44, "as large as a finger");
+			await opened(world);
 			assert.equal(running(ids.taller), 1);
-			assert.ok(
-				await browser.evaluate(
-					`document.documentElement.scrollWidth <= 390 && ${fits(`${SECTION}, ${SECTION} button`)}`,
-				),
-			);
-			assert.ok((await browser.box(row(ids.taller))).height >= 40);
 			await pause(600);
-			await shot(`celular-${name}-barra`);
+			assert.ok(
+				await browser.evaluate(`document.documentElement.scrollWidth <= 390 && ${fits(`${LIST}, ${LIST} button`)}`),
+			);
+			assert.ok((await browser.box(row(ids.taller))).height >= 44);
+			await pause(600);
+			await shot(`celular-${name}-lista`);
 			await browser.click(row(ids.full));
 			await browser.wait(`${text(DETAIL)}.includes("promedio")`);
 			assert.ok(await browser.evaluate(`document.documentElement.scrollWidth <= 390 && ${fits(DETAIL)}`));

@@ -40,10 +40,13 @@ it("nothing is crowded, on a desktop", { skip: BROWSER_SKIP, timeout: 240_000 },
 	};
 	try {
 		await p.collie();
-		await has("[data-machine]");
+		await has("[data-machines-bar='short']");
 		await measures(p, "collie", faults);
 		await opened("menu", "[data-captain-crew] [data-coding-more]", "[role=menu]");
 		await opened("limits", "[data-limits-bar]", "[data-limits-panel]");
+		await press("[data-machines-bar]");
+		await has("[data-machines-list] [data-machine]");
+		await measures(p, "machines", faults);
 		await opened("machine", "[data-machine]", "[data-machine-detail]");
 		await p.talk(1);
 		await measures(p, "chat", faults);
@@ -65,9 +68,13 @@ it("nothing is crowded, on a desktop", { skip: BROWSER_SKIP, timeout: 240_000 },
 			});
 			await measures(p, name, faults);
 		}
-		for (const width of [768, 1024, 1200]) {
+		for (const width of [768, 1024, 1200, 1280]) {
 			await browser.size({ width, height: 800, phone: false });
 			await p.collie();
+			// Whatever else is in the window's row, the header has the room to say whose page it is.
+			await browser.wait(
+				`(() => { const name = document.querySelector("[data-captain-screen] > header h2"); return name.offsetWidth > 0 && name.scrollWidth <= name.clientWidth; })()`,
+			);
 			await measures(p, `collie at ${width}`, faults);
 		}
 		await browser.size({ width: 768, height: 800, phone: false });
@@ -104,8 +111,13 @@ it("nothing is crowded, and all is as large as a finger, on a phone", { skip: BR
 		await p.collie();
 		await measures(p, "collie", faults, 44);
 		await press("[data-coding-rail-open]");
-		await has("[data-coding-drawer][data-open] [data-machine]");
+		await has("[data-coding-drawer][data-open] [data-captain]");
 		await measures(p, "rail", faults, 44);
+		await leave(p);
+		await press("[data-machines-bar]");
+		await has("[data-machines-list] [data-machine]");
+		await measures(p, "machines", faults, 44);
+		await leave(p);
 		await p.talk(1);
 		await measures(p, "chat", faults, 44);
 		await p.inbox();

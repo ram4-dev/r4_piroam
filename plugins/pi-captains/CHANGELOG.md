@@ -1,11 +1,30 @@
 # Changelog
 
-## [0.23.0]
+## [0.24.0]
 
 - A collie finds words in the text of all its pages at once (`find_text`): the lines that have them, with their page and line. Case, accents and a word's ending don't matter. Before it answers something that may have changed, or says it has no note, it looks.
 - When it changes a page, the answer shows it the lines of other pages about the same, so that what no longer holds is put right there too.
 - The index has room for 13,000 characters, not 4,000: with 27 pages or more it had been down to their names. Where there is still no room for all, the pages in use and those changed last are described whole, and it says what it lacks. Pinned pages have the room they had.
 - Nothing of what is kept changes.
+
+## [0.23.0]
+
+- A pull request that touches web UI gets a **UI audit** beside its verifier, as in [rstack](https://github.com/ram4-dev/rstack): a session of its own that only reads, once per pull request. A script of rstack says whether it touches UI; one that doesn't opens no session more.
+- The collie waits for both. What the audit finds serious goes to the verifier once it gave its verdict, to confirm or drop; its last verdict counts.
+- It tells and holds nothing back, unless the repository's `Perfil rstack` says `frena` (a confirmed one fails the pull request) or `no` under `auditoría de UI`.
+- It is in the skills `issue-dispatch` and `captain`. The collie gets the script and the auditor's role from rstack's public repository: nothing to install.
+
+## [0.22.5]
+
+- What the collie asks you by itself, with Pi's own question, is a piece in **You** as any other: its words, its answers, or a field for yours. **No longer needed** closes it, and the collie is told. **You** no longer says that it asked you something without saying what.
+- What it asked for with Pi's own form, a permission for one, says what it is and takes you to answer it in **Flock**.
+- The collie finds what it asked and is still open in `list_reports` (`asked`), to take it away once it doesn't matter.
+- A session of the flock is said to wait for you only while it asks something there. What its collie left for you is said as that, with the collie's note.
+
+## [0.22.4]
+
+- In the owner's chat, what is pressed has the corner of Pi's other buttons: no circles nor pills. So does the button of a collie's avatar.
+- A collie's page, the owner's chat and the Lobby take a row of their own under the window's when what is there leaves them too little, whatever the window's width; before, by its width alone, and a name could be cut to a letter.
 
 ## [0.22.3]
 

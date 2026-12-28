@@ -3,8 +3,8 @@ import { type Held, SheetFrame, useAction, useMessages } from "@earendil-works/p
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import type { Hour, Line, MachineUsage, Usage } from "./contract.ts";
 import { figuresOf, pathsOf } from "./line.ts";
+import { lowWords, stateWords } from "./list.tsx";
 import { messages, type Words } from "./messages.ts";
-import { lowWords, stateWords } from "./section.tsx";
 import styles from "./usage.module.css";
 
 /** How often the sessions at work are counted while this is open. */

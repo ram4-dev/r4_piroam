@@ -4,8 +4,10 @@
 
 import { createHash } from "node:crypto";
 import type { PersonId } from "@earendil-works/pi-roam/v1";
+import type { Asked } from "./examples.ts";
 import type { Incoming, IncomingSource, Unread } from "./incoming.ts";
 import { isImportant, type Label, type Said } from "./labels.ts";
+import type { Beside } from "./model.ts";
 import type { Sent } from "./private.ts";
 import { ruled } from "./rules.ts";
 import type { All, Kept, Lesson, Setting, Spent, Told } from "./sorter-store.ts";
@@ -14,6 +16,8 @@ import type { All, Kept, Lesson, Setting, Spent, Told } from "./sorter-store.ts"
 export const DAILY = { count: 300, micros: 30_000 } as const;
 /** Of those, one conversation's at most: a group that talks all day leaves room for the others. */
 const EACH = 60;
+/** What one takes, in millionths, of the dearest price there is here. */
+const EACH_MICROS = 400;
 /** One that failed: the next waits so long. */
 const REST_MS = 10 * 60_000;
 /** A sender whose messages get answers that are none so many times isn't asked about again that day. */
@@ -58,6 +62,7 @@ export type Asks = (
 	signal: AbortSignal,
 	/** Called once, right before anything is sent. It rejects: nothing is. */
 	may: (micros: number) => Promise<void>,
+	beside?: Beside,
 ) => Promise<{ readonly label: Label | undefined; readonly micros: number | undefined; readonly failed?: Error }>;
 export type Keep = {
 	readonly settings: () => Promise<readonly Setting[]>;
@@ -73,6 +78,8 @@ type Parts = {
 	readonly sources: () => readonly IncomingSource[];
 	readonly keep: Keep;
 	readonly ask: Asks;
+	/** What the person answered of others like it, if they agreed that it goes. It fails: it goes with none. */
+	readonly beside?: (setting: Setting, of: Asked) => Promise<Beside | undefined>;
 	readonly changed: () => void;
 	readonly heard?: (error: unknown) => void;
 	readonly now?: () => number;
@@ -301,7 +308,15 @@ export class Sorter {
 			}
 			// Resting: it isn't sent yet, and may be when it goes on.
 			if (this.#now() < mine.rest) return false;
-			return this.#ask(mine, rule.sent, {
+			// To a stranger's message no example goes, nor to one in a group, where anybody writes: whatever somebody was
+			// made to mark, no unknown one gains by it.
+			const beside =
+				!now.group && (await known())
+					? await this.#parts
+							.beside?.(mine.setting, { source: source.id, sender, conversation, sent: rule.sent })
+							.catch((error: unknown) => void this.#parts.heard?.(error))
+					: undefined;
+			return this.#ask(mine, rule.sent, beside ?? undefined, {
 				put,
 				still: async () => {
 					const then = await source.one(person, each);
@@ -331,6 +346,7 @@ export class Sorter {
 	async #ask(
 		mine: Mine,
 		sent: Sent,
+		beside: Beside | undefined,
 		of: {
 			readonly put: (said: Said | "", important: boolean) => Promise<void>;
 			/** Whether it is as it was, and still for the person. */
@@ -348,21 +364,28 @@ export class Sorter {
 			await this.#parts.keep.spend(person, mine.day, mine.spent);
 		};
 		try {
-			const { label, micros, failed } = await this.#parts.ask(mine.setting, sent, mine.off.signal, async (most) => {
-				if (mine.spent.count >= DAILY.count || mine.spent.micros + most > DAILY.micros) throw new NotSent("most");
-				// Written down before it goes: whatever happens then, it is counted, and never sent twice.
-				reserved = most;
-				await spend(1, most);
-				await of.put("", false);
-				// The last thing there is to do: nothing but the sending comes after.
-				if (!(await of.still())) {
-					await spend(-1, -most);
-					throw new Gone();
-				}
-				mine.off.signal.throwIfAborted();
-				out = true;
-				of.went();
-			});
+			const { label, micros, failed } = await this.#parts.ask(
+				mine.setting,
+				sent,
+				mine.off.signal,
+				async (most) => {
+					if (mine.spent.count >= DAILY.count || mine.spent.micros + most > DAILY.micros)
+						throw new NotSent("most");
+					// Written down before it goes: whatever happens then, it is counted, and never sent twice.
+					reserved = most;
+					await spend(1, most);
+					await of.put("", false);
+					// The last thing there is to do: nothing but the sending comes after.
+					if (!(await of.still())) {
+						await spend(-1, -most);
+						throw new Gone();
+					}
+					mine.off.signal.throwIfAborted();
+					out = true;
+					of.went();
+				},
+				beside,
+			);
 			// Not said what it took, or not a number: it cost all that was put aside for it.
 			if (micros !== undefined && Number.isFinite(micros) && micros > 0)
 				await spend(0, Math.ceil(micros) - reserved);
@@ -436,6 +459,38 @@ export class Sorter {
 		const older = left.some((each) => each.older) && (told === undefined || told.important);
 		if (older || said.some(({ sure }) => !sure)) return undefined;
 		return { ...one, important: false, said: said[0]!.said };
+	}
+	/** What is left of the day, and whether anything can be asked now. */
+	left(person: PersonId): { count: number; micros: number; each: number } | undefined {
+		const mine = this.#on.get(person);
+		if (mine === undefined || this.#now() < mine.rest) return undefined;
+		if (dayOf(this.#now(), mine.setting.zone) !== mine.day) return { ...DAILY, each: EACH_MICROS };
+		const { count, micros } = mine.spent;
+		// By what they took today, where that is known; with examples a question is longer.
+		const each = count < 5 ? EACH_MICROS : Math.min(EACH_MICROS, Math.ceil((micros / count) * 1.5));
+		return { count: DAILY.count - count, micros: DAILY.micros - micros, each };
+	}
+	/**
+	 * Asks about one the person already answered, to compare: it counts as any other, and nothing is kept of what it says.
+	 * `undefined`: it didn't go, or failed. `still`: whether it may go, asked last of all.
+	 */
+	async probe(
+		person: PersonId,
+		sent: Sent,
+		beside: Beside | undefined,
+		still: () => Promise<boolean>,
+	): Promise<{ readonly label: Label | undefined } | undefined> {
+		const mine = this.#on.get(person);
+		if (mine === undefined || this.#now() < mine.rest) return undefined;
+		if (this.#today(mine)) mine.spent = await this.#parts.keep.spent(person, mine.day);
+		let said: { label: Label | undefined } | undefined;
+		await this.#ask(mine, sent, beside, {
+			...{ put: async () => undefined, still, went: () => undefined },
+			answer: async (label) => {
+				said = { label };
+			},
+		});
+		return said;
 	}
 	/** What was said of one message, and with which model it sorts: only while it is on. */
 	decided(

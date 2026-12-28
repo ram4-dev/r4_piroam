@@ -180,15 +180,14 @@ span[data-flock-sheep] {
 	pointer-events: none;
 }
 
-/* Round, as in the owner's chat: some looks make every button round, and a square face would stand out of it. */
+/* Of the corner of every other button, as in the owner's chat. */
 .bar [data-captain-change-icon] {
 	--face: 2.25rem;
-	--face-round: 50%;
-	--face-fit: 82%;
+	--face-round: var(--semantic-dimension-radius-small);
 
 	inline-size: var(--face);
 	block-size: var(--face);
-	border-radius: 50%;
+	border-radius: var(--semantic-dimension-radius-small);
 	margin-inline: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small);
 }
 
@@ -233,6 +232,11 @@ span[data-flock-sheep] {
 	box-sizing: border-box;
 	margin-inline: var(--semantic-dimension-space-padding-x-small);
 	min-block-size: max(var(--title-row-block-size, 0px), var(--semantic-dimension-size-large));
+}
+
+/* Where what the page keeps in the window's row leaves it too little, it has a row of its own under that one. */
+.bar[data-under] {
+	margin-block-start: var(--title-row-block-size, 0px);
 }
 
 /* The row drags a desktop app's window; its controls don't. */

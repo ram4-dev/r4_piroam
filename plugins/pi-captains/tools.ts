@@ -25,6 +25,7 @@ import { GithubStatus, IssueAnswer, IssueRef, NOTICE, Repo } from "./github-cont
 import { IssueLists, issueLists } from "./issue-lists.ts";
 import { Attended, AttendReview, OwedPast, OwedShown } from "./owed-contract.ts";
 import { ROOM_ASKED, StartedOrWaits, WaitingId, Waitings } from "./waiting-contract.ts";
+import { Asked, OwnAsked } from "./you-contract.ts";
 
 const DONE = obj({ done: lit(true) });
 const done = () => answered({ done: true });
@@ -182,17 +183,21 @@ export function captainTools(
 			scope: "main",
 			description:
 				"Lists the reports of your flock that wait (`waiting`: `state` `open` is for you to see to, else what you said it " +
-				"waits for) with their first lines; `past: true`: also the 50 newest that ended, and how. read_crew gives one whole.",
+				"waits for) with their first lines; `past: true`: also the 50 newest that ended, and how. read_crew gives one whole. " +
+				"`asked`: what you asked your owner outside `show` and is open still; once it doesn't matter, close it with " +
+				"pi__things__workspace__withdraw({ request }).",
 			parameters: obj({ past: opt(bool()) }),
-			structuredOutputSchema: obj({ waiting: arr(OwedShown), past: opt(arr(OwedPast)) }),
+			structuredOutputSchema: obj({ waiting: arr(OwedShown), past: opt(arr(OwedPast)), asked: opt(arr(Asked)) }),
 			replay: "safe",
 			execute: async ({ past }, _api, context) =>
 				answered(
 					await chord(async (ctx) => {
 						const book = await open(ctx);
 						const { rows } = await until(book.owed, () => true, ctx);
+						const asked = await (await ctx.get(OwnAsked, { thing })).open({}, ctx);
 						return {
 							waiting: [...rows],
+							...(asked.length === 0 ? {} : { asked: [...asked] }),
 							...(past === true ? { past: (await book.owedPast({}, ctx)).slice(-50) } : {}),
 						};
 					}, context),

@@ -11,6 +11,7 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { useCallback, useEffect, useId, useState } from "react";
+import { ExamplesPanel } from "./examples-panel.tsx";
 import { type Answer, type Counts, DAYS, MOST, type Setting } from "./feedback.contract.ts";
 import { feedbackMessages } from "./feedback.messages.ts";
 import styles from "./feedback.module.css";
@@ -175,6 +176,12 @@ export function FeedbackScreen({ feedback, onBack }: { readonly feedback: Feeds;
 					</div>
 				)}
 			</section>
+			<ExamplesPanel
+				beat={beat ?? 0}
+				onForget={(id) =>
+					void action.overlap(() => run(async (plain, ctx) => void (await plain.forget({ id }, ctx))))
+				}
+			/>
 			<section aria-label={t("answers")} className={styles.part}>
 				<div className={styles.head}>
 					<h4 className={styles.title}>{t("answers")}</h4>

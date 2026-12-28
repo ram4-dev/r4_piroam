@@ -52,10 +52,10 @@ function Entry({ root, arena, model }: Props & { readonly arena: ThingId }) {
 	);
 }
 
-/** Under everything that is work. */
+/** The first under Search, before Pinned (10). */
 export const RAIL_SECTION: CodingRailSection = {
 	slot: "body",
 	part: battlePlugin.id("battle"),
-	order: 90,
+	order: 5,
 	component: RailSection,
 };

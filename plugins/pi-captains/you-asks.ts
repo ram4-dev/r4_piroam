@@ -12,16 +12,19 @@ import {
 	Question,
 	Request,
 	type RequestId,
+	RequestInbox,
 	type RequestOutcome,
 	reportError,
+	type SessionId,
 	SessionRequestWrites,
+	type Static,
 	sleep,
 	until,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { People, RequestOutcomeOf, raiseAsServer, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { captainsPlugin } from "./plugin.ts";
-import { type Ask, type AskSettled, YouStore } from "./you-contract.ts";
+import { type Ask, type Asked, type AskSettled, YouStore } from "./you-contract.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 /** Runs `work` as this server's own code, or as `principal`. */
@@ -85,6 +88,15 @@ const settle = async (
 ): Promise<void> => {
 	await (await root.get(YouStore, {})).settleAsk({ ...at, settled: await settledOf(outcome, root) }, root);
 };
+
+/** What the collie of session `captain` asked by itself and is open, as its owner's Inbox has it: `root` is theirs. */
+export async function ownAsked(captain: SessionId, root: Root): Promise<Static<typeof Asked>[]> {
+	const { rows } = await (await root.get(RequestInbox, {})).page({ closed: false, limit: 100 }, root);
+	// Asked with `show`, it comes from no conversation, and closes with its piece.
+	return rows
+		.filter(({ conversation, outcome }) => conversation?.session === captain && outcome === null)
+		.map(({ request, description, raisedAt }) => ({ request, question: description, at: raisedAt }));
+}
 
 export function serveYouAsks(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, captainsPlugin.id("you-asks"), (self) => {

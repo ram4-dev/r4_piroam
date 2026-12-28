@@ -20,7 +20,12 @@ export type Recall = {
 	standing(
 		person: PersonId,
 		kept: readonly Kept[],
-	): Promise<{ readonly gone: readonly string[]; readonly out: readonly string[] }>;
+	): Promise<{
+		readonly gone: readonly string[];
+		readonly out: readonly string[];
+		/** What is there and isn't left out, but isn't to be sent: the person always wants to hear of who writes, or is throwing it away. */
+		readonly unsent?: readonly string[];
+	}>;
 	/** Says when something may have changed. Gives how to stop. */
 	watch(told: () => void): () => void;
 };

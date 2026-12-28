@@ -681,6 +681,15 @@ export class Index {
 		}
 		return { gone: [...gone], seek };
 	}
+	/** Those on their way to the trash, by the same names: it can still be taken back, and then they are as they were. */
+	leaving(acc: number): string[] {
+		return this.#all<Pick<Row, "id" | "msgid">>(
+			`select msg.id, msg.msgid from act join msg on msg.id = act.row
+			join folder on folder.acc = act.acc and folder.path = act.arg
+			where act.acc = ? and act.act = 'move' and folder.role = 'trash'`,
+			acc,
+		).map(({ id, msgid }) => msgid || String(id));
+	}
 	/** The newest one there is in a folder, by its own name; `""`: none. */
 	newest(folder: number): string {
 		return (
@@ -867,6 +876,10 @@ export class Index {
 	/** Of whom the person never wants to be told. */
 	silenced(acc: number): string[] {
 		return this.#all<{ who: string }>("select who from quiet where acc = ?", acc).map(({ who }) => who);
+	}
+	/** Of whom the person always wants to be told. */
+	always(acc: number): string[] {
+		return this.#all<{ who: string }>("select who from always where acc = ?", acc).map(({ who }) => who);
 	}
 	/** Whom to know a mail by: who filled in the form, or who it is from. */
 	whoOf({ id, addr }: Row): string {
