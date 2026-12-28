@@ -34,9 +34,14 @@ async function unsaid(width: number, back: "live" | "color"): Promise<readonly s
 			left.delete(id);
 			for (const height of [lower, lowest, ...common]) {
 				await browser.size({ width, height, phone });
-				await pause(450);
-				for (const each of await cutIn(browser, { scrolls: height === lower }))
-					wrong.push(`${id}, ${height} high: ${each}`);
+				let cut: readonly string[] = [];
+				// What it says comes in for a moment, and is laid out anew at each size.
+				for (let tries = 0; tries < 6; tries += 1) {
+					await pause(200);
+					cut = await cutIn(browser, { scrolls: height === lower });
+					if (cut.length === 0) break;
+				}
+				for (const each of cut) wrong.push(`${id}, ${height} high: ${each}`);
 			}
 			for (const scheme of reads ? (["light", "dark"] as const) : []) {
 				await browser.colorScheme(scheme);
