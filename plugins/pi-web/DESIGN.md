@@ -23,7 +23,7 @@ El script le pasa cada cambio al panel, el panel lo anota en el cuaderno y reci�
 ```
 
 - **Sin partida:** el panel no manda nada hasta que la página dice qué `rev` recibió. Si no lo dice, avisa.
-- **Falta enviar:** está en el cuaderno. Se reintenta solo. A los 10 segundos sin respuesta, avisa.
+- **Falta enviar:** está en el cuaderno. Se manda solo, en partes. A los 10 segundos sin confirmar, avisa. Se vuelve a empezar solo si pasa un minuto sin que llegue ninguna parte.
 - **Espera elección:** sigue en el cuaderno hasta que la persona elige. Lo nuevo que guarde el sitio se suma ahí.
 - **No entra:** falta enviar, pero pesa más de 4 MB. Queda en el cuaderno, avisa, y se reabre desde ahí en este navegador.
 
@@ -32,11 +32,13 @@ El script le pasa cada cambio al panel, el panel lo anota en el cuaderno y reci�
 1. **Nada sin confirmar se borra ni se pisa sin que la persona elija.** Del cuaderno se saca una anotación solo cuando Pi confirma esa misma, o cuando la persona elige la otra. Antes de abrir o recargar, se resuelve todo lo que haya en el cuaderno.
 2. **Pi no acepta una partida que no parta de la última que entregó y el panel confirmó recibir.** Cada envío dice de qué `rev` parte. La excepción aparente es un reintento: si la última la escribió esa misma apertura del panel, se acepta solo un envío posterior. «Lo de acá» también parte de la `rev` que se le mostró a la persona: si mientras tanto llegó otra, pregunta de nuevo.
 
+**Un número no se usa dos veces.** Borrar la copia también es un cambio: deja la marca de que se borró, con su propio número. Un panel que seguía abierto no parte de ella, así que se le pregunta.
+
 ## Caso por caso
 
 | Qué pasa | Qué hace |
 | --- | --- |
-| Conexión muda o lenta | **Guarda** en el cuaderno, **avisa** a los 10 s y reintenta. Recargar espera a Pi: no abre lo viejo |
+| Conexión muda o lenta | **Guarda** en el cuaderno, **avisa** a los 10 s y reintenta. Recargar espera a Pi: no abre lo viejo. La salida la **elige** la persona: no recargar o, si todavía no hay nada abierto, abrir lo de Pi y dejar lo otro en el cuaderno |
 | Conexión cortada | Igual. Al volver, se manda solo |
 | F5 | **Guarda:** al abrir, manda lo del cuaderno antes de pedir la partida |
 | F5 con la pregunta abierta | **Pregunta** de nuevo |
@@ -44,6 +46,7 @@ El script le pasa cada cambio al panel, el panel lo anota en el cuaderno y reci�
 | Cerrar el panel o el navegador | **Guarda** en el cuaderno. Se manda al volver a abrirlo en ese navegador |
 | Reinicio de Pi o del plugin | **Guarda:** el juego sigue a la vista hasta resolver lo que falta |
 | Quitar el acceso | Queda en el cuaderno de ese navegador; Pi no lo recibe. Se manda si le devuelven el acceso |
+| Borrar la copia con otro panel abierto | **Pregunta** si sigue con la de acá o empieza de nuevo |
 | Más de 4 MB | **Avisa.** Sigue desde este navegador; si además hay otra más nueva, **pregunta** |
 | No llega la partida al abrir | **Avisa** que abrió sin ella y no manda nada. Si después la página tiene algo propio, **pregunta** |
 | Se pierde la confirmación de Pi | Se reenvía. No pregunta por la propia |

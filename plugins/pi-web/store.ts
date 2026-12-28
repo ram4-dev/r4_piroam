@@ -21,7 +21,8 @@ import { SiteId } from "./contract.ts";
 import { verdict } from "./copy.ts";
 import { webPlugin } from "./plugin.ts";
 
-/** `body`: the JSON of the site's `localStorage`, packed. `rev` goes up with each change; `by` and `seq`: whose it was. */
+/** `body`: the JSON of the site's `localStorage`, packed. `rev` goes up with each change; `by` and `seq`: whose it was.
+ * One that is deleted leaves its row, empty (`body` `""`) and with a number of its own: no number is ever used again. */
 const Copies = webPlugin.table("copies", {
 	version: 1,
 	columns: { site: SiteId, person: str(), rev: int(), at: int(), size: int(), body: str(), by: str(), seq: int() },
@@ -56,9 +57,14 @@ export const Store = webPlugin.local("store", {
 		 */
 		keep: method(
 			obj({ ...Whose, text: str(), base: int(), by: str(), seq: int(), at: int() }),
-			obj({ kind: oneOf("kept", "newer"), rev: int(), at: int() }),
+			obj({ kind: oneOf("kept", "newer", "gone"), rev: int(), at: int() }),
 		),
-		forget: method(obj(Whose)),
+		/** For one that doesn't fit: whether it follows what there is, by the same rule. */
+		place: method(
+			obj({ ...Whose, base: int(), by: str(), seq: int() }),
+			obj({ kind: oneOf("big", "newer", "gone"), rev: int(), at: int() }),
+		),
+		forget: method(obj({ ...Whose, at: int() })),
 		pin: method(obj({ ...Whose, workspace: WorkspaceId, at: int() })),
 		unpin: method(obj(Whose)),
 		sources: queries(Source, { all: obj({}) }),
@@ -119,8 +125,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			copy: (key, ctx) =>
 				self.tx(async (tx) => {
 					const row = await tx.get(copies, key);
-					return row === undefined
-						? { rev: 0, text: "" }
+					return row === undefined || row.body === ""
+						? { rev: row?.rev ?? 0, text: "" }
 						: { rev: row.rev, text: gunzipSync(Buffer.from(row.body, "base64")).toString("utf8") };
 				}, ctx),
 			keep: ({ site, person, text, base, by, seq, at }, ctx) => {
@@ -130,16 +136,29 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const rev = row?.rev ?? 0;
 					const said = row?.body === body ? "had" : verdict(row, { by, seq, base });
 					if (row !== undefined && said !== "write")
-						return { kind: said === "had" ? ("kept" as const) : ("newer" as const), rev, at: row.at };
-					// Deleted meanwhile (`rev` 0): it starts over, above what any panel had.
+						return {
+							kind:
+								said === "had" ? ("kept" as const) : row.body === "" ? ("gone" as const) : ("newer" as const),
+							...{ rev, at: row.at },
+						};
 					const next = Math.max(rev, base) + 1;
 					tx.put(copies, { site, person, rev: next, at, size: Buffer.byteLength(text), body, by, seq });
 					return { kind: "kept" as const, rev: next, at };
 				}, ctx);
 			},
-			forget: (key, ctx) =>
+			place: ({ site, person, by, seq, base }, ctx) =>
 				self.tx(async (tx) => {
-					tx.delete(copies, key);
+					const row = await tx.get(copies, { site, person });
+					const { rev = 0, at = 0 } = row ?? {};
+					if (row === undefined || verdict(row, { by, seq, base }) !== "newer")
+						return { kind: "big" as const, rev, at };
+					return { kind: row.body === "" ? ("gone" as const) : ("newer" as const), rev, at };
+				}, ctx),
+			forget: ({ site, person, at }, ctx) =>
+				self.tx(async (tx) => {
+					const row = await tx.get(copies, { site, person });
+					if (row !== undefined && row.body !== "")
+						tx.put(copies, { ...row, rev: row.rev + 1, at, size: 0, body: "", by: "", seq: 0 });
 					return null;
 				}, ctx),
 			pin: (row, ctx) =>

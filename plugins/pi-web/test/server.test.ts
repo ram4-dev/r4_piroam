@@ -231,6 +231,15 @@ it("what is pinned and what is kept is each one's own, and goes when they say", 
 		held.release();
 	});
 	assert.deepEqual([await text(ana.person), await text(beto.person)], ["", "{}"]);
+	// Its number isn't used again: a panel from before doesn't start from the next one.
+	await visiting(ana, async ({ held, ctx }) => {
+		assert.deepEqual(
+			(({ kind, rev }) => [kind, rev])(await handed(held, { game: "from before" }, ctx, { base: 1 })),
+			["gone", 2],
+		);
+		assert.deepEqual((await handed(held, { game: "new" }, ctx, { base: 2 })).rev, 3);
+		assert.equal((await handed(held, { game: "from before" }, ctx, { base: 1 })).kind, "newer");
+	});
 });
 
 it("Pi's page may frame the bridge's addresses and the sites that go by themselves, while they are there", async () => {
@@ -303,9 +312,34 @@ it("the store goes by the rule: over the one it started from, and no other", asy
 	assert.equal((await keep("late", "a", 4, 3)).rev, 4);
 });
 
+it("a site that is deleted takes its copies along, and no other's", async () => {
+	const other = await add(t, ana, pi, `${HOST}/play/`);
+	const store = <T>(fn: (kept: Reference<typeof Store>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>) =>
+		asServer(t, async (ctx) => fn(await ctx.get(Store, {}), ctx));
+	for (const site of [game, other])
+		for (const who of [ana.person, beto.person])
+			await store(async (kept, ctx) => {
+				const { rev } = await kept.copy({ site, person: who }, ctx);
+				return kept.keep({ site, person: who, text: `{"of":"${who}"}`, base: rev, by: "z", seq: 1, at: 1 }, ctx);
+			});
+	await as(t, ana, async (ctx) =>
+		withTicks(await ctx.get(Workspace, { workspace: pi }), "move")!.removeThing({ thing: other }, ctx),
+	);
+	const text = (site: SiteId, who: string) =>
+		store(async (kept, ctx) => (await kept.copy({ site, person: who }, ctx)).text);
+	for (let n = 0; n < 100 && (await text(other, ana.person)) !== ""; n += 1)
+		await new Promise((resolve) => setTimeout(resolve, 50));
+	assert.deepEqual([await text(other, ana.person), await text(other, beto.person)], ["", ""]);
+	for (const who of [ana.person, beto.person]) assert.equal(await text(game, who), `{"of":"${who}"}`);
+});
+
 it("a Pi that stops with a panel open closes its address as it starts again, and has the copy", async () => {
-	const saved = { site: game, person: ana.person, text: '{"game":"level 4"}', base: 0, by: "x", seq: 1, at: 1 };
-	await asServer(t, async (ctx) => (await ctx.get(Store, {})).keep(saved, ctx));
+	await asServer(t, async (ctx) => {
+		const store = await ctx.get(Store, {});
+		const own = { site: game, person: ana.person };
+		const { rev: base } = await store.copy(own, ctx);
+		await store.keep({ ...own, text: '{"game":"level 4"}', base, by: "x", seq: 1, at: 1 }, ctx);
+	});
 	const open = await visiting(ana, async (now) => now);
 	assert.equal(carrier.open.size, 1);
 	t = await t.restart(context);

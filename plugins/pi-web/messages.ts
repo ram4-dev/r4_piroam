@@ -47,7 +47,13 @@ export const messages = webPlugin.messages({
 		big: "The page is too big for the bridge.",
 		lost: "This page opened without what you had saved, and what you do here isn't copied. Open it again before you go on.",
 		openAgain: "Open again",
-		late: "Pi doesn't answer. What you saved is in this browser, and goes to Pi by itself when it can.",
+		late: "Pi hasn't confirmed yet what you saved last. It is in this browser, and goes to Pi by itself.",
+		lateOpening:
+			"Pi hasn't confirmed yet what you saved last from this browser, and the site waits for it. If you open what Pi has, the other one stays here and you are asked about it another time.",
+		openPast: "Open what Pi has",
+		lateAgain:
+			"To open it again, first Pi has to confirm what you saved last. It is in this browser, and goes by itself.",
+		stay: "Don't open again",
 		loose: "This browser can't keep a copy here. Until Pi answers, don't close or reload the panel.",
 		silent: "The page doesn't answer: what it saved in the last moments may not be copied.",
 		wait: "Wait",
@@ -56,7 +62,10 @@ export const messages = webPlugin.messages({
 		signIn: "People sign in with a password here, so it doesn't open inside Pi.",
 		phone: "Sites open inside Pi on a computer.",
 		newer: (at: number, here: number) =>
-			`Pi has another one, from another device or tab: ${moment("en", at)}. The one here: ${moment("en", here)}. Which one stays?`,
+			`Pi has another one, of ${moment("en", at)}. The one here is of ${moment("en", here)}. Which one stays?`,
+		gone: (at: number, here: number) =>
+			`The copy in Pi was deleted on ${moment("en", at)}. The one here is of ${moment("en", here)}. Do you go on with it?`,
+		startOver: "Start over",
 		useNewer: "Pi's",
 		keepThis: "The one here",
 		tooBig:
@@ -103,7 +112,13 @@ export const messages = webPlugin.messages({
 		big: "La página es demasiado grande para el puente.",
 		lost: "Esta página abrió sin lo que tenías guardado, y lo que hagas acá no se copia. Abrila de nuevo antes de seguir.",
 		openAgain: "Abrir de nuevo",
-		late: "Pi no contesta. Lo que guardaste está en este navegador y va a Pi solo, cuando se pueda.",
+		late: "Pi todavía no confirmó lo último que guardaste. Está en este navegador y va a Pi solo.",
+		lateOpening:
+			"Pi todavía no confirmó lo último que guardaste en este navegador, y el sitio lo espera. Si abrís lo que tiene Pi, lo otro queda acá y te pregunta por eso otra vez.",
+		openPast: "Abrir lo que tiene Pi",
+		lateAgain:
+			"Para abrirlo de nuevo, primero Pi tiene que confirmar lo último que guardaste. Está en este navegador y va solo.",
+		stay: "No recargar",
 		loose: "Este navegador no deja guardar una copia acá. Hasta que Pi conteste, no cierres ni recargues el panel.",
 		silent: "La página no contesta: puede faltar copiar lo que guardó en los últimos momentos.",
 		wait: "Esperar",
@@ -112,7 +127,10 @@ export const messages = webPlugin.messages({
 		signIn: "Acá se entra con usuario y clave: no se abre adentro de Pi.",
 		phone: "Los sitios se abren adentro de Pi en la computadora.",
 		newer: (at: number, here: number) =>
-			`Pi tiene otra, de otro equipo o pestaña: ${moment("es", at)}. La de acá: ${moment("es", here)}. ¿Cuál queda?`,
+			`Pi tiene otra, del ${moment("es", at)}. La de acá es del ${moment("es", here)}. ¿Cuál queda?`,
+		gone: (at: number, here: number) =>
+			`La copia de Pi se borró el ${moment("es", at)}. La de acá es del ${moment("es", here)}. ¿Seguís con ella?`,
+		startOver: "Empezar de nuevo",
 		useNewer: "La de Pi",
 		keepThis: "La de acá",
 		tooBig: "Lo que guarda este sitio no entra en Pi (4 MB). Queda en este navegador: en otro no lo vas a encontrar.",

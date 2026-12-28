@@ -22,6 +22,7 @@ addEventListener("keydown", ({ key }) => {
 	game.keys += key;
 	if (key === "s") localStorage.setItem("game", "saved " + game.keys + game.id);
 	if (key === "x") localStorage.setItem("game", "saved " + game.keys + "x".repeat(4500000));
+	if (key === "h") for (const end = Date.now() + 9000; Date.now() < end; );
 	if (key === "t") try { top.location.href = "https://example.com/"; } catch {}
 	if (key === "r") try { game.read = top.document.title + top.localStorage.length; } catch { game.read = "refused"; }
 });

@@ -2,9 +2,9 @@
 // opened, or opened again, everything that Pi hasn't confirmed is, or is asked about.
 import { Button, Text } from "@earendil-works/elanor-react";
 import { ErrorLine, useAction, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { HAND_MAX, Visit } from "./contract.ts";
-import { type Answer, CALM, Copies, type CopyState, type Entry } from "./copy.ts";
+import { type Answer, CALM, Copies, type CopyState, type Entry, type Ready } from "./copy.ts";
 import { goesOn, journalOf } from "./journal.ts";
 import { messages } from "./messages.ts";
 import { Ask, Frame, openOutside, Panel, type SiteProps } from "./panel.tsx";
@@ -45,8 +45,12 @@ async function packed(text: string): Promise<string> {
 
 /** What the page said of the copy: that it has it (or says what it has instead), or that it can't have one. */
 type Known = "no" | "yes" | "never";
-/** One opening after another. `isAnyway`: without asking the page for what it saved last. */
-type Try = { readonly round: number; readonly local: boolean; readonly isAnyway: boolean };
+/**
+ * One opening after another. `isAnyway`: without asking the page for what it saved last. `isPast`: with what Pi has, as
+ * the person said, while what isn't confirmed waits in the journal for another time.
+ */
+type Try = { readonly round: number; readonly local: boolean; readonly isAnyway: boolean; readonly isPast?: boolean };
+const PAST: Ready = { kind: "open", start: undefined };
 type Opening = { readonly copies: Copies; readonly release: () => void };
 
 /** What the page hands over once it is asked to; `false`: it doesn't answer. */
@@ -88,22 +92,28 @@ export function Bridged({ held, workspace, thing }: SiteProps) {
 	const opening = useRef<Opening>(undefined);
 	const [copy, setCopy] = useState<CopyState>(CALM);
 	const [known, setKnown] = useState<Known>("no");
-	/** The site is to be opened as soon as what was asked is answered. */
+	/** The site is to be opened as soon as Pi confirms what is left, and what was asked is answered. */
 	const waits = useRef(false);
+	const [isWaiting, setWaiting] = useState(false);
+	const setWaits = useCallback((is: boolean) => {
+		waits.current = is;
+		setWaiting(is);
+	}, []);
 
 	/** Hands `text` over to Pi's server as `name`, in parts. */
-	const hand = useEffectEvent(async (name: string, text: string) => {
+	const hand = useEffectEvent(async (name: string, text: string, moved: () => void = () => undefined) => {
 		if (visit === undefined) throw new Error("web: no link");
 		const whole = await packed(text);
 		for (let at = 0; at < whole.length; at += HAND_MAX) {
 			const part = whole.slice(at, at + HAND_MAX);
 			const done = await run((ctx) => visit.hand({ name, at, part }, ctx));
 			if (done.kind !== "done") throw new Error("web: not handed over");
+			moved();
 		}
 	});
-	const keep = useEffectEvent(async ({ by, seq, base, text }: Entry): Promise<Answer> => {
+	const keep = useEffectEvent(async ({ by, seq, base, text }: Entry, moved: () => void): Promise<Answer> => {
 		const name = newName();
-		await hand(name, text);
+		await hand(name, text, moved);
 		if (visit === undefined) throw new Error("web: no link");
 		const done = await run((ctx) => visit.keep({ name, by, seq, base }, ctx));
 		if (done.kind !== "done") throw new Error("web: not kept");
@@ -112,25 +122,25 @@ export function Bridged({ held, workspace, thing }: SiteProps) {
 	const begin = useEffectEvent(async (who: string): Promise<Opening> => {
 		const by = newName();
 		const copies: Copies = new Copies({
-			...{ by, journal: journalOf(`${who} ${thing}`), keep: (entry) => keep(entry) },
+			...{ by, journal: journalOf(`${who} ${thing}`), keep: (entry, moved) => keep(entry, moved) },
 			changed: (state) => opening.current?.copies === copies && setCopy(state),
 		});
 		return { copies, release: await goesOn(by) };
 	});
 	/** Everything of the opening before this one, resolved, and the next one in its place; `undefined`: not yet. */
 	const settle = useEffectEvent(async (who: string, isCurrent: () => boolean) => {
-		waits.current = true;
+		setWaits(true);
 		opening.current ??= await begin(who);
 		const { copies, release } = opening.current;
 		if (!isCurrent()) return undefined;
 		if (!tried.isAnyway && known === "yes" && !(await flushed(frame))) copies.silent();
-		const ready = await copies.settle();
-		if (!isCurrent() || ready.kind === "wait") return undefined;
+		const ready = tried.isPast === true ? PAST : await copies.settle();
+		if (!isCurrent() || !waits.current || ready.kind === "wait") return undefined;
 		const next = await begin(who);
 		copies.end();
 		release();
 		opening.current = next;
-		waits.current = false;
+		setWaits(false);
 		setCopy(CALM);
 		setKnown("no");
 		setOpened(undefined);
@@ -236,8 +246,9 @@ export function Bridged({ held, workspace, thing }: SiteProps) {
 		if (!isMine || waits.current) return again(!isMine || question?.kind === "silent");
 		frame.current?.focus();
 	};
+	const openPast = () => setTried(({ round, local }) => ({ round: round + 1, local, isAnyway: true, isPast: true }));
 	const waitMore = async () => {
-		waits.current = false;
+		setWaits(false);
 		await opening.current?.copies.choose(false);
 	};
 	const failed =
@@ -246,15 +257,19 @@ export function Bridged({ held, workspace, thing }: SiteProps) {
 		(siteFailed === "" ? undefined : t(siteFailed === "down" ? "down" : siteFailed === "big" ? "big" : "leadsAway"));
 	return (
 		<Panel bridged held={held} onReload={() => again(false, isLoopback())} page={frame}>
-			{question?.kind === "newer" ? (
+			{question?.kind === "newer" || question?.kind === "gone" ? (
 				<Ask
 					choices={[
-						{ text: t("useNewer"), mark: "use-newer", run: () => void choose(false) },
+						{
+							text: t(question.kind === "gone" ? "startOver" : "useNewer"),
+							mark: "use-newer",
+							run: () => void choose(false),
+						},
 						{ text: t("keepThis"), mark: "keep-this", run: () => void choose(true) },
 					]}
 					data-web-newer=""
 					key={`${question.entry.by} ${question.rev}`}
-					text={t("newer", question.at, question.entry.at)}
+					text={t(question.kind, question.at, question.entry.at)}
 				/>
 			) : null}
 			{question?.kind === "silent" ? (
@@ -267,7 +282,23 @@ export function Bridged({ held, workspace, thing }: SiteProps) {
 					text={t("silent")}
 				/>
 			) : null}
-			{copy.isLate ? <Ask choices={[]} data-web-late="" text={t("late")} /> : null}
+			{!copy.isLate || question !== undefined ? null : !isWaiting ? (
+				<Ask choices={[]} data-web-late="" key="late" text={t("late")} />
+			) : src === undefined ? (
+				<Ask
+					choices={[{ text: t("openPast"), mark: "open-past", run: () => openPast() }]}
+					data-web-late=""
+					key="first"
+					text={t("lateOpening")}
+				/>
+			) : (
+				<Ask
+					choices={[{ text: t("stay"), mark: "stay", run: () => setWaits(false) }]}
+					data-web-late=""
+					key="again"
+					text={t("lateAgain")}
+				/>
+			)}
 			{copy.isLoose ? <Ask choices={[]} data-web-loose="" text={t("loose")} /> : null}
 			{copy.isBig ? <Ask choices={[]} data-web-big="" text={t("tooBig")} /> : null}
 			{known === "never" || (isUnknown && mine?.asked !== true) ? (

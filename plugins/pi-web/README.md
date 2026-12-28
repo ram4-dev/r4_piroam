@@ -10,7 +10,7 @@ Abrí un sitio en un panel de Pi, al costado del chat o en pantalla completa: un
 - **Al costado de un chat:** en la sesión, el **+** de las pestañas.
 - **Los botones:** fijar en la barra (sale de la lista y queda arriba, con su ícono), recargar, abrir afuera y pantalla completa. De ahí se sale con la **×** de arriba; con Escape, si el navegador da la pantalla entera.
 - **Las teclas** son del sitio mientras lo usás. Para volver a Pi, hacé clic afuera.
-- **Escondido detrás de otra pestaña,** el sitio se entera y puede descansar, como en un navegador.
+- **Escondido detrás de otra pestaña de Pi,** un sitio que va por el puente se entera y puede descansar. Uno que se ve directo no se entera: sigue como estaba, y puede seguir sonando y gastando.
 
 **Mostrar un sitio ajeno adentro de tu Pi es decisión de quien lo agrega.** Fijate que sus condiciones lo permitan. Lo puede abrir quien lo vea en ese lugar de Pi.
 
@@ -56,8 +56,8 @@ El puente cambia de dirección en cada apertura, así que el sitio no encuentra 
 
 - **Es de cada persona,** de hasta 4 MB por sitio.
 - **Lo que Pi todavía no confirmó queda en tu navegador,** en la página de Pi, y se manda solo. Está ahí después de recargar, cerrar el panel o cerrar el navegador. Pasa a Pi cuando volvés a abrir el sitio **en ese mismo navegador**: hasta entonces, otro equipo no lo ve.
-- **Si Pi no contesta en 10 segundos,** el panel lo dice. Recargar espera a Pi, y no abre algo viejo.
-- **Si Pi tiene otra** de otro equipo o pestaña, pregunta cuál queda. Nada sin confirmar se pisa ni se borra sin que elijas.
+- **Si Pi no la confirma en 10 segundos,** el panel lo dice. Recargar espera a Pi, y no abre algo viejo. Podés dejar de esperar: no recargar, o abrir lo que tiene Pi y que lo otro quede acá para después.
+- **Si Pi tiene otra,** o si la borraste desde otro lado, pregunta cuál queda. Nada sin confirmar se pisa ni se borra sin que elijas.
 - **Lo que pesa más de 4 MB** no va a Pi: sigue en ese navegador, y el panel lo avisa.
 - **Apagar el plugin no la borra.** Se borra en los ajustes del sitio, o al borrar el sitio.
 

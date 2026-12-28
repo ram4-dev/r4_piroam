@@ -20,11 +20,19 @@ export type Journal = {
 	/** The openings that go on now, in any tab. */
 	live(): Promise<ReadonlySet<string>>;
 };
-/** `rev` and `at`: of what Pi has. `big`: it doesn't fit, whatever it starts from. */
-export type Answer = { readonly kind: "kept" | "newer" | "big"; readonly rev: number; readonly at: number };
-export type Pi = (entry: Entry) => Promise<Answer>;
+/**
+ * `rev` and `at`: of what Pi has. `newer`: that isn't what was sent started from; `gone`: the person deleted it. `big`:
+ * it starts from there, and doesn't fit.
+ */
+export type Answer = {
+	readonly kind: "kept" | "newer" | "gone" | "big";
+	readonly rev: number;
+	readonly at: number;
+};
+/** `moved` is called with each part that got there; it throws once nobody waits for it. */
+export type Pi = (entry: Entry, moved: () => void) => Promise<Answer>;
 
-/** What Pi has: revision `rev`, number `seq` of opening `by`. */
+/** What Pi has: revision `rev`, number `seq` of opening `by`; of one deleted, by nobody. Numbers never come back. */
 type Row = { readonly rev: number; readonly by: string; readonly seq: number };
 /**
  * Pi's side of the second rule. `write`: it starts from the last one Pi handed over (`base`), or follows an earlier one
@@ -36,9 +44,9 @@ export function verdict(row: Row | undefined, sent: Omit<Entry, "text" | "at">):
 	return row.rev === sent.base ? "write" : "newer";
 }
 
-/** `newer`: Pi has another, saved `at`. `silent`: the page doesn't say what it has now. */
+/** `newer`: Pi has another, saved `at`; `gone`: it was deleted there then. `silent`: the page doesn't say what it has now. */
 export type Question =
-	| { readonly kind: "newer"; readonly entry: Entry; readonly rev: number; readonly at: number }
+	| { readonly kind: "newer" | "gone"; readonly entry: Entry; readonly rev: number; readonly at: number }
 	| { readonly kind: "silent" };
 export type CopyState = {
 	/** Pi hasn't confirmed what was saved a while ago. */
@@ -59,7 +67,7 @@ export type Parts = {
 	readonly keep: Pi;
 	readonly changed: (state: CopyState) => void;
 	readonly now?: () => number;
-	/** How long Pi may take to answer before it is told. A slow way is waited for longer, before it is sent again. */
+	/** How long Pi may take to confirm before it is told. It is sent again after a longer time in which nothing moved. */
 	readonly patience?: number;
 };
 const PATIENCE_MS = 10_000;
@@ -149,28 +157,42 @@ export class Copies {
 			if (answer !== undefined && !(await this.#heard(entry, answer))) return;
 		}
 	}
-	/** Pi's answer. `undefined`: it couldn't, or there was none in a long while: it is to be asked again. */
+	/** Pi's answer. `undefined`: it couldn't, or nothing moved in a long while: it is to be asked again. */
 	async #ask(entry: Entry): Promise<Answer | undefined> {
-		const pause = (ms: number) => new Promise<undefined>((resolve) => setTimeout(resolve, ms));
-		const said = this.#parts.keep(entry).catch(() => undefined);
-		const soon = pause(this.#patience);
-		let answer = await Promise.race([said, soon]);
-		if (answer === undefined) {
-			// Refused at once is no reason to ask again at once.
-			await soon;
-			this.#say({ isLate: true });
-			answer = await Promise.race([said, pause(this.#patience * (LONGER - 1))]);
-		}
+		const late = new Promise<void>((resolve) => setTimeout(resolve, this.#patience)).then(() => undefined);
+		let isDone = false;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const answer = await new Promise<Answer | undefined>((resolve) => {
+			const still = () => {
+				clearTimeout(timer);
+				timer = setTimeout(resolve, this.#patience * LONGER, undefined);
+			};
+			still();
+			void late.then(() => isDone || this.#say({ isLate: true }));
+			this.#parts
+				.keep(entry, () => {
+					if (isDone || this.#isOver) throw new Error("web: nobody waits for it");
+					still();
+				})
+				// Refused at once is no reason to ask again at once.
+				.catch(() => late)
+				.then(resolve);
+		});
+		isDone = true;
+		clearTimeout(timer);
 		if (answer !== undefined && this.#state.isLate) this.#say({ isLate: false });
 		return answer;
 	}
 	/** Whether there may be more to send. */
 	async #heard(entry: Entry, { kind, rev, at }: Answer): Promise<boolean> {
-		if (kind === "newer" || (kind === "big" && rev !== entry.base)) {
-			this.#say({ question: { kind: "newer", entry, rev, at } });
+		if (kind === "newer" || kind === "gone") {
+			this.#say({ question: { kind, entry, rev, at } });
 			return false;
 		}
 		if (kind === "big") {
+			// It follows what Pi has: from here on, that is what it starts from.
+			this.#base = rev;
+			if (this.#own !== undefined) this.#own = { ...this.#own, base: rev };
 			this.#say({ isBig: true });
 			// The next that is saved may fit; this one won't.
 			return this.#own !== undefined && this.#own.seq > entry.seq;
@@ -209,7 +231,7 @@ export class Copies {
 			const answer = await this.#ask(entry);
 			if (this.#isOver) return { kind: "wait" };
 			if (answer === undefined) continue;
-			if (answer.kind === "big" && answer.rev === entry.base) big.push(entry);
+			if (answer.kind === "big") big.push({ ...entry, base: answer.rev });
 			else await this.#heard(entry, answer);
 			if (this.#state.question !== undefined) return { kind: "wait" };
 		}

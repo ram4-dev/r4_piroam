@@ -153,7 +153,6 @@ export default defineFacet((host) => {
 			});
 			const value = SiteValue.at(self, site);
 			const store = self.get(Store, {});
-			const copies = self.liveQuery(store.copies.of, { site, person }, { first: 1 });
 			const shown = () => running?.visits.shown(visit, person) ?? NOTHING_OPEN;
 			return {
 				run: self.derive([changes], () => shown().run),
@@ -183,10 +182,7 @@ export default defineFacet((host) => {
 				},
 				keep: async ({ name, by, seq, base }, ctx) => {
 					const text = textOf(name, COPY_MAX);
-					if (text === undefined) {
-						const { rows } = copies.value;
-						return { kind: "big" as const, rev: rows[0]?.rev ?? 0, at: rows[0]?.at ?? 0 };
-					}
+					if (text === undefined) return store.place({ site, person, base, by, seq }, ctx);
 					copyOf(text);
 					return store.keep({ site, person, text, base, by, seq, at: Date.now() }, ctx);
 				},
@@ -227,7 +223,7 @@ export default defineFacet((host) => {
 				mine: () =>
 					self.derive([copies, pins], ([copy, pin]) => ({
 						pinned: pin.rows.length > 0,
-						copy: copy.rows[0] === undefined ? null : { at: copy.rows[0].at, size: copy.rows[0].size },
+						copy: copy.rows.map(({ at, size }) => ({ at, size })).find(({ size }) => size > 0) ?? null,
 					})),
 				check: async (ctx) => {
 					const { address, checkedAt } = value.value.value;
@@ -252,7 +248,7 @@ export default defineFacet((host) => {
 					else await store.unpin(mine, ctx);
 					return null;
 				},
-				forget: (ctx) => store.forget(mine, ctx),
+				forget: (ctx) => store.forget({ ...mine, at: Date.now() }, ctx),
 				setIcon: async ({ icon }, ctx) => {
 					await value.update((site) => ({ ...site, icon: iconOf(icon) }), ctx);
 					return null;

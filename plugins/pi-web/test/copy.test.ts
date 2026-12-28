@@ -23,19 +23,28 @@ function pi() {
 		other: (text: string) => {
 			world.row = { by: "other", seq: 1, base: 0, text, at: 5, rev: (world.row?.rev ?? 0) + 1 };
 		},
-		keep: async (entry: Entry): Promise<Answer> => {
+		/** Deleted from another tab: its number is a new one. */
+		forget: () => {
+			world.row = { by: "", seq: 0, base: 0, text: "", at: 6, rev: (world.row?.rev ?? 0) + 1 };
+		},
+		/** In how many parts it goes, each as slow as `slow` says. */
+		parts: 1,
+		keep: async (entry: Entry, moved: () => void): Promise<Answer> => {
 			world.sent += 1;
 			const { way } = world;
-			await pause(world.slow);
+			for (let part = 0; part < world.parts; part += 1) {
+				await pause(world.slow);
+				moved();
+			}
 			if (way === "cut") throw new Error("cut");
 			if (way === "silent") return new Promise(() => {});
 			const { row } = world;
 			const [rev, at] = [row?.rev ?? 0, row?.at ?? 0];
-			if (entry.text.length > BIG) return { kind: "big", rev, at };
 			const said = row?.text === entry.text ? "had" : verdict(row, entry);
-			if (said === "write") world.row = { ...entry, rev: Math.max(rev, entry.base) + 1 };
+			if (said === "newer") return { kind: row?.text === "" ? "gone" : "newer", rev, at };
+			if (entry.text.length > BIG) return { kind: "big", rev, at };
+			if (said === "write") world.row = { ...entry, rev: rev + 1 };
 			if (way === "lost") return new Promise(() => {});
-			if (said === "newer") return { kind: "newer", rev, at };
 			return { kind: "kept", rev: world.row!.rev, at: world.row!.at };
 		},
 	};
@@ -265,9 +274,31 @@ it("the confirmation that is lost: it isn't asked about its own", async () => {
 	assert.equal(next.text, "4");
 });
 
+it("one deleted elsewhere is asked about: a number that comes back is never taken for the one it was", async () => {
+	const [world, here] = [pi(), browser()];
+	const one = await opened(world, here);
+	await one.save("1");
+	await until(() => world.row?.rev === 1 && here.entries.size === 0, "1");
+	world.forget();
+	const third = await opened(world, browser());
+	assert.equal(third.text, "");
+	await third.save("new");
+	await until(() => world.row?.text === "new", "new");
+	await one.save("2");
+	await until(() => one.state.question?.kind === "newer", "asked");
+	assert.equal(world.row?.text, "new");
+	// And with nothing after it, it is said that it was deleted.
+	world.forget();
+	await one.choose(true);
+	await until(() => one.state.question?.kind === "gone", "asked of that");
+	assert.equal(world.row?.text, "");
+	await one.choose(true);
+	await until(() => world.row?.text === "2", "2");
+});
+
 it("one that got there late doesn't go over a later one", async () => {
 	const world = pi();
-	const sent = (seq: number, text: string) => world.keep({ by: "a", seq, base: 0, text, at: seq });
+	const sent = (seq: number, text: string) => world.keep({ by: "a", seq, base: 0, text, at: seq }, () => {});
 	await sent(2, "2");
 	assert.equal((await sent(1, "1")).kind, "kept");
 	assert.equal(world.row?.text, "2");
@@ -302,6 +333,39 @@ it("what doesn't fit in Pi stays in the browser, and is what opens next there", 
 	await third.choose(true);
 	assert.equal(await third.open(), true);
 	assert.equal(third.text, `${huge}!`);
+});
+
+it("one too big, over one whose confirmation never came: it isn't asked about its own", async () => {
+	const [world, here] = [pi(), browser()];
+	const one = await opened(world, here);
+	world.way = "lost";
+	await one.save("small");
+	await until(() => world.row?.text === "small", "it got there");
+	const huge = "x".repeat(BIG + 1);
+	await one.save(huge);
+	one.close();
+	world.way = "open";
+	const next = await opened(world, here);
+	assert.equal(next.text, huge);
+	assert.equal(next.state.question, undefined);
+	await next.save("small, later");
+	await until(() => world.row?.text === "small, later", "kept");
+	assert.equal(next.state.question, undefined);
+});
+
+it("a long one over a slow way gets there: only a way where nothing moves is given up", async () => {
+	const [world, here] = [pi(), browser()];
+	const one = await opened(world, here);
+	Object.assign(world, { slow: PATIENCE * 2, parts: 8 });
+	await one.save("long");
+	await until(() => one.state.isLate, "told");
+	await until(() => world.row?.text === "long" && !one.state.isLate, "kept");
+	assert.equal(world.sent, 1, "never from the start");
+	Object.assign(world, { slow: 0, parts: 1, way: "silent" });
+	await one.save("stuck");
+	await until(() => world.sent === 3, "sent again once nothing moved");
+	world.way = "open";
+	await until(() => world.row?.text === "stuck", "kept too");
 });
 
 it("the copy that never got to the page: nothing is sent, and what the page has instead is asked about", async () => {

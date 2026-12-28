@@ -24,7 +24,8 @@ import { webPlugin } from "./plugin.ts";
 export const COPY_MAX = 4 * 1024 * 1024;
 /** The most that is taken to open a site with, that a browser keeps for one: what doesn't fit in a copy. */
 export const START_MAX = 16 * 1024 * 1024;
-export const HAND_MAX = 500_000;
+/** Small: over a slow way, each part that gets there says that it moves. */
+export const HAND_MAX = 60_000;
 /** An emoji may be made of many. */
 export const ICON_MAX = 32;
 const Icon = str({ max: ICON_MAX, pattern: "^[^\\u0000-\\u001f\\u007f<>]*$" });
@@ -109,7 +110,7 @@ export const Visit = webPlugin.remote("visit", {
 		hand: method(obj({ name: str({ max: 100 }), at: int({ min: 0 }), part: str({ max: HAND_MAX }) })),
 		/**
 		 * What was handed over as `name`, for Pi's copy: number `seq` that opening `by` saved, from revision `base` on.
-		 * `newer`: Pi's isn't the one it started from, and stays as it is. `big`: it doesn't fit.
+		 * `newer`: Pi's isn't the one it started from, and stays as it is; `gone`: the person deleted it. `big`: it doesn't fit.
 		 */
 		keep: method(
 			obj({
@@ -118,7 +119,7 @@ export const Visit = webPlugin.remote("visit", {
 				seq: int({ min: 1 }),
 				base: int({ min: -1 }),
 			}),
-			obj({ kind: oneOf("kept", "newer", "big"), rev: int(), at: int() }),
+			obj({ kind: oneOf("kept", "newer", "gone", "big"), rev: int(), at: int() }),
 		),
 		closed: method(),
 	},
