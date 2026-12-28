@@ -1,12 +1,13 @@
 // The bridge alone, against a site on this machine: who gets in, what crosses and what doesn't.
 import assert from "node:assert/strict";
+import type { LookupAddress } from "node:dns";
 import { get as ask, type IncomingHttpHeaders, request } from "node:http";
 import { request as secure } from "node:https";
 import { after, before, it } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { Bridge, type BridgeOptions, type Host, policyOf } from "../bridge.ts";
 import { KEEP_PATH, KEEPER_PATH } from "../keeper.ts";
-import { isPublic, siteUrl } from "../network.ts";
+import { isPublic, publicLookup, siteUrl } from "../network.ts";
 import { GAME, HOST, PACKED, site } from "./site.ts";
 
 let there: Awaited<ReturnType<typeof site>>;
@@ -215,6 +216,17 @@ it("a site that turns out to live in a private address is never reached", async 
 			bridge.close();
 		}
 	}
+	// Refused before anything is connected, not because nobody answers there.
+	const looked = (all: LookupAddress[]) =>
+		new Promise<string>((resolve) =>
+			publicLookup((_host, done) => done(null, all))("a.com", {}, (error, address) =>
+				resolve(error === null ? String(address) : error.message),
+			),
+		);
+	const open = { address: "93.184.215.14", family: 4 };
+	assert.equal(await looked([open]), open.address);
+	assert.match(await looked([open, { address: "10.0.0.7", family: 4 }]), /not a public address/);
+	assert.match(await looked([]), /not a public address/);
 	for (const address of ["0.0.0.0", "100.100.1.1", "192.168.1.1", "::1", "fd00::1", "fe80::1", "64:ff9b::a00:1"])
 		assert.equal(isPublic(address), false, address);
 	assert.equal(isPublic("93.184.215.14"), true);

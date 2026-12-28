@@ -193,6 +193,17 @@ it("what is pinned and what is kept is each one's own, and goes when they say", 
 	assert.equal(await text(beto.person), "");
 });
 
+it("the newer copy is stepped on only when asked for", async () => {
+	const own = { site: game, person: "somebody" };
+	const keep = (text: string, base: number) =>
+		asServer(t, async (ctx) => (await ctx.get(Store, {})).keep({ ...own, text, base, at: base + 10 }, ctx));
+	assert.deepEqual(await keep("one", 0), { kind: "kept", rev: 1, at: 10 });
+	assert.deepEqual(await keep("two", 1), { kind: "kept", rev: 2, at: 11 });
+	assert.deepEqual(await keep("late", 1), { kind: "newer", rev: 2, at: 11 });
+	assert.deepEqual(await keep("two", 1), { kind: "kept", rev: 2, at: 11 }, "the same is no news");
+	assert.equal((await keep("late", -1)).rev, 3);
+});
+
 it("a Pi that stops with a panel open closes its address as it starts again, and has the copy", async () => {
 	const open = await visiting(ana, async (now) => now);
 	assert.equal(carrier.open.size, 1);

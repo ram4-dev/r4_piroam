@@ -1,0 +1,71 @@
+# Web
+
+Abrí un sitio en un panel de Pi, al costado del chat o en pantalla completa: un juego, un mapa, un manual. **Viene apagado**: se enciende en Plugins. Es para la computadora; en el celular dice eso y ofrece abrirlo afuera.
+
+![Un sitio en su panel](docs/claro.webp)
+
+## Uso
+
+- **Agregar un sitio:** **+ New → New thing → Web**. Escribí la dirección, un nombre y, si querés, un ícono: un emoji o dos letras. Solo un dueño del Pi puede.
+- **Al costado de un chat:** en la sesión, el **+** de las pestañas.
+- **Los botones:** fijar en la barra, recargar, abrir afuera y pantalla completa. De ahí se sale con la **×** de arriba; con Escape, si el navegador da la pantalla entera.
+- **Las teclas** son del sitio mientras lo usás. Para volver a Pi, hacé clic afuera.
+- **Escondido detrás de otra pestaña,** el sitio se entera y puede descansar, como en un navegador.
+
+**Mostrar un sitio ajeno adentro de tu Pi es decisión de quien lo agrega.** Fijate que sus condiciones lo permitan. Lo puede abrir quien lo vea en ese lugar de Pi.
+
+## Cómo se ve cada sitio
+
+Pi se lo pregunta al sitio cuando lo agregás, y de nuevo si pasó más de un día.
+
+| El sitio | Se ve |
+| --- | --- |
+| Deja que otros lo muestren | Directo |
+| No deja | Por el puente |
+| Pide usuario y clave, o es un banco, un correo o parecido | Solo afuera de Pi |
+
+La lista de los que piden clave es corta y mira solo la página que agregás: **no escribas una clave en un sitio que se ve por el puente.**
+
+## El puente
+
+Un servidor chico, adentro del de Pi, que trae ese sitio para una sola persona.
+
+- **Desde la misma computadora donde corre Pi** no sale a internet.
+- **Desde otra** usa un enlace público de Radius, con el acceso remoto prendido. También si entrás a Pi por una dirección tuya. Sin acceso remoto, lo dice y ofrece abrir afuera.
+- **El enlace solo no sirve:** hace falta un pase que Pi le da a quien abrió el sitio. Vale una vez y por un minuto. Sin él, contesta 403.
+- **Se cierra** al cerrar el panel, al apagar el plugin y al sacarle el acceso a la persona. Si el navegador se cortó, espera un minuto. La dirección es otra cada vez, así que el sitio se descarga de nuevo.
+
+### Qué cambia de la respuesta del sitio
+
+- Saca `X-Frame-Options`, y en `Content-Security-Policy` cambia quién puede mostrarlo: solo tu Pi.
+- Saca las cookies, los avisos a terceros y algunos encabezados de la conexión.
+- Agrega un script propio al principio de la página, para la copia y para avisarle que está escondida.
+- El resto pasa igual, por partes y sin guardarse. La caché es la del navegador, con las reglas del sitio.
+
+### Qué no anda
+
+- **Nada que necesite cookies:** entrar con una cuenta, o vincular otro equipo con el sistema del propio sitio.
+- **Lo que el sitio trae de otros servidores** va directo desde tu navegador, y puede fallar.
+- **WebSockets,** y los sitios que funcionan sin conexión.
+- **Respuestas de más de 64 MB,** o de más de tres minutos.
+
+## La copia de lo guardado
+
+Un navegador puede olvidar lo que guarda un sitio adentro de otro. Por eso, en los que van por el puente, Pi guarda una copia de su `localStorage` y la repone al abrir.
+
+- **Es de cada persona,** de hasta 4 MB por sitio. Si no entra, lo dice.
+- **Con dos equipos:** si el otro guardó algo más nuevo, pregunta cuál queda. No pisa nada solo.
+- **Apagar el plugin no la borra.** Se borra en los ajustes del sitio, o al borrar el sitio.
+- **No copia** otras formas de guardar (IndexedDB). Los sitios que se ven directo guardan solo en el navegador.
+
+## Seguridad
+
+- Cada sitio, y cada persona, tiene un origen propio: no lee Pi, ni otro sitio, ni mueve la ventana de Pi.
+- El puente pide un solo sitio, por HTTPS y a direcciones públicas. Revisa la dirección en cada conexión: ni la red de tu casa, ni el equipo donde corre Pi, ni los metadatos de una nube. No sigue al sitio si lleva a otro.
+- Ninguna cookie, clave ni dirección de Pi llega al sitio. El sitio ve la dirección de internet del servidor de Pi.
+- Los agentes no agregan sitios, no los abren y no leen lo que hay en ellos.
+- Mientras el plugin está encendido, la página de Pi acepta marcos de cualquier dirección `https:`: el puente cambia de dirección cada vez y no se conoce de antes.
+
+## Desarrollo
+
+`npm run check`, `npm test` y `CHROMIUM_BIN=/ruta/a/chromium npm run test:browser`. `WEB_SHOTS` dice dónde van las capturas; `WEB_BESIDE` suma otros plugins, separados por `:`.

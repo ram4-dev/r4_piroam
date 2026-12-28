@@ -25,6 +25,8 @@ const BESIDE = (process.env.WEB_BESIDE ?? "").split(":").filter((each) => each !
 let there: Awaited<ReturnType<typeof site>>;
 before(async () => {
 	there = await site();
+	// As Radius's: another name than Pi's.
+	carrier.address = (port) => `http://bridge.localhost:${port}`;
 	setWorld({ ask: there.ask, away: { all: 1_000, each: 100 } });
 });
 after(() => there.close());
@@ -182,6 +184,43 @@ it(
 			assert.equal((await game()).drawn, drawn, "it draws nothing");
 			await press(`[data-pane-tab="thing:${one}"]`);
 			await wait(`game.hidden === false && game.id === ${id} && game.drawn > ${drawn}`);
+		} finally {
+			await page.close(context);
+		}
+	},
+);
+
+it(
+	"a person adds a site from + New, and is told why one can't be",
+	{ skip: BROWSER_SKIP, timeout: 90_000 },
+	async () => {
+		const page = await start();
+		const { browser } = page;
+		const { has, press, hear, wait, shot } = hands(page);
+		try {
+			const pi = await piOf(page.server);
+			await page.open(`/at/w/${pi}?app=${CodingApp}`);
+			const choose = async (where: string, text: string) => {
+				const item = `[...document.querySelectorAll(${JSON.stringify(where)})].find((each) => each.textContent.startsWith("${text}"))`;
+				await browser.wait(`${item} !== undefined`);
+				await browser.evaluate(`${item}.click()`);
+			};
+			await press('[aria-label="More to make"]');
+			await choose("[role=menuitem]", "New thing");
+			await choose("[role=dialog] button", "Web");
+			const write = async (text: string) => {
+				await press("[data-web-address]");
+				await browser.evaluate("document.querySelector('[data-web-address]').select()");
+				await browser.call("Input.insertText", { text });
+				await press("[data-things-make-go]");
+			};
+			await write(`${HOST}/away`);
+			await browser.wait('document.querySelector("[role=dialog]").innerText.includes("other.example.org")');
+			await shot("form");
+			await write(`${HOST}/play/`);
+			await has("[data-web-frame]");
+			await hear();
+			await wait("game.found === null");
 		} finally {
 			await page.close(context);
 		}

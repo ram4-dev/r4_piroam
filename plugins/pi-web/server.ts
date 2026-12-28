@@ -285,7 +285,8 @@ async function followHolds(
 		}, BACKGROUND_CONTEXT);
 	const leave = async (whose: Whose, until: number) => {
 		const { visit } = whose;
-		const may = await mayOpen(whose).catch(() => false);
+		// Not known now (Pi may be stopping): it is asked again.
+		const may = await mayOpen(whose).catch(() => true);
 		if (stopped || !away.has(visit)) return;
 		if (may && Date.now() < until) {
 			away.set(
