@@ -4,6 +4,8 @@ Adds an expandable **Working** section immediately above **Archive** at the bott
 
 The Coding sidebar shows an Archive shortcut for every non-archived session you have permission to archive, including idle sessions, pinned sessions, and rows in Working or Sleep. It asks for confirmation before moving the session to Archive. Once confirmed, the request goes on even if the confirmation closes, as it does on a phone when the session is the one on screen; if it is refused, the confirmation opens again and says why.
 
+**The buttons on each row need a Pi Roam that has a place for them.** The 1.11 and 1.12 on npm don't: there, neither the sleep button nor the archive one is shown, and the rest works the same.
+
 Pi's **Archive** row reads as Working and Sleep do: its name, how many sessions are archived and the arrow, with no icon. The number counts the sessions its list shows you. Archived projects and other places are not counted, nor the sessions inside them: they come back with their place. The server counts them, so no list is loaded while the row is folded, and there is no number until it is known. If a Pi Roam update builds the row differently, it stays as Pi draws it.
 
 Sessions of a collie (the Collies plugin), its own included, never show in Working: they show in their collie’s section.

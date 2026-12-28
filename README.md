@@ -2,9 +2,15 @@
 
 Los plugins de [Pi Roam](https://pi.dev/roam) que usamos para desarrollar con [rstack](https://github.com/ram4-dev/rstack): agentes que dirigen a otros, en qué máquina corre cada sesión, PRs, automatizaciones y la barra lateral.
 
+![Un collie dirige un rebaño de sesiones: a la izquierda, sus ovejas; en el medio, el chat; a la derecha, los issues](docs/un-collie.webp)
+
+![«Vos», de noche: el campo con el collie y sus ovejas, y lo que te espera](docs/vos.webp)
+
+Así se ven con Glass look y RAM4 look encendidos.
+
 [![12 plugins para Pi Roam. Ver el video, dura 1:15](docs/video.webp)](https://github.com/ram4-dev/rstack-pi-roam-plugins/releases/download/video/rstack-pi-roam-plugins.mp4)
 
-El botón descarga el video (24 MB).
+El botón descarga el video (24 MB). Es de cuando eran 12, con el aspecto anterior.
 
 ## Plugins
 
@@ -29,7 +35,7 @@ Necesitan Pi Roam 1.10.0 o posterior.
 | [Mail](plugins/pi-mail/README.md) | Gmail y iCloud en la barra: lee, ordena, contesta y envía. **Viene apagado**: se enciende en Plugins |
 | [WhatsApp](plugins/pi-whatsapp/README.md) | Tu WhatsApp en la barra, con una IA que resume y propone respuestas. Cliente no oficial. **Viene apagado** |
 | [Feed](plugins/pi-feed/README.md) | Un feed de posts elegidos, traducidos y explicados para tus proyectos por el modelo que elijas. Solo fuentes gratis y sin clave. **Viene apagado** |
-| [Agent access](plugins/pi-agent-access/README.md) | Pasarle una conversación del correo a un agente que solo la lee y deja borradores. Necesita Mail |
+| [Agent access](plugins/pi-agent-access/README.md) | Pasarle una conversación del correo a un agente que solo la lee y deja borradores. Necesita Mail. **Viene apagado** |
 | [Server access](plugins/pi-server-access/README.md) | Qué agentes pueden usar el equipo donde corre Pi: cortarlo, devolverlo o prestarlo por una hora. **Viene apagado** |
 | [Inbox](plugins/pi-inbox/README.md) | Una sola lista con tu correo, tus chats de WhatsApp y lo que te piden tus agentes. **Viene apagado** |
 | [Modelos por fecha](plugins/pi-model-order/README.md) | Ordena los modelos del más nuevo al más viejo |
@@ -56,15 +62,17 @@ pi-roam plugin install ./plugins/pi-balancer
 **Todos juntos:** `pi-roam plugin install git:github.com/ram4-dev/rstack-pi-roam-plugins@stable`.
 
 - No hace falta `npm install`.
+- **Los que vienen apagados** se encienden en Plugins, o con `pi-roam plugin on ram4.glass`. `pi-roam plugin list` dice el nombre de cada uno.
+- **Para que se vea como en las capturas**, encendé Glass look. RAM4 look ya viene encendido.
 - Collies, Balancer y Automations se integran entre sí, pero cada uno funciona solo.
-- Harnesses y Modelos por fecha cambian el mismo selector de modelos. Harnesses ya los ordena por fecha: elegí uno.
+- Harnesses y Modelos por fecha cambian el mismo selector de modelos. Harnesses ya los ordena por fecha: elegí uno. Si instalaste todos, apagá el otro con `pi-roam plugin off local.model-order`.
 
 ### Versiones
 
 | Instalado con | Qué recibe |
 | --- | --- |
 | `@stable` | La última [versión publicada](https://github.com/ram4-dev/rstack-pi-roam-plugins/releases). Cuando sale otra, Plugins te ofrece actualizar |
-| `@v0.0.1` | Esa, fija |
+| `@v0.0.2` | Esa, fija. La v0.0.1 no: no se instala entera en Pi Roam 1.11 ni 1.12 |
 | nada | `main`: cada cambio apenas se mergea |
 
 - **Para pasar de una a otra**, quitá la fuente y volvé a instalarla. Tus datos quedan:
