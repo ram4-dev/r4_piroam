@@ -199,7 +199,8 @@ export class Copies {
 			else if (this.#own !== undefined) this.#own = { ...this.#own, base: rev };
 		}
 		await this.#drop(entry);
-		if (this.#state.isBig && this.#own === undefined) this.#say({ isBig: false });
+		if (this.#own === undefined && (this.#state.isBig || this.#state.isLoose))
+			this.#say({ isBig: false, isLoose: false });
 		return true;
 	}
 	#drop(entry: Entry): Promise<void> {

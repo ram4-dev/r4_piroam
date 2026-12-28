@@ -87,6 +87,9 @@ export function Bridged({ held, workspace, thing }: SiteProps) {
 	const src = opened?.url;
 	const [error, setError] = useState<string>();
 	const [isLoaded, setLoaded] = useState(false);
+	/** It says itself that Pi's page has to load again: nothing else is said, nor waited for. */
+	const [blockedSrc, setBlockedSrc] = useState<string>();
+	const isBlocked = src !== undefined && blockedSrc === src;
 	const again = (isAnyway = false, local = tried.local) =>
 		setTried(({ round }) => ({ round: round + 1, local, isAnyway }));
 
@@ -241,10 +244,10 @@ export function Bridged({ held, workspace, thing }: SiteProps) {
 		return () => clearTimeout(timer);
 	}, [src, entered, came, tried]);
 	useEffect(() => {
-		if (src === undefined || came || siteFailed !== "" || (tried.local && !entered)) return;
+		if (src === undefined || came || isBlocked || siteFailed !== "" || (tried.local && !entered)) return;
 		const timer = setTimeout(() => setError(t("failed")), FAR_MS);
 		return () => clearTimeout(timer);
-	}, [src, came, siteFailed, entered, tried, t]);
+	}, [src, came, isBlocked, siteFailed, entered, tried, t]);
 	// Pi started again, or the plugin was updated: the bridge of before is gone, and the page needs the new one.
 	const seen = useRef(0);
 	const going = now?.run;
@@ -258,12 +261,14 @@ export function Bridged({ held, workspace, thing }: SiteProps) {
 	}, [opened, going]);
 	// Said as it opens, before anything is played: that what is done here isn't copied, and why.
 	const [isUnknown, setUnknown] = useState(false);
+	const wasAsked = mine?.asked === true;
 	useEffect(() => {
 		setUnknown(false);
-		if (!came || known !== "no") return;
+		// While the copy is on its way the page waits for it: there is nothing to say yet.
+		if (!came || known !== "no" || (wasAsked && !isLoaded)) return;
 		const timer = setTimeout(() => setUnknown(true), isLoaded ? KNOWN_MS : KNOWN_LATE_MS);
 		return () => clearTimeout(timer);
-	}, [came, known, isLoaded]);
+	}, [came, known, isLoaded, wasAsked]);
 
 	const { question } = copy;
 	const choose = async (isMine: boolean) => {
@@ -327,7 +332,7 @@ export function Bridged({ held, workspace, thing }: SiteProps) {
 			)}
 			{copy.isLoose ? <Ask choices={[]} data-web-loose="" text={t("loose")} /> : null}
 			{copy.isBig ? <Ask choices={[]} data-web-big="" text={t("tooBig")} /> : null}
-			{known === "never" || (isUnknown && mine?.asked !== true) ? (
+			{known === "never" || (isUnknown && !wasAsked) ? (
 				<Ask choices={[]} data-web-unkept="" text={t("unkept")} />
 			) : isUnknown ? (
 				<Ask
@@ -350,13 +355,14 @@ export function Bridged({ held, workspace, thing }: SiteProps) {
 						<Frame
 							frame={frame}
 							key={src}
+							onBlocked={() => setBlockedSrc(src)}
 							onLoaded={() => setLoaded(true)}
 							src={src}
 							thing={thing}
 							workspace={workspace}
 						/>
 					)}
-					{came || question !== undefined ? null : (
+					{came || isBlocked || question !== undefined ? null : (
 						<output className={styles.opening} data-web-opening="">
 							<Text>{t("opening")}</Text>
 						</output>

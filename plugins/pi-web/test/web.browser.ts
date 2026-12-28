@@ -801,6 +801,8 @@ it(
 			await browser.escape();
 			await browser.wait(`${q("[data-web-leave]")} === null`);
 			assert.equal(await browser.evaluate(`document.querySelector("[inert] [data-coding-places]")`), null);
+			// For a moment what the screen has there is still the site, and it takes the press: a hand is never that fast.
+			await pause(200);
 			await browser.settled("[data-web-full]");
 			await press("[data-web-full]");
 			await has("[data-web-leave]");

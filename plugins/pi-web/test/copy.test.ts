@@ -530,7 +530,7 @@ it("a browser that can't write anything down says so, and still sends", async ()
 	here.fill();
 	await one.save("1");
 	assert.equal(one.state.isLoose, true);
-	await until(() => world.row?.text === "1", "kept");
+	await until(() => world.row?.text === "1" && !one.state.isLoose, "kept, and no more said of it");
 });
 
 it("a page that doesn't answer is opened again only when the person says so", async () => {

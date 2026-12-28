@@ -17,7 +17,17 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
-import { type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+	type ReactNode,
+	type RefObject,
+	useEffect,
+	useEffectEvent,
+	useId,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import type { SiteId, SiteKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./web.module.css";
@@ -76,17 +86,23 @@ type FrameProps = {
 	readonly workspace: WorkspaceId;
 	readonly thing: SiteId;
 	readonly onLoaded?: () => void;
+	/** Pi's page doesn't frame it yet: in its place there is what to do about it. */
+	readonly onBlocked?: () => void;
 };
-export function Frame({ frame, src, workspace, thing, onLoaded }: FrameProps) {
+export function Frame({ frame, src, workspace, thing, onLoaded, onBlocked }: FrameProps) {
 	const { t } = useMessages(messages);
 	const located = useLocate(useMemo(() => ({ kind: "thing", workspace, thing }) as const, [workspace, thing]));
 	const isShown = usePaneShown();
 	useEffect(() => say(frame, isShown), [frame, isShown]);
 	// Pi's page only frames what was there as it loaded: a site added since waits for it to load again.
 	const [isBlocked, setBlocked] = useState(false);
+	const tellBlocked = useEffectEvent(() => onBlocked?.());
 	useLayoutEffect(() => {
 		const blocked = ({ effectiveDirective, blockedURI }: SecurityPolicyViolationEvent) => {
-			if (effectiveDirective === "frame-src" && blockedURI !== "" && src.startsWith(blockedURI)) setBlocked(true);
+			if (effectiveDirective === "frame-src" && blockedURI !== "" && src.startsWith(blockedURI)) {
+				setBlocked(true);
+				tellBlocked();
+			}
 		};
 		document.addEventListener("securitypolicyviolation", blocked);
 		return () => document.removeEventListener("securitypolicyviolation", blocked);
