@@ -5,7 +5,7 @@ Miden si un collie recuerda y decide mejor según cómo le llegan sus notas: sin
 **Gastan** del cupo de la suscripción con la que esté abierto `claude` en esa máquina. Por eso no corren en el CI ni con `npm test`, y viven fuera de `plugins/`: no viajan con el plugin.
 
 - Qué cuenta como acierto y como mejora: [criterios.md](criterios.md) y [criterios-2.md](criterios-2.md), escritos antes de correrlas.
-- Lo que dio: [resultados/](resultados/).
+- Lo que dio: la [primera corrida](resultados/README.md) y la [segunda](resultados/segunda.md), después de mejorar la memoria.
 
 ## Correrlas
 

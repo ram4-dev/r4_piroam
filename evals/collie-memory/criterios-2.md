@@ -53,3 +53,5 @@ Al llegar a 0,5 del cupo de 5 horas o de la semana. Se informa lo que haya, con 
 ## Agregados
 
 **26/12, con 255 de 720 corridas hechas**, al llegar al tope del cupo semanal. El orden no mezclaba bien: ningún caso había corrido en C y en N, así que lo hecho no dice nada de N − C. Desde ahora las variantes de un caso van seguidas, y primero las de los casos empezados. No cambian los casos, la corrección ni el plugin, y lo hecho se conserva.
+
+**28/12, con la corrida terminada.** Se cortó en 686 de 720 para no pasar los 56 USD de lista aprobados. Se corrió entera sobre el mismo código, el de la rama antes de traer lo que entró en `main` mientras tanto.
