@@ -190,8 +190,8 @@ it(
 			await browser.wait(
 				`document.querySelector("[data-you-also]")?.innerText.startsWith("It also said: The price list is old.")`,
 			);
-			// It goes on: nothing here says that it went wrong.
-			await browser.wait(`document.querySelector("[data-you-slide=agenda] [data-sheep=casco]") !== null`);
+			// It goes on: nothing here says that it went wrong, and the field is what is seen.
+			assert.equal(await browser.evaluate(`document.querySelector("[data-you-slide=agenda] [data-sheep]")`), null);
 			await page.shot("also");
 			await browser.click("[data-you-also]");
 			await browser.wait(

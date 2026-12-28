@@ -1,11 +1,20 @@
 # Changelog
 
-## [0.24.0]
+## [0.25.0]
 
 - A collie finds words in the text of all its pages at once (`find_text`): the lines that have them, with their page and line. Case, accents and a word's ending don't matter. Before it answers something that may have changed, or says it has no note, it looks.
 - When it changes a page, the answer shows it the lines of other pages about the same, so that what no longer holds is put right there too.
 - The index has room for 13,000 characters, not 4,000: with 27 pages or more it had been down to their names. Where there is still no room for all, the pages in use and those changed last are described whole, and it says what it lacks. Pinned pages have the room they had.
 - Nothing of what is kept changes.
+
+## [0.24.0]
+
+- **The Lobby's field is behind You**, live: this collie with its flock and nobody else's. With nothing waiting for you it is all there is to see. Of a flock of more than thirty, those that wait for you, went wrong or are at work are drawn first, and nobody stands under the cards. A press on a sheep tells what it does.
+- **On a computer it all is in the middle**: what is said, its buttons, where you write, the notices and the top. The panel used to stand at the right by design, beside the piece: up to 356 px off the middle.
+- What has a picture of its own shows it over the field; what has none leaves the field to be seen.
+- With nothing else to look at you choose what is behind: the field, the field still, or each piece's color as before. It is kept on that device.
+- The field asks the server for nothing. It stops while you write, have a window open or slide, in a tab you don't see, with less motion asked for, and with little battery where the browser tells.
+- On a phone the answers' buttons are as tall as a finger needs with Glass look too.
 
 ## [0.23.0]
 

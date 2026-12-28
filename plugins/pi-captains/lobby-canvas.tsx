@@ -108,7 +108,7 @@ const picture = async (address: string): Promise<HTMLImageElement> => {
 };
 
 /** The three sheets, asked for as the page opens and not before. */
-function useSheets(): Sheets | "loading" | "broke" {
+export function useSheets(): Sheets | "loading" | "broke" {
 	const [sheets, setSheets] = useState<Sheets | "loading" | "broke">("loading");
 	useEffect(() => {
 		let over = false;
@@ -143,4 +143,4 @@ function watchNight(changed: () => void): () => void {
 		device.removeEventListener("change", changed);
 	};
 }
-const useNight = (): boolean => useSyncExternalStore(watchNight, isNight);
+export const useNight = (): boolean => useSyncExternalStore(watchNight, isNight);
