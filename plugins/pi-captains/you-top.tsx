@@ -36,7 +36,7 @@ export function Top({
 	readonly onBook: (tab: Tab) => void;
 }) {
 	const { t } = useMessages(youMessages);
-	const [bar, room] = useRowRoom(HEADER_PX);
+	const [bar, room] = useRowRoom(HEADER_PX, true);
 	const round = { className: `${styles.glass} ${styles.round}`, "data-glass-tint": "field" } as const;
 	return (
 		<header

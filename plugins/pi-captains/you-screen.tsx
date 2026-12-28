@@ -16,6 +16,7 @@ import {
 	useHeld,
 	useLinks,
 	useMessages,
+	usePageSlot,
 	useRegistry,
 	useSheet,
 } from "@earendil-works/pi-roam/v1/web";
@@ -39,14 +40,16 @@ import { captainsPlugin } from "./plugin.ts";
 import { useLogbook, useLogbookId } from "./use-logbook.ts";
 import styles from "./you.module.css";
 import { answeredBy, askedId, askedPiece, type Question, requestOf } from "./you-asked.ts";
-import { Detail, Everything, KeysSheet, type Reads, type Tab } from "./you-book.tsx";
+import { useLowBattery, YouBack } from "./you-back.ts";
+import { Detail, Everything, KeysSheet, type Reads, SheepSheet, type Tab } from "./you-book.tsx";
 import { type Exchange, type Piece, type PieceRow, You } from "./you-contract.ts";
 import { useCovers } from "./you-covers.tsx";
 import { type Deck, dealt, deckOf, END, placeOf, putBack, putOff } from "./you-deck.ts";
 import { Field } from "./you-field.tsx";
 import { Addresses, YouFiles } from "./you-file.ts";
-import { Doings, goesOn, MOST_WORKS, useDoings, type Work, worksOf } from "./you-flock.ts";
+import { type Doing, Doings, goesOn, MOST_WORKS, useDoings, type Work, worksOf } from "./you-flock.ts";
 import { useKeys, useMoves } from "./you-gestures.ts";
+import { Ground, type GroundHandle } from "./you-ground.tsx";
 import { useHeard } from "./you-heard.ts";
 import { useHold } from "./you-hold.ts";
 import { youMessages } from "./you-messages.ts";
@@ -75,7 +78,13 @@ const SPENDS_MS = 5_000;
 /** An answer is seen as given before the next piece comes. */
 const NEXT_MS = 900;
 const NOTICE_MS = 7_000;
+/** By then the reel is where it was turned to. */
+const TURNS_MS = 800;
 const STEADY_MS = 1_500;
+/** After the last of a slide the field goes on. */
+const SLIDES_MS = 180;
+/** What has a press of its own over the field. */
+const PRESSED = "button, a, input, video, [data-you-compare], [data-you-solid]";
 /** Away for so long, they come back: what waits is first again. */
 const AWAY_MS = 10 * 60_000;
 /** A press this soon after another piece came in front was meant for the one before. */
@@ -173,9 +182,13 @@ function Chat({
 }) {
 	const { t } = useMessages(youMessages);
 	const still = useStill();
+	const lowBattery = useLowBattery();
+	const [back, setBack] = usePageSlot(YouBack);
+	const onField = back !== "color";
+	const behind = useRef<GroundHandle>(null);
 	const logbook = useLogbook(workspace, BOOK);
 	const kept = logbook.kind === "ready" ? logbook.held.data : undefined;
-	const { own: self, doings, asked, known: isAskedKnown } = useDoings(workspace);
+	const { own: self, doings, asked, known: isAskedKnown, changedAt } = useDoings(workspace);
 	const mark = self === undefined ? "idle" : markOf(self);
 	const collie = mark === "working" ? "busy" : mark === "failed" ? "failed" : "idle";
 	const answeredAt = Number(self?.summary?.answeredAt ?? 0);
@@ -237,10 +250,11 @@ function Chat({
 	const sheet = useSheet();
 	const [tab, setTab] = useState<Tab>("pieces");
 	const [shown, setShown] = useState<PieceRow>();
+	const [sheep, setSheep] = useState<Doing>();
 	// What waits for the window over the page to be gone: the page doesn't turn under one.
 	const next = useRef<() => void>(undefined);
 	const over = {
-		open: (id: "book" | "detail" | "keys") =>
+		open: (id: "book" | "detail" | "keys" | "sheep") =>
 			sheet.open(id, {
 				ended: () => {
 					const run = next.current;
@@ -248,7 +262,7 @@ function Chat({
 					run?.();
 				},
 			}),
-		isOpen: () => sheet.isOpen("book") || sheet.isOpen("detail") || sheet.isOpen("keys"),
+		isOpen: () => sheet.isOpen("book") || sheet.isOpen("detail") || sheet.isOpen("keys") || sheet.isOpen("sheep"),
 	};
 
 	const reel = useRef<HTMLDivElement>(null);
@@ -259,9 +273,11 @@ function Chat({
 	// What came or went while they look.
 	const before = useRef(served);
 	const wasAskedKnown = useRef(isAskedKnown);
+	/** Whether they went to any since they came. */
+	const moved = useRef(false);
 	useEffect(() => {
 		// What Pi has comes a little after the rest: until they go through any, it is as if it had been there.
-		const isFirst = isAskedKnown && !wasAskedKnown.current && turned.current === 0;
+		const isFirst = isAskedKnown && !wasAskedKnown.current && !moved.current;
 		wasAskedKnown.current ||= isAskedKnown;
 		if (before.current === served) return;
 		if (isFirst) {
@@ -299,11 +315,15 @@ function Chat({
 	// ── Going through them ──
 	const place = placeOf(deck);
 	const strip = alone === undefined ? deck.ids : [front];
+	/** Where it is being turned to, until it is there: what is laid out on the way may take the reel back. */
+	const heading = useRef<string>(undefined);
+	const headed = useRef(0);
 	const order = strip.join("\n");
 	/** Puts the one in front there, at once: as others come and go around it, and when it was named and not scrolled to. */
 	const align = () => {
 		const at = reel.current;
-		const to = strip.indexOf(front);
+		const going = heading.current;
+		const to = strip.indexOf(going !== undefined && strip.includes(going) ? going : front);
 		if (at !== null && Math.round(at.scrollLeft / at.clientWidth) !== to)
 			at.scrollTo({ left: to * at.clientWidth, behavior: "instant" });
 	};
@@ -325,10 +345,34 @@ function Chat({
 		const at = reel.current;
 		const to = deck.ids.indexOf(id);
 		if (at === null || to < 0 || alone !== undefined) return;
+		moved.current = true;
+		heading.current = id === front ? undefined : id;
+		headed.current = performance.now();
 		at.scrollTo({ left: to * at.clientWidth, behavior: still ? "instant" : "smooth" });
 	};
+	useEffect(() => {
+		// Not there after a while, it is put there. A finger or a wheel takes it from where it is.
+		const late = setInterval(() => {
+			const to = heading.current;
+			if (to === undefined || performance.now() - headed.current < TURNS_MS) return;
+			heading.current = undefined;
+			const { ids, goTo: jump } = latest.current;
+			if (ids.includes(to)) jump(to);
+		}, TURNS_MS / 2);
+		const taken = () => {
+			heading.current = undefined;
+		};
+		addEventListener("pointerdown", taken);
+		addEventListener("wheel", taken, { passive: true });
+		return () => {
+			clearInterval(late);
+			removeEventListener("pointerdown", taken);
+			removeEventListener("wheel", taken);
+		};
+	}, []);
 	const turn = (by: number) => turnTo(deck.ids[Math.min(deck.ids.length - 1, Math.max(0, place + by))] ?? END);
 	const arrive = (id: string) => {
+		if (id === heading.current) heading.current = undefined;
 		if (id === deck.front || alone !== undefined) return;
 		const last = byId.get(deck.front);
 		// Gone past, it was seen: it doesn't come again unless it changes.
@@ -336,6 +380,7 @@ function Chat({
 			void call.overlap((ctx) => you.seen({ id: last.piece.id, rev: last.rev }, ctx));
 		if (id === fresh) setFresh(undefined);
 		turned.current = performance.now();
+		moved.current = true;
 		setElsewhere(false);
 		setDeck((now) => ({ ...now, front: id }));
 	};
@@ -416,8 +461,8 @@ function Chat({
 		});
 	};
 	// For what is pressed or comes later than it was drawn.
-	const latest = useRef({ front, given, turnTo, goTo, see });
-	latest.current = { front, given, turnTo, goTo, see };
+	const latest = useRef({ front, ids: deck.ids, given, turnTo, goTo, see });
+	latest.current = { front, ids: deck.ids, given, turnTo, goTo, see };
 
 	// ── Talking ──
 	const [elsewhere, setElsewhere] = useState(false);
@@ -508,7 +553,9 @@ function Chat({
 			return (
 				<Calm
 					ever={rows.length > 0}
+					back={back}
 					flockUnread={flockUnread}
+					onBack={setBack}
 					onFlock={onFlock}
 					onSee={seeWaiting}
 					onWork={seeWork}
@@ -573,10 +620,24 @@ function Chat({
 					{kept?.captain == null ? null : (
 						<May captain={kept.captain} onMay={setMay} shown={isAlone ? 0 : Math.min(answeredAt, told.at)} />
 					)}
+					{onField ? (
+						<Ground
+							collie={(collieIn(kept?.icon?.name ?? "") ?? collieOf(workspace)).collie}
+							doings={doings}
+							facts={{ asks: waiting.length > 0, status: self === undefined ? undefined : mark, changedAt }}
+							// What they do goes first: it stops while they write, or have a window over it.
+							paused={back === "still" || lowBattery || writing || !open}
+							ref={behind}
+							still={still}
+							workspace={workspace}
+						/>
+					) : null}
 					<div
 						className={styles.reel}
 						data-writing={writing ? "" : undefined}
 						onScroll={({ currentTarget: { scrollLeft, clientWidth, dataset } }) => {
+							// As the pieces go by, the page's time is theirs.
+							behind.current?.hold(SLIDES_MS);
 							if (clientWidth > 0 && dataset.restoring === undefined)
 								arrive(strip[Math.round(scrollLeft / clientWidth)] ?? front);
 						}}
@@ -586,22 +647,35 @@ function Chat({
 							const one = id === front ? row : byId.get(id);
 							const near = Math.abs(nth - Math.max(0, strip.indexOf(front))) <= 1;
 							return (
+								// biome-ignore lint/a11y/useKeyWithClickEvents: with the keyboard, its session is among the works and in the Flock tab.
 								<article
 									aria-label={id === END ? t("going") : (one?.piece.title ?? one?.piece.text)}
 									className={styles.slide}
 									data-you-slide={id}
 									inert={id !== front}
+									// A sheep that is seen is opened by a press: a finger that slides makes none.
+									onClick={(event) => {
+										if (!(event.target instanceof Element) || event.target.closest(PRESSED) !== null) return;
+										const found = behind.current?.at(event.clientX, event.clientY);
+										const doing = doings.find(({ place }) => place === found?.id);
+										if (doing === undefined) return;
+										setSheep(doing);
+										over.open("sheep");
+									}}
 									key={id}
 									style={covers.get(id)}
 								>
 									{one === undefined ? (
-										<Field
-											awake={waiting.length > 0 || works.some(goesOn)}
-											collie={(collieIn(kept?.icon?.name ?? "") ?? collieOf(workspace)).collie}
-											works={works.slice(0, MOST_WORKS)}
-										/>
+										onField ? null : (
+											<Field
+												awake={waiting.length > 0 || works.some(goesOn)}
+												collie={(collieIn(kept?.icon?.name ?? "") ?? collieOf(workspace)).collie}
+												works={works.slice(0, MOST_WORKS)}
+											/>
+										)
 									) : near ? (
 										<Stage
+											onField={onField}
 											at={at(one.piece)}
 											face={face}
 											front={id === front && open}
@@ -742,6 +816,13 @@ function Chat({
 							workspace={workspace}
 							row={byId.get(shown.piece.id) ?? shown}
 							talk={talk}
+						/>
+					) : null}
+					{sheet.isOpen("sheep") && sheep !== undefined ? (
+						<SheepSheet
+							doing={doings.find(({ place }) => place === sheep.place) ?? sheep}
+							onClose={sheet.close}
+							workspace={workspace}
 						/>
 					) : null}
 					{sheet.isOpen("keys") ? <KeysSheet onClose={sheet.close} /> : null}

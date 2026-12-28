@@ -51,7 +51,8 @@ export function useDoings(workspace: WorkspaceId) {
 	);
 	const id = own === undefined ? undefined : sessionOf(own.row);
 	const asked = useMemo(() => questions.filter(({ session }) => session === id), [questions, id]);
-	return { own, doings, asked, known };
+	const changedAt = Math.max(0, own?.touchedAt ?? 0, ...crew.map(({ touchedAt }) => touchedAt));
+	return { own, doings, asked, known, changedAt };
 }
 
 /** Which of the flock made a piece: by its id, or by its name where one alone has it, as the collie wrote it. */

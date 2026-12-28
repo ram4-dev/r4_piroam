@@ -1,12 +1,13 @@
 // What is said of the piece in front, on the glass: what it is to its owner, its words, its buttons, and the last they
 // said about it.
 
-import { Button } from "@earendil-works/elanor-react";
+import { Button, SegmentedControl } from "@earendil-works/elanor-react";
 import { ChevronRightIcon, HistoryIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { createContext, type ReactNode } from "react";
 import { plainOrCode } from "./plain.ts";
 import styles from "./you.module.css";
 import { answeredBy } from "./you-asked.ts";
+import { BACKS, type Back } from "./you-back.ts";
 import type { Exchange, PieceRow } from "./you-contract.ts";
 import { countOf, type Deck, END } from "./you-deck.ts";
 import { STEPS, type Stage, sheepOfWork, stepOf } from "./you-field.tsx";
@@ -319,6 +320,8 @@ export function Calm({
 	onSee,
 	onWork,
 	onFlock,
+	back,
+	onBack,
 }: {
 	readonly waiting: number;
 	readonly works: readonly Work[];
@@ -328,6 +331,9 @@ export function Calm({
 	readonly flockUnread: boolean;
 	readonly onSee: () => void;
 	readonly onFlock: () => void;
+	/** What is behind it all. What moves by itself has to have a way to be stopped. */
+	readonly back: Back;
+	readonly onBack: (back: Back) => void;
 	readonly onWork: (work: Work) => void;
 }) {
 	const { t } = useMessages(youMessages);
@@ -373,6 +379,21 @@ export function Calm({
 					))}
 				</div>
 			)}
+			<div className={styles.backs}>
+				<span>{t("back_")}</span>
+				<SegmentedControl.Root<Back>
+					aria-label={t("back_")}
+					density="compact"
+					onValueChange={([next]) => next !== undefined && onBack(next)}
+					value={[back]}
+				>
+					{BACKS.map((each) => (
+						<SegmentedControl.Item data-you-back-is={each} key={each} value={each}>
+							{t(`back_${each}`)}
+						</SegmentedControl.Item>
+					))}
+				</SegmentedControl.Root>
+			</div>
 		</>
 	);
 }

@@ -23,6 +23,7 @@
 
 	position: relative;
 	isolation: isolate;
+	container: you / inline-size;
 	flex: 1;
 	block-size: 100%;
 	min-block-size: 0;
@@ -248,6 +249,7 @@
  * theme's own color for what waits. Over it, two lights of the same color, as strong as the page's own light.
  */
 .ground,
+.plate,
 .mini {
 	--base: var(--ram4-block, var(--semantic-color-background-fill-primary));
 	--words: var(--ram4-onBlock, var(--semantic-color-text-on-primary-fill));
@@ -275,47 +277,75 @@
 	inset: 0;
 }
 
-:is(.ground, .mini)[data-tone="blue"] {
+/* The Lobby's field with this flock, behind it all: the pieces go by over it. */
+.back {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	overflow: hidden;
+	background: light-dark(#7ed9a6, #345382);
+	pointer-events: none;
+}
+
+.back canvas[hidden] {
+	display: none;
+}
+
+/* What is drawn or written in a piece stands on a card of its color. */
+.plate {
+	display: grid;
+	place-items: center;
+	box-sizing: border-box;
+	container-type: size;
+	overflow: hidden;
+	inline-size: min(100cqw - 28px, 440px);
+	block-size: min(100cqh - 24px, 380px);
+	margin-block-end: 24px;
+	border-radius: min(30px, calc(var(--round) * 1.2));
+	box-shadow: var(--semantic-shadow-popup);
+}
+
+:is(.ground, .plate, .mini)[data-tone="blue"] {
 	--full: var(--base);
 }
 
-:is(.ground, .mini)[data-tone="ember"] {
+:is(.ground, .plate, .mini)[data-tone="ember"] {
 	--base: var(--ram4-accent, var(--semantic-color-background-fill-primary-negative));
 	--words: var(--ram4-on-accent, var(--semantic-color-text-on-primary-fill));
 	--full: var(--base);
 }
 
-:is(.ground, .mini)[data-tone="sky"] {
+:is(.ground, .plate, .mini)[data-tone="sky"] {
 	--turn: -36;
 }
 
-:is(.ground, .mini)[data-tone="leaf"] {
+:is(.ground, .plate, .mini)[data-tone="leaf"] {
 	--turn: -106;
 	--at-1: 90% 10%;
 	--at-2: 0% 80%;
 }
 
-:is(.ground, .mini)[data-tone="plum"] {
+:is(.ground, .plate, .mini)[data-tone="plum"] {
 	--turn: 42;
 }
 
-:is(.ground, .mini)[data-tone="berry"] {
+:is(.ground, .plate, .mini)[data-tone="berry"] {
 	--turn: 82;
 	--at-1: 88% 6%;
 	--at-2: 0% 70%;
 }
 
-:is(.ground, .mini)[data-tone="dusk"] {
+:is(.ground, .plate, .mini)[data-tone="dusk"] {
 	--turn: 122;
 	--at-1: 88% 10%;
 	--at-2: 0% 82%;
 }
 
-:is(.ground, .mini)[data-tone="lilac"] {
+:is(.ground, .plate, .mini)[data-tone="lilac"] {
 	--turn: 18;
 }
 
-:is(.ground, .mini)[data-tone="night"] {
+:is(.ground, .plate, .mini)[data-tone="night"] {
 	--full: oklch(from var(--base) calc(l * 0.8) c h);
 	--at-1: 82% 14%;
 	--at-2: 4% 78%;
@@ -480,6 +510,10 @@ button.card.card {
 
 .chart {
 	padding-block-end: 48px;
+}
+
+.plate .chart {
+	padding: 20px 24px;
 }
 
 .told {
@@ -1093,6 +1127,15 @@ button.pair > span {
 	display: none;
 }
 
+.backs {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.875rem;
+}
+
 /* ── Where they write ── */
 
 .screen .write.write {
@@ -1471,25 +1514,21 @@ button.pair > span {
 }
 
 @media (width >= 48rem) {
-	/* What is said stands beside the piece, not under it. */
+	/* All of it in one column, in the middle of the page: the piece, and what is said of it under it. */
 	.screen {
-		--side: 408px;
-		--edge: max(28px, calc(50% - 560px));
-	}
-
-	.slide {
-		--cover: 60px;
-	}
-
-	.flock {
-		inset-inline-end: calc(var(--edge) + var(--side));
+		--column: 560px;
 	}
 
 	/* On the window's own row, and as tall as what Pi and the others keep there. */
 	.top {
 		margin: 0;
 		min-block-size: max(var(--title-row-block-size, 0px), 40px);
+		justify-content: center;
 		padding-inline: max(12px, var(--room-start)) max(12px, var(--room-end));
+	}
+
+	.top .gap {
+		flex: 0 0 4px;
 	}
 
 	.screen .top .round.round,
@@ -1511,15 +1550,16 @@ button.pair > span {
 	}
 
 	.foot {
-		inset: auto var(--edge) 0 auto;
-		inline-size: var(--side);
-		padding: 0 0 26px;
+		inset: auto 0 0;
+		inline-size: min(var(--column), 100% - 40px);
+		margin-inline: auto;
+		padding: 0 0 22px;
 		gap: 10px;
 	}
 
 	.copies {
 		inset: 0 auto auto 0;
-		inline-size: calc(var(--side) - 40px);
+		inline-size: calc(min(var(--column), 100% - 40px) - 40px);
 		padding: 0;
 	}
 
@@ -1531,9 +1571,8 @@ button.pair > span {
 		font-size: 1.85rem;
 	}
 
-	.medium,
-	.reel[data-writing] .medium {
-		inset: 78px calc(var(--edge) + var(--side) + 90px) 30px max(90px, calc(50% - 500px));
+	.medium {
+		inset: 70px max(14px, min(100px, 50% - 260px)) calc(var(--cover) + 30px);
 	}
 
 	/* All of it is seen: nothing is under the glass. */
@@ -1552,10 +1591,6 @@ button.pair > span {
 		font-size: clamp(5rem, 11vw, 11rem);
 	}
 
-	.chart {
-		padding-block-end: 0;
-	}
-
 	.screen .turn.turn.turn {
 		position: absolute;
 		z-index: 3;
@@ -1566,11 +1601,11 @@ button.pair > span {
 	}
 
 	.turn[data-at="start"] {
-		inset-inline-start: max(24px, calc(50% - 590px));
+		inset-inline-start: max(12px, calc(50% - 380px));
 	}
 
 	.turn[data-at="end"] {
-		inset-inline-end: calc(var(--edge) + var(--side) + 22px);
+		inset-inline-end: max(12px, calc(50% - 380px));
 	}
 
 	.turn[disabled] {
@@ -1599,6 +1634,31 @@ button.pair > span {
 
 .screen:has(.top[data-under]) .medium {
 	inset-block-start: calc(78px + var(--title-row-block-size, 0px));
+}
+
+/* Beside a panel there is no room for them at the sides of the column. */
+@container you (width < 46rem) {
+	.screen .turn.turn.turn {
+		display: none;
+	}
+}
+
+/* As tall as a finger needs, whatever a look makes of buttons for a mouse. */
+@media (width < 48rem) {
+	:root:root:root:root .screen .buttons > button[data-hierarchy] {
+		min-block-size: 46px;
+	}
+
+	/* As it looks, and a finger's zone around it. */
+	.backs button {
+		position: relative;
+	}
+
+	.backs button::after {
+		content: "";
+		position: absolute;
+		inset: -9px 0;
+	}
 }
 
 @media (width < 48rem) and (height < 700px) {
