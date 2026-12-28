@@ -208,7 +208,7 @@ function Frame({ frame, src }: FrameProps) {
 			onLoad={() => {
 				say(frame, isShown);
 				// The keys are the site's from the start, unless the person is writing somewhere else.
-				if (isShown && (document.activeElement === null || document.activeElement === document.body))
+				if (isShown && document.activeElement?.closest("input, textarea, [contenteditable], [role=dialog]") == null)
 					frame.current?.focus();
 			}}
 			ref={frame}

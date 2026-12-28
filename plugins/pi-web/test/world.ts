@@ -35,12 +35,19 @@ export const as = <T>(t: TestServer, principal: PiRoamPrincipal, fn: (ctx: Root)
 export const piOf = (t: TestServer) => asServer(t, async (ctx) => (await ctx.get(Things, {})).pi({}, ctx));
 
 /** Adds a site as `who`, as the page's form does. */
-export const add = (t: TestServer, who: PiRoamPrincipal, workspace: WorkspaceId, address: string, icon = "") =>
+export const add = (
+	t: TestServer,
+	who: PiRoamPrincipal,
+	workspace: WorkspaceId,
+	address: string,
+	icon = "",
+	name = "Game",
+) =>
 	as(t, who, async (ctx) => {
 		const place = await ctx.get(Workspace, { workspace });
 		try {
 			await until(place.state, () => place.makeThing !== undefined, within("to add here", ctx));
-			const made = { kind: SiteKind.name, name: "Game", input: { address, icon } };
+			const made = { kind: SiteKind.name, name, input: { address, icon } };
 			return (await place.makeThing!(made as never, ctx)).thing as string as SiteId;
 		} finally {
 			place.release();

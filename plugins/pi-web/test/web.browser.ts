@@ -3,15 +3,22 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	SIGN_IN_STORAGE,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
-import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { PublicAddressKind } from "@earendil-works/pi-roam/v1/public-address";
+import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage, owner, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { Store } from "../store.ts";
 import { setWorld } from "../world.ts";
 import { HOST, site } from "./site.ts";
-import { add, asServer, CARRIER, carrier, piOf, WEB } from "./world.ts";
+import { ownAddress } from "./tls.ts";
+import { add, as, asServer, CARRIER, carrier, piOf, WEB } from "./world.ts";
 
 const SHOTS = process.env.WEB_SHOTS;
 const BESIDE = (process.env.WEB_BESIDE ?? "").split(":").filter((each) => each !== "");
@@ -41,23 +48,33 @@ function hands({ browser }: OpenedPage) {
 		/** Hears the game from now on. */
 		hear: () =>
 			browser.evaluate(
-				"addEventListener('message', ({ data }) => { if (data?.game) window.game = data.game; }); window.game = undefined",
+				"addEventListener('message', ({ data }) => { if (data?.game && (window.only ?? data.game.id) === data.game.id) window.game = data.game; }); window.game = undefined",
 			),
-		game: () => browser.evaluate<{ keys: string; drawn: number; found: string | null; read: string; id: number }>("window.game"),
+		game: () =>
+			browser.evaluate<{ keys: string; drawn: number; found: string | null; read: string; id: number }>(
+				"window.game",
+			),
 		wait,
 		press: async (selector: string) => {
 			await has(selector);
 			await browser.click(selector);
 		},
 		key: async (key: string) => {
-			await browser.call("Input.dispatchKeyEvent", { type: "keyDown", key, code: `Key${key.toUpperCase()}`, text: key });
+			await browser.call("Input.dispatchKeyEvent", {
+				type: "keyDown",
+				key,
+				code: `Key${key.toUpperCase()}`,
+				text: key,
+			});
 			await browser.call("Input.dispatchKeyEvent", { type: "keyUp", key, code: `Key${key.toUpperCase()}` });
 		},
 		shot: async (name: string) => {
 			if (SHOTS === undefined) return;
 			await new Promise((resolve) => setTimeout(resolve, 400));
 			mkdirSync(SHOTS, { recursive: true });
-			const shot = (await browser.call("Page.captureScreenshot", { format: "webp", quality: 70 })) as { data: string };
+			const shot = (await browser.call("Page.captureScreenshot", { format: "webp", quality: 70 })) as {
+				data: string;
+			};
 			writeFileSync(join(SHOTS, `${name}.webp`), Buffer.from(shot.data, "base64"));
 		},
 	};
@@ -122,40 +139,138 @@ it("a person adds a game, plays, saves, and finds it there", { skip: BROWSER_SKI
 		await wait(`game.id !== ${same} && game.found?.startsWith("saved skrts")`);
 
 		// Closed and opened again: another address, and the same game.
-		const src = await browser.evaluate(`new URL(${q("[data-web-frame]")}.src).origin`);
 		await page.open(`/at/w/${session}?app=${CodingApp}`);
 		await page.open(`/at/w/${pi}/t/${id}?app=${CodingApp}`);
 		await hear();
 		await wait('game.found?.startsWith("saved skrts")');
-		await browser.wait(`${q("[data-web-frame]")} !== null`);
-		void src;
 	} finally {
 		await page.close(context);
 	}
 });
 
-it("hidden behind another tab it rests, and goes on where it was", { skip: BROWSER_SKIP, timeout: 150_000 }, async () => {
-	const page = await start();
-	const { browser } = page;
-	const { press, hear, wait, game, has, shot } = hands(page);
+it(
+	"hidden behind another tab it rests, and goes on where it was",
+	{ skip: BROWSER_SKIP, timeout: 150_000 },
+	async () => {
+		const page = await start();
+		const { browser } = page;
+		const { press, hear, wait, game, has, shot } = hands(page);
+		try {
+			const { pi } = await addGame(page);
+			const session = await sessionIn(page, pi);
+			const one = await add(page.server, page.as, session, `${HOST}/play/`, "🎲", "Dice");
+			await add(page.server, page.as, session, `${HOST}/play/`, "♟", "Chess");
+			await page.open(`/at/w/${session}?app=${CodingApp}`);
+			const beside = async (name: string) => {
+				await press('[aria-label^="Add a view"]:last-of-type');
+				const item = `[...document.querySelectorAll("[role=menuitem]")].find((each) => each.textContent === "${name}")`;
+				await browser.wait(`${item} !== undefined`);
+				await browser.evaluate(`${item}.click()`);
+			};
+			await beside("Dice");
+			await has("[data-web-frame]");
+			await hear();
+			await wait("game.drawn > 5");
+			const { id } = await game();
+			await shot("beside");
+			// Another one in the same pane: from here on, only the first is heard.
+			await browser.evaluate(`window.only = ${id}`);
+			await beside("Chess");
+			await wait("game.hidden === true");
+			const { drawn } = await game();
+			await new Promise((resolve) => setTimeout(resolve, 700));
+			assert.equal((await game()).drawn, drawn, "it draws nothing");
+			await press(`[data-pane-tab="thing:${one}"]`);
+			await wait(`game.hidden === false && game.id === ${id} && game.drawn > ${drawn}`);
+		} finally {
+			await page.close(context);
+		}
+	},
+);
+
+it(
+	"another device saved something newer: the person says which one stays",
+	{ skip: BROWSER_SKIP, timeout: 150_000 },
+	async () => {
+		const page = await start(false, "dark");
+		const { q, has, press, key, hear, wait, shot } = hands(page);
+		try {
+			const { pi, game: id } = await addGame(page);
+			const there = { site: id, person: page.as.person };
+			const other = (text: string) =>
+				asServer(page.server, async (ctx) =>
+					(await ctx.get(Store, {})).keep({ ...there, text, base: -1, at: Date.now() }, ctx),
+				);
+			const kept = () =>
+				asServer(page.server, async (ctx) => (await (await ctx.get(Store, {})).copy(there, ctx)).text);
+			await page.open(`/at/w/${pi}/t/${id}?app=${CodingApp}`);
+			await hear();
+			await wait("game.found === null");
+			await other('{"game":"from the other one"}');
+			await key("s");
+			await has("[data-web-newer]");
+			await shot("newer");
+			assert.equal(await kept(), '{"game":"from the other one"}');
+			await press("[data-web-use-newer]");
+			await wait('game.found === "from the other one"');
+			await page.browser.wait(`${q("[data-web-newer]")} === null`);
+			await other('{"game":"and later"}');
+			await key("s");
+			await press("[data-web-keep-this]");
+			await page.browser.wait(`${q("[data-web-newer]")} === null`);
+			assert.match(await kept(), /saved s/);
+		} finally {
+			await page.close(context);
+		}
+	},
+);
+
+it(
+	"from an address of its own it goes by the bridge's, and says so when there is none",
+	{ skip: BROWSER_SKIP, timeout: 150_000 },
+	async () => {
+		const page = await start();
+		const own = await ownAddress("pi.localhost", page.server.port!);
+		const { has, hear, wait, press } = hands(page);
+		try {
+			const { pi, game: id } = await addGame(page);
+			carrier.ready = false;
+			// Not this machine's own name: as a page of an address of its own.
+			await as(page.server, page.as, async (ctx) => {
+				const thing = (await ctx.get(OneThing, { kind: PublicAddressKind.name })).thing.value;
+				const held = await ctx.get(PublicAddressKind.contract, { workspace: pi, thing } as never);
+				await withTicks(held, "edit")!.change({ add: [own.host] }, ctx);
+			});
+			await page.browser.call("Security.setIgnoreCertificateErrors", { ignore: true });
+			await page.open("/_pi-roam/signed-in");
+			const key = SIGN_IN_STORAGE;
+			const token = await page.browser.evaluate<string>(`localStorage.getItem(${JSON.stringify(key)})`);
+			await page.browser.open(`${own.origin}/_pi-roam/signed-in`);
+			await page.browser.evaluate(`localStorage.setItem(${JSON.stringify(key)}, ${JSON.stringify(token)})`);
+			await page.browser.open(`${own.origin}/at/w/${pi}/t/${id}?app=${CodingApp}`);
+			await has("[data-web-failed]");
+			carrier.ready = true;
+			await hear();
+			await press("[data-web-failed] button");
+			await wait("game.found === null");
+			assert.equal(carrier.open.size, 1);
+		} finally {
+			carrier.ready = true;
+			await page.close(context);
+			own.close();
+		}
+	},
+);
+
+it("on a phone it says where it opens, and Pi goes on", { skip: BROWSER_SKIP, timeout: 90_000 }, async () => {
+	const page = await start(true);
+	const { has } = hands(page);
 	try {
-		const { pi } = await addGame(page);
-		const session = await sessionIn(page, pi);
-		const inside = await add(page.server, page.as, session, `${HOST}/play/`, "🎲");
-		await page.open(`/at/w/${session}/t/${inside}?app=${CodingApp}`);
-		await hear();
-		await wait("game.drawn > 5");
-		const { id } = await game();
-		await shot("beside");
-		await browser.evaluate(HIDE);
-		await wait("game.hidden === true");
-		const { drawn } = await game();
-		await new Promise((resolve) => setTimeout(resolve, 700));
-		assert.equal((await game()).drawn, drawn, "it draws nothing");
-		void press;
-		void has;
-		await browser.evaluate(SHOW);
-		await wait(`game.hidden === false && game.id === ${id} && game.drawn > ${drawn}`);
+		const { pi, game: id } = await addGame(page);
+		await page.open(`/at/w/${pi}/t/${id}?app=${CodingApp}`);
+		await has("[data-web-outside]");
+		assert.equal(await page.browser.evaluate("document.querySelector('iframe')"), null);
+		assert.equal(await page.browser.evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
 	} finally {
 		await page.close(context);
 	}

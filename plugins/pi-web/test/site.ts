@@ -15,7 +15,7 @@ export const DENIES = {
  */
 export const GAME = `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Game</title><script src="/game.js"></script></head>
-<body style="font: 24px sans-serif; background: #dff3e4"><p id="said"></p></body></html>`;
+<body><p id="said"></p></body></html>`;
 const SCRIPT = `
 const game = { found: localStorage.getItem("game"), keys: "", drawn: 0, hidden: false, read: "", id: Math.random() };
 addEventListener("keydown", ({ key }) => {
@@ -28,7 +28,7 @@ addEventListener("visibilitychange", () => { game.hidden = document.hidden; });
 const go = () => { if (!document.hidden) game.drawn += 1; requestAnimationFrame(go); };
 go();
 setInterval(() => parent.postMessage({ game }, "*"), 50);
-addEventListener("DOMContentLoaded", () => { said.textContent = "Saved: " + (game.found ?? "nothing"); });
+addEventListener("DOMContentLoaded", () => { document.body.style.cssText = "font: 24px sans-serif; background: #dff3e4"; said.textContent = "Saved: " + (game.found ?? "nothing"); });
 `;
 export const PACKED = gzipSync("x".repeat(5_000));
 

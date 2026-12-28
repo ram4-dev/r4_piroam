@@ -25,7 +25,10 @@ it("off, nothing is open; on again, what was saved is there", async () => {
 		const turn = (on: boolean) =>
 			asServer(t, async (ctx) => {
 				const { plugins } = (await t.host.registry(ServerRuntime, context)).value;
-				const answer = await plugins.change({ kind: "switch", request: { plugins: ["ram4.web"], on } } as never, ctx);
+				const answer = await plugins.change(
+					{ kind: "switch", request: { plugins: ["ram4.web"], on } } as never,
+					ctx,
+				);
 				assert.notEqual((answer as { kind: string }).kind, "refused", JSON.stringify(answer));
 			});
 		setWorld({ ask: there.ask });
