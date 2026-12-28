@@ -18,12 +18,13 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ForwardId } from "@earendil-works/pi-roam/v1/ports";
 import { SiteId } from "./contract.ts";
+import { verdict } from "./copy.ts";
 import { webPlugin } from "./plugin.ts";
 
-/** `body`: the JSON of the site's `localStorage`, packed. `rev` goes up with each change. */
+/** `body`: the JSON of the site's `localStorage`, packed. `rev` goes up with each change; `by` and `seq`: whose it was. */
 const Copies = webPlugin.table("copies", {
 	version: 1,
-	columns: { site: SiteId, person: str(), rev: int(), at: int(), size: int(), body: str() },
+	columns: { site: SiteId, person: str(), rev: int(), at: int(), size: int(), body: str(), by: str(), seq: int() },
 	key: ["site", "person"],
 });
 const PinRows = webPlugin.table("pins", {
@@ -39,7 +40,7 @@ export const BRIDGE = "bridge";
 const Source = obj({ of: str(), source: str() });
 
 const Whose = { site: SiteId, person: str() };
-const Meta = obj({ at: int(), size: int() });
+const Meta = obj({ rev: int(), at: int(), size: int() });
 const Pin = obj({ site: SiteId, workspace: WorkspaceId, at: int() });
 export const Store = webPlugin.local("store", {
 	version: 1,
@@ -49,9 +50,12 @@ export const Store = webPlugin.local("store", {
 		pins: queries(Pin, { of: obj({ person: str() }), one: obj(Whose) }),
 		/** `rev` 0: there is none. */
 		copy: method(obj(Whose), obj({ rev: int(), text: str() })),
-		/** Keeps `text` over revision `base` only (`-1`: over any): the newer of another device is never lost unasked. */
+		/**
+		 * Keeps `text`, number `seq` of opening `by`, only over the revision it started from (`base`), or over an earlier one
+		 * of that same opening: a confirmation that got lost. Else `newer`, and nothing changes.
+		 */
 		keep: method(
-			obj({ ...Whose, text: str(), base: int(), at: int() }),
+			obj({ ...Whose, text: str(), base: int(), by: str(), seq: int(), at: int() }),
 			obj({ kind: oneOf("kept", "newer"), rev: int(), at: int() }),
 		),
 		forget: method(obj(Whose)),
@@ -79,7 +83,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		return {
 			copies: self.queries(
 				copies,
-				{ map: ({ at, size }) => ({ at, size }), reads: ["at", "size"] },
+				{ map: ({ rev, at, size }) => ({ rev, at, size }), reads: ["rev", "at", "size"] },
 				{
 					of: ({ site, person }) =>
 						query(Copies)
@@ -119,16 +123,17 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						? { rev: 0, text: "" }
 						: { rev: row.rev, text: gunzipSync(Buffer.from(row.body, "base64")).toString("utf8") };
 				}, ctx),
-			keep: ({ site, person, text, base, at }, ctx) => {
+			keep: ({ site, person, text, base, by, seq, at }, ctx) => {
 				const body = gzipSync(text).toString("base64");
 				return self.tx(async (tx) => {
 					const row = await tx.get(copies, { site, person });
 					const rev = row?.rev ?? 0;
-					if (row !== undefined && row.body === body) return { kind: "kept" as const, rev, at: row.at };
-					if (row !== undefined && base !== -1 && base !== rev) return { kind: "newer" as const, rev, at: row.at };
-					// Deleted meanwhile (`rev` 0): what is kept starts over, above what any panel had.
+					const said = row?.body === body ? "had" : verdict(row, { by, seq, base });
+					if (row !== undefined && said !== "write")
+						return { kind: said === "had" ? ("kept" as const) : ("newer" as const), rev, at: row.at };
+					// Deleted meanwhile (`rev` 0): it starts over, above what any panel had.
 					const next = Math.max(rev, base) + 1;
-					tx.put(copies, { site, person, rev: next, at, size: Buffer.byteLength(text), body });
+					tx.put(copies, { site, person, rev: next, at, size: Buffer.byteLength(text), body, by, seq });
 					return { kind: "kept" as const, rev: next, at };
 				}, ctx);
 			},

@@ -6,7 +6,7 @@ import { request as secure } from "node:https";
 import { after, before, it } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { Bridge, type BridgeOptions, type Host, LIMITS, policyOf } from "../bridge.ts";
-import { KEEP_PATH, KEEPER_PATH } from "../keeper.ts";
+import { KEEPER_PATH } from "../keeper.ts";
 import { isPublic, publicLookup, siblingsOf, siteUrl } from "../network.ts";
 import { GAME, HOST, PACKED, site } from "./site.ts";
 
@@ -27,19 +27,12 @@ const PI = "https://pi.example.org";
 const FRAME = { "sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate", "sec-fetch-dest": "iframe" };
 
 async function opened(options: Partial<BridgeOptions> = {}) {
-	const kept: string[] = [];
 	const told: string[] = [];
 	const pi: Host = {
 		entered: (visit) => void told.push(`entered ${visit}`),
-		tooBig: (visit) => void told.push(`tooBig ${visit}`),
 		came: (visit) => void told.push(`came ${visit}`),
 		failed: (visit, why) => void told.push(`${why} ${visit}`),
-		keeps: (visit) => void told.push(`keeps ${visit}`),
 		script: async (visit) => `/* ${visit} */`,
-		keep: async (_visit, body) => {
-			kept.push(body);
-			return kept.length;
-		},
 	};
 	const bridge = new Bridge({ host: HOST, pi, ask: there.ask, ...options });
 	const port = await bridge.listen();
@@ -60,7 +53,7 @@ async function opened(options: Partial<BridgeOptions> = {}) {
 		const { headers } = await go(bridge.ticket(visit, [PI], "/play/"));
 		return String(headers["set-cookie"]).split(";")[0]!;
 	};
-	return { bridge, port, go, enter, kept, told };
+	return { bridge, port, go, enter, told };
 }
 
 it("nothing is brought without a visit, and a ticket opens one visit only", async () => {
@@ -222,10 +215,10 @@ it("one that takes longer than it may is cut, and so many at once are the most",
 	} finally {
 		bridge.close();
 	}
-	const { answer, body, quiet, whole, atOnce, copy } = LIMITS;
+	const { answer, body, quiet, whole, atOnce } = LIMITS;
 	assert.deepEqual(
-		[answer, body, copy].map((each) => each / 1024 / 1024),
-		[64, 1, 4],
+		[answer, body].map((each) => each / 1024 / 1024),
+		[64, 1],
 	);
 	assert.deepEqual([quiet, whole, atOnce], [20_000, 180_000, 48], "as the README says");
 });
@@ -247,14 +240,14 @@ it("the page that doesn't come is told to Pi, in the reader's words", async () =
 });
 
 it("the site's rules let the bridge's script in, and nothing else", () => {
-	const own = { script: "https://b.org/k.js", keep: "https://b.org/keep", nonce: "N" };
+	const own = { script: "https://b.org/k.js", nonce: "N" };
 	const policy = (said: string) => policyOf(said, [PI], own).replace(`, frame-ancestors ${PI}`, "");
 	const same = "default-src 'self'; script-src 'self' 'nonce-a'";
 	assert.equal(policy(same), same);
 	assert.equal(policy("script-src 'nonce-a'"), "script-src 'nonce-a' https://b.org/k.js");
 	assert.equal(
 		policy("script-src 'nonce-a' 'strict-dynamic' 'self'; connect-src 'none'"),
-		"script-src 'nonce-a' 'strict-dynamic' 'self' 'nonce-N'; connect-src https://b.org/keep",
+		"script-src 'nonce-a' 'strict-dynamic' 'self' 'nonce-N'; connect-src 'none'",
 	);
 	assert.equal(
 		policy("script-src 'unsafe-inline' https://cdn.org"),
@@ -263,7 +256,7 @@ it("the site's rules let the bridge's script in, and nothing else", () => {
 	);
 	assert.equal(
 		policy("default-src 'none'; script-src-elem https://a.org"),
-		"default-src 'none'; script-src-elem https://a.org https://b.org/k.js; connect-src https://b.org/keep",
+		"default-src 'none'; script-src-elem https://a.org https://b.org/k.js",
 	);
 	assert.equal(
 		policyOf("script-src 'nonce-a'", [PI]),
@@ -303,29 +296,6 @@ it("a site that turns out to live in a private address is never reached", async 
 	for (const address of ["0.0.0.0", "100.100.1.1", "192.168.1.1", "::1", "fd00::1", "fe80::1", "64:ff9b::a00:1"])
 		assert.equal(isPublic(address), false, address);
 	assert.equal(isPublic("93.184.215.14"), true);
-});
-
-it("a copy is taken from the page only, and up to its size", async () => {
-	const { bridge, go, enter, kept, told } = await opened({ limits: { copy: 50 } });
-	try {
-		const cookie = await enter();
-		const send = async (body: string, headers: Record<string, string> = {}) =>
-			(
-				await go(KEEP_PATH, {
-					method: "POST",
-					body,
-					headers: { cookie, "sec-fetch-site": "same-origin", "content-type": "application/json", ...headers },
-				})
-			).status;
-		assert.equal(await send('{"a":"1"}'), 200);
-		assert.equal(await send('{"a":"2"}', { "content-type": "text/plain" }), 400);
-		assert.equal(await send('{"a":"2"}', { "sec-fetch-site": "cross-site" }), 403);
-		assert.equal(await send(`{"a":"${"x".repeat(100)}"}`), 413);
-		assert.deepEqual(kept, ['{"a":"1"}']);
-		assert.deepEqual(told, ["entered v1", "tooBig v1"]);
-	} finally {
-		bridge.close();
-	}
 });
 
 it("the rules read what the site and the person write", () => {

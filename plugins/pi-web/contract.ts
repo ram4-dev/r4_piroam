@@ -22,8 +22,9 @@ import { webPlugin } from "./plugin.ts";
 
 /** The most a copy of what a site saves may weigh. */
 export const COPY_MAX = 4 * 1024 * 1024;
-/** How much of it a panel hands over at once, in characters. */
-export const RESCUE_PART = 100_000;
+/** The most that is taken to open a site with, that a browser keeps for one: what doesn't fit in a copy. */
+export const START_MAX = 16 * 1024 * 1024;
+export const HAND_MAX = 500_000;
 /** An emoji may be made of many. */
 export const ICON_MAX = 32;
 const Icon = str({ max: ICON_MAX, pattern: "^[^\\u0000-\\u001f\\u007f<>]*$" });
@@ -90,30 +91,34 @@ export const Visit = webPlugin.remote("visit", {
 		/** The site answered with its page; or why it didn't. */
 		came: bool(),
 		failed: oneOf("", "down", "elsewhere", "big"),
-		/** What the site saves can be copied: its page said so. */
-		keeps: bool(),
-		/** Another of their devices kept a newer one, at this time; `0`: no. */
-		newer: int(),
-		tooBig: bool(),
+		/** The page asked for the script that has the copy. */
+		asked: bool(),
+		/** The person, to tell what is theirs in a browser that others use too. */
+		person: str(),
 	},
 	methods: {
-		/** The address for the frame, good once. `framers`: the pages around it. `local`: the browser is on Pi's machine. */
-		open: method(obj({ framers: arr(str({ max: 300 })), local: bool() }), obj({ url: str(), run: int() })),
-		/** Which stays, of the two: this panel's. For the other one, it is opened again. */
-		keepThis: method(),
 		/**
-		 * What the panel still had when its bridge stopped taking copies, over the one it knew (`base`; -1: over any).
-		 * In parts (`at`: how much went before), as a page's link takes no more at once. The last one answers when a newer
-		 * one there is was saved; `0`: this one stays.
+		 * The address for the frame, good once. `framers`: the pages around it. `local`: the browser is on Pi's machine.
+		 * `start`: the name of what was handed over with `hand`, to open with in the place of Pi's copy; `""`: that one.
 		 */
-		rescue: method(
+		open: method(
+			obj({ framers: arr(str({ max: 300 })), local: bool(), start: str({ max: 100 }), base: int({ min: 0 }) }),
+			obj({ url: str(), run: int() }),
+		),
+		/** A part of a text, packed (gzip, in base 64): a page's link takes no more at once. `at`: how much went before. */
+		hand: method(obj({ name: str({ max: 100 }), at: int({ min: 0 }), part: str({ max: HAND_MAX }) })),
+		/**
+		 * What was handed over as `name`, for Pi's copy: number `seq` that opening `by` saved, from revision `base` on.
+		 * `newer`: Pi's isn't the one it started from, and stays as it is. `big`: it doesn't fit.
+		 */
+		keep: method(
 			obj({
-				part: str({ max: RESCUE_PART }),
-				at: int({ min: 0, max: COPY_MAX }),
-				last: bool(),
+				name: str({ max: 100 }),
+				by: str({ pattern: "^[0-9a-f]{32}$" }),
+				seq: int({ min: 1 }),
 				base: int({ min: -1 }),
 			}),
-			obj({ newer: int() }),
+			obj({ kind: oneOf("kept", "newer", "big"), rev: int(), at: int() }),
 		),
 		closed: method(),
 	},

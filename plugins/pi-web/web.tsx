@@ -3,9 +3,10 @@ import { PublicIcon, thingPage } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailRows, CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { SiteKind, SiteView } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { SITE_READ } from "./panel.tsx";
 import { RAIL_SECTION, SITE_ROW } from "./rail.tsx";
 import { SiteMake, SiteSettings } from "./settings.tsx";
-import { SITE_READ, SiteScreen } from "./site.tsx";
+import { SiteScreen } from "./site.tsx";
 
 export default defineFacet((_host, self) => {
 	thingPage(self, SiteKind, {

@@ -16,7 +16,7 @@ import { useId, useState } from "react";
 import type { SiteKind } from "./contract.ts";
 import { iconOf } from "./icon.ts";
 import { messages } from "./messages.ts";
-import type { SITE_READ } from "./site.tsx";
+import type { SITE_READ } from "./panel.tsx";
 import styles from "./web.module.css";
 
 type Added = { readonly address: string; readonly icon: string };

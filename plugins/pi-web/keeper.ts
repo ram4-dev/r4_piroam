@@ -1,27 +1,23 @@
-// The one script the bridge adds to the page, before the page's own. A browser may forget what a site inside another one
-// saved (Safari does as it closes), and the bridge's address changes each time, so what the site keeps in
-// `localStorage` is copied to Pi and put back when it is opened again. It also passes on that the panel is hidden, as a
-// browser does with a tab behind another: a game that rests then, rests here too. It touches nothing else.
+// The one script the bridge adds to the page, before the page's own. The bridge's address changes each time, so the site
+// finds nothing of what it saved: this puts it back, and hands each change to the panel, which keeps it (`DESIGN.md`). It
+// also passes on that the panel is hidden, as a browser does with a tab behind another: a game that rests then, rests
+// here too. It touches nothing else, and sends nothing over the network.
 
 import { Transform } from "node:stream";
 
 export const KEEPER_PATH = "/__pi-web/keeper.js";
-export const KEEP_PATH = "/__pi-web/keep";
-/** What the panel tells the page: `{ "pi-web": "hidden" | "shown" | "flush" }`; the page answers under the same name. */
+/** What the panel and the page tell each other goes under this name: here, `"hidden"`, `"shown"` or `"flush"`. */
 export const SAY = "pi-web";
 /** How often it looks for something new to copy. */
-const LOOK_MS = 2_000;
+const LOOK_MS = 500;
 
 /** What a site saved, by key. */
 export type Copy = Readonly<Record<string, string>>;
 
-/**
- * `copy`: what to put back first; `undefined`: what is in the browser stays (another page of the same visit). `base`:
- * which one it is. What can't be kept is handed to the panel, whole, so that it isn't lost with the page.
- */
-export function keeperScript(copy: Copy | undefined, base = 0): string {
+/** `copy`: what the site finds, revision `rev` of Pi's (or what starts from it); `run`: of this opening. */
+export function keeperScript(copy: Copy, rev: number, run: number): string {
 	// `<` can't end the script, nor these two a line of it.
-	const said = JSON.stringify(copy ?? null)
+	const said = JSON.stringify(copy)
 		.replaceAll("<", "\\u003c")
 		.replaceAll("\u2028", "\\u2028")
 		.replaceAll("\u2029", "\\u2029");
@@ -29,59 +25,40 @@ export function keeperScript(copy: Copy | undefined, base = 0): string {
 	document.currentScript?.remove();
 	// A frame of the site inside its own page: that page has this already.
 	try { if (parent !== window && parent.location.origin === location.origin) return; } catch {}
-	const copy = ${said};
-	let base = ${base};
-	const path = ${JSON.stringify(KEEP_PATH)};
-	const tell = (what) => parent.postMessage(what, "*");
-	let store;
-	try { store = localStorage; } catch {}
+	const tell = (what, more) => parent.postMessage({ "pi-web": what, ...more }, "*");
+	let store, visit;
+	try { store = localStorage; visit = sessionStorage; } catch { return tell("none"); }
 	const all = () => {
 		const kept = {};
 		for (const key of Object.keys(store).sort()) kept[key] = store.getItem(key);
 		return JSON.stringify(kept);
 	};
+	const MARK = "__pi-web";
 	let last;
-	if (store && copy) {
-		store.clear();
-		for (const [key, value] of Object.entries(copy)) try { store.setItem(key, value); } catch {}
+	if (visit.getItem(MARK) === "${run}") {
+		// Another page of the same opening: what is here is the newest there is.
+		tell("again");
+	} else if (store.length > 0) {
+		// The page before this one never got the copy, and the site went on without it. Nothing of either is given up here.
 		last = all();
+		tell("stray", { text: last });
+	} else {
+		const copy = ${said};
+		for (const [key, value] of Object.entries(copy)) store.setItem(key, value);
+		last = all();
+		tell("got", { rev: ${rev} });
 	}
-	const send = async (leaving) => {
-		if (!store) return;
+	visit.setItem(MARK, "${run}");
+	const look = () => {
 		const now = all();
-		if (now === last || (last === undefined && now === "{}")) return;
-		let why = "failed";
-		try {
-			// What is sent while leaving may weigh little.
-			const keepalive = leaving && now.length < 60000;
-			const answer = await fetch(path, { method: "POST", keepalive, headers: { "content-type": "application/json" }, body: now });
-			if (answer.ok) {
-				base = Number(await answer.text());
-				last = now;
-				return tell({ "pi-web": "kept" });
-			}
-			if (answer.status === 409 || answer.status === 413) last = now;
-			if (answer.status === 413) return;
-			why = answer.status === 409 ? "newer" : answer.status === 403 ? "refused" : "failed";
-		} catch {}
-		tell({ "pi-web": "lost", why, text: now, base });
+		if (now === last) return;
+		last = now;
+		tell("saved", { text: now });
 	};
-	let line = Promise.resolve();
-	let waits = false;
-	const keep = (leaving) => {
-		if (leaving) return void send(true);
-		if (waits) return line;
-		waits = true;
-		return (line = line.then(() => { waits = false; return send(false); }));
-	};
-	setInterval(() => void keep(false), ${LOOK_MS});
-	addEventListener("pagehide", () => keep(true));
-	addEventListener("visibilitychange", () => { if (document.hidden) void keep(false); });
-	// Whether it can be kept at all, asked before anything is played: the site's own rules may not let it.
-	const ready = () => { if (store) fetch(path).catch(() => {}); };
-	if (document.readyState === "loading") addEventListener("DOMContentLoaded", ready);
-	else ready();
-	addEventListener("keydown", (event) => { if (event.key === "Escape") tell({ "pi-web": "escape" }); }, true);
+	setInterval(look, ${LOOK_MS});
+	addEventListener("pagehide", look);
+	addEventListener("visibilitychange", look);
+	addEventListener("keydown", (event) => { if (event.key === "Escape") tell("escape"); }, true);
 	let behind = false;
 	const of = (name) => Object.getOwnPropertyDescriptor(Document.prototype, name).get;
 	const hidden = of("hidden");
@@ -92,8 +69,8 @@ export function keeperScript(copy: Copy | undefined, base = 0): string {
 		const said = event.data?.[${JSON.stringify(SAY)}];
 		if (event.source !== parent || typeof said !== "string") return;
 		event.stopImmediatePropagation();
-		// It is about to go: what isn't in Pi yet goes first.
-		if (said === "flush") return void keep(false).then(() => tell({ "pi-web": "flushed" }));
+		// It is about to go: what the panel doesn't have yet goes first.
+		if (said === "flush") { look(); return tell("flushed"); }
 		const next = said === "hidden";
 		if (next === behind) return;
 		behind = next;

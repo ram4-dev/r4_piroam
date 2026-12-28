@@ -3,13 +3,19 @@ import assert from "node:assert/strict";
 import { cp, mkdir, realpath, symlink } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	type PiRoamPrincipal,
+	type Reference,
+	until,
+} from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { owner as machineOwner, testServer, within } from "@earendil-works/pi-roam/v1/testing";
 import { Visit } from "../contract.ts";
 import { setWorld } from "../world.ts";
 import { HOST, site } from "./site.ts";
-import { add, as, asServer, CARRIER, carrier, piOf, WEB } from "./world.ts";
+import { add, as, asServer, CARRIER, carrier, handed, piOf, WEB } from "./world.ts";
 
 it("off, nothing is open; on again, what was saved is there", async () => {
 	const there = await site();
@@ -37,19 +43,23 @@ it("off, nothing is open; on again, what was saved is there", async () => {
 		await assert.rejects(add(t, ana, pi, `${HOST}/play/`), "it comes turned off");
 		await turn(true);
 		const game = await add(t, ana, pi, `${HOST}/play/`);
-		const visiting = <T>(visit: string, fn: (origin: string, cookie: string) => Promise<T>) =>
+		const visiting = <T>(
+			visit: string,
+			fn: (origin: string, cookie: string, held: Reference<typeof Visit>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
+		) =>
 			as(t, ana, async (ctx) => {
 				const held = await ctx.get(Visit, { workspace: pi, site: game, visit: visit.repeat(32) });
-				const { url } = await held.open({ framers: ["https://pi.example.org"], local: false }, ctx);
+				const { url } = await held.open(
+					{ framers: ["https://pi.example.org"], local: false, start: "", base: 0 },
+					ctx,
+				);
 				const cookie = (await fetch(url, { redirect: "manual" })).headers.get("set-cookie")!.split(";")[0]!;
 				await until(held.entered, (is) => is, within("the page", ctx));
-				return fn(new URL(url).origin, cookie);
+				return fn(new URL(url).origin, cookie, held, ctx);
 			});
-		await visiting("a", async (origin, cookie) => {
-			const headers = { cookie, "content-type": "application/json" };
-			await fetch(`${origin}/__pi-web/keeper.js`, { headers });
-			const body = '{"game":"level 3"}';
-			assert.equal((await fetch(`${origin}/__pi-web/keep`, { method: "POST", headers, body })).status, 200);
+		await visiting("a", async (origin, cookie, held, ctx) => {
+			const headers = { cookie };
+			await handed(held, { game: "level 3" }, ctx);
 			assert.equal(carrier.open.size, 1);
 			await turn(false);
 			await assert.rejects(fetch(`${origin}/game.js`, { headers }), "nobody listens there");

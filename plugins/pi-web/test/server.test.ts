@@ -3,8 +3,11 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, before, beforeEach, it } from "node:test";
 import {
+	type Ctx,
 	callerKeyOf,
 	BACKGROUND_CONTEXT as context,
+	type PiRoamPrincipal,
+	type Reference,
 	type SessionId,
 	until,
 	Workspace,
@@ -18,7 +21,7 @@ import { Pins, type SiteId, SiteKind, Visit } from "../contract.ts";
 import { Store } from "../store.ts";
 import { setWorld } from "../world.ts";
 import { DENIES, HOST, site } from "./site.ts";
-import { add, as, asServer, CARRIER, carrier, piOf, WEB, type Who } from "./world.ts";
+import { add, as, asServer, CARRIER, carrier, handed, piOf, WEB, type Who } from "./world.ts";
 
 let t: TestServer;
 let pi: WorkspaceId;
@@ -57,7 +60,7 @@ const agentOf = (who: Who) =>
 		const { workspace } = await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, made, ctx);
 		return { kind: "worker", session: workspace as string as SessionId } as const;
 	});
-const PAGE = { framers: ["https://pi.example.org"], local: false };
+const PAGE = { framers: ["https://pi.example.org"], local: false, start: "", base: 0 };
 const status = (url: string, cookie = "") =>
 	fetch(url, { redirect: "manual", headers: { cookie } }).then(
 		(answer) => answer.status,
@@ -68,7 +71,14 @@ const enter = async (url: string) =>
 /** `who` with the site open in a panel, for as long as `fn` lasts. */
 const visiting = <T>(
 	who: Who,
-	fn: (open: { url: string; cookie: string; page: string; end: () => Promise<unknown> }) => Promise<T>,
+	fn: (open: {
+		url: string;
+		cookie: string;
+		page: string;
+		end: () => Promise<unknown>;
+		held: Reference<typeof Visit>;
+		ctx: Ctx<PiRoamPrincipal>;
+	}) => Promise<T>,
 	visit = randomBytes(16).toString("hex"),
 ) =>
 	as(t, who, async (ctx) => {
@@ -77,7 +87,14 @@ const visiting = <T>(
 			const { url } = await held.open(PAGE, ctx);
 			const cookie = await enter(url);
 			await until(held.entered, (is) => is, within("the page", ctx));
-			return await fn({ url, cookie, page: `${new URL(url).origin}/game.js`, end: () => held.closed(ctx) });
+			return await fn({
+				url,
+				cookie,
+				page: `${new URL(url).origin}/game.js`,
+				end: () => held.closed(ctx),
+				held,
+				ctx,
+			});
 		} finally {
 			held.release();
 		}
@@ -134,7 +151,7 @@ it("a visit is of one person, and of pages of the web only", async () => {
 			await as(t, ana, async (ctx) => {
 				const held = await ctx.get(Visit, { workspace: pi, site: game, visit: "0".repeat(32) });
 				for (const bad of [[], ["https://a.com; script-src *"], ["*"], ["https://a.com/x"], ["null"]])
-					await assert.rejects(held.open({ framers: bad, local: false }, ctx));
+					await assert.rejects(held.open({ ...PAGE, framers: bad }, ctx));
 				held.release();
 			});
 		},
@@ -150,7 +167,7 @@ it("a browser that went away has a while to come back", async () => {
 });
 
 it("without the right to open it, it closes at once", async () => {
-	await visiting(beto, async ({ page, cookie }) => {
+	await visiting(beto, async ({ page, cookie, held, ctx: his }) => {
 		assert.equal(await status(page, cookie), 200);
 		await as(t, ana, async (ctx) => {
 			const share = withTicks(await ctx.get(Workspace, { workspace: pi }), "share")!;
@@ -158,6 +175,7 @@ it("without the right to open it, it closes at once", async () => {
 		});
 		const after = await gone(page, cookie, 5_000);
 		assert.ok(after < AWAY.all - 300, `closed after ${after} ms`);
+		await assert.rejects(handed(held, { game: "after" }, his), "nor is a copy taken");
 	});
 });
 
@@ -173,11 +191,15 @@ it("without a way out it says so, and on this machine it needs none", async () =
 });
 
 it("what is pinned and what is kept is each one's own, and goes when they say", async () => {
-	await visiting(ana, async ({ page, cookie }) => {
-		const { origin } = new URL(page);
-		await fetch(`${origin}/__pi-web/keeper.js`, { headers: { cookie } });
-		const headers = { cookie, "content-type": "application/json" };
-		await fetch(`${origin}/__pi-web/keep`, { method: "POST", headers, body: '{"game":"level 3"}' });
+	await visiting(ana, async ({ held, ctx }) => {
+		assert.deepEqual((await handed(held, { game: "level 3" }, ctx)).kind, "kept");
+		assert.equal((await handed(held, { game: "late" }, ctx)).kind, "newer", "it doesn't start from that one");
+		const big = await handed(held, { game: randomBytes(3_200_000).toString("base64") }, ctx, { base: 1 });
+		assert.deepEqual([big.kind, big.rev], ["big", 1]);
+		const { url } = await held.open(PAGE, ctx);
+		const cookie = await enter(url);
+		const script = await fetch(`${new URL(url).origin}/__pi-web/keeper.js`, { headers: { cookie } });
+		assert.match(await script.text(), /"game":"level 3"/);
 	});
 	await as(t, ana, async (ctx) => {
 		const held = await ctx.get(SiteKind.contract, { workspace: pi, thing: game });
@@ -197,7 +219,10 @@ it("what is pinned and what is kept is each one's own, and goes when they say", 
 	assert.equal(await text(beto.person), "");
 	// Deleted by the person, theirs and nobody else's.
 	await asServer(t, async (ctx) =>
-		(await ctx.get(Store, {})).keep({ site: game, person: beto.person, text: "{}", base: 0, at: 1 }, ctx),
+		(await ctx.get(Store, {})).keep(
+			{ site: game, person: beto.person, text: "{}", base: 0, by: "b", seq: 1, at: 1 },
+			ctx,
+		),
 	);
 	await as(t, ana, async (ctx) => {
 		const held = await ctx.get(SiteKind.contract, { workspace: pi, thing: game });
@@ -261,19 +286,25 @@ it("a site is asked again how it can be seen once a day went by, and not before"
 	setWorld({ ask: there.ask, away: AWAY });
 });
 
-it("the newer copy is stepped on only when asked for", async () => {
+it("the store goes by the rule: over the one it started from, and no other", async () => {
 	const own = { site: game, person: "somebody" };
-	const keep = (text: string, base: number) =>
-		asServer(t, async (ctx) => (await ctx.get(Store, {})).keep({ ...own, text, base, at: base + 10 }, ctx));
-	assert.deepEqual(await keep("one", 0), { kind: "kept", rev: 1, at: 10 });
-	assert.deepEqual(await keep("two", 1), { kind: "kept", rev: 2, at: 11 });
-	assert.deepEqual(await keep("late", 1), { kind: "newer", rev: 2, at: 11 });
-	assert.deepEqual(await keep("two", 1), { kind: "kept", rev: 2, at: 11 }, "the same is no news");
-	assert.equal((await keep("late", -1)).rev, 3);
+	const keep = (text: string, by: string, seq: number, base: number) =>
+		asServer(t, async (ctx) => (await ctx.get(Store, {})).keep({ ...own, text, base, by, seq, at: seq }, ctx));
+	assert.deepEqual(await keep("one", "a", 1, 0), { kind: "kept", rev: 1, at: 1 });
+	assert.deepEqual(await keep("two", "b", 2, 1), { kind: "kept", rev: 2, at: 2 });
+	assert.deepEqual(await keep("late", "a", 3, 1), { kind: "newer", rev: 2, at: 2 });
+	assert.deepEqual(await keep("two", "a", 3, 1), { kind: "kept", rev: 2, at: 2 }, "the same is no news");
+	assert.deepEqual(await keep("three", "b", 3, 1), { kind: "kept", rev: 3, at: 3 }, "its confirmation got lost");
+	assert.deepEqual(
+		await keep("two", "b", 2, 1),
+		{ kind: "kept", rev: 3, at: 3 },
+		"one that gets there after a later one",
+	);
+	assert.equal((await keep("late", "a", 4, 3)).rev, 4);
 });
 
 it("a Pi that stops with a panel open closes its address as it starts again, and has the copy", async () => {
-	const saved = { site: game, person: ana.person, text: '{"game":"level 4"}', base: -1, at: 1 };
+	const saved = { site: game, person: ana.person, text: '{"game":"level 4"}', base: 0, by: "x", seq: 1, at: 1 };
 	await asServer(t, async (ctx) => (await ctx.get(Store, {})).keep(saved, ctx));
 	const open = await visiting(ana, async (now) => now);
 	assert.equal(carrier.open.size, 1);

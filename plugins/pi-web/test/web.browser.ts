@@ -14,6 +14,7 @@ import { PublicAddressKind } from "@earendil-works/pi-roam/v1/public-address";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage, owner, PHONE } from "@earendil-works/pi-roam/v1/testing";
+import type { SiteId } from "../contract.ts";
 import { Store } from "../store.ts";
 import { setWorld } from "../world.ts";
 import { DENIES, GAME, HOST, site } from "./site.ts";
@@ -30,6 +31,10 @@ before(async () => {
 			void answer
 				.writeHead(200, { "content-type": "text/html" })
 				.end('<script>location.href = "https://elsewhere.example.org/"</script>'),
+		"/other-kind": (_asked, answer) =>
+			void answer
+				.writeHead(200, { ...DENIES, "content-type": "application/xhtml+xml" })
+				.end('<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Hello</p></body></html>'),
 		"/falls": (_asked, answer) => {
 			if (isDown) answer.destroy();
 			else answer.writeHead(200, { ...DENIES, "content-type": "text/html" }).end(GAME);
@@ -100,6 +105,32 @@ const sessionIn = (page: OpenedPage, workspace: WorkspaceId) =>
 		const made = { workspace, name: "Work", input: {}, by } as never;
 		return (await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, made, ctx)).workspace;
 	});
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+/** What Pi has of a site for the person. */
+const inPi = (page: OpenedPage, site: SiteId) =>
+	asServer(page.server, async (ctx) => {
+		const { text } = await (await ctx.get(Store, {})).copy({ site, person: page.as.person }, ctx);
+		return text;
+	});
+/** Something saved from another device of the person's. */
+const fromElsewhere = (page: OpenedPage, site: SiteId, text: string) =>
+	asServer(page.server, async (ctx) => {
+		const store = await ctx.get(Store, {});
+		const own = { site, person: page.as.person };
+		const { rev: base } = await store.copy(own, ctx);
+		return store.keep({ ...own, text, base, by: `other ${text}`, seq: 1, at: Date.now() }, ctx);
+	});
+const PRESS = ":not([disabled], [data-disabled])";
+/** From here on what Pi's page sends goes nowhere, until `false`: then it goes, in its order. */
+const silence = ({ browser }: OpenedPage, is: boolean) =>
+	browser.evaluate(`(() => {
+		const { prototype } = WebSocket;
+		window.sends ??= prototype.send;
+		window.unsent ??= [];
+		prototype.send = ${is} ? function (what) { unsent.push([this, what]); } : sends;
+		if (!${is}) for (const [socket, what] of unsent.splice(0)) sends.call(socket, what);
+	})()`);
+
 const addGame = async (page: OpenedPage) => {
 	const pi = await piOf(page.server);
 	return { pi, game: await add(page.server, page.as, pi, `${HOST}/play/`, "🎮") };
@@ -253,13 +284,8 @@ it(
 		const { q, has, press, key, hear, wait, shot } = hands(page);
 		try {
 			const { pi, game: id } = await addGame(page);
-			const there = { site: id, person: page.as.person };
-			const other = (text: string) =>
-				asServer(page.server, async (ctx) =>
-					(await ctx.get(Store, {})).keep({ ...there, text, base: -1, at: Date.now() }, ctx),
-				);
-			const kept = () =>
-				asServer(page.server, async (ctx) => (await (await ctx.get(Store, {})).copy(there, ctx)).text);
+			const other = (text: string) => fromElsewhere(page, id, text);
+			const kept = () => inPi(page, id);
 			await page.open(`/at/w/${pi}/t/${id}?app=${CodingApp}`);
 			await hear();
 			await wait("game.found === null");
@@ -416,28 +442,129 @@ it(
 );
 
 it(
-	"a bridge that stops taking a panel says so, and what was missing is kept",
-	{ skip: BROWSER_SKIP, timeout: 120_000 },
+	"a silent way to Pi is told, and nothing older is opened: by the button, by F5, nor by coming back",
+	{ skip: BROWSER_SKIP, timeout: 150_000 },
 	async () => {
 		const page = await start();
-		const { has, press, key, hear, wait, shot } = hands(page);
+		const { browser } = page;
+		const { q, has, press, key, hear, wait, game, shot } = hands(page);
 		try {
 			const { pi, game: id } = await addGame(page);
-			await page.open(`/at/w/${pi}/t/${id}?app=${CodingApp}`);
+			const address = `/at/w/${pi}/t/${id}?app=${CodingApp}`;
+			await page.open(address);
 			await hear();
 			await wait("game.found === null");
-			await page.browser.call("Network.clearBrowserCookies");
+			await silence(page, true);
+			await key("a");
 			await key("s");
-			await has("[data-web-lost]");
-			await shot("lost");
-			await press("[data-web-open-again]:not([disabled], [data-disabled])");
-			await wait('game.found?.startsWith("saved s")');
-			await page.browser.wait("document.querySelector('[data-web-lost]') === null");
+			await has("[data-web-late]");
+			await shot("late");
+			const { id: same } = await game();
+			await press("[data-web-reload]");
+			await pause(6_000);
+			await wait(`game.id === ${same}`);
+			await silence(page, false);
+			await wait(`game.id !== ${same} && game.found?.startsWith("saved as")`);
+			await browser.wait(`${q("[data-web-late]")} === null`);
+			// F5, and then the panel left and opened again, with what Pi never heard of.
+			for (const letter of ["b", "c"]) {
+				await silence(page, true);
+				await key(letter);
+				await key("s");
+				await wait(`game.keys === "${letter}s"`);
+				await pause(800);
+				if (letter === "c") await page.open("/_pi-roam/signed-in");
+				await page.open(address);
+				await hear();
+				await wait(`game.found?.startsWith("saved ${letter}s")`);
+			}
 		} finally {
 			await page.close(context);
 		}
 	},
 );
+
+it(
+	"F5 and the reload button with the question asked ask it again",
+	{ skip: BROWSER_SKIP, timeout: 120_000 },
+	async () => {
+		const page = await start();
+		const { has, press, key, hear, wait, game } = hands(page);
+		try {
+			const { pi, game: id } = await addGame(page);
+			const address = `/at/w/${pi}/t/${id}?app=${CodingApp}`;
+			await page.open(address);
+			await hear();
+			await wait("game.found === null");
+			await fromElsewhere(page, id, '{"game":"theirs"}');
+			await key("s");
+			await has("[data-web-newer]");
+			const { id: same } = await game();
+			await press("[data-web-reload]");
+			await pause(1_500);
+			await has("[data-web-newer]");
+			await wait(`game.id === ${same}`);
+			await page.open(address);
+			await has("[data-web-newer]");
+			assert.equal(await page.browser.evaluate("document.querySelector('[data-web-frame]')"), null);
+			await hear();
+			await press(`[data-web-keep-this]${PRESS}`);
+			await wait('game.found?.startsWith("saved s")');
+		} finally {
+			await page.close(context);
+		}
+	},
+);
+
+it(
+	"what doesn't fit in Pi is told, and is there after the button and after F5",
+	{ skip: BROWSER_SKIP, timeout: 150_000 },
+	async () => {
+		const page = await start();
+		const { has, press, key, hear, wait, game, shot } = hands(page);
+		try {
+			const { pi, game: id } = await addGame(page);
+			const address = `/at/w/${pi}/t/${id}?app=${CodingApp}`;
+			await page.open(address);
+			await hear();
+			await wait("game.found === null");
+			await key("s");
+			await pause(1_500);
+			await key("x");
+			await has("[data-web-big]");
+			await shot("big");
+			const { id: same } = await game();
+			await press("[data-web-reload]");
+			await wait(`game.id !== ${same} && game.found?.startsWith("saved sx")`);
+			await page.open(address);
+			await hear();
+			await wait('game.found?.startsWith("saved sx")');
+			await has("[data-web-big]");
+		} finally {
+			await page.close(context);
+		}
+	},
+);
+
+it("a page that never got its copy is told why, and Pi's stays", { skip: BROWSER_SKIP, timeout: 90_000 }, async () => {
+	const page = await start();
+	const { has, key, hear, wait, shot } = hands(page);
+	try {
+		const { pi, game: id } = await addGame(page);
+		// It makes the script come empty, as when its answer is lost.
+		await fromElsewhere(page, id, "level 50, broken");
+		await page.open(`/at/w/${pi}/t/${id}?app=${CodingApp}`);
+		await hear();
+		await wait("game.found === null");
+		await has("[data-web-lost]");
+		await shot("lost");
+		await key("s");
+		await pause(1_500);
+		assert.equal(await inPi(page, id), "level 50, broken");
+	} finally {
+		await page.close(context);
+	}
+});
 
 it(
 	"a site whose rules name each script is copied too; one that can't be says so before playing",
@@ -448,7 +575,7 @@ it(
 		try {
 			const pi = await piOf(page.server);
 			const named = await add(page.server, page.as, pi, `${HOST}/named/`, "", "Named");
-			const mute = await add(page.server, page.as, pi, `${HOST}/mute/`, "", "Mute");
+			const mute = await add(page.server, page.as, pi, `${HOST}/other-kind`, "", "Mute");
 			await page.open(`/at/w/${pi}/t/${named}?app=${CodingApp}`);
 			await hear();
 			await wait("game.found === null");
@@ -511,12 +638,7 @@ it(
 			await browser.wait(`document.activeElement === ${q("[data-web-frame]")}`);
 			assert.equal(await browser.evaluate(`${q("[data-coding-places]")}.closest("[inert]") !== null`), true);
 			// What is asked is read whole, under the button that leaves.
-			await asServer(page.server, async (ctx) =>
-				(await ctx.get(Store, {})).keep(
-					{ site: id, person: page.as.person, text: '{"game":"other"}', base: -1, at: Date.now() },
-					ctx,
-				),
-			);
+			await fromElsewhere(page, id, '{"game":"other"}');
 			await key("s");
 			await has("[data-web-newer]");
 			await shot("full-newer");

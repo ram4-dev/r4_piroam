@@ -5,15 +5,12 @@ import { Bridge, type BridgeOptions, type Failure } from "./bridge.ts";
 import { type Copy, keeperScript } from "./keeper.ts";
 
 export type Forwarding = { readonly forward: string; readonly url: string };
-export type Kept = { readonly kind: "kept" | "newer"; readonly rev: number; readonly at: number };
 export type Outside = Pick<BridgeOptions, "resolve" | "ask" | "limits">;
 export type World = {
 	/** Opens this machine's `port` to the internet; what comes in without a ticket gets nothing from the bridge. */
 	readonly forward: (port: number, person: string) => Promise<Forwarding>;
 	readonly unforward: (forward: string) => Promise<void>;
 	readonly copy: (site: string, person: string) => Promise<{ readonly rev: number; readonly text: string }>;
-	/** `base` -1: over whatever there is. */
-	readonly keep: (site: string, person: string, text: string, base: number) => Promise<Kept>;
 	readonly changed: () => void;
 	readonly failed: (error: unknown) => void;
 	readonly outside?: Outside;
@@ -30,23 +27,17 @@ type Going = {
 	readonly person: string;
 	readonly door: Door;
 	readonly run: number;
-	/** What the copy was when this panel got it. */
-	base: number;
-	/** It got the copy. From then on what is in its browser is the newest. */
-	given: boolean;
-	/** What it has, that wasn't kept over another device's. */
-	waiting: string | undefined;
+	/** What the site opens with in the place of Pi's copy: what this browser has, that didn't fit there. */
+	readonly start: Start | undefined;
 	entered: boolean;
 	came: boolean;
 	failed: "" | Failure;
-	keeps: boolean;
-	newer: number;
-	tooBig: boolean;
-	/** One copy after another. */
-	line: Promise<unknown>;
+	/** The page asked for the script that has the copy. Whether it got it, only the page can say. */
+	asked: boolean;
 };
-export type Shown = Pick<Going, "run" | "entered" | "came" | "failed" | "keeps" | "newer" | "tooBig">;
-const FRESH = { entered: false, came: false, failed: "", keeps: false, newer: 0, tooBig: false } as const;
+export type Start = { readonly text: string; readonly rev: number };
+export type Shown = Pick<Going, "run" | "entered" | "came" | "failed" | "asked">;
+const FRESH = { entered: false, came: false, failed: "", asked: false } as const;
 export const NOTHING_OPEN: Shown = { run: 0, ...FRESH };
 export type Asked = {
 	readonly visit: string;
@@ -55,6 +46,7 @@ export type Asked = {
 	readonly address: string;
 	readonly framers: readonly string[];
 	readonly local: boolean;
+	readonly start?: Start | undefined;
 };
 
 export class Visits {
@@ -72,8 +64,8 @@ export class Visits {
 	shown(visit: string, person: string): Shown {
 		const going = this.#going.get(visit);
 		if (going === undefined || going.person !== person) return NOTHING_OPEN;
-		const { run, entered, came, failed, keeps, newer, tooBig } = going;
-		return { run, entered, came, failed, keeps, newer, tooBig };
+		const { run, entered, came, failed, asked } = going;
+		return { run, entered, came, failed, asked };
 	}
 	ids(): readonly string[] {
 		return [...this.#going.keys()];
@@ -86,17 +78,17 @@ export class Visits {
 		address,
 		framers,
 		local,
+		start,
 	}: Asked): Promise<{ readonly url: string; readonly run: number }> {
 		if (this.#stopped) throw new Error("web: stopping");
 		const before = this.#going.get(visit);
 		if (before !== undefined && (before.person !== person || before.site !== site))
 			throw new Error("web: this visit is another's");
+		// Each opening has an address of its own: what a page of the one before left in the browser is not there.
+		if (before !== undefined) this.end(visit);
 		const url = new URL(address);
-		const door = before?.door ?? this.#door(url.hostname);
-		const going: Going = {
-			...{ id: visit, site, person, door, run: ++this.#runs, base: 0, given: false, waiting: undefined },
-			...{ ...FRESH, line: before?.line ?? Promise.resolve() },
-		};
+		const door = this.#door(url.hostname);
+		const going: Going = { ...{ id: visit, site, person, door, start, run: ++this.#runs }, ...FRESH };
 		this.#going.set(visit, going);
 		try {
 			const port = await door.port;
@@ -124,10 +116,7 @@ export class Visits {
 				failed: (visit, why) => {
 					if (this.#going.get(visit)?.came === false) this.#mark(visit, { failed: why });
 				},
-				keeps: (visit) => this.#mark(visit, { keeps: true }),
-				tooBig: (visit) => this.#mark(visit, { tooBig: true }),
 				script: (visit) => this.#script(visit),
-				keep: (visit, body) => this.#keep(visit, body),
 			},
 		});
 		return { bridge, port: bridge.listen(), name: `s${randomBytes(6).toString("hex")}` };
@@ -141,58 +130,10 @@ export class Visits {
 
 	async #script(visit: string): Promise<string> {
 		const going = this.#going.get(visit);
-		if (going === undefined || going.given) return keeperScript(undefined, going?.base);
-		const { rev, text } = await this.#world.copy(going.site, going.person);
-		going.base = rev;
-		going.given = true;
-		return keeperScript(rev === 0 ? undefined : copyOf(text), rev);
-	}
-	#keep(visit: string, body: string): Promise<number | undefined> {
-		copyOf(body);
-		const going = this.#going.get(visit);
-		if (going === undefined) throw new Error("web: closed");
-		const work = going.line.then(async () => {
-			// Until the person says which stays, only the newest of this panel waits.
-			if (going.waiting !== undefined) {
-				going.waiting = body;
-				return undefined;
-			}
-			const kept = await this.#world.keep(going.site, going.person, body, going.base);
-			if (kept.kind === "kept") {
-				going.base = kept.rev;
-				if (going.tooBig) this.#mark(visit, { tooBig: false });
-				return kept.rev;
-			}
-			going.waiting = body;
-			this.#mark(visit, { newer: kept.at });
-			return undefined;
-		});
-		going.line = work.catch(this.#world.failed);
-		return work;
-	}
-	/** The person says this panel's stays. */
-	async keepThis(visit: string, person: string): Promise<void> {
-		const going = this.#going.get(visit);
-		if (going === undefined || going.person !== person) return;
-		const work = going.line.then(async () => {
-			if (going.waiting === undefined) return;
-			const kept = await this.#world.keep(going.site, going.person, going.waiting, -1);
-			going.base = kept.rev;
-			going.waiting = undefined;
-			this.#mark(visit, { newer: 0 });
-		});
-		going.line = work.catch(this.#world.failed);
-		await work;
-	}
-
-	/**
-	 * What a panel still had when its bridge stopped taking copies: kept over the one it knew (`base`; -1: over any).
-	 * Answers when the newer one there is was saved, 0 if this one stays.
-	 */
-	async rescue(site: string, person: string, text: string, base: number): Promise<number> {
-		copyOf(text);
-		const kept = await this.#world.keep(site, person, text, base);
-		return kept.kind === "kept" ? 0 : kept.at;
+		if (going === undefined) return "";
+		this.#mark(visit, { asked: true });
+		const { rev, text } = going.start ?? (await this.#world.copy(going.site, going.person));
+		return keeperScript(text === "" ? {} : copyOf(text), rev, going.run);
 	}
 
 	/** Ends a visit at once: its bridge closes, and its address with it. */
@@ -225,7 +166,7 @@ export class Visits {
 }
 
 /** What the page sent, or was kept, as what it must be: words by key. */
-function copyOf(text: string): Copy {
+export function copyOf(text: string): Copy {
 	const copy: unknown = JSON.parse(text);
 	if (typeof copy !== "object" || copy === null || Array.isArray(copy)) throw new Error("web: not a copy");
 	if (!Object.values(copy).every((value) => typeof value === "string")) throw new Error("web: not a copy");

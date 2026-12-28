@@ -6,8 +6,8 @@
 // - It asks one host, over HTTPS, at a public address, and follows it nowhere else.
 // - No cookie crosses it, in either direction, nor any header that isn't listed here.
 // - Of the answer it changes what keeps it out of a frame (`X-Frame-Options`, and `frame-ancestors`, which becomes the
-//   page of Pi that framed it) and puts one script of its own before the page's (`keeper.ts`): what the site saves in
-//   the browser is copied to Pi. The rest passes as it comes, one piece at a time: none is kept.
+//   page of Pi that framed it) and puts one script of its own before the page's (`keeper.ts`), that hands the panel what
+//   the site saves. The rest passes as it comes, one piece at a time: none is kept.
 // - A visit ends when Pi says so (the panel closed, the access taken away): its cookie is worth nothing from then on,
 //   and what was on its way is cut.
 
@@ -21,8 +21,7 @@ import {
 } from "node:http";
 import { request as ask } from "node:https";
 import type { AddressInfo } from "node:net";
-import { COPY_MAX } from "./contract.ts";
-import { KEEP_PATH, KEEPER_PATH, withKeeper } from "./keeper.ts";
+import { KEEPER_PATH, withKeeper } from "./keeper.ts";
 import { type Resolver, siteAgent } from "./network.ts";
 
 export const ENTER = "/__pi-web/enter";
@@ -37,8 +36,6 @@ export type BridgeLimits = {
 	readonly whole: number;
 	/** The most requests at once. */
 	readonly atOnce: number;
-	/** The most a copy of what the site saves may weigh. */
-	readonly copy: number;
 };
 export const LIMITS: BridgeLimits = {
 	answer: 64 * 1024 * 1024,
@@ -46,7 +43,6 @@ export const LIMITS: BridgeLimits = {
 	quiet: 20_000,
 	whole: 180_000,
 	atOnce: 48,
-	copy: COPY_MAX,
 };
 
 /** What goes to the site of what the browser says, and what comes back of what the site says. */
@@ -112,11 +108,11 @@ function letIn(policy: Policy, names: readonly string[], source: string): void {
 	else found[1] = next;
 }
 
-/** The bridge's own script and where it sends the copy, as the browser names them. */
-export type Own = { readonly script: string; readonly keep: string; readonly nonce: string };
+/** The bridge's own script, as the browser names it. */
+export type Own = { readonly script: string; readonly nonce: string };
 /**
  * The site's own policy, whole but for who may frame it and whom it tells; in a page (`own`), also for the bridge's
- * script and its one address, where the site's rules would leave them out.
+ * script, where the site's rules would leave it out.
  */
 export function policyOf(said: string | undefined, framers: readonly string[], own?: Own): string {
 	const theirs = (said ?? "").split(",").map((text) => {
@@ -126,7 +122,6 @@ export function policyOf(said: string | undefined, framers: readonly string[], o
 			// Under `strict-dynamic` an address counts for nothing; anywhere else a nonce could turn off what the site allows.
 			const isStrict = policy.some(([name, all]) => names.includes(name) && /'strict-dynamic'/i.test(all.join(" ")));
 			letIn(policy, names, isStrict ? `'nonce-${own.nonce}'` : own.script);
-			letIn(policy, ["connect-src", "default-src"], own.keep);
 		}
 		return policy.map(([name, sources]) => [name, ...sources].join(" ")).join("; ");
 	});
@@ -142,11 +137,6 @@ export type Host = {
 	came(visit: string): void;
 	failed(visit: string, why: Failure): void;
 	script(visit: string): Promise<string>;
-	/** The page can send a copy. */
-	keeps(visit: string): void;
-	/** The revision it is now; `undefined`: another one is newer. */
-	keep(visit: string, body: string): Promise<number | undefined>;
-	tooBig(visit: string): void;
 };
 export type BridgeOptions = {
 	readonly host: string;
@@ -268,7 +258,6 @@ export class Bridge {
 		if (headers["sec-fetch-dest"] === "serviceworker") return say(answer, 403, "no");
 		if (!["GET", "HEAD", "POST"].includes(method)) return say(answer, 405, "no");
 		if (url.pathname === KEEPER_PATH) return void this.#script(visit, answer);
-		if (url.pathname === KEEP_PATH) return void this.#keep(visit, asked, answer);
 		if (Number(headers["content-length"] ?? 0) > this.#limits.body) return say(answer, 413, "big");
 		if (this.#open >= this.#limits.atOnce) return say(answer, 503, "busy");
 		this.#bring(url, asked, answer, visit, frames);
@@ -280,7 +269,7 @@ export class Bridge {
 		const isRelayed = /^[a-z0-9.-]+(:\d+)?$/i.test(host!) && /^https?$/.test(proto!) && headers["x-forwarded-host"];
 		const origin = isRelayed ? `${proto}://${host}` : `http://${headers.host}`;
 		return {
-			...{ script: `${origin}${KEEPER_PATH}`, keep: `${origin}${KEEP_PATH}` },
+			script: `${origin}${KEEPER_PATH}`,
 			nonce: randomBytes(16).toString("base64url"),
 		};
 	}
@@ -289,33 +278,6 @@ export class Bridge {
 		const script = await this.#pi.script(visit.id).catch(() => "");
 		answer.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" });
 		answer.end(script);
-	}
-
-	async #keep(visit: Visit, asked: IncomingMessage, answer: ServerResponse): Promise<unknown> {
-		if (asked.method === "GET") {
-			this.#pi.keeps(visit.id);
-			return say(answer, 200, "");
-		}
-		// Only a script of the page itself can say this type without being asked first by the browser.
-		if (asked.method !== "POST" || asked.headers["content-type"] !== "application/json")
-			return say(answer, 400, "no");
-		const parts: Buffer[] = [];
-		let size = 0;
-		try {
-			for await (const part of asked as AsyncIterable<Buffer>) {
-				size += part.length;
-				if (size <= this.#limits.copy) parts.push(part);
-				else break;
-			}
-			if (size > this.#limits.copy) {
-				this.#pi.tooBig(visit.id);
-				return say(answer, 413, "big");
-			}
-			const rev = await this.#pi.keep(visit.id, Buffer.concat(parts).toString("utf8"));
-			say(answer, rev === undefined ? 409 : 200, rev === undefined ? "" : String(rev));
-		} catch {
-			say(answer, 400, "no");
-		}
 	}
 
 	#bring(url: URL, asked: IncomingMessage, answer: ServerResponse, visit: Visit, page: boolean): void {

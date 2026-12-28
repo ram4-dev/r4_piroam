@@ -1,19 +1,22 @@
 // A real server of Pi with the plugin, something that gives its ports an address, and a site.
+import { randomBytes } from "node:crypto";
 import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type PiRoamPrincipal,
+	type Reference,
 	until,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { type PagePerson, type TestServer, within } from "@earendil-works/pi-roam/v1/testing";
-import { type SiteId, SiteKind } from "../contract.ts";
+import { type SiteId, SiteKind, type Visit } from "../contract.ts";
 import type { Carrier } from "./carrier/server.ts";
 
 const at = (name: string) => fileURLToPath(new URL(name, import.meta.url)).replace(/\/$/, "");
@@ -54,3 +57,17 @@ export const add = (
 		}
 	});
 export type Who = PagePerson;
+
+/** Keeps `copy` as a panel does: handed over in parts, from revision `base` on. */
+export async function handed(
+	held: Reference<typeof Visit>,
+	copy: Record<string, string>,
+	ctx: Root,
+	{ by = randomBytes(16).toString("hex"), seq = 1, base = 0 } = {},
+) {
+	const whole = gzipSync(JSON.stringify(copy)).toString("base64");
+	const [name, half] = [randomBytes(8).toString("hex"), Math.ceil(whole.length / 2)];
+	await held.hand({ name, at: 0, part: whole.slice(0, half) }, ctx);
+	await held.hand({ name, at: half, part: whole.slice(half) }, ctx);
+	return held.keep({ name, by, seq, base }, ctx);
+}

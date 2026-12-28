@@ -1,3 +1,4 @@
+import { gunzipSync } from "node:zlib";
 import {
 	type Admission,
 	type AdmitSelf,
@@ -34,14 +35,14 @@ import {
 	thingServer,
 } from "@earendil-works/pi-roam/v1/server";
 import { type ForwardCarrier, ForwardCarriers } from "@earendil-works/pi-roam/v1/server/ports";
-import { COPY_MAX, Pins, Site, type SiteId, SiteKind, Visit } from "./contract.ts";
+import { COPY_MAX, Pins, Site, type SiteId, SiteKind, START_MAX, Visit } from "./contract.ts";
 import { iconOf } from "./icon.ts";
 import { messages } from "./messages.ts";
 import { siblingsOf, siteUrl } from "./network.ts";
 import { webPlugin } from "./plugin.ts";
 import { probe } from "./probe.ts";
 import { BRIDGE, Store, serveStore } from "./store.ts";
-import { type Forwarding, NOTHING_OPEN, Visits } from "./visits.ts";
+import { copyOf, type Forwarding, NOTHING_OPEN, Visits } from "./visits.ts";
 import { AWAY, world } from "./world.ts";
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -89,8 +90,6 @@ export default defineFacet((host) => {
 				const visits = new Visits({
 					...forwards,
 					copy: (site, person) => store((kept, ctx) => kept.copy({ site: site as SiteId, person }, ctx)),
-					keep: (site, person, text, base) =>
-						store((kept, ctx) => kept.keep({ site: site as SiteId, person, text, base, at: Date.now() }, ctx)),
 					changed: () => {
 						for (const listener of listeners) listener();
 					},
@@ -138,7 +137,14 @@ export default defineFacet((host) => {
 		({ site, visit }, principal, _admitted, self) => {
 			const person = principal?.kind === "person" ? principal.person : "";
 			const changes = self.writable(0);
-			let rescued = "";
+			/** What is being handed over, by name: one at a time. */
+			let handed = { name: "", packed: "" };
+			const textOf = (name: string, most: number): string | undefined => {
+				if (name !== handed.name) throw invalid("args", "web: it isn't here");
+				const { packed } = handed;
+				handed = { name: "", packed: "" };
+				return unpacked(packed, most);
+			};
 			self.onLive((ctx) => {
 				const { listeners } = now();
 				const listener = () => changes.set(changes.value + 1);
@@ -146,32 +152,43 @@ export default defineFacet((host) => {
 				ctx.abortSignal?.addEventListener("abort", () => listeners.delete(listener), { once: true });
 			});
 			const value = SiteValue.at(self, site);
+			const store = self.get(Store, {});
+			const copies = self.liveQuery(store.copies.of, { site, person }, { first: 1 });
 			const shown = () => running?.visits.shown(visit, person) ?? NOTHING_OPEN;
 			return {
 				run: self.derive([changes], () => shown().run),
 				entered: self.derive([changes], () => shown().entered),
 				came: self.derive([changes], () => shown().came),
 				failed: self.derive([changes], () => shown().failed),
-				keeps: self.derive([changes], () => shown().keeps),
-				newer: self.derive([changes], () => shown().newer),
-				tooBig: self.derive([changes], () => shown().tooBig),
-				open: async ({ framers, local }) => {
+				asked: self.derive([changes], () => shown().asked),
+				person: self.derive([self.writable(person)], ([who]) => who),
+				open: async ({ framers, local, start, base }) => {
 					const { address, way } = value.value.value;
 					if (way !== "bridge") throw invalid("args", "web: this site doesn't go through the bridge");
 					if (framers.length === 0 || framers.length > 4 || !framers.every(isOrigin))
 						throw invalid("args", "web: not the page's address");
-					return now().visits.open({ visit, site, person, address, framers, local });
+					const text = start === "" ? undefined : textOf(start, START_MAX);
+					if (start !== "" && text === undefined) throw invalid("args", "web: too big to open with");
+					return now().visits.open({
+						...{ visit, site, person, address, framers, local },
+						start: text === undefined ? undefined : { text, rev: base },
+					});
 				},
-				keepThis: async () => {
-					await now().visits.keepThis(visit, person);
+				hand: async ({ name, at, part }) => {
+					if (at === 0) handed = { name, packed: "" };
+					if (name !== handed.name || at !== handed.packed.length) throw invalid("args", "web: a part is missing");
+					if (at + part.length > START_MAX) throw invalid("args", "web: too big");
+					handed = { name, packed: handed.packed + part };
 					return null;
 				},
-				rescue: async ({ part, at, last, base }) => {
-					if (at === 0) rescued = "";
-					if (at !== rescued.length) throw invalid("args", "web: a part is missing");
-					rescued += part;
-					if (Buffer.byteLength(rescued) > COPY_MAX) throw invalid("args", "web: the copy is too big");
-					return { newer: last ? await now().visits.rescue(site, person, rescued, base) : 0 };
+				keep: async ({ name, by, seq, base }, ctx) => {
+					const text = textOf(name, COPY_MAX);
+					if (text === undefined) {
+						const { rows } = copies.value;
+						return { kind: "big" as const, rev: rows[0]?.rev ?? 0, at: rows[0]?.at ?? 0 };
+					}
+					copyOf(text);
+					return store.keep({ site, person, text, base, by, seq, at: Date.now() }, ctx);
 				},
 				closed: async () => {
 					running?.visits.end(visit, person);
@@ -210,7 +227,7 @@ export default defineFacet((host) => {
 				mine: () =>
 					self.derive([copies, pins], ([copy, pin]) => ({
 						pinned: pin.rows.length > 0,
-						copy: copy.rows[0] ?? null,
+						copy: copy.rows[0] === undefined ? null : { at: copy.rows[0].at, size: copy.rows[0].size },
 					})),
 				check: async (ctx) => {
 					const { address, checkedAt } = value.value.value;
@@ -281,6 +298,16 @@ function reader(
 		const answer = Object.hasOwn(answers, site) ? answers[site] : undefined;
 		return answer?.kind === SiteKind.name && answer.ticks.includes("read") ? allow({}) : NO_READ;
 	});
+}
+
+/** What was packed, as text; `undefined`: more than `most` once out. */
+function unpacked(packed: string, most: number): string | undefined {
+	try {
+		return gunzipSync(Buffer.from(packed, "base64"), { maxOutputLength: most }).toString("utf8");
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ERR_BUFFER_TOO_LARGE") return undefined;
+		throw invalid("args", "web: not a copy");
+	}
 }
 
 /** An origin and nothing else: it goes into a header. */

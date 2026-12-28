@@ -17,10 +17,11 @@ export const GAME = `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Game</title><script src="/game.js"></script></head>
 <body><p id="said"></p></body></html>`;
 const SCRIPT = `
-const game = { found: localStorage.getItem("game"), keys: "", drawn: 0, hidden: false, read: "", id: Math.random() };
+const game = { found: localStorage.getItem("game")?.slice(0, 80) ?? null, keys: "", drawn: 0, hidden: false, read: "", id: Math.random() };
 addEventListener("keydown", ({ key }) => {
 	game.keys += key;
 	if (key === "s") localStorage.setItem("game", "saved " + game.keys + game.id);
+	if (key === "x") localStorage.setItem("game", "saved " + game.keys + "x".repeat(4500000));
 	if (key === "t") try { top.location.href = "https://example.com/"; } catch {}
 	if (key === "r") try { game.read = top.document.title + top.localStorage.length; } catch { game.read = "refused"; }
 });
@@ -30,9 +31,8 @@ go();
 setInterval(() => parent.postMessage({ game }, "*"), 50);
 addEventListener("DOMContentLoaded", () => { document.body.style.cssText = "font: 24px sans-serif; background: #dff3e4"; said.textContent = "Saved: " + (game.found ?? "nothing"); });
 `;
-/** The same game where the site's rules name its scripts one by one, and where the page itself forbids sending. */
-const page = (head: string) =>
-	`<!DOCTYPE html><html><head>${head}<script nonce="a">${SCRIPT}</script></head><body><p id="said"></p></body></html>`;
+/** The same game where the site's rules name its scripts one by one. */
+const NAMED_GAME = `<!DOCTYPE html><html><head><script nonce="a">${SCRIPT}</script></head><body><p id="said"></p></body></html>`;
 const NAMED = {
 	...DENIES,
 	"content-security-policy": "default-src 'none'; script-src 'nonce-a'; frame-ancestors 'none'",
@@ -58,13 +58,7 @@ export async function site(more: Record<string, (asked: IncomingMessage, answer:
 			answer.end(body);
 		};
 		if (path === "/play/") return say("text/html", GAME, { "set-cookie": "theirs=1", etag: '"page"' });
-		if (path === "/named/") return say("text/html", page(""), NAMED);
-		if (path === "/mute/")
-			return say(
-				"text/html",
-				page(`<meta http-equiv="Content-Security-Policy" content="connect-src 'none'">`),
-				NAMED,
-			);
+		if (path === "/named/") return say("text/html", NAMED_GAME, NAMED);
 		if (path === "/game.js") return say("text/javascript", SCRIPT, { etag: '"one"', "cache-control": "max-age=60" });
 		if (path === "/packed.js") return say("text/javascript", PACKED, { "content-encoding": "gzip" });
 		if (path === "/away") return answer.writeHead(302, { location: "https://other.example.org/x" }).end();
