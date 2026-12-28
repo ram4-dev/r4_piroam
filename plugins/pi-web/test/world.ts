@@ -1,4 +1,7 @@
 // A real server of Pi with the plugin, something that gives its ports an address, and a site.
+import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
@@ -14,7 +17,13 @@ import { type SiteId, SiteKind } from "../contract.ts";
 import type { Carrier } from "./carrier/server.ts";
 
 const at = (name: string) => fileURLToPath(new URL(name, import.meta.url)).replace(/\/$/, "");
-export const [WEB, CARRIER] = [at(".."), at("./carrier")] as const;
+export const WEB = at("..");
+/** A plugin never lies inside another: this one runs from a copy outside. */
+export const CARRIER = mkdtempSync(join(tmpdir(), "web-carrier-"));
+cpSync(at("./carrier"), CARRIER, { recursive: true });
+mkdirSync(join(CARRIER, "node_modules"));
+symlinkSync(realpathSync(join(WEB, "node_modules/@earendil-works")), join(CARRIER, "node_modules/@earendil-works"));
+process.on("exit", () => rmSync(CARRIER, { recursive: true, force: true }));
 
 export const carrier: Carrier = { open: new Map(), address: (port) => `http://127.0.0.1:${port}`, ready: true };
 (globalThis as unknown as { webCarrier?: Carrier }).webCarrier = carrier;

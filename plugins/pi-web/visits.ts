@@ -204,7 +204,10 @@ export class Visits {
 				(open) => this.#world.unforward(open.forward),
 				() => undefined,
 			)
-			.catch(this.#world.failed);
+			.catch((error) => {
+				// With the whole of Pi stopping nobody is left to close it: nobody listens there, and the next start does.
+				if (!this.#stopped) this.#world.failed(error);
+			});
 		this.#closing.add(closing);
 		void closing.finally(() => this.#closing.delete(closing));
 	}

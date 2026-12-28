@@ -9,8 +9,9 @@ export type Away = { readonly all: number; readonly each: number };
 export const AWAY: Away = { all: 60_000, each: 5_000 };
 export type World = Outside & { readonly away?: Away };
 
-let ours: World = {};
-export const world = (): World => ours;
+// Pi builds a plugin into files of its own: what a test sets reaches it by the one thing they share.
+const shared = globalThis as unknown as { webWorld?: World };
+export const world = (): World => shared.webWorld ?? {};
 export const setWorld = (next: World): void => {
-	ours = next;
+	shared.webWorld = next;
 };

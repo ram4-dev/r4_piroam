@@ -31,7 +31,7 @@ const PinRows = webPlugin.table("pins", {
 	columns: { person: str(), site: SiteId, workspace: WorkspaceId, at: int() },
 	key: ["person", "site"],
 });
-const Forwards = webPlugin.table("forwards", { version: 1, columns: { forward: ForwardId }, key: ["forward"] });
+const Forwards = webPlugin.table("forwards", { version: 1, columns: { forward: str<ForwardId>() }, key: ["forward"] });
 
 const Whose = { site: SiteId, person: str() };
 const Meta = obj({ at: int(), size: int() });

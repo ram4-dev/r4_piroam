@@ -7,6 +7,7 @@ import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { owner as machineOwner, testServer, within } from "@earendil-works/pi-roam/v1/testing";
 import { Visit } from "../contract.ts";
+import { setWorld } from "../world.ts";
 import { HOST, site } from "./site.ts";
 import { add, as, asServer, CARRIER, carrier, piOf, WEB } from "./world.ts";
 
@@ -27,7 +28,7 @@ it("off, nothing is open; on again, what was saved is there", async () => {
 				const answer = await plugins.change({ kind: "switch", request: { plugins: ["ram4.web"], on } } as never, ctx);
 				assert.notEqual((answer as { kind: string }).kind, "refused", JSON.stringify(answer));
 			});
-		(globalThis as unknown as { webWorld?: unknown }).webWorld = { ask: there.ask };
+		setWorld({ ask: there.ask });
 		const pi = await piOf(t);
 		const ana = await machineOwner(t, context);
 		await assert.rejects(add(t, ana, pi, `${HOST}/play/`), "it comes turned off");

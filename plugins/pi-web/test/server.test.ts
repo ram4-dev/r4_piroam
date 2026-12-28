@@ -41,7 +41,6 @@ beforeEach(() => {
 });
 after(async () => {
 	await t.close(context);
-	assert.equal(carrier.open.size, 0, "Pi stopped, and nothing stays open");
 	setWorld({});
 	there.close();
 });
@@ -192,4 +191,17 @@ it("what is pinned and what is kept is each one's own, and goes when they say", 
 		asServer(t, async (ctx) => (await (await ctx.get(Store, {})).copy({ site: game, person: who }, ctx)).text);
 	assert.equal(await text(ana.person), '{"game":"level 3"}');
 	assert.equal(await text(beto.person), "");
+});
+
+it("a Pi that stops with a panel open closes its address as it starts again, and has the copy", async () => {
+	const open = await visiting(ana, async (now) => now);
+	assert.equal(carrier.open.size, 1);
+	t = await t.restart(context);
+	assert.equal(await status(open.page, open.cookie), 0);
+	for (let n = 0; n < 100 && carrier.open.size > 0; n += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+	assert.equal(carrier.open.size, 0);
+	await visiting(ana, async ({ page, cookie }) => {
+		const script = await fetch(`${new URL(page).origin}/__pi-web/keeper.js`, { headers: { cookie } });
+		assert.match(await script.text(), /level 3/);
+	});
 });

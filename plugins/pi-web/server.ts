@@ -45,7 +45,7 @@ import { AWAY, world } from "./world.ts";
 
 const HOUR_MS = 60 * 60_000;
 
-const SiteValue = webPlugin.thingValue(SiteKind, "site", {
+const SiteValue = webPlugin.thingValue(SiteKind, "about", {
 	version: 1,
 	schema: Site,
 	empty: { address: "", icon: "", way: "outside", checkedAt: 0 } as Site,
