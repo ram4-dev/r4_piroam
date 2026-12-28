@@ -128,6 +128,12 @@ button.bridged {
 	padding-block-end: var(--semantic-dimension-space-gap-small);
 }
 
+/* Together, also where the line above takes the whole width. */
+.choices {
+	display: flex;
+	gap: var(--semantic-dimension-space-control-gap-large);
+}
+
 /* Under the button that leaves, never behind it. */
 .view[data-full] .ask {
 	padding: 1.75rem var(--semantic-dimension-space-control-gap-large) var(--semantic-dimension-space-gap-small);

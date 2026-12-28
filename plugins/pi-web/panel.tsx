@@ -46,18 +46,22 @@ export function Ask({ text, choices, ...marks }: AskProps) {
 	return (
 		<div {...marks} className={styles.ask} role="alert">
 			<Text>{text}</Text>
-			{choices.map(({ text: name, mark, run }, at) => (
-				<Button
-					{...{ [`data-web-${mark}`]: "" }}
-					density="compact"
-					disabled={!isSettled}
-					hierarchy={at === 0 ? "primary" : "secondary"}
-					key={mark}
-					onClick={run}
-				>
-					{name}
-				</Button>
-			))}
+			{choices.length === 0 ? null : (
+				<span className={styles.choices}>
+					{choices.map(({ text: name, mark, run }, at) => (
+						<Button
+							{...{ [`data-web-${mark}`]: "" }}
+							density="compact"
+							disabled={!isSettled}
+							hierarchy={at === 0 ? "primary" : "secondary"}
+							key={mark}
+							onClick={run}
+						>
+							{name}
+						</Button>
+					))}
+				</span>
+			)}
 		</div>
 	);
 }

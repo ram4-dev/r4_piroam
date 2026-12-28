@@ -4,6 +4,9 @@ const size = (locale: string, bytes: number) =>
 	bytes < 1_048_576
 		? `${Math.ceil(bytes / 1_024)} KB`
 		: `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(bytes / 1_048_576)} MB`;
+/** When something of these days was saved. */
+const moment = (locale: string, at: number) =>
+	new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(at);
 const day = (locale: string, at: number) =>
 	new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(at);
 
@@ -53,7 +56,7 @@ export const messages = webPlugin.messages({
 		signIn: "People sign in with a password here, so it doesn't open inside Pi.",
 		phone: "Sites open inside Pi on a computer.",
 		newer: (at: number, here: number) =>
-			`Pi has another one, saved from another device or tab on ${day("en", at)}. The one here is from ${day("en", here)}. Which one stays?`,
+			`Pi has another one, from another device or tab: ${moment("en", at)}. The one here: ${moment("en", here)}. Which one stays?`,
 		useNewer: "Pi's",
 		keepThis: "The one here",
 		tooBig:
@@ -109,7 +112,7 @@ export const messages = webPlugin.messages({
 		signIn: "Acá se entra con usuario y clave: no se abre adentro de Pi.",
 		phone: "Los sitios se abren adentro de Pi en la computadora.",
 		newer: (at: number, here: number) =>
-			`Pi tiene otra, guardada desde otro equipo u otra pestaña el ${day("es", at)}. La de acá es del ${day("es", here)}. ¿Cuál queda?`,
+			`Pi tiene otra, de otro equipo o pestaña: ${moment("es", at)}. La de acá: ${moment("es", here)}. ¿Cuál queda?`,
 		useNewer: "La de Pi",
 		keepThis: "La de acá",
 		tooBig: "Lo que guarda este sitio no entra en Pi (4 MB). Queda en este navegador: en otro no lo vas a encontrar.",
