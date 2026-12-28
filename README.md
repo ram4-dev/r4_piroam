@@ -47,17 +47,34 @@ Un plugin corre con acceso a todos los datos de tu Pi: instalá solo lo que vaya
 **Los que elijas**, desde un clon:
 
 ```sh
-git clone https://github.com/ram4-dev/rstack-pi-roam-plugins
+git clone -b stable https://github.com/ram4-dev/rstack-pi-roam-plugins
 cd rstack-pi-roam-plugins
 pi-roam plugin install ./plugins/pi-captains
 pi-roam plugin install ./plugins/pi-balancer
 ```
 
-**Todos juntos:** `pi-roam plugin install git:github.com/ram4-dev/rstack-pi-roam-plugins`.
+**Todos juntos:** `pi-roam plugin install git:github.com/ram4-dev/rstack-pi-roam-plugins@stable`.
 
 - No hace falta `npm install`.
 - Collies, Balancer y Automations se integran entre sí, pero cada uno funciona solo.
 - Harnesses y Modelos por fecha cambian el mismo selector de modelos. Harnesses ya los ordena por fecha: elegí uno.
+
+### Versiones
+
+| Instalado con | Qué recibe |
+| --- | --- |
+| `@stable` | La última [versión publicada](https://github.com/ram4-dev/rstack-pi-roam-plugins/releases). Cuando sale otra, Plugins te ofrece actualizar |
+| `@v0.0.1` | Esa, fija |
+| nada | `main`: cada cambio apenas se mergea |
+
+- **Para pasar de una a otra**, quitá la fuente y volvé a instalarla. Tus datos quedan:
+
+  ```sh
+  pi-roam plugin remove git:github.com/ram4-dev/rstack-pi-roam-plugins
+  pi-roam plugin install git:github.com/ram4-dev/rstack-pi-roam-plugins@stable
+  ```
+
+- **No vuelvas a una versión anterior:** si la nueva cambió cómo guarda algo, la anterior no lo puede abrir. Un error se arregla en la que sigue.
 
 ## Contribuir
 
