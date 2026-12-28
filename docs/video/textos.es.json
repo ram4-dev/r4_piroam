@@ -1,0 +1,135 @@
+{
+	"idioma": "es-AR",
+	"carteles": {
+		"gancho": "Hoy sale una app.",
+		"rebano": "Cada oveja es\nuna sesión trabajando.",
+		"avisa": "Si te necesita,\nte avisa.",
+		"toque": "Contestás con un botón.",
+		"sigue": "Y el rebaño\nsigue.",
+		"elegir": "Elegís\nmirando.",
+		"numero": "Cómo va\nla beta.",
+		"comparar": "Antes\ny ahora.",
+		"escribir": "Le escribís a tu collie.",
+		"contesta": "Te contesta ahí mismo.",
+		"noche": "Y salió.",
+		"cierre": "Pi Roam · Collies"
+	},
+	"historia": {
+		"collies": {
+			"principal": "Canela",
+			"segundo": "Tango",
+			"tercero": "Mora"
+		},
+		"sesiones": {
+			"principal": [
+				"Pantalla de hoy",
+				"Avisos de riego",
+				"Probar en celulares",
+				"Fotos de plantas",
+				"Ícono",
+				"Textos de la tienda"
+			],
+			"segundo": [
+				"Página de Maceta",
+				"Preguntas frecuentes",
+				"Precios"
+			],
+			"tercero": [
+				"Correo de bienvenida",
+				"Novedades"
+			]
+		},
+		"beta": {
+			"titulo": "¿Abrimos la beta de Maceta?",
+			"texto": "Las pruebas pasaron. Entran las 128 personas de la lista.",
+			"corto": "la beta",
+			"botones": [
+				"Abrir la beta",
+				"Todavía no"
+			],
+			"nota": "La beta, para abrirla",
+			"respuesta": "Listo. Ya está abierta."
+		},
+		"icono": {
+			"titulo": "¿Qué ícono le ponemos?",
+			"texto": "Los tres se leen bien en chico.",
+			"nombres": [
+				"Hoja",
+				"Brote",
+				"Gota"
+			],
+			"corto": "el ícono"
+		},
+		"numero": {
+			"titulo": "Ya la usan 96 personas",
+			"texto": "De las 128 de la lista, desde que abrió.",
+			"valor": "96",
+			"barras": [
+				[
+					"10 h",
+					12
+				],
+				[
+					"11 h",
+					31
+				],
+				[
+					"12 h",
+					54
+				],
+				[
+					"13 h",
+					78
+				],
+				[
+					"14 h",
+					96
+				]
+			],
+			"corto": "la beta"
+		},
+		"comparar": {
+			"titulo": "La pantalla de hoy, más clara",
+			"texto": "Ahora ves primero lo que toca regar.",
+			"nombres": [
+				"Antes",
+				"Ahora"
+			],
+			"corto": "la pantalla"
+		},
+		"chat": {
+			"pregunta": "¿Llegamos hoy?",
+			"respuesta": "Sí. Termina la prueba y te pido el OK."
+		},
+		"trabajo": {
+			"titulo": "Falta una sola prueba",
+			"texto": "Con eso, Maceta 1.0 queda lista para publicar.",
+			"corto": "Maceta"
+		}
+	},
+	"dibujos": {
+		"app": "Maceta",
+		"antes": {
+			"titulo": "Mis plantas",
+			"filas": [
+				"Potus, regar cada 7 días",
+				"Helecho, regar cada 3 días",
+				"Lavanda, regar cada 10 días",
+				"Menta, regar cada 2 días",
+				"Cactus, regar cada 20 días"
+			]
+		},
+		"ahora": {
+			"titulo": "Hoy regás dos",
+			"hoy": [
+				"Menta",
+				"Helecho"
+			],
+			"boton": "Regada",
+			"despues": [
+				"Potus, mañana",
+				"Lavanda, el jueves"
+			]
+		}
+	}
+}

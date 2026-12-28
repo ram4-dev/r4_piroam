@@ -1,0 +1,49 @@
+{
+	"nota": "Tiempos en segundos de cada plano. camara: [segundo, centro x, centro y, ancho], en píxeles de la página (1152 × 648). deriva: cuánto se acerca sola por segundo. carteles: [desde, hasta, texto, x, y, tamaño], en píxeles del video (1920 × 1080).",
+	"planos": [
+		{
+			"plano": "lobby",
+			"desde": 0,
+			"hasta": 6.4,
+			"camara": [[0, 960, 350, 670], [2.1, 960, 350, 670], [3.7, 576, 324, 1152]],
+			"carteles": [[-0.4, 2.3, "gancho", 70, 70, 100], [3.2, 6.4, "rebano", 960, 800, 76]]
+		},
+		{
+			"plano": "beta",
+			"desde": 0,
+			"hasta": 6.4,
+			"camara": [[0, 576, 324, 1152], [2.7, 576, 324, 1152], [3.8, 640, 430, 760]],
+			"carteles": [[1.0, 2.9, "avisa", 130, 385, 84], [4.0, 6.4, "toque", 70, 70, 84]]
+		},
+		{
+			"plano": "beta",
+			"desde": 8.9,
+			"hasta": 12.5,
+			"camara": [[8.9, 576, 324, 1152]],
+			"carteles": [[9.1, 12.5, "sigue", 130, 385, 84]]
+		},
+		{
+			"plano": "tarjetas",
+			"desde": 0,
+			"hasta": 12.1,
+			"camara": [[0, 576, 324, 1152]],
+			"deriva": 0.0025,
+			"carteles": [[0.2, 3.6, "elegir", 125, 445, 72], [4.3, 7.5, "numero", 125, 445, 72], [8.2, 12.1, "comparar", 125, 445, 68]]
+		},
+		{
+			"plano": "chat",
+			"desde": 0.1,
+			"hasta": 8.3,
+			"camara": [[0, 640, 425, 770]],
+			"carteles": [[0.3, 4.6, "escribir", 70, 70, 76], [5.9, 8.3, "contesta", 70, 70, 76]]
+		},
+		{
+			"plano": "noche",
+			"desde": 0,
+			"hasta": 7.6,
+			"noche": [1.2, 3.4],
+			"camara": [[0, 700, 296, 900], [0.8, 700, 296, 900], [3.6, 576, 324, 1152]],
+			"carteles": [[1.6, 4.0, "noche", "centro", 760, 100], [4.4, 7.6, "cierre", "centro", 760, 130]]
+		}
+	]
+}
