@@ -52,14 +52,33 @@ export type StageProps = {
 	readonly face: ReactNode;
 };
 
-export function Stage(props: StageProps) {
+/** `onField`: the field is behind, and not the color of the piece. */
+export function Stage({ onField, ...props }: StageProps & { readonly onField: boolean }) {
+	const { piece, at } = props;
+	const { kind, files = [], value } = piece;
+	const isWritten = kind === "audio" || kind === "number";
+	const isPicture = files.length > 0 && !isWritten;
+	const medium = <Medium {...props} />;
+	if (!onField)
+		return (
+			<>
+				<div aria-hidden="true" className={styles.ground} data-tone={toneOf(piece, at)} />
+				<div className={styles.medium}>{medium}</div>
+			</>
+		);
+	// With nothing of its own to look at, what is seen is the field, and its words say the rest.
+	if (!isPicture && !isWritten && value === undefined) return null;
 	return (
-		<>
-			<div aria-hidden="true" className={styles.ground} data-tone={toneOf(props.piece, props.at)} />
-			<div className={styles.medium}>
-				<Medium {...props} />
-			</div>
-		</>
+		<div className={styles.medium}>
+			{/* A picture is a card by itself; what is drawn or written stands on one of its color. */}
+			{isPicture ? (
+				medium
+			) : (
+				<div className={styles.plate} data-tone={toneOf(piece, at)} data-you-solid="">
+					{medium}
+				</div>
+			)}
+		</div>
 	);
 }
 
@@ -76,7 +95,7 @@ function Medium({ piece, at, front, voice, onEnlarge, face }: StageProps) {
 	if (kind === "number") return <Figure piece={piece} />;
 	if (kind === "choice" && file !== undefined)
 		return (
-			<div className={styles.emblem}>
+			<div className={styles.emblem} data-you-solid="">
 				<Picture file={file} name={file.label ?? title} />
 			</div>
 		);
