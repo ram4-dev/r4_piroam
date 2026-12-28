@@ -562,7 +562,7 @@ it(
 	{ skip: BROWSER_SKIP, timeout: 90_000 },
 	async () => {
 		const page = await start();
-		const { q, has, press, key, hear, wait, game } = hands(page);
+		const { q, press, key, hear, wait, game } = hands(page);
 		try {
 			const { pi, game: id } = await addGame(page);
 			await page.open(`/at/w/${pi}/t/${id}?app=${CodingApp}`);
@@ -576,8 +576,6 @@ it(
 			await press(`[data-web-wait]${PRESS}`);
 			await page.browser.wait(`${q("[data-web-silent]")} === null`);
 			await wait(`game.id === ${same} && game.keys === "sh"`);
-			await press("[data-web-frame]");
-			await key("h");
 			await press("[data-web-reload]");
 			await press(`[data-web-open-anyway]${PRESS}`);
 			await wait(`game.id !== ${same} && game.found?.startsWith("saved s")`);

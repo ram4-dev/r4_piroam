@@ -11,7 +11,7 @@ export const DENIES = {
 };
 /**
  * It counts its frames, saves when S is pressed, rests while hidden, and tells the page around it how it goes (what a
- * test hears). T tries to take Pi's window, and R to read Pi.
+ * test hears). T tries to take Pi's window, R to read Pi, and H makes it deaf.
  */
 export const GAME = `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Game</title><script src="/game.js"></script></head>
@@ -22,7 +22,8 @@ addEventListener("keydown", ({ key }) => {
 	game.keys += key;
 	if (key === "s") localStorage.setItem("game", "saved " + game.keys + game.id);
 	if (key === "x") localStorage.setItem("game", "saved " + game.keys + "x".repeat(4500000));
-	if (key === "h") for (const end = Date.now() + 9000; Date.now() < end; );
+	// From here on nobody gets an answer about what it saved.
+	if (key === "h") Storage.prototype.getItem = () => { throw new Error("broken"); };
 	if (key === "t") try { top.location.href = "https://example.com/"; } catch {}
 	if (key === "r") try { game.read = top.document.title + top.localStorage.length; } catch { game.read = "refused"; }
 });
