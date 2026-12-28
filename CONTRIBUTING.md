@@ -100,7 +100,7 @@ También con **Run workflow**, en [Actions](https://github.com/ram4-dev/rstack-p
 - **Las notas son los `CHANGELOG.md`** de los plugins que cambiaron. Si a uno le falta la entrada de su versión, el CI frena la PR.
 - **Un cambio incompatible**, como quitar un plugin o pasar uno de 1.x a 2.0.0, pide confirmar el número: `gh workflow run release.yml -f confirm=v2.0.0`. Mientras el repo esté en 0.x sube el del medio.
 - **La `v1.0.0`** no sale sola: se pide igual, con `confirm=v1.0.0`.
-- **Una versión mala se arregla con otra.** No se vuelve atrás: Pi no abre con un plugin viejo lo que guardó uno nuevo. Revertí el cambio en una PR, subí la versión del plugin y publicá.
+- **Una versión mala se arregla con otra.** `stable` no vuelve atrás: Pi no abre con un plugin viejo lo que guardó uno nuevo. Un Pi suelto sí puede, [con su copia](docs/issue-workflow.md#volver-atrás). Revertí el cambio en una PR, subí la versión del plugin y publicá.
 
 ## Un plugin nuevo
 

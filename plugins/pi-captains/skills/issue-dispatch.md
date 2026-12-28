@@ -109,7 +109,7 @@ Not the worker's report, not your opinion, not the verifier's verdict. The verif
 
 ## 5. After the verdict
 
-**Back to the same worker**, with `tell` and the findings as they are, those of the UI audit with them, less what the verifier dropped: a `FAIL`, a check that failed because of the change, a conflict, or a change your owner asked for. If the pull request was ready, make it a draft again and take it out of the merge queue first. Its new commit gets a new verifier. If one finding outlives three fixes, have the worker question the premise of the change; if it is still there after that, the issue failed. A check that failed for another reason is run again once; then ask your owner.
+**Back to the same worker**, with `tell` and the findings as they are, those of the UI audit with them, less what the verifier dropped: a `FAIL`, a check that failed because of the change, a conflict, or a change your owner asked for. If the pull request was ready, take it out of the merge queue, make it a draft again and set the issue to `doing` first. Its new commit gets a new verifier. If one finding outlives three fixes, have the worker question the premise of the change; if it is still there after that, the issue failed. A check that failed for another reason is run again once; then ask your owner.
 
 **Ready**: `PASS` on the newest commit, the UI audit done or a reason why there is none, and green checks, except those that only run once it is ready. Leave one comment with the verdict, commit and model; if it touches web UI or the profile says `no`, also how the audit came out, or why there was none; and the findings that don't block. Then run `gh pr ready PR`, and set the issue to `review`.
 
@@ -128,6 +128,6 @@ Not the worker's report, not your opinion, not the verifier's verdict. The verif
 
 ## When it is over
 
-Once the issue is closed, have the worker's worktree removed (`git worktree remove`; if git refuses, something is not committed: tell your owner), see to its folder as below, then `release` its sessions. Then look for issues this one was blocking.
+Once the issue is closed, have the worker's worktree looked at as below, and only then removed: `git worktree remove` takes ignored files, such as a `.env`, with it and says nothing. If git refuses, something is not committed: tell your owner. See to its folder, then `release` its sessions. Then look for issues this one was blocking.
 
-Pi leaves a session's temporary folder on its machine. Have it emptied, but only if Pi made that folder for this session alone: its path ends in `/scratch/` and that session's id. Never your own folder, where a session may start if you gave no `machine` or `folder`, nor one you gave as `folder`. In every clone there look first at `git status --porcelain --ignored` (a `.env`, test data), `git stash list` and commits not pushed. If anything can't be made again, delete nothing and tell your owner.
+Pi leaves a session's temporary folder on its machine. Have it emptied, but only if Pi made that folder for this session alone: its path ends in `/scratch/` and that session's id. Never your own folder, where a session may start if you gave no `machine` or `folder`, nor one you gave as `folder`. In every worktree and clone, look first at `git status --porcelain --ignored` (a `.env`, test data), `git stash list` and commits not pushed. If anything can't be made again, delete nothing and tell your owner.

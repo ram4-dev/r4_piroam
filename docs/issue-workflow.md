@@ -26,25 +26,67 @@ El flujo es el de [rstack](https://github.com/ram4-dev/rstack): quién hace qué
 
 ## Actualizar un Pi
 
-Mergear no actualiza ningún Pi. Uno instalado con `@stable` recibe lo nuevo recién cuando se publica una versión; [los otros casos](../README.md#versiones). Lo hace el dueño, o un agente con su permiso, y conviene juntar varias PRs: cada actualización recarga el servidor y todas las sesiones, y [puede tirar alguna](sesiones-grandes/README.md#si-todas-las-sesiones-se-caen-a-la-vez-al-actualizar-un-plugin).
+Mergear no actualiza ningún Pi: es otro paso, con el permiso del dueño. Conviene juntar varias PRs, porque cada actualización recarga el servidor y todas las sesiones, y [puede tirar alguna](sesiones-grandes/README.md#si-todas-las-sesiones-se-caen-a-la-vez-al-actualizar-un-plugin). Con `@stable` llega solo lo publicado; [los otros casos](../README.md#versiones).
 
-1. **Esperá un buen momento.** Mirá qué sesiones trabajan y dejá terminar las que estén por hacerlo.
-2. **Guardá una copia de los datos** si alguna PR cambia lo que se guarda: un plugin viejo no abre lo que guardó uno nuevo. **Un agente que vive en ese Pi nunca lo para:** se apagaría a sí mismo y a todas las sesiones, y nadie lo volvería a arrancar. La base del servidor se copia con Pi andando, con el Node de Pi y su mismo usuario. `pi-roam paths` dice cuál es la carpeta `data`:
+### 0. Fijá cuál
 
-   ```sh
-   umask 077
-   node --input-type=module - <data>/server/store.sqlite <copia>.sqlite <<'JS'
-   import { backup, DatabaseSync } from "node:sqlite";
-   const [from, to] = process.argv.slice(2);
-   await backup(new DatabaseSync(from, { readOnly: true }), to);
-   console.log(new DatabaseSync(to, { readOnly: true }).prepare("PRAGMA quick_check").get());
-   JS
-   ```
+En la máquina donde corre ese Pi y con su mismo usuario. `pi-roam list` muestra los que hay; cambiá `NOMBRE` por el suyo, o `--pi NOMBRE` por `--dir <carpeta>` si no está en la lista.
 
-   Tiene que decir `quick_check: 'ok'`. Va fuera del repo: son datos privados. **No cubre** los datos de cada sesión (`<data>/workers/<sesión>/store.sqlite`) ni los archivos que un plugin guarda aparte, como las imágenes de «Vos» o los adjuntos de Mail. Si hace falta copiar todo con Pi parado, lo hace el dueño, o alguien desde fuera de ese Pi, y lo arranca antes del paso 3.
-3. **Buscá primero:** `pi-roam plugin check-updates`. `update` instala lo que encontró la última búsqueda, que corre sola una vez por día: sin este paso puede dejarte en un commit viejo.
-4. **Actualizá:** `pi-roam plugin update <fuente>`, con la fuente tal como la nombra `pi-roam plugin sources`. Tiene que terminar en 0 y sin `not rolled out yet`. Si no, la versión nueva no está andando en todos lados, aunque el paso 5 la muestre: leé el motivo antes de seguir.
-5. **Comprobá el commit que corre** con `pi-roam plugin sources --json`: tiene que ser el último de `stable`, o el de `main` si la fuente no nombra una versión. Solo dice qué se instaló, no que haya cargado: valen los dos pasos juntos.
-6. **Mirá las sesiones que trabajaban.** Una que quedó fallida o caída se retoma. Probá también lo que cambió, en la página.
+```sh
+pi-roam list
+roam() { pi-roam "$@" --pi NOMBRE; }
+DATA=$(roam paths --json | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).data')
+roam status
+```
 
-Un agente tiene las mismas operaciones en `pi__control__plugins`: `check_updates`, `update` y `sources`.
+**Frená si `roam status` no dice `running`, o si la carpeta o el puerto no son los del Pi que te pidieron.** Si sos un agente y te pidieron el Pi donde vivís, `ls -d "$DATA/workers/<id de tu sesión>"` tiene que encontrar la carpeta: si no, es otro Pi.
+
+Todo lo que sigue usa `roam` y `$DATA`. En una terminal nueva, o en cada comando de un agente, pegá antes este bloque: sin él fallan, en vez de ir al Pi `default`.
+
+### 1. Copiá los datos
+
+Con Pi andando. **Un agente nunca para el Pi donde vive:** se apaga a sí mismo y nadie lo vuelve a arrancar.
+
+```sh
+COPIA="$HOME/pi-antes-$(date +%Y%m%d-%H%M%S).sqlite"
+(umask 077; node --input-type=module -e '
+import { backup, DatabaseSync } from "node:sqlite";
+const [from, to] = process.argv.slice(1);
+setTimeout(() => process.kill(process.pid, "SIGKILL"), 300_000).unref();
+await backup(new DatabaseSync(from, { readOnly: true }), to, { rate: 1_000_000 });
+console.log(new DatabaseSync(to, { readOnly: true }).prepare("PRAGMA quick_check").get());
+' "$DATA/server/store.sqlite" "$COPIA") && echo "$COPIA"
+```
+
+Tiene que decir `quick_check: 'ok'`; a los 5 minutos se corta. Son datos privados. **No cubre** los de cada sesión (`$DATA/workers/`) ni los archivos que un plugin guarda aparte, como las imágenes de «Vos» o los adjuntos de Mail.
+
+### 2. Actualizá
+
+Mirá antes qué sesiones trabajan, y dejá terminar las que estén por hacerlo.
+
+```sh
+roam plugin check-updates
+roam plugin update git:github.com/ram4-dev/rstack-pi-roam-plugins && echo BIEN
+roam plugin sources
+```
+
+- **Sin `check-updates` podés quedar en un commit viejo:** `update` instala lo que encontró la última búsqueda, que corre una vez por día.
+- **Tiene que decir `BIEN`, sin `not rolled out yet`,** y `sources`, el último commit de `stable`, o de `main` si no nombra una versión. `sources` solo no alcanza: lo muestra aunque no haya cargado.
+- **Después, mirá las sesiones que trabajaban** y retomá las caídas. Probá en la página lo que cambió.
+
+**Con las herramientas de un agente** (`pi__control__plugins`), solo se actualiza el Pi donde vive: usalas si el paso 0 lo confirmó. Son `check_updates`, `update` y `sources`. `update` pide el campo `source` tal como lo da `sources`, sin `@stable`, y salió bien si contesta `rollout.kind: "applied"` y ningún `failed` con algo adentro.
+
+### Volver atrás
+
+Lo hace el dueño, o alguien desde fuera de ese Pi, porque hay que pararlo. Pegá el paso 0, poné en `COPIA` la ruta de la copia y seguí. Si lo maneja un servicio del sistema, paralo y arrancalo con él; si usaba un puerto propio, `roam start --port <el de roam status>`.
+
+```sh
+roam stop
+mv "$DATA/server/store.sqlite" "$DATA/server/store.sqlite.nueva"
+rm -f "$DATA/server/store.sqlite-wal" "$DATA/server/store.sqlite-shm"
+cp "$COPIA" "$DATA/server/store.sqlite"
+roam start
+roam plugin sources
+```
+
+Vuelven los plugins y los datos del servidor de ese momento, y se pierde lo que se guardó después. Lo que la copia no cubre queda como está.
