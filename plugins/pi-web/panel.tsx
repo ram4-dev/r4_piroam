@@ -205,7 +205,8 @@ export function Panel({ held, bridged = false, onReload, page, children }: Panel
  */
 function useFull(box: RefObject<HTMLDivElement | null>, page: RefObject<HTMLIFrameElement | null>) {
 	const [isFull, setFull] = useState<"screen" | "window">();
-	useEffect(() => {
+	// Before it is drawn: there and back, what is seen is where it takes a press.
+	useLayoutEffect(() => {
 		const { current: shown } = box;
 		if (isFull === undefined || shown === null) return;
 		if (isFull === "screen") {

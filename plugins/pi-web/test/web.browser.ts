@@ -801,6 +801,7 @@ it(
 			await browser.escape();
 			await browser.wait(`${q("[data-web-leave]")} === null`);
 			assert.equal(await browser.evaluate(`document.querySelector("[inert] [data-coding-places]")`), null);
+			await browser.settled("[data-web-full]");
 			await press("[data-web-full]");
 			await has("[data-web-leave]");
 			await browser.evaluate(`${q("[data-web-leave]")}.focus()`);
