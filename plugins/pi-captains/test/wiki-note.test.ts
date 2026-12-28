@@ -79,6 +79,13 @@ function next(most: number): number {
 const one = <T>(all: readonly T[]): T => all[next(all.length)]!;
 
 describe("the note after a change", () => {
+	it("tells apart two lines that said the same, and changed to different things", () => {
+		const said = note(
+			{ a: "- Va Marta.\n- Uno.\n- Va Marta.", otra: "Avisar a Marta." },
+			"- Marta sale.\n- Uno.\n- Va Lucía.",
+		);
+		assert.match(said, /- otra, line 1: Avisar a Marta\./);
+	});
 	it("says so when some of many changed lines were not looked at, and spends none on a new mark", () => {
 		const rows = (mark: string, who: string, many: number) =>
 			[...Array.from({ length: many }, (_, n) => `${mark}Tema ${n}: igual.`), `${mark}Encargada: ${who}.`].join(
@@ -176,8 +183,14 @@ describe("the note after a change", () => {
 					// With nothing in its place, or lines both taken out and put in, so that nobody could tell what took the
 					// place of what, a word went if fewer lines have it.
 					const isKnown = now[at] !== undefined && !(added.length > 0 && now.includes(undefined));
+					// By itself, and within others: `12/12` going leaves a `12` elsewhere as it was.
 					const inLines = (text: string) => text.split("\n").filter((each) => says(each, word)).length;
-					if (!isKnown && inLines(is) >= inLines(before)) continue;
+					const alone = (text: string) =>
+						text
+							.split("\n")
+							.filter((each) => each.split(/[,:;.]?(?:\s+|$)/).some((said) => plain(said) === plain(word)))
+							.length;
+					if (!isKnown && (inLines(is) >= inLines(before) || alone(is) >= alone(before))) continue;
 					const way = kept(said, word, others);
 					ways.set(way, (ways.get(way) ?? 0) + 1);
 					assert.ok(

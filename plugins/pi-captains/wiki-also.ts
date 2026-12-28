@@ -209,6 +209,8 @@ type Place = { readonly was: Row[]; readonly is: Row[] };
 function* changesOf(was: string, after: StoredPage): Generator<undefined, { changes: Change[]; unread: number }> {
 	const before = yield* rowsOf(was);
 	const now = yield* rowsOf(after.text);
+	const isBefore = new Set(before.map(([words]) => words));
+	const isNow = new Set(now.map(([words]) => words));
 	const olds: Map<string, string>[] = [];
 	const news: Set<string>[] = [];
 	const places = new Map<string, Place>();
@@ -221,7 +223,7 @@ function* changesOf(was: string, after: StoredPage): Generator<undefined, { chan
 	let unread = 0;
 	let last = "";
 	for (const [words, text] of before)
-		if (now.has(words)) last = words;
+		if (isNow.has(words)) last = words;
 		else if (olds.length < CHANGES_MAX) {
 			placeAfter(last).was.push({ at: olds.length });
 			olds.push(yield* wordsOf(text));
@@ -230,7 +232,7 @@ function* changesOf(was: string, after: StoredPage): Generator<undefined, { chan
 	last = "";
 	let left = 0;
 	for (const [words, text] of now)
-		if (before.has(words)) {
+		if (isBefore.has(words)) {
 			last = words;
 			kept.push(text);
 		} else if (news.length < CHANGES_MAX) {
@@ -298,11 +300,11 @@ function* changesOf(was: string, after: StoredPage): Generator<undefined, { chan
 }
 
 /** The lines of a text, by their words alone: one that only got another mark before it, or more room, did not change. */
-function* rowsOf(text: string): Generator<undefined, Map<string, string>> {
-	const rows = new Map<string, string>();
+function* rowsOf(text: string): Generator<undefined, [words: string, text: string][]> {
+	const rows: [string, string][] = [];
 	for (const [at, line] of text.normalize("NFC").split("\n").entries()) {
 		const words = (line.match(WORD) ?? []).join(" ");
-		if (words !== "") rows.set(words, line);
+		if (words !== "") rows.push([words, line]);
 		if (at % 50 === 49 || line.length > 5_000) yield;
 	}
 	return rows;
