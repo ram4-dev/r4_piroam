@@ -1,5 +1,5 @@
 import { Button, IconButton, SideNavigation } from "@earendil-works/elanor-react";
-import { type Context, defineFacet, MyMarks, Translations, type SelectionRow, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { type Context, defineFacet, MyMarks, type Registry, Translations, type SelectionRow, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
   ArchiveIcon,
   ConfirmSheet,
@@ -17,8 +17,8 @@ import {
   useSelection,
   useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
+import * as codingWeb from "@earendil-works/pi-roam/v1/web/coding";
 import {
-  CodingRailRowControls,
   CodingRailSections,
   type RailModel,
   type RailRow,
@@ -26,7 +26,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web/coding";
 import { useRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ComponentType, memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArchiveRow } from "./archive-row.tsx";
 import { CaptainPlaces, Sleeping, SleepingSessions, SleepUntil, workingSessions, WorkingSessions } from "./contract.ts";
@@ -39,6 +39,17 @@ const sleepScreen = workingSessions.id("sleep-sidebar");
 const sleepControl = workingSessions.id("row-sleep");
 const archiveControl = workingSessions.id("row-archive");
 const Archives = webPlugin(workingSessions.name).pageSlot<readonly Archive[]>("archives", { initial: [] });
+
+type RowControl = {
+  readonly part: string;
+  readonly order: number;
+  readonly component: ComponentType<{ readonly row: RailRow }>;
+};
+/**
+ * The registry of the buttons on each row, which not every Pi Roam has. Asked for by its name and not imported: an
+ * import that isn't there stops the build of the page, and with it every other plugin's.
+ */
+const RowControls: Registry<readonly RowControl[], unknown> | undefined = Reflect.get(codingWeb, "CodingRailRowControls");
 
 type Props = { readonly root: WorkspaceId; readonly model: RailModel };
 type SessionRow = Extract<RailRow, { kind: "workspace" }>;
@@ -60,10 +71,11 @@ const NO_READ = [] as const;
 export default defineFacet((_host, self) => {
   self.contribute(Translations, messages.translations);
   self.contribute(CodingRailSections, [{ slot: "body", part: section, order: 60, component: WorkingSectionSlot }]);
-  self.contribute(CodingRailRowControls, [
-    { part: sleepControl, order: 20, component: RowSleepControl },
-    { part: archiveControl, order: 30, component: RowArchiveControl },
-  ]);
+  if (RowControls !== undefined)
+    self.contribute(RowControls, [
+      { part: sleepControl, order: 20, component: RowSleepControl },
+      { part: archiveControl, order: 30, component: RowArchiveControl },
+    ]);
 });
 
 function WorkingSectionSlot(props: Props) {

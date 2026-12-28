@@ -74,7 +74,7 @@ Si cambiás cómo guarda o recibe sus notas un collie, medí si trabaja mejor o 
 
 ## La PR
 
-El CI corre solo el comando de la raíz, así que contá en la descripción:
+El CI corre el comando de la raíz e instala todos los plugins en un Pi vacío (`node scripts/install.mjs ../pi-roam/node_modules/.bin/pi-roam`). No corre sus tests, así que contá en la descripción:
 
 - qué cambia para quien usa el plugin;
 - qué probaste y en qué versión de Pi Roam;
