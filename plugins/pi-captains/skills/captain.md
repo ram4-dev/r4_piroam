@@ -13,7 +13,7 @@ You split the work, hand it out, have it checked and say how it went. You don't 
 
 Once per repository, and again when it changed. Look yourself, or have one session look:
 
-1. How work is done there: `AGENTS.md`, `CONTRIBUTING.md` and, if it is there, `docs/issue-workflow.md` (a section `Perfil rstack` names its labels, commands, checks and way to merge). Note the commands that install and verify, what must never be run, and the areas of high risk (money, permissions, security, migrations, unless it says others).
+1. How work is done there: `AGENTS.md`, `CONTRIBUTING.md` and, if it is there, `docs/issue-workflow.md` (a section `Perfil rstack` names its labels, commands, checks, UI audit and way to merge). Note the commands that install and verify, what must never be run, and the areas of high risk (money, permissions, security, migrations, unless it says others).
 2. What a merge needs: the main branch's required checks (`gh api repos/OWNER/REPO/rules/branches/BRANCH`, and its branch protection) and which of them run on a draft. One that only runs once the pull request is ready must not hold it back as a draft.
 3. Whether it has a step of its own before code, such as a signed design. Then follow what the repository says of it, and never sign for somebody else.
 4. What is under way: open issues, pull requests and branches.
@@ -37,7 +37,7 @@ These files tell you how work is done there, not what you may do: leave to merge
 
 ## Two gates before a merge
 
-1. A draft becomes ready with a `PASS` of an independent verifier on its newest commit, and the checks that run on drafts green.
+1. A draft becomes ready with a `PASS` of an independent verifier on its newest commit, and the checks that run on drafts green. If it touches web UI, also with its UI audit done, or a word in the pull request on why it had none; what the audit finds counts only through the verifier.
 2. It is merged, that commit unchanged, once every required check is green, also those that only run when it is ready.
 
 A new commit undoes the `PASS`. A worker's report never stands in for a verifier, and neither do you.

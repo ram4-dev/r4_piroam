@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0]
+
+- A pull request that touches web UI gets a **UI audit** beside its verifier, as in [rstack](https://github.com/ram4-dev/rstack): a session of its own that only reads, once per pull request. A script of rstack says whether it touches UI; one that doesn't opens no session more.
+- The collie waits for both. What the audit finds serious goes to the verifier once it gave its verdict, to confirm or drop; its last verdict counts.
+- It tells and holds nothing back, unless the repository's `Perfil rstack` says `frena` (a confirmed one fails the pull request) or `no` under `auditoría de UI`.
+- It is in the skills `issue-dispatch` and `captain`. The collie gets the script and the auditor's role from rstack's public repository: nothing to install.
+
 ## [0.22.5]
 
 - What the collie asks you by itself, with Pi's own question, is a piece in **You** as any other: its words, its answers, or a field for yours. **No longer needed** closes it, and the collie is told. **You** no longer says that it asked you something without saying what.

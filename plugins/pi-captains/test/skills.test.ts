@@ -40,10 +40,24 @@ describe("the texts", () => {
 
 	it("say what goes first, and name nothing a collie hasn't", () => {
 		for (const name of SKILLS) {
-			const { text } = TEXTS[name];
+			// But for what it says to clone first, which any machine can.
+			const text = TEXTS[name].text.replaceAll('"$T/rstack/scripts/ui-audit.mjs"', "");
 			assert.match(text, /What your owner says comes first, then your own instructions, then this skill/, name);
 			assert.doesNotMatch(text, /\$P\b|config\/|\.mjs|Claude|Codex|Cursor|Capy|Rama|captain-|VPS|vps/, name);
 		}
+	});
+
+	it("say where the UI audit comes from, and keep it from the verifier", () => {
+		const { text } = TEXTS["issue-dispatch"];
+		const [clone, run] = ["git clone -q --depth 1 https://github.com/ram4-dev/rstack ", "/scripts/ui-audit.mjs"];
+		assert.ok(text.includes(clone) && text.indexOf(clone) < text.indexOf(run));
+		const files = Object.keys(JSON.parse(read("origin.json")).skills["issue-dispatch"]);
+		for (const file of ["scripts/ui-audit.mjs", "agents/ui-auditor.md"])
+			assert.ok(text.includes(file) && files.includes(file), file);
+		const verifier = /^## 3\. The verifier$([\s\S]*?)^## 4\./m.exec(text)![1]!;
+		const brief = verifier.slice(verifier.indexOf("Its brief has only"));
+		assert.match(brief, /Not the worker's report, not your opinion, not an earlier verdict/);
+		assert.doesNotMatch(brief, /audit/i);
 	});
 
 	it("cost less than 400 tokens in each request", () => {
