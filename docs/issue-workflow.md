@@ -19,20 +19,20 @@ El flujo es el de [rstack](https://github.com/ram4-dev/rstack): quién hace qué
 | merge | `gh pr merge <PR> --squash --match-head-commit <HEAD>`, con el permiso del dueño. No hay merge queue ni auto-merge. La rama no se borra sola |
 | checks a ignorar | Ninguno. Dentro de `check`, el paso de las skills de rstack solo avisa |
 | checks solo en lista | Ninguno: `check`, el único obligatorio, corre también en borrador |
-| prohibido | Sin permiso del dueño: instalar, [actualizar](#actualizar-un-pi) o aplicar plugins en el Pi que usa, y correr `evals/`, que gastan cupo |
+| prohibido | Mover `stable` o un tag a mano · Sin permiso del dueño: [publicar una versión](../CONTRIBUTING.md#publicar-una-versión), instalar, [actualizar](#actualizar-un-pi) o aplicar plugins en el Pi que usa, y correr `evals/`, que gastan cupo |
 | riesgo alto | Lo que se guarda y sus migraciones · permisos y candados de agentes · credenciales · mandar mensajes a personas · dinero y cupo de modelos |
 
-**El CI no corre tests**, solo carga los plugins. Que `check` esté verde no dice que el cambio ande: el verifier corre `verificar` entero.
+**El CI no corre los tests de los plugins**, solo los revisa e instala en un Pi vacío. Que `check` esté verde no dice que el cambio ande: el verifier corre `verificar` entero.
 
 ## Actualizar un Pi
 
-Mergear no actualiza ningún Pi. Lo hace el dueño, o un agente con su permiso, y conviene juntar varias PRs: cada actualización recarga el servidor y todas las sesiones, y [puede tirar alguna](sesiones-grandes/README.md#si-todas-las-sesiones-se-caen-a-la-vez-al-actualizar-un-plugin).
+Mergear no actualiza ningún Pi. Uno instalado con `@stable` recibe lo nuevo recién cuando se publica una versión; [los otros casos](../README.md#versiones). Lo hace el dueño, o un agente con su permiso, y conviene juntar varias PRs: cada actualización recarga el servidor y todas las sesiones, y [puede tirar alguna](sesiones-grandes/README.md#si-todas-las-sesiones-se-caen-a-la-vez-al-actualizar-un-plugin).
 
 1. **Esperá un buen momento.** Mirá qué sesiones trabajan y dejá terminar las que estén por hacerlo.
-2. **Guardá una copia de los datos** si alguna PR cambia lo que se guarda: volver a la versión anterior del plugin no deshace una migración. `pi-roam paths` dice dónde están. Copialos con Pi parado.
+2. **Guardá una copia de los datos** si alguna PR cambia lo que se guarda: un plugin viejo no abre lo que guardó uno nuevo. `pi-roam paths` dice dónde están. Copialos con Pi parado.
 3. **Buscá primero:** `pi-roam plugin check-updates`. `update` instala lo que encontró la última búsqueda, que corre sola una vez por día: sin este paso puede dejarte en un commit viejo.
-4. **Actualizá:** `pi-roam plugin update git:github.com/ram4-dev/rstack-pi-roam-plugins`. Tiene que terminar en 0 y sin `not rolled out yet`. Si no, la versión nueva no está andando en todos lados, aunque el paso 5 la muestre: leé el motivo antes de seguir.
-5. **Comprobá el commit que corre** con `pi-roam plugin sources --json`: tiene que ser el de `main`. Solo dice qué se instaló, no que haya cargado: valen los dos pasos juntos.
+4. **Actualizá:** `pi-roam plugin update <fuente>`, con la fuente tal como la nombra `pi-roam plugin sources`. Tiene que terminar en 0 y sin `not rolled out yet`. Si no, la versión nueva no está andando en todos lados, aunque el paso 5 la muestre: leé el motivo antes de seguir.
+5. **Comprobá el commit que corre** con `pi-roam plugin sources --json`: tiene que ser el último de `stable`, o el de `main` si la fuente no nombra una versión. Solo dice qué se instaló, no que haya cargado: valen los dos pasos juntos.
 6. **Mirá las sesiones que trabajaban.** Una que quedó fallida o caída se retoma. Probá también lo que cambió, en la página.
 
 Un agente tiene las mismas operaciones en `pi__control__plugins`: `check_updates`, `update` y `sources`.

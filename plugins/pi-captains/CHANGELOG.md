@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.24.1]
 
 - The skills say what leading a flock taught: when a message must go into a run under way, how to tell a session that hangs from one at work, how to order pull requests that touch the same files, what GitHub's `UNKNOWN` means, who cleans up on a machine and what is never deleted, and what to do before the usage runs out.
 - One table says what becomes of the issue when a session waits for a machine, is refused or is cancelled, by its role: an issue with its pull request made is not handed out twice.
