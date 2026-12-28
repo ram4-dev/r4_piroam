@@ -40,11 +40,11 @@ const linesOf = (page: StoredPage): Line[] =>
 const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10);
 
 /** The line as it is shown; of a long one, the part with the first of `wanted` that is there. */
-export function shown({ page, line, text }: Line, wanted: readonly string[]): FoundLine {
+export function shown({ page, line, text }: Line, wanted: readonly string[], isWhole?: true): FoundLine {
 	return {
 		page: page.name,
 		line,
-		text: partOf(text.trim(), wanted),
+		text: partOf(text.trim(), wanted, isWhole),
 		...(page.at === 0 ? {} : { changed: dayOf(page.at) }),
 		...(page.sources.length === 0
 			? {}
@@ -52,11 +52,14 @@ export function shown({ page, line, text }: Line, wanted: readonly string[]): Fo
 	};
 }
 
-function partOf(text: string, wanted: readonly string[]): string {
+function partOf(line: string, wanted: readonly string[], isWhole?: true): string {
+	// Composed, a letter with its mark is one, as it is folded: what is found there is at the same place here.
+	const text = line.normalize("NFC");
 	if (text.length <= LINE_MAX) return text;
-	// Folding may take marks away: near enough to where it is in the text, for the part is wider than that.
 	const said = fold(text);
-	const at = wanted.map((each) => whereIs(said, each)).find((each) => each !== -1) ?? 0;
+	const at =
+		wanted.map((each) => whereIs(said, each, isWhole === undefined ? {} : { isWhole })).find((each) => each !== -1) ??
+		0;
 	const from = Math.min(Math.max(0, at - LEAD), text.length - LINE_MAX);
 	const end = from + LINE_MAX;
 	return `${from === 0 ? "" : "…"}${text.slice(from, end)}${end < text.length ? "…" : ""}`;

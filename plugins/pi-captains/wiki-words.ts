@@ -7,7 +7,7 @@ export const fold = (text: string) =>
 		.toLowerCase();
 
 /** A word, a number, or a code, a version, a date or an address as one. */
-export const WORD = /[\p{L}\p{N}]+(?:(?::\/\/|[.,:/_@-])[\p{L}\p{N}]+)*/gu;
+export const WORD = /[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:(?::\/\/|[.,:/_@-])[\p{L}\p{N}][\p{L}\p{N}\p{M}]*)*/gu;
 
 /** Words that say nothing of what a line is about, in the languages collies write in. */
 const EMPTY = new Set(

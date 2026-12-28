@@ -224,18 +224,18 @@ describe("what else is said of a change", () => {
 			Array.from({ length: 7 }, (_, n) => [`p${n}`, `- Tema ${n}.\n- Usa el 9317 para algo.`]),
 		);
 		const some = pages({ faro: "- Puerto: 9317.", ...others, nginx: "- El puerto de faro es 9317." });
-		const { lines, still, more } = change(some, "- Puerto: 9400.");
+		const { lines, still } = change(some, "- Puerto: 9400.");
 		assert.equal(lines.length, 6);
 		assert.equal(`${lines[0]!.page}:${lines[0]!.line}`, "nginx:1", "the likest first");
-		assert.deepEqual([still, more], [[{ word: "9317", lines: 8, pages: 8 }], 0]);
+		assert.deepEqual(still, [{ word: "9317", lines: 8, pages: 8 }]);
 	});
-	it("counts each word that went, the least said first, and says how many it left out", () => {
+	it("counts each word that went, the least said first", () => {
 		const gone = Array.from({ length: 14 }, (_, n) => `dato${n}`);
 		const other = gone.flatMap((word, n) => Array.from({ length: n + 2 }, () => `Va ${word}.`)).join("\n");
-		const { lines, still, more } = change(pages({ a: `Usa ${gone.join(" ")}.`, b: other }), "Usa nada.");
+		const { lines, still } = change(pages({ a: `Usa ${gone.join(" ")}.`, b: other }), "Usa nada.");
 		assert.equal(lines.length, 6);
 		assert.deepEqual(still[0], { word: "dato0", lines: 2, pages: 1 });
-		assert.deepEqual([still.length, more], [10, 4]);
+		assert.equal(still.length, 14);
 	});
 	it("says what it looked for, and what not", () => {
 		const some = pages({ faro: "- El puerto de HP es 7461.", otra: "- Nada.\n- HP de la casa." });
@@ -340,7 +340,8 @@ describe("with as much as there may be", () => {
 		};
 		const { lines, isPart } = all(also.alsoSaid(some, some[0], { ...some[0]!, text: "- Puerto: 1." }, slow));
 		assert.deepEqual([lines, isPart], [[], true]);
-		assert.equal(all(also.alsoSaid(some, some[0], { ...some[0]!, text: page(20_000) })).isPart, true);
+		const long = Array.from({ length: 400 }, (_, n) => `- Fila ${n}.`).join("\n");
+		assert.equal(all(also.alsoSaid(some, some[0], { ...some[0]!, text: long })).unread, 100);
 		assert.equal(all(also.alsoSaid(some, some[0], { ...some[0]!, text: "- Puerto: 1." })).isPart, false);
 	});
 });
