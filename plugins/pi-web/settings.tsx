@@ -1,5 +1,5 @@
 // What a person fills in to add a site, and what may be changed of it later.
-import { Button } from "@earendil-works/elanor-react";
+import { Button, Input } from "@earendil-works/elanor-react";
 import {
 	ConfirmPopover,
 	ErrorLine,
@@ -12,14 +12,17 @@ import {
 	useMessages,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
-import { useState } from "react";
-import { ICON_MAX, type SiteKind } from "./contract.ts";
+import { useId, useState } from "react";
+import type { SiteKind } from "./contract.ts";
+import { iconOf } from "./icon.ts";
 import { messages } from "./messages.ts";
 import type { SITE_READ } from "./site.tsx";
+import styles from "./web.module.css";
 
 type Added = { readonly address: string; readonly icon: string };
 export function SiteMake({ onState, prefill, blocked }: MakeProps<Added>) {
 	const { t } = useMessages(messages);
+	const field = useId();
 	const [address, setAddress] = useState(prefill?.address ?? "");
 	const [icon, setIcon] = useState(prefill?.icon ?? "");
 	useMakeState(
@@ -32,20 +35,25 @@ export function SiteMake({ onState, prefill, blocked }: MakeProps<Added>) {
 	);
 	return (
 		<RowList>
-			<InputRow
-				autoFocus
-				data={{ "data-web-address": "" }}
-				description={t("about")}
-				label={t("address")}
-				onChange={(value) => blocked || setAddress(value)}
-				placeholder={t("addressHint")}
-				value={address}
-			/>
+			<label className={styles.field} htmlFor={field}>
+				{t("address")}
+				<Input
+					autoFocus
+					id={field}
+					data-web-address=""
+					disabled={blocked}
+					inputMode="url"
+					onChange={(event) => setAddress(event.currentTarget.value)}
+					placeholder={t("addressHint")}
+					value={address}
+				/>
+				<small>{t("about")}</small>
+			</label>
 			<InputRow
 				data={{ "data-web-new-icon": "" }}
 				description={t("iconHint")}
 				label={t("icon")}
-				onChange={(value) => blocked || setIcon(value.slice(0, ICON_MAX))}
+				onChange={(value) => blocked || setIcon(iconOf(value))}
 				value={icon}
 			/>
 		</RowList>
@@ -92,7 +100,7 @@ export function SiteSettings({ held, readOnly }: ThingSettingsProps<typeof SiteK
 							)
 						}
 						label={t("icon")}
-						onChange={(value) => setDraft(value.slice(0, ICON_MAX))}
+						onChange={(value) => setDraft(iconOf(value))}
 						onSubmit={() => void save()}
 						value={draft ?? site.icon}
 					/>

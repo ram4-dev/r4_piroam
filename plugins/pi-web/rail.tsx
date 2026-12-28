@@ -29,7 +29,12 @@ function Icon({ workspace, site }: { readonly workspace: WorkspaceId; readonly s
 	return icon === "" ? (
 		<PublicIcon />
 	) : (
-		<span aria-hidden="true" className={styles.icon} data-web-icon="">
+		<span
+			aria-hidden="true"
+			className={styles.icon}
+			data-letters={/^[\p{L}\p{N}]/u.test(icon) ? "" : undefined}
+			data-web-icon=""
+		>
 			{icon}
 		</span>
 	);

@@ -20,7 +20,12 @@ import {
 import { messages } from "./messages.ts";
 import { webPlugin } from "./plugin.ts";
 
-export const ICON_MAX = 8;
+/** The most a copy of what a site saves may weigh. */
+export const COPY_MAX = 4 * 1024 * 1024;
+/** How much of it a panel hands over at once, in characters. */
+export const RESCUE_PART = 100_000;
+/** An emoji may be made of many. */
+export const ICON_MAX = 32;
 const Icon = str({ max: ICON_MAX, pattern: "^[^\\u0000-\\u001f\\u007f<>]*$" });
 
 /** `way`: it lets itself be framed, it comes through the bridge, or it only opens outside of Pi. */
@@ -48,7 +53,7 @@ export const SiteKind = webPlugin.thing("site", {
 	input: obj({ address: str({ min: 1, max: 2_000 }), icon: Icon }),
 	state: { site: Site, mine: Mine },
 	methods: {
-		/** Asks the site again how it can be seen, if it was a while ago. */
+		/** Asks the site again how it can be seen, if a day went by. */
 		check: method(),
 		pin: method(obj({ on: bool() })),
 		/** Deletes the caller's own copy. */
@@ -82,6 +87,11 @@ export const Visit = webPlugin.remote("visit", {
 		run: int(),
 		/** The page came through. */
 		entered: bool(),
+		/** The site answered with its page; or why it didn't. */
+		came: bool(),
+		failed: oneOf("", "down", "elsewhere", "big"),
+		/** What the site saves can be copied: its page said so. */
+		keeps: bool(),
 		/** Another of their devices kept a newer one, at this time; `0`: no. */
 		newer: int(),
 		tooBig: bool(),
@@ -91,6 +101,20 @@ export const Visit = webPlugin.remote("visit", {
 		open: method(obj({ framers: arr(str({ max: 300 })), local: bool() }), obj({ url: str(), run: int() })),
 		/** Which stays, of the two: this panel's. For the other one, it is opened again. */
 		keepThis: method(),
+		/**
+		 * What the panel still had when its bridge stopped taking copies, over the one it knew (`base`; -1: over any).
+		 * In parts (`at`: how much went before), as a page's link takes no more at once. The last one answers when a newer
+		 * one there is was saved; `0`: this one stays.
+		 */
+		rescue: method(
+			obj({
+				part: str({ max: RESCUE_PART }),
+				at: int({ min: 0, max: COPY_MAX }),
+				last: bool(),
+				base: int({ min: -1 }),
+			}),
+			obj({ newer: int() }),
+		),
 		closed: method(),
 	},
 });

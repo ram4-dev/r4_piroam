@@ -39,6 +39,7 @@ async function browser(address: string) {
 	const first = await fetch(address, { redirect: "manual" });
 	const cookie = first.headers.get("set-cookie")?.split(";")[0] ?? "";
 	return {
+		cookie,
 		script: async () => (await fetch(`${origin}/__pi-web/keeper.js`, { headers: { cookie } })).text(),
 		keep: async (copy: object) =>
 			(
@@ -52,25 +53,36 @@ async function browser(address: string) {
 }
 const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
 
-it("the bridge closes with its last visit, and each person has their own", async () => {
+it("each panel has a bridge of its own, that closes with it and leaves the others alone", async () => {
 	const { visits, forwards, open } = world();
 	const [one, two, his] = [await open("1"), await open("2"), await open("3", "beto")];
-	assert.equal(new URL(one.url).origin, new URL(two.url).origin);
-	assert.notEqual(new URL(one.url).origin, new URL(his.url).origin);
-	assert.equal(forwards.size, 2);
+	assert.equal(new Set([one, two, his].map(({ url }) => new URL(url).origin)).size, 3);
+	assert.equal(forwards.size, 3);
+	const mine = await browser(one.url);
+	const other = await browser(two.url);
+	assert.notEqual(mine.cookie.split("=")[0], other.cookie.split("=")[0], "nor do they share a cookie");
 	visits.end("1", "beto");
 	assert.equal(visits.shown("1", "ana").run, one.run, "nobody ends another's");
 	await assert.rejects(open("1", "beto"));
 	visits.end("1", "ana");
-	assert.equal((await fetch(two.url, { redirect: "manual" })).status, 302, "the other panel goes on");
-	visits.end("2");
+	assert.equal(await other.keep({ game: "goes on" }), 200, "the other panel of the same person");
+	await assert.rejects(fetch(one.url));
 	await settled();
-	assert.equal(forwards.size, 1);
-	await assert.rejects(fetch(two.url));
+	assert.equal(forwards.size, 2);
 	await visits.stop();
 	assert.equal(forwards.size, 0);
 	await assert.rejects(fetch(his.url));
 	await assert.rejects(open("4"));
+});
+
+it("what a panel still had when its bridge went is kept, over nothing newer unless told", async () => {
+	const { visits, copies } = world();
+	assert.equal(await visits.rescue("s", "ana", '{"game":"1"}', 0), 0);
+	assert.equal(await visits.rescue("s", "ana", '{"game":"late"}', 0), 1_000);
+	assert.equal(copies.get("s ana")?.text, '{"game":"1"}');
+	assert.equal(await visits.rescue("s", "ana", '{"game":"late"}', -1), 0);
+	assert.equal(copies.get("s ana")?.text, '{"game":"late"}');
+	await assert.rejects(visits.rescue("s", "ana", "[1]", -1));
 });
 
 it("one on this machine never goes out", async () => {

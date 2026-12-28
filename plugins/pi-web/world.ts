@@ -7,7 +7,7 @@ import type { Outside } from "./visits.ts";
  */
 export type Away = { readonly all: number; readonly each: number };
 export const AWAY: Away = { all: 60_000, each: 5_000 };
-export type World = Outside & { readonly away?: Away };
+export type World = Outside & { readonly away?: Away; readonly now?: () => number };
 
 // Pi builds a plugin into files of its own: what a test sets reaches it by the one thing they share.
 const shared = globalThis as unknown as { webWorld?: World };

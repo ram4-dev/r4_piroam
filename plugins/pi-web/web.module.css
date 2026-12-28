@@ -43,6 +43,21 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
+button.bridged {
+	padding: 0;
+	border: 0;
+	background: none;
+	text-align: start;
+	cursor: pointer;
+}
+
+.why {
+	margin: 0;
+	padding-block-end: var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
 .bridged > svg {
 	flex: none;
 	inline-size: var(--semantic-dimension-size-icon);
@@ -72,8 +87,25 @@
 	min-block-size: 0;
 	inline-size: 100%;
 	border: 0;
-	/* A site that paints no background counts on the browser's white. */
+	/* A site that paints nothing counts on the browser's white, and on black letters over it. */
 	background: white;
+	color-scheme: light;
+}
+
+.stage {
+	position: relative;
+	display: flex;
+	flex: 1;
+	min-block-size: 0;
+}
+
+/* Over the frame until its page is there: what it draws before is nobody's. */
+.opening {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	background: var(--semantic-color-background-surface);
 }
 
 .note {
@@ -94,6 +126,11 @@
 	align-items: center;
 	gap: var(--semantic-dimension-space-control-gap-large);
 	padding-block-end: var(--semantic-dimension-space-gap-small);
+}
+
+/* Under the button that leaves, never behind it. */
+.view[data-full] .ask {
+	padding: 1.75rem var(--semantic-dimension-space-control-gap-large) var(--semantic-dimension-space-gap-small);
 }
 
 /* In the middle of the top edge, where games put the least. */
@@ -130,6 +167,14 @@
 	overflow: hidden;
 	font-size: 0.875em;
 	line-height: 1;
+	white-space: nowrap;
+}
+
+/* Two letters, the widest too, in the place of one emoji. */
+.icon[data-letters] {
+	font-size: 0.5625rem;
+	font-weight: 700;
+	letter-spacing: -0.04em;
 }
 
 /* Pi's own rows, on the bar's grid. */
@@ -137,4 +182,18 @@
 	margin: 0;
 	padding: 0;
 	list-style: none;
+}
+
+/* The address has the whole width: it is what the person came to write. */
+.field {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.field > small {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
 }

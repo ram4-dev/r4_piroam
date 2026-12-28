@@ -1,7 +1,9 @@
 import { webPlugin } from "./plugin.ts";
 
-const size = (bytes: number) =>
-	bytes < 1_048_576 ? `${Math.ceil(bytes / 1_024)} KB` : `${(bytes / 1_048_576).toFixed(1)} MB`;
+const size = (locale: string, bytes: number) =>
+	bytes < 1_048_576
+		? `${Math.ceil(bytes / 1_024)} KB`
+		: `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(bytes / 1_048_576)} MB`;
 const day = (locale: string, at: number) =>
 	new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(at);
 
@@ -37,14 +39,22 @@ export const messages = webPlugin.messages({
 		retry: "Try again",
 		reloadPi: "To show a new site, Pi has to load its page again. Just this once.",
 		reloadPiNow: "Load Pi again",
+		down: "The site doesn't answer.",
+		leadsAway: "The site leads to another one, and the bridge doesn't follow it. Open it outside.",
+		big: "The page is too big for the bridge.",
+		lost: "Pi stopped receiving what this site saves. Don't close it: open it again and what is missing is kept.",
+		openAgain: "Open again",
+		notKept: "What this site saved last couldn't be kept in Pi. Try again before closing the panel.",
+		unkept: "What you do here isn't copied to Pi: this site doesn't allow it. It may be gone when you close it.",
 		signIn: "People sign in with a password here, so it doesn't open inside Pi.",
 		phone: "Sites open inside Pi on a computer.",
-		newer: (at: number) => `Another of your devices saved something newer, on ${day("en", at)}. Which one stays?`,
+		newer: (at: number) =>
+			`Another device or tab of yours saved something newer, on ${day("en", at)}. Which one stays?`,
 		useNewer: "The newer one",
 		keepThis: "This one",
 		tooBig: "What this site saves doesn't fit in the copy (4 MB): it stays only in this browser.",
 		copy: "Your saved copy",
-		copyOf: (at: number, bytes: number) => `${day("en", at)}, ${size(bytes)}`,
+		copyOf: (at: number, bytes: number) => `${day("en", at)}, ${size("en", bytes)}`,
 		noCopy: "None",
 		forget: "Delete it",
 		forgetSure: "What the site saved for you is deleted from Pi. This can't be undone.",
@@ -80,14 +90,21 @@ export const messages = webPlugin.messages({
 		retry: "Probar de nuevo",
 		reloadPi: "Para mostrar un sitio nuevo, Pi tiene que recargar su página. Es una sola vez.",
 		reloadPiNow: "Recargar Pi",
+		down: "El sitio no contesta.",
+		leadsAway: "El sitio lleva a otro, y el puente no lo sigue. Abrilo afuera.",
+		big: "La página es demasiado grande para el puente.",
+		lost: "Pi dejó de recibir lo que guarda este sitio. No lo cierres: abrilo de nuevo y se guarda lo que falta.",
+		openAgain: "Abrir de nuevo",
+		notKept: "No se pudo guardar en Pi lo último de este sitio. Probá de nuevo antes de cerrar el panel.",
+		unkept: "Lo que hagas acá no se copia en Pi: este sitio no lo permite. Puede perderse al cerrarlo.",
 		signIn: "Acá se entra con usuario y clave: no se abre adentro de Pi.",
 		phone: "Los sitios se abren adentro de Pi en la computadora.",
-		newer: (at: number) => `Otro de tus equipos guardó algo más nuevo, el ${day("es", at)}. ¿Cuál queda?`,
+		newer: (at: number) => `Otro equipo u otra pestaña tuya guardó algo más nuevo, el ${day("es", at)}. ¿Cuál queda?`,
 		useNewer: "Lo más nuevo",
 		keepThis: "Lo de acá",
 		tooBig: "Lo que guarda este sitio no entra en la copia (4 MB): queda solo en este navegador.",
 		copy: "Tu copia guardada",
-		copyOf: (at: number, bytes: number) => `${day("es", at)}, ${size(bytes)}`,
+		copyOf: (at: number, bytes: number) => `${day("es", at)}, ${size("es", bytes)}`,
 		noCopy: "Ninguna",
 		forget: "Borrarla",
 		forgetSure: "Se borra de Pi lo que el sitio guardó para vos. No se puede deshacer.",

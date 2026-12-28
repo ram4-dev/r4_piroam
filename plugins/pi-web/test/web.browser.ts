@@ -16,12 +16,13 @@ import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage, owner, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { Store } from "../store.ts";
 import { setWorld } from "../world.ts";
-import { HOST, site } from "./site.ts";
+import { DENIES, GAME, HOST, site } from "./site.ts";
 import { ownAddress } from "./tls.ts";
 import { add, as, asServer, CARRIER, carrier, piOf, WEB } from "./world.ts";
 
 const SHOTS = process.env.WEB_SHOTS;
 const BESIDE = (process.env.WEB_BESIDE ?? "").split(":").filter((each) => each !== "");
+let isDown = false;
 let there: Awaited<ReturnType<typeof site>>;
 before(async () => {
 	there = await site({
@@ -259,12 +260,12 @@ it(
 			await has("[data-web-newer]");
 			await shot("newer");
 			assert.equal(await kept(), '{"game":"from the other one"}');
-			await press("[data-web-use-newer]");
+			await press("[data-web-use-newer]:not([disabled], [data-disabled])");
 			await wait('game.found === "from the other one"');
 			await page.browser.wait(`${q("[data-web-newer]")} === null`);
 			await other('{"game":"and later"}');
 			await key("s");
-			await press("[data-web-keep-this]");
+			await press("[data-web-keep-this]:not([disabled], [data-disabled])");
 			await page.browser.wait(`${q("[data-web-newer]")} === null`);
 			assert.match(await kept(), /saved s/);
 		} finally {
@@ -351,6 +352,200 @@ it(
 			})`);
 			assert.equal(await refused("https://other.example.org/"), true);
 			assert.equal(await refused(`https://${HOST}/open`), false);
+		} finally {
+			await page.close(context);
+		}
+	},
+);
+
+it(
+	"the same site in two tabs of one browser: closing one leaves the other whole",
+	{ skip: BROWSER_SKIP, timeout: 120_000 },
+	async () => {
+		const page = await start();
+		const { browser } = page;
+		const { has, press, key, hear, wait } = hands(page);
+		try {
+			const { pi, game: id } = await addGame(page);
+			const address = `/at/w/${pi}/t/${id}?app=${CodingApp}`;
+			await page.open(address);
+			await hear();
+			await wait("game.found === null");
+			await browser.call("Runtime.evaluate", {
+				expression: `window.other = open(${JSON.stringify(address)}, "other", "width=900,height=700"); other !== null`,
+				userGesture: true,
+			});
+			const theirs = `other.document.querySelector("[data-web-frame]")`;
+			await browser.wait(`other !== null && ${theirs} !== null`);
+			await browser.evaluate(
+				"other.addEventListener('message', ({ data }) => { if (data?.game) window.theirs = data.game; })",
+			);
+			await browser.wait("window.theirs !== undefined");
+			assert.notEqual(
+				await browser.evaluate(`new URL(${theirs}.src).origin`),
+				await browser.evaluate(`new URL(document.querySelector("[data-web-frame]").src).origin`),
+			);
+			await browser.evaluate("other.close()");
+			// Past the time a browser that went away has to come back.
+			await new Promise((resolve) => setTimeout(resolve, 2_000));
+			await press("[data-web-frame]");
+			await key("s");
+			await wait('game.keys === "s"');
+			const own = { site: id, person: page.as.person };
+			const kept = () =>
+				asServer(page.server, async (ctx) => (await (await ctx.get(Store, {})).copy(own, ctx)).text);
+			for (let n = 0; n < 60 && (await kept()) === ""; n += 1)
+				await new Promise((resolve) => setTimeout(resolve, 100));
+			assert.match(await kept(), /saved s/);
+			assert.equal(await browser.evaluate("document.querySelector('[data-web-lost]')"), null);
+			await press("[data-web-reload]");
+			await wait('game.found?.startsWith("saved s")');
+			await has("[data-web-frame]");
+		} finally {
+			await page.close(context);
+		}
+	},
+);
+
+it(
+	"a bridge that stops taking a panel says so, and what was missing is kept",
+	{ skip: BROWSER_SKIP, timeout: 120_000 },
+	async () => {
+		const page = await start();
+		const { has, press, key, hear, wait, shot } = hands(page);
+		try {
+			const { pi, game: id } = await addGame(page);
+			await page.open(`/at/w/${pi}/t/${id}?app=${CodingApp}`);
+			await hear();
+			await wait("game.found === null");
+			await page.browser.call("Network.clearBrowserCookies");
+			await key("s");
+			await has("[data-web-lost]");
+			await shot("lost");
+			await press("[data-web-open-again]:not([disabled], [data-disabled])");
+			await wait('game.found?.startsWith("saved s")');
+			await page.browser.wait("document.querySelector('[data-web-lost]') === null");
+		} finally {
+			await page.close(context);
+		}
+	},
+);
+
+it(
+	"a site whose rules name each script is copied too; one that can't be says so before playing",
+	{ skip: BROWSER_SKIP, timeout: 120_000 },
+	async () => {
+		const page = await start();
+		const { has, press, key, hear, wait, shot } = hands(page);
+		try {
+			const pi = await piOf(page.server);
+			const named = await add(page.server, page.as, pi, `${HOST}/named/`, "", "Named");
+			const mute = await add(page.server, page.as, pi, `${HOST}/mute/`, "", "Mute");
+			await page.open(`/at/w/${pi}/t/${named}?app=${CodingApp}`);
+			await hear();
+			await wait("game.found === null");
+			await key("s");
+			await wait('game.keys === "s"');
+			await press("[data-web-reload]");
+			await wait('game.found?.startsWith("saved s")');
+			assert.equal(await page.browser.evaluate("document.querySelector('[data-web-unkept]')"), null);
+			assert.equal(await page.browser.evaluate("document.querySelector('[data-web-frame]').title"), "Named");
+			await page.open(`/at/w/${pi}/t/${mute}?app=${CodingApp}`);
+			await has("[data-web-unkept]");
+			await shot("unkept");
+		} finally {
+			await page.close(context);
+		}
+	},
+);
+
+it(
+	"a site that is down says so in Pi's words, and can be tried again",
+	{ skip: BROWSER_SKIP, timeout: 90_000 },
+	async () => {
+		const page = await start(false, "dark");
+		const { has, press, hear, wait, shot } = hands(page);
+		try {
+			const pi = await piOf(page.server);
+			const id = await add(page.server, page.as, pi, `${HOST}/falls`);
+			isDown = true;
+			await page.open(`/at/w/${pi}/t/${id}?app=${CodingApp}`);
+			await has("[data-web-failed] button");
+			assert.equal(await page.browser.evaluate("document.querySelector('[data-web-frame]')"), null);
+			await shot("down");
+			isDown = false;
+			await hear();
+			await press("[data-web-failed] button");
+			await wait("game.found === null");
+			await page.browser.wait("document.querySelector('[data-web-opening]') === null");
+		} finally {
+			isDown = false;
+			await page.close(context);
+		}
+	},
+);
+
+it(
+	"without a whole screen to give, it covers Pi's window, and Escape leaves",
+	{ skip: BROWSER_SKIP, timeout: 90_000 },
+	async () => {
+		const page = await start();
+		const { browser } = page;
+		const { q, has, press, key, hear, wait, shot } = hands(page);
+		try {
+			const { pi, game: id } = await addGame(page);
+			await page.open(`/at/w/${pi}/t/${id}?app=${CodingApp}`);
+			await browser.evaluate('Object.defineProperty(document, "fullscreenEnabled", { value: false })');
+			await hear();
+			await wait("game.found === null");
+			await press("[data-web-full]");
+			await has("[data-web-leave]");
+			await browser.wait(`document.activeElement === ${q("[data-web-frame]")}`);
+			assert.equal(await browser.evaluate(`${q("[data-coding-places]")}.closest("[inert]") !== null`), true);
+			// What is asked is read whole, under the button that leaves.
+			await asServer(page.server, async (ctx) =>
+				(await ctx.get(Store, {})).keep(
+					{ site: id, person: page.as.person, text: '{"game":"other"}', base: -1, at: Date.now() },
+					ctx,
+				),
+			);
+			await key("s");
+			await has("[data-web-newer]");
+			await shot("full-newer");
+			const box = (selector: string) =>
+				browser.evaluate<{ top: number; bottom: number }>(`${q(selector)}.getBoundingClientRect().toJSON()`);
+			assert.ok((await box("[data-web-leave]")).bottom <= (await box("[data-web-use-newer]")).top);
+			// From the site, that has the keys; and from the button.
+			await browser.escape();
+			await browser.wait(`${q("[data-web-leave]")} === null`);
+			assert.equal(await browser.evaluate(`document.querySelector("[inert] [data-coding-places]")`), null);
+			await press("[data-web-full]");
+			await has("[data-web-leave]");
+			await browser.evaluate(`${q("[data-web-leave]")}.focus()`);
+			await browser.escape();
+			await browser.wait(`${q("[data-web-leave]")} === null`);
+		} finally {
+			await page.close(context);
+		}
+	},
+);
+
+it(
+	"a page in a frame of Pi's can't go on to an address nobody added",
+	{ skip: BROWSER_SKIP, timeout: 60_000 },
+	async () => {
+		const page = await start();
+		try {
+			await page.open("/");
+			const gone = await page.browser.evaluate<string>(`new Promise((resolve) => {
+			document.addEventListener("securitypolicyviolation", ({ effectiveDirective, blockedURI }) =>
+				resolve(effectiveDirective + " " + blockedURI), { once: true });
+			const frame = document.createElement("iframe");
+			frame.src = "http://there.localhost:${there.port}/leaves";
+			document.body.append(frame);
+			setTimeout(resolve, 5000, "nothing stopped it");
+		})`);
+			assert.match(gone, /^frame-src https:\/\/elsewhere\.example\.org/);
 		} finally {
 			await page.close(context);
 		}

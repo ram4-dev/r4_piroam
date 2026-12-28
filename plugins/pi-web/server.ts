@@ -34,7 +34,8 @@ import {
 	thingServer,
 } from "@earendil-works/pi-roam/v1/server";
 import { type ForwardCarrier, ForwardCarriers } from "@earendil-works/pi-roam/v1/server/ports";
-import { Pins, Site, type SiteId, SiteKind, Visit } from "./contract.ts";
+import { COPY_MAX, Pins, Site, type SiteId, SiteKind, Visit } from "./contract.ts";
+import { iconOf } from "./icon.ts";
 import { messages } from "./messages.ts";
 import { siblingsOf, siteUrl } from "./network.ts";
 import { webPlugin } from "./plugin.ts";
@@ -43,7 +44,7 @@ import { BRIDGE, Store, serveStore } from "./store.ts";
 import { type Forwarding, NOTHING_OPEN, Visits } from "./visits.ts";
 import { AWAY, world } from "./world.ts";
 
-const HOUR_MS = 60 * 60_000;
+const DAY_MS = 24 * 60 * 60_000;
 
 /** The bridge, for a browser on Pi's own machine. */
 const LOCAL = "http://*.localhost:*";
@@ -137,6 +138,7 @@ export default defineFacet((host) => {
 		({ site, visit }, principal, _admitted, self) => {
 			const person = principal?.kind === "person" ? principal.person : "";
 			const changes = self.writable(0);
+			let rescued = "";
 			self.onLive((ctx) => {
 				const { listeners } = now();
 				const listener = () => changes.set(changes.value + 1);
@@ -148,6 +150,9 @@ export default defineFacet((host) => {
 			return {
 				run: self.derive([changes], () => shown().run),
 				entered: self.derive([changes], () => shown().entered),
+				came: self.derive([changes], () => shown().came),
+				failed: self.derive([changes], () => shown().failed),
+				keeps: self.derive([changes], () => shown().keeps),
 				newer: self.derive([changes], () => shown().newer),
 				tooBig: self.derive([changes], () => shown().tooBig),
 				open: async ({ framers, local }) => {
@@ -160,6 +165,13 @@ export default defineFacet((host) => {
 				keepThis: async () => {
 					await now().visits.keepThis(visit, person);
 					return null;
+				},
+				rescue: async ({ part, at, last, base }) => {
+					if (at === 0) rescued = "";
+					if (at !== rescued.length) throw invalid("args", "web: a part is missing");
+					rescued += part;
+					if (Buffer.byteLength(rescued) > COPY_MAX) throw invalid("args", "web: the copy is too big");
+					return { newer: last ? await now().visits.rescue(site, person, rescued, base) : 0 };
 				},
 				closed: async () => {
 					running?.visits.end(visit, person);
@@ -202,14 +214,15 @@ export default defineFacet((host) => {
 					})),
 				check: async (ctx) => {
 					const { address, checkedAt } = value.value.value;
-					if (Date.now() - checkedAt < HOUR_MS) return null;
+					const at = world().now?.() ?? Date.now();
+					if (at - checkedAt < DAY_MS) return null;
 					const found = await probe(address, outside());
 					if (found.kind === "found")
 						await store.allow({ of: thing, source: found.way === "direct" ? new URL(address).origin : "" }, ctx);
 					await value.update(
 						(site) => ({
 							...site,
-							checkedAt: Date.now(),
+							checkedAt: at,
 							// Out of reach for a while, it stays as it was.
 							...(found.kind === "found" ? { way: found.way } : {}),
 						}),
@@ -224,7 +237,7 @@ export default defineFacet((host) => {
 				},
 				forget: (ctx) => store.forget(mine, ctx),
 				setIcon: async ({ icon }, ctx) => {
-					await value.update((site) => ({ ...site, icon: icon.trim() }), ctx);
+					await value.update((site) => ({ ...site, icon: iconOf(icon) }), ctx);
 					return null;
 				},
 			};
@@ -242,7 +255,7 @@ export default defineFacet((host) => {
 			const { address, way } = found;
 			if (way === "direct")
 				await (await ctx.get(Store, {})).allow({ of: thing, source: new URL(address).origin }, ctx);
-			await SiteValue.start(thing, { address, way, icon: input.icon.trim(), checkedAt: Date.now() }, ctx);
+			await SiteValue.start(thing, { address, way, icon: iconOf(input.icon), checkedAt: Date.now() }, ctx);
 		},
 		deleted: async (thing, ctx) => {
 			await (await ctx.get(Store, {})).clear({ site: thing }, ctx);
@@ -251,7 +264,7 @@ export default defineFacet((host) => {
 });
 
 const outside = () => {
-	const { away: _away, ...rest } = world();
+	const { away: _away, now: _now, ...rest } = world();
 	return rest;
 };
 const NO_READ: Admission<never> = deny("web: this site isn't yours to open");

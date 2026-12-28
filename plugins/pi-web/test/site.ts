@@ -30,6 +30,13 @@ go();
 setInterval(() => parent.postMessage({ game }, "*"), 50);
 addEventListener("DOMContentLoaded", () => { document.body.style.cssText = "font: 24px sans-serif; background: #dff3e4"; said.textContent = "Saved: " + (game.found ?? "nothing"); });
 `;
+/** The same game where the site's rules name its scripts one by one, and where the page itself forbids sending. */
+const page = (head: string) =>
+	`<!DOCTYPE html><html><head>${head}<script nonce="a">${SCRIPT}</script></head><body><p id="said"></p></body></html>`;
+const NAMED = {
+	...DENIES,
+	"content-security-policy": "default-src 'none'; script-src 'nonce-a'; frame-ancestors 'none'",
+};
 export const PACKED = gzipSync("x".repeat(5_000));
 
 export type Asked = { readonly url: string; readonly method: string; readonly headers: IncomingMessage["headers"] };
@@ -51,6 +58,13 @@ export async function site(more: Record<string, (asked: IncomingMessage, answer:
 			answer.end(body);
 		};
 		if (path === "/play/") return say("text/html", GAME, { "set-cookie": "theirs=1", etag: '"page"' });
+		if (path === "/named/") return say("text/html", page(""), NAMED);
+		if (path === "/mute/")
+			return say(
+				"text/html",
+				page(`<meta http-equiv="Content-Security-Policy" content="connect-src 'none'">`),
+				NAMED,
+			);
 		if (path === "/game.js") return say("text/javascript", SCRIPT, { etag: '"one"', "cache-control": "max-age=60" });
 		if (path === "/packed.js") return say("text/javascript", PACKED, { "content-encoding": "gzip" });
 		if (path === "/away") return answer.writeHead(302, { location: "https://other.example.org/x" }).end();
@@ -71,6 +85,7 @@ export async function site(more: Record<string, (asked: IncomingMessage, answer:
 		);
 	}) as unknown as typeof secure;
 	return {
+		port,
 		asked,
 		ask,
 		close: () => {

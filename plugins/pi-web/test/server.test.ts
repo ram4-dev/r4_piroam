@@ -17,7 +17,7 @@ import { owner as machineOwner, person, type TestServer, testServer, within } fr
 import { Pins, type SiteId, SiteKind, Visit } from "../contract.ts";
 import { Store } from "../store.ts";
 import { setWorld } from "../world.ts";
-import { HOST, site } from "./site.ts";
+import { DENIES, HOST, site } from "./site.ts";
 import { add, as, asServer, CARRIER, carrier, piOf, WEB, type Who } from "./world.ts";
 
 let t: TestServer;
@@ -26,9 +26,13 @@ let there: Awaited<ReturnType<typeof site>>;
 let ana: Who;
 let beto: Who;
 let game: SiteId;
+let isOpen = false;
 const AWAY = { all: 1_500, each: 100 };
 before(async () => {
-	there = await site({ "/open": (_asked, answer) => void answer.writeHead(200).end("hello") });
+	there = await site({
+		"/lets": (_asked, answer) => void answer.writeHead(200, isOpen ? {} : DENIES).end("hello"),
+		"/open": (_asked, answer) => void answer.writeHead(200).end("hello"),
+	});
 	setWorld({ ask: there.ask, away: AWAY });
 	t = await testServer({ plugins: [WEB, CARRIER], leaveOut: ["radius"] }, context);
 	pi = await piOf(t);
@@ -191,6 +195,17 @@ it("what is pinned and what is kept is each one's own, and goes when they say", 
 		asServer(t, async (ctx) => (await (await ctx.get(Store, {})).copy({ site: game, person: who }, ctx)).text);
 	assert.equal(await text(ana.person), '{"game":"level 3"}');
 	assert.equal(await text(beto.person), "");
+	// Deleted by the person, theirs and nobody else's.
+	await asServer(t, async (ctx) =>
+		(await ctx.get(Store, {})).keep({ site: game, person: beto.person, text: "{}", base: 0, at: 1 }, ctx),
+	);
+	await as(t, ana, async (ctx) => {
+		const held = await ctx.get(SiteKind.contract, { workspace: pi, thing: game });
+		await withTicks(held, "read")!.forget(ctx);
+		await until(withTicks(held, "read")!.mine, ({ copy }) => copy === null, within("no copy", ctx));
+		held.release();
+	});
+	assert.deepEqual([await text(ana.person), await text(beto.person)], ["", "{}"]);
 });
 
 it("Pi's page may frame the bridge's addresses and the sites that go by themselves, while they are there", async () => {
@@ -219,6 +234,31 @@ it("Pi's page may frame the bridge's addresses and the sites that go by themselv
 		withTicks(await ctx.get(Workspace, { workspace: pi }), "move")!.removeThing({ thing: open }, ctx),
 	);
 	assert.ok(!(await until((now) => !now.includes(HOST))).includes(`https://${HOST}`));
+});
+
+it("a site is asked again how it can be seen once a day went by, and not before", async () => {
+	const lets = await add(t, ana, pi, `${HOST}/lets`);
+	const look = (later: number) =>
+		as(t, ana, async (ctx) => {
+			setWorld({ ask: there.ask, away: AWAY, now: () => Date.now() + later });
+			const held = await ctx.get(SiteKind.contract, { workspace: pi, thing: lets });
+			try {
+				await withTicks(held, "read")!.check(ctx);
+				return withTicks(held, "read")!.site.value.way;
+			} finally {
+				held.release();
+			}
+		});
+	isOpen = true;
+	const asked = () => there.asked.filter(({ url }) => url === "/lets").length;
+	assert.equal(asked(), 1);
+	assert.equal(await look(23 * 60 * 60_000), "bridge");
+	assert.equal(asked(), 1);
+	await look(25 * 60 * 60_000);
+	assert.equal(asked(), 2);
+	assert.equal(await look(25 * 60 * 60_000), "direct");
+	assert.equal(asked(), 2, "and it is a day until the next");
+	setWorld({ ask: there.ask, away: AWAY });
 });
 
 it("the newer copy is stepped on only when asked for", async () => {

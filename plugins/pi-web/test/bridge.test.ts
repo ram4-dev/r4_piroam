@@ -5,7 +5,7 @@ import { get as ask, type IncomingHttpHeaders, request } from "node:http";
 import { request as secure } from "node:https";
 import { after, before, it } from "node:test";
 import { gunzipSync } from "node:zlib";
-import { Bridge, type BridgeOptions, type Host, policyOf } from "../bridge.ts";
+import { Bridge, type BridgeOptions, type Host, LIMITS, policyOf } from "../bridge.ts";
 import { KEEP_PATH, KEEPER_PATH } from "../keeper.ts";
 import { isPublic, publicLookup, siblingsOf, siteUrl } from "../network.ts";
 import { GAME, HOST, PACKED, site } from "./site.ts";
@@ -14,6 +14,7 @@ let there: Awaited<ReturnType<typeof site>>;
 before(async () => {
 	there = await site({
 		"/slow": (_asked, answer) => void answer.writeHead(200, { "content-type": "text/plain" }).write("a"),
+		"/silent": () => {},
 		"/big": (_asked, answer) => void answer.writeHead(200).end(Buffer.alloc(200_000)),
 		"/said-big": (_asked, answer) => void answer.writeHead(200, { "content-length": "900000000" }).write("a"),
 	});
@@ -31,10 +32,13 @@ async function opened(options: Partial<BridgeOptions> = {}) {
 	const pi: Host = {
 		entered: (visit) => void told.push(`entered ${visit}`),
 		tooBig: (visit) => void told.push(`tooBig ${visit}`),
+		came: (visit) => void told.push(`came ${visit}`),
+		failed: (visit, why) => void told.push(`${why} ${visit}`),
+		keeps: (visit) => void told.push(`keeps ${visit}`),
 		script: async (visit) => `/* ${visit} */`,
 		keep: async (_visit, body) => {
 			kept.push(body);
-			return "kept";
+			return kept.length;
 		},
 	};
 	const bridge = new Bridge({ host: HOST, pi, ask: there.ask, ...options });
@@ -72,7 +76,7 @@ it("nothing is brought without a visit, and a ticket opens one visit only", asyn
 		assert.equal(first.headers.location, "/play/?x=1");
 		assert.match(
 			String(first.headers["set-cookie"]),
-			/^__Host-pi-web=.{40,}; .*Secure; HttpOnly; SameSite=None; Partitioned$/,
+			/^__Host-pi-web-[0-9a-f]{12}=.{40,}; .*Secure; HttpOnly; SameSite=None; Partitioned$/,
 		);
 		assert.equal((await go(ticket)).status, 403, "used");
 		assert.deepEqual(told, ["entered v1"]);
@@ -197,6 +201,75 @@ it("an answer too big is cut, said or not", async () => {
 	} finally {
 		bridge.close();
 	}
+});
+
+it("one that takes longer than it may is cut, and so many at once are the most", async () => {
+	const { bridge, go, enter, port } = await opened({ limits: { whole: 300, atOnce: 1 } });
+	try {
+		const cookie = await enter();
+		const start = Date.now();
+		const slow = new Promise<number>((resolve) => {
+			const cut = () => resolve(Date.now() - start);
+			ask({ host: "127.0.0.1", port, path: "/slow", headers: { cookie } }, (answer) => {
+				answer.resume().on("error", cut).on("end", cut);
+			}).on("error", cut);
+		});
+		await new Promise((resolve) => setTimeout(resolve, 60));
+		assert.equal((await go("/game.js", { headers: { cookie } })).status, 503);
+		const lasted = await slow;
+		assert.ok(lasted >= 250 && lasted < 2_000, `cut after ${lasted} ms`);
+		assert.equal((await go("/game.js", { headers: { cookie } })).status, 200, "and there is room again");
+	} finally {
+		bridge.close();
+	}
+	const { answer, body, quiet, whole, atOnce, copy } = LIMITS;
+	assert.deepEqual(
+		[answer, body, copy].map((each) => each / 1024 / 1024),
+		[64, 1, 4],
+	);
+	assert.deepEqual([quiet, whole, atOnce], [20_000, 180_000, 48], "as the README says");
+});
+
+it("the page that doesn't come is told to Pi, in the reader's words", async () => {
+	const { bridge, go, enter, told } = await opened({ limits: { quiet: 100 } });
+	try {
+		const headers = { ...FRAME, cookie: await enter(), "accept-language": "es-AR,es;q=0.9" };
+		assert.match((await go("/silent", { headers })).body.toString(), /no contesta/);
+		assert.match(
+			(await go("/away", { headers: { ...headers, "accept-language": "fr" } })).body.toString(),
+			/leads to/,
+		);
+		assert.equal((await go("/play/", { headers })).status, 200);
+		assert.deepEqual(told, ["entered v1", "down v1", "elsewhere v1", "came v1"]);
+	} finally {
+		bridge.close();
+	}
+});
+
+it("the site's rules let the bridge's script in, and nothing else", () => {
+	const own = { script: "https://b.org/k.js", keep: "https://b.org/keep", nonce: "N" };
+	const policy = (said: string) => policyOf(said, [PI], own).replace(`, frame-ancestors ${PI}`, "");
+	const same = "default-src 'self'; script-src 'self' 'nonce-a'";
+	assert.equal(policy(same), same);
+	assert.equal(policy("script-src 'nonce-a'"), "script-src 'nonce-a' https://b.org/k.js");
+	assert.equal(
+		policy("script-src 'nonce-a' 'strict-dynamic' 'self'; connect-src 'none'"),
+		"script-src 'nonce-a' 'strict-dynamic' 'self' 'nonce-N'; connect-src https://b.org/keep",
+	);
+	assert.equal(
+		policy("script-src 'unsafe-inline' https://cdn.org"),
+		"script-src 'unsafe-inline' https://cdn.org https://b.org/k.js",
+		"a nonce would turn off the site's own scripts",
+	);
+	assert.equal(
+		policy("default-src 'none'; script-src-elem https://a.org"),
+		"default-src 'none'; script-src-elem https://a.org https://b.org/k.js; connect-src https://b.org/keep",
+	);
+	assert.equal(
+		policyOf("script-src 'nonce-a'", [PI]),
+		`script-src 'nonce-a', frame-ancestors ${PI}`,
+		"only in a page",
+	);
 });
 
 it("a site that turns out to live in a private address is never reached", async () => {
