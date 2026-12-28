@@ -1,17 +1,6 @@
 {
 	"idioma": "es-AR",
 	"carteles": {
-		"gancho": "Hoy sale una app.",
-		"rebano": "Cada oveja es\nuna sesión trabajando.",
-		"avisa": "Si te necesita,\nte avisa.",
-		"toque": "Contestás con un botón.",
-		"sigue": "Y el rebaño\nsigue.",
-		"elegir": "Elegís\nmirando.",
-		"numero": "Cómo va\nla beta.",
-		"comparar": "Antes\ny ahora.",
-		"escribir": "Le escribís a tu collie.",
-		"contesta": "Te contesta ahí mismo.",
-		"noche": "Y salió.",
 		"cierre": "Pi Roam · Collies"
 	},
 	"historia": {
@@ -65,26 +54,11 @@
 			"texto": "De las 128 de la lista, desde que abrió.",
 			"valor": "96",
 			"barras": [
-				[
-					"10 h",
-					12
-				],
-				[
-					"11 h",
-					31
-				],
-				[
-					"12 h",
-					54
-				],
-				[
-					"13 h",
-					78
-				],
-				[
-					"14 h",
-					96
-				]
+				["10 h", 12],
+				["11 h", 31],
+				["12 h", 54],
+				["13 h", 78],
+				["14 h", 96]
 			],
 			"corto": "la beta"
 		},
@@ -105,7 +79,36 @@
 			"titulo": "Falta una sola prueba",
 			"texto": "Con eso, Maceta 1.0 queda lista para publicar.",
 			"corto": "Maceta"
-		}
+		},
+		"pila": [
+			[
+				"Pantalla de hoy",
+				"Terminé el primer corte de la pantalla de hoy. Cambié la lista única por dos bloques: lo que toca regar ahora y lo que viene. Para llegar ahí probé tres órdenes distintos: por nombre, por fecha y por cuánto se atrasó cada planta. El tercero es el que menos hace pensar.\n\nLo que quedó hecho:\n\n1. Las tarjetas muestran la foto, el nombre y un solo botón.\n2. Si no hay nada para regar, dice cuándo es la próxima.\n3. El atraso se cuenta en días enteros, sin horas.\n4. En pantallas angostas las tarjetas van una abajo de la otra.\n\nQueda pendiente decidir qué pasa con las plantas en pausa. Hoy no aparecen, pero nadie lo explica en la pantalla."
+			],
+			[
+				"Avisos de riego",
+				"Los avisos ya salen a la hora que elige cada persona. Encontré dos problemas en el camino. El primero: si alguien viaja, el aviso llegaba con la hora vieja. El segundo: con más de diez plantas mandaba diez avisos seguidos.\n\nCómo lo resolví:\n\n- La hora se recalcula cada vez que se abre la app.\n- Los avisos del mismo día se juntan en uno.\n- Si se riega antes, el aviso de ese día no sale.\n\nCorrí las 48 pruebas dos veces. En la primera falló una por el horario de verano, y la corregí. En la segunda pasaron todas. Dejé anotado qué teléfonos no muestran el aviso con la pantalla apagada."
+			],
+			[
+				"Fotos de plantas",
+				"Revisé las 212 fotos. 31 estaban repetidas, 14 eran muy oscuras y 6 mostraban otra planta. Las repetidas ya no están. Para las oscuras probé subir la luz, pero se perdía el color de las hojas, así que busqué otras.\n\nTambién achiqué el peso: antes la pantalla bajaba 9 MB y ahora baja 1,4 MB. En un celular viejo pasa de seis segundos a menos de uno.\n\nFaltan tres plantas sin foto: el helecho nido, la calatea y el lazo de amor. Mientras tanto se ve un dibujo. Si preferís, puedo sacarlas de la lista hasta tenerlas."
+			],
+			[
+				"Textos de la tienda",
+				"Escribí tres versiones del texto para la tienda, de la más corta a la más larga. La corta entra completa sin tocar «ver más». La del medio cuenta para quién es. La larga suma las preguntas que más se repiten.\n\nComparé cada una con otras quince apps del mismo rubro. Casi todas empiezan por lo que hacen y no por lo que resuelven. Por eso las nuestras empiezan por la planta que se te seca.\n\nTambién armé las cinco capturas, en este orden: hoy, avisos, una planta, agregar una y el calendario. El orden sale de lo que más se mira primero."
+			],
+			[
+				"Ícono",
+				"Preparé tres caminos para el ícono: una hoja, un brote en una maceta y una gota. Los probé en seis tamaños, sobre fondo claro y oscuro. En el más chico la hoja pierde las nervaduras, pero se sigue entendiendo.\n\nLa gota se confunde con las apps del clima: en una pantalla con otras veinte, tardé más en encontrarla. El brote es el que mejor se distingue por el contraste entre el amarillo y el verde.\n\nDejé los tres exportados y una hoja con todos los tamaños juntos para comparar."
+			]
+		],
+		"respuestas": [
+			"Recibí el informe. Lo reviso contra lo que habíamos pedido: los dos bloques están, el botón único está y el caso vacío también. Lo de las plantas en pausa lo anoto como pendiente, porque cambia lo que la persona espera ver. Le pido que siga con el caso de una sola planta, que todavía no está probado, y que después repase los textos con la guía de estilo.",
+			"Bien lo de juntar los avisos. Me preocupa el cambio de hora: pido una prueba más, con dos husos distintos en el mismo día. También le aviso a la sesión de celulares, porque el problema de la pantalla apagada le toca a ella. Sigo mirando si conviene avisar en el momento o dejarlo escrito en la ayuda.",
+			"De acuerdo con las fotos. No saco las tres plantas: prefiero el dibujo antes que una lista con huecos. Le pido que busque esas tres con luz natural y que mantenga el peso por debajo de 1,5 MB. Anoto el dato de la velocidad para contarlo en la tienda.",
+			"Me quedo con la versión del medio como base y tomo el arranque de la corta. Pido que las capturas usen los mismos ejemplos que la pantalla de hoy, para que no parezcan dos apps distintas. Falta revisar que ningún texto prometa algo que todavía no hacemos.",
+			"Los tres caminos están completos. Reviso los tamaños y los comparo entre sí antes de decidir a quién le toca elegir."
+		]
 	},
 	"dibujos": {
 		"app": "Maceta",
@@ -129,6 +132,125 @@
 			"despues": [
 				"Potus, mañana",
 				"Lavanda, el jueves"
+			]
+		}
+	},
+	"voz": {
+		"pila": {
+			"dice": "Basta de leer pilas de texto.",
+			"dura": 2.39,
+			"palabras": [
+				["basta", 0.08],
+				["de", 0.43],
+				["leer", 0.61],
+				["pilas", 0.91],
+				["de", 1.47],
+				["texto", 1.63]
+			]
+		},
+		"falta": {
+			"dice": "Ya no hace falta.",
+			"dura": 1.33,
+			"palabras": [
+				["ya", 0.08],
+				["no", 0.24],
+				["hace", 0.4],
+				["falta", 0.6]
+			]
+		},
+		"oveja": {
+			"dice": "Cada oveja es un agente trabajando.",
+			"dura": 2.58,
+			"palabras": [
+				["cada", 0.08],
+				["oveja", 0.29],
+				["es", 0.81],
+				["un", 1.11],
+				["agente", 1.27],
+				["trabajando", 1.71]
+			]
+		},
+		"necesita": {
+			"dice": "Vos ves solo lo que te necesita.",
+			"dura": 2.29,
+			"palabras": [
+				["vos", 0.08],
+				["ves", 0.28],
+				["solo", 0.5],
+				["lo", 0.94],
+				["que", 1.12],
+				["te", 1.24],
+				["necesita", 1.38]
+			]
+		},
+		"siguen": {
+			"dice": "Un toque... y siguen.",
+			"dura": 2.18,
+			"palabras": [
+				["un", 0.08],
+				["toque", 0.28],
+				["y", 1.44],
+				["siguen", 1.52]
+			]
+		},
+		"imagen": {
+			"dice": "Una imagen... para elegir.",
+			"dura": 2.45,
+			"palabras": [
+				["una", 0.08],
+				["imagen", 0.28],
+				["para", 1.48],
+				["elegir", 1.62]
+			]
+		},
+		"numero": {
+			"dice": "Un número... sin vueltas.",
+			"dura": 2.51,
+			"palabras": [
+				["un", 0.08],
+				["número", 0.26],
+				["sin", 1.5],
+				["vueltas", 1.5]
+			]
+		},
+		"justo": {
+			"dice": "Te muestra lo justo... para decidir.",
+			"dura": 2.71,
+			"palabras": [
+				["te", 0.08],
+				["muestra", 0.19],
+				["lo", 0.55],
+				["justo", 0.73],
+				["para", 1.71],
+				["decidir", 1.85]
+			]
+		},
+		"pregunta": {
+			"dice": "Una pregunta... y te contesta ahí mismo.",
+			"dura": 3.27,
+			"palabras": [
+				["una", 0.08],
+				["pregunta", 0.26],
+				["y", 1.34],
+				["te", 1.4],
+				["contesta", 1.54],
+				["ahí", 2.16],
+				["mismo", 2.52]
+			]
+		},
+		"cierre": {
+			"dice": "Sin pilas de texto. Solo lo que hace falta.",
+			"dura": 3.75,
+			"palabras": [
+				["sin", 0.08],
+				["pilas", 0.4],
+				["de", 0.84],
+				["texto", 0.96],
+				["solo", 1.9],
+				["lo", 2.34],
+				["que", 2.64],
+				["hace", 2.78],
+				["falta", 3.02]
 			]
 		}
 	}

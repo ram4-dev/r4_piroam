@@ -46,9 +46,9 @@ try {
 	await browser.call("Page.addScriptToEvaluateOnNewDocument", {
 		source: await readFile(fileURLToPath(new URL("reloj.js", import.meta.url)), "utf8"),
 	});
-	// Its caret blinks by the browser's clock: here it stays lit.
+	// Its caret blinks by the browser's clock, and would flicker: here it stays lit. As a sheet: the page takes no styles.
 	await browser.call("Page.addScriptToEvaluateOnNewDocument", {
-		source: `addEventListener("DOMContentLoaded", () => { const s = document.createElement("style"); s.textContent = "* { caret-animation: manual !important }"; document.head.append(s); })`,
+		source: `(() => { const sheet = new CSSStyleSheet(); sheet.replaceSync("* { caret-animation: manual !important }"); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]; })()`,
 	});
 
 	const ms = 1000 / Number(FPS);

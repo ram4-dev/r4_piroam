@@ -66,7 +66,8 @@ async function keep(
 
 const REPO = "octocat/maceta";
 export type OnSet = Awaited<ReturnType<typeof openSet>>;
-/** `answers`: what the first collie's model says, one after the other. `waits`: a sheep that ended and is up to its owner; `rests`: all of them did. */
+/** `answers`: what the first collie's model says, one after the other. `waits`: a sheep that ended and is up to its owner; `rests`: all of them did;
+ * `reports`: each one that worked says at length what it did, and goes on once it is told. */
 export async function openSet(
 	words: Words,
 	{
@@ -74,8 +75,16 @@ export async function openSet(
 		answers = ["Listo."],
 		rests = false,
 		waits = false,
+		reports = false,
 		dark = false,
-	}: { look: string; answers?: readonly string[]; rests?: boolean; waits?: boolean; dark?: boolean },
+	}: {
+		look: string;
+		answers?: readonly string[];
+		rests?: boolean;
+		waits?: boolean;
+		reports?: boolean;
+		dark?: boolean;
+	},
 ) {
 	const { collies, sesiones } = words.historia;
 	// The issues of who ended, closed: that is what takes a sheep into the pen. On a GitHub that is a file here.
@@ -166,11 +175,13 @@ export async function openSet(
 		return { name, home, captain, sessions, lead, show };
 	};
 	try {
+		const told = new Map(words.historia.pila.map(([name, report]) => [name!, report!]));
 		const all = (names: readonly string[], from: number): Sheep[] =>
 			names.map((name, at) => ({
 				name,
 				role: ROLES[(from + at) % ROLES.length],
 				...(rests ? { stop: true as const } : {}),
+				...(reports && told.has(name) ? { script: [told.get(name)!, WORK] } : {}),
 			}));
 		const [asks, ...others] = [sesiones.principal[2]!, ...sesiones.principal.filter((_, at) => at !== 2)];
 		const canela = await collie(

@@ -1,21 +1,24 @@
 # El video de «Vos»
 
-Presenta el campo del Lobby, el chat del dueño con su collie y las tarjetas que se contestan de un toque. 44 segundos, 1920 × 1080, 60 cuadros por segundo, sin sonido. El mp4 no está en el repo: se rehace con un comando.
+Cuenta que ya no hace falta leer pilas de texto: en «Vos» ves solo lo que te necesita. 45 segundos, 1920 × 1080, 60 cuadros por segundo, con una voz que susurra. Se entiende también sin sonido. El mp4 no está en el repo: se rehace con un comando.
 
 Cada cuadro es el producto andando en un Pi de prueba. La historia es inventada: Sofi lanza Maceta, una app para acordarse de regar las plantas.
 
 ## Guion
 
-| Plano | Qué se ve | Cartel |
-| --- | --- | --- |
-| `lobby` | De cerca, un collie con sus ovejas; se abre al campo entero, con tres rebaños trabajando | Hoy sale una app. · Cada oveja es una sesión trabajando. |
-| `beta` | Una oveja y su collie levantan la señal roja y entra un aviso. Sofi abre la tarjeta y toca **Abrir la beta** | Si te necesita, te avisa. · Contestás con un botón. |
-| `beta`, segunda parte | La oveja que esperaba vuelve con las demás | Y el rebaño sigue. |
-| `tarjetas` | Elige un ícono entre tres, mira cuántos usan la beta y compara la pantalla de antes con la de ahora | Elegís mirando. · Cómo va la beta. · Antes y ahora. |
-| `chat` | Escribe «¿Llegamos hoy?» y el collie contesta en la misma tarjeta | Le escribís a tu collie. · Te contesta ahí mismo. |
-| `noche` | El rebaño que terminó entra al corral mientras anochece | Y salió. · Pi Roam · Collies |
+Lo que se dice aparece escrito, palabra por palabra, directo sobre la imagen.
 
-Los carteles y todo lo inventado están en [textos.es.json](textos.es.json). Para otro idioma, copiá ese archivo, cambiá `idioma` y los textos, y pasalo en `TEXTOS`. La interfaz sale en ese idioma si el plugin lo tiene.
+| Plano | Qué se ve | Qué se dice |
+| --- | --- | --- |
+| `pila` | El chat con el rebaño, lleno de informes que pasan. Un clic en **Vos** y queda el campo, con «Nada te espera» | Basta de leer pilas de texto. · Ya no hace falta. |
+| `lobby` | De cerca, los collies con sus ovejas; se abre al campo entero | Cada oveja es un agente trabajando. |
+| `beta` | Una oveja y su collie levantan la señal roja y entra un aviso. Sofi abre la tarjeta y toca **Abrir la beta** | Vos ves solo lo que te necesita. · Un toque… |
+| `beta`, segunda parte | La oveja que esperaba vuelve con las demás | …y siguen. |
+| `tarjetas` | Elige un ícono entre tres, mira cuántos usan la beta y compara la pantalla de antes con la de ahora | Una imagen, para elegir. · Un número, sin vueltas. · Te muestra lo justo para decidir. |
+| `chat` | Escribe «¿Llegamos hoy?» y el collie contesta en la misma tarjeta | Una pregunta… · …y te contesta ahí mismo. |
+| `noche` | Anochece y el rebaño que terminó entra al corral | Sin pilas de texto. Solo lo que hace falta. |
+
+Lo que se dice, en qué momento cae cada palabra y todo lo inventado están en [textos.es.json](textos.es.json). Para otro idioma, copiá ese archivo, cambiá `idioma` y los textos, y pasalo en `TEXTOS`. La interfaz sale en ese idioma si el plugin lo tiene.
 
 ## Rehacerlo
 
@@ -25,10 +28,11 @@ Hace falta el entorno de [CONTRIBUTING](../../CONTRIBUTING.md#preparar-el-entorn
 CHROMIUM_BIN=/ruta/a/chromium PYTHON=/ruta/a/python docs/video/hacer.sh
 ```
 
-Deja `vos.mp4`, `vos-liviano.mp4` y un cuadro por segundo en `vistas/`, en la carpeta `video-obra` de al lado del clon (`VIDEO_OBRA` la cambia). Usa unos 3 GB de disco. En una MacBook Air tarda 22 minutos; anda igual en Linux. Los cuadros quedan en `cuadros/`: borralos al terminar.
+Deja `vos-voz.mp4`, `vos-voz-liviano.mp4` y un cuadro por segundo en `vistas/`, en la carpeta `video-obra` de al lado del clon (`VIDEO_OBRA` la cambia). Usa unos 3 GB de disco. En una MacBook Air tarda 22 minutos; anda igual en Linux. Los cuadros quedan en `cuadros/`: borralos al terminar.
 
 - **Un plano solo:** `docs/video/hacer.sh beta`. Con `montar` al final, también arma el video.
-- **Cambiar la cámara o dónde va un cartel:** editá [montaje.json](montaje.json) y corré `docs/video/hacer.sh montar`. No vuelve a capturar.
+- **Cambiar la cámara o dónde va un texto:** editá [montaje.json](montaje.json) y corré `docs/video/hacer.sh montar`. No vuelve a capturar.
+- **La voz:** un mp3 por frase, con los nombres de `voz` en los textos (`pila.mp3`, `falta.mp3`…), en la carpeta que diga `VOCES`. No están en el repo. Sin ellos el video sale igual, solo con la brisa y los clics. Con otra voz hay que corregir en los textos cuándo cae cada palabra.
 - **`VIDEO_TMP`** tiene que ser una ruta corta: ahí van los sockets del Pi de prueba.
 
 ## Cómo está hecho
@@ -40,7 +44,7 @@ Deja `vos.mp4`, `vos-liviano.mp4` y un cuadro por segundo en `vistas/`, en la ca
 | `reloj.js` | El reloj de la página: nada se mueve hasta que se le pide el cuadro siguiente |
 | `capturar.ts` | Saca cada cuadro al triple de tamaño |
 | `dibujos/dibujos.ts` | Los íconos y pantallas de la app inventada |
-| `montar.py`, `montaje.json` | La cámara, el puntero, los carteles y los cortes |
+| `montar.py`, `montaje.json` | La cámara, el puntero, las letras, el sonido y los cortes |
 | `revisar.py` | Busca cuadros repetidos y saltos. Los cambios de golpe que nombra tienen que caer donde cambia una tarjeta |
 
 ## Lo que no es tal cual
@@ -55,4 +59,8 @@ Deja `vos.mp4`, `vos-liviano.mp4` y un cuadro por segundo en `vistas/`, en la ca
 
 ## Origen de cada cosa
 
-Los dibujos de la app se hicieron para este video. La letra es Niphra Sans, la de Pi. No hay música ni nada de terceros. El collie y el logo son la marca de RAM4 y no entran en la licencia MIT del repo.
+- **Voz:** «Melody - Meditative & Gentle», argentina, de la biblioteca de ElevenLabs, hecha en su web con Eleven v4 y la indicación `[whispers]`. Donde volvía a voz plena se le sacó el tono, para que susurre de punta a punta. Se hizo con el plan gratis: antes de un uso comercial hay que ver su licencia.
+- **Brisa y clics:** los genera `montar.py`.
+- **Dibujos de la app:** hechos para este video.
+- **Letra:** Niphra Sans, la de Pi.
+- **El collie y el logo** son la marca de RAM4 y no entran en la licencia MIT del repo.

@@ -69,9 +69,50 @@ const betaOf = ({ historia: { beta } }: Words) => ({
 	actions: beta.botones,
 });
 
+/** What is scrolled of the chat with its flock, and how far from its end it is. */
+const goDown = (from: number, lasts: number) => `(() => {
+	const all = [...document.querySelectorAll("[data-captain-screen] *, [data-coding-session] *")];
+	const box = all.filter((each) => each.scrollHeight > each.clientHeight + 200 && /auto|scroll/.test(getComputedStyle(each).overflowY)).sort((a, b) => b.scrollHeight - a.scrollHeight)[0];
+	const start = performance.now(), end = box.scrollHeight - box.clientHeight, first = Math.max(0, end - ${from});
+	const go = () => {
+		const part = ${lasts === 0} ? 0 : Math.min(1, (performance.now() - start) / ${lasts * 1000});
+		box.scrollTop = first + (end - first) * (part < 0.7 ? part * 1.15 : 1 - (1 - part) ** 2 * 2.1667);
+		if (part < 1 && ${lasts > 0}) requestAnimationFrame(go);
+	};
+	go();
+})()`;
+
 export const SHOTS: Readonly<Record<string, Shot>> = {
+	pila: {
+		lasts: 6.6,
+		before: 0.5,
+		set: ({ historia }) => ({ answers: historia.respuestas, reports: true }),
+		ready: async (take) => {
+			const { set, browser } = take;
+			// All that they said, answered by their collie; and each one told to go on.
+			await pause(14_000);
+			for (const name of take.words.historia.pila.map(([each]) => each!))
+				await set.canela.lead((book, ctx) =>
+					book.tell({ session: set.canela.sessions.get(name)!, message: "Seguí.", call: `seguir-${name}` }, ctx),
+				);
+			await pause(4_000);
+			await set.you();
+			await browser.click("[data-you-flock]");
+			await browser.wait('document.querySelector("[data-coding-session]") !== null');
+			await alone(take);
+			await pause(2_000);
+			await browser.evaluate("document.activeElement?.blur()");
+			await browser.evaluate(goDown(3000, 0));
+		},
+		cues: [
+			[0, async ({ browser }) => void (await browser.evaluate(goDown(3000, 3.6)))],
+			[2.4, ({ show }) => show()],
+			[2.5, ({ move }) => move("[data-captain-you]", 0.9)],
+			...press(3.6),
+		],
+	},
 	lobby: {
-		lasts: 6.8,
+		lasts: 5.2,
 		before: 6,
 		ready: async (take) => {
 			await take.set.lobby();
@@ -128,7 +169,7 @@ export const SHOTS: Readonly<Record<string, Shot>> = {
 		],
 	},
 	tarjetas: {
-		lasts: 12.4,
+		lasts: 10,
 		before: 3,
 		// Told, it goes on with it for the rest of the shot.
 		set: () => ({ answers: [held("tarjetas")] }),
@@ -167,21 +208,21 @@ export const SHOTS: Readonly<Record<string, Shot>> = {
 		},
 		cues: [
 			[0, ({ show }) => show()],
-			[0.5, ({ move }) => move('[data-you-thumb="1"]', 0.7)],
-			...press(1.4),
-			[2, ({ move }) => move("[data-you-pane] [data-you-choice]", 0.6)],
-			...press(2.9),
-			[6.5, ({ move }) => move("[data-you-turn=end]", 0.8)],
-			...press(7.5),
-			[8.2, ({ move }) => move("[data-you-drag]", 0.6)],
-			[9, ({ press }) => press()],
-			[9.05, ({ move }) => move({ x: 800, y: 250 }, 0.8)],
-			[10.05, ({ move }) => move({ x: 320, y: 250 }, 1.1)],
-			[11.4, ({ release }) => release()],
+			[0.3, ({ move }) => move('[data-you-thumb="1"]', 0.7)],
+			...press(1.2),
+			[1.6, ({ move }) => move("[data-you-pane] [data-you-choice]", 0.5)],
+			...press(2.3),
+			[5, ({ move }) => move("[data-you-turn=end]", 0.7)],
+			...press(5.9),
+			[6.5, ({ move }) => move("[data-you-drag]", 0.5)],
+			[7.1, ({ press }) => press()],
+			[7.15, ({ move }) => move({ x: 800, y: 250 }, 0.6)],
+			[7.9, ({ move }) => move({ x: 320, y: 250 }, 1.1)],
+			[9.1, ({ release }) => release()],
 		],
 	},
 	chat: {
-		lasts: 8.4,
+		lasts: 7.6,
 		before: 4,
 		set: ({ historia: { chat } }) => ({
 			answers: [
@@ -206,31 +247,31 @@ export const SHOTS: Readonly<Record<string, Shot>> = {
 		},
 		cues: [
 			[0, ({ show }) => show()],
-			[0.3, ({ move }) => move("[data-you-text]", 0.8)],
-			...press(1.3),
+			[0.1, ({ move }) => move("[data-you-text]", 0.7)],
+			...press(0.9),
 			// A letter each time, as somebody who types well.
 			...Array.from(
-				{ length: 60 },
+				{ length: 40 },
 				(_, at) =>
 					[
-						1.7 + at * 0.085,
+						1.2 + at * 0.075,
 						async ({ type, words }: Take) => {
 							const letter = [...words.historia.chat.pregunta][at];
 							if (letter !== undefined) await type(letter);
 						},
 					] as const,
 			),
-			[3.1, ({ move }) => move("[data-you-send]", 0.6)],
-			...press(3.9),
-			[4.5, ({ move }) => move({ x: 1010, y: 560 }, 0.8)],
-			[5.3, ({ hide }) => hide()],
-			[5.6, () => goOn("chat")],
+			[2.4, ({ move }) => move("[data-you-send]", 0.5)],
+			...press(3.1),
+			[3.6, ({ move }) => move({ x: 1010, y: 560 }, 0.6)],
+			[4.1, ({ hide }) => hide()],
+			[4.4, () => goOn("chat")],
 		],
 	},
 	noche: {
-		lasts: 8,
+		lasts: 9,
 		before: 5,
-		night: [1.2, 3.4],
+		night: [0.3, 1.9],
 		set: () => ({ rests: true }),
 		ready: async (take) => {
 			// The others rest already.

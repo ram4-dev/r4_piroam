@@ -17,6 +17,12 @@
 	const timers = new Map();
 	let frames = new Map();
 
+	// The same field each time it is recorded, as far as chance goes.
+	let seed = 164;
+	Math.random = () => {
+		seed = (seed * 16807) % 2147483647;
+		return (seed - 1) / 2147483646;
+	};
 	performance.now = () => now;
 	window.Date = class extends real.date {
 		constructor(...given) {

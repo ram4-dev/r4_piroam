@@ -1,49 +1,85 @@
 {
-	"nota": "Tiempos en segundos de cada plano. camara: [segundo, centro x, centro y, ancho], en píxeles de la página (1152 × 648). deriva: cuánto se acerca sola por segundo. carteles: [desde, hasta, texto, x, y, tamaño], en píxeles del video (1920 × 1080).",
+	"nota": "Tiempos en segundos de cada plano. camara: [segundo, centro x, centro y, ancho], en píxeles de la página (1152 × 648). deriva: cuánto se acerca sola por segundo. velo: [desde, hasta], lo de atrás se aclara. voz: [segundo, frase, desde, hasta], los dos últimos para usar una parte. letras: las palabras «de» a «a» de una frase que se empieza a decir en «empieza»; cada una aparece cuando se dice, en píxeles del video (1920 × 1080).",
 	"planos": [
+		{
+			"plano": "pila",
+			"desde": 0,
+			"hasta": 6.1,
+			"camara": [[0, 434, 235, 740], [2.9, 434, 235, 740], [3.55, 434, 208, 740], [3.7, 434, 208, 740], [4.9, 576, 324, 1152]],
+			"velo": [0.55, 2.9],
+			"voz": [[0.55, "pila"], [4.3, "falta"]],
+			"letras": [
+				{"frase": "pila", "de": 0, "a": 6, "texto": "Basta de leer\npilas de texto.", "x": 170, "y": 330, "cuerpo": 190, "empieza": 0.55, "hasta": 2.95, "color": "tinta"},
+				{"frase": "falta", "de": 0, "a": 4, "texto": "Ya no\nhace\nfalta.", "x": 125, "y": 640, "cuerpo": 100, "empieza": 4.3, "hasta": 6.1, "color": "tinta"}
+			]
+		},
 		{
 			"plano": "lobby",
 			"desde": 0,
-			"hasta": 6.4,
-			"camara": [[0, 960, 350, 670], [2.1, 960, 350, 670], [3.7, 576, 324, 1152]],
-			"carteles": [[-0.4, 2.3, "gancho", 70, 890, 100], [3.2, 6.4, "rebano", 960, 800, 76]]
+			"hasta": 4.4,
+			"camara": [[0, 960, 350, 670], [1.8, 960, 350, 670], [3.2, 576, 324, 1152]],
+			"voz": [[0.25, "oveja"]],
+			"letras": [
+				{"frase": "oveja", "de": 0, "a": 6, "texto": "Cada oveja es\nun agente trabajando.", "x": 125, "y": 770, "cuerpo": 92, "empieza": 0.25, "hasta": 4.4, "color": "tinta"}
+			]
 		},
 		{
 			"plano": "beta",
 			"desde": 0,
-			"hasta": 6.4,
+			"hasta": 6.5,
 			"camara": [[0, 576, 324, 1152], [2.7, 576, 324, 1152], [3.8, 640, 430, 760]],
-			"carteles": [[1.0, 2.9, "avisa", 130, 385, 84], [4.0, 6.4, "toque", 70, 70, 84]]
+			"voz": [[0.6, "necesita"], [5.0, "siguen"]],
+			"letras": [
+				{"frase": "necesita", "de": 0, "a": 7, "texto": "Vos ves\nsolo lo\nque te\nnecesita.", "x": 125, "y": 630, "cuerpo": 88, "empieza": 0.6, "hasta": 3.0, "color": "tinta"},
+				{"frase": "siguen", "de": 0, "a": 2, "texto": "Un toque…", "x": 440, "y": 60, "cuerpo": 110, "empieza": 5.0, "hasta": 6.5, "color": "tinta"}
+			]
 		},
 		{
 			"plano": "beta",
 			"desde": 8.9,
-			"hasta": 12.5,
+			"hasta": 11.6,
 			"camara": [[8.9, 576, 324, 1152]],
-			"carteles": [[9.1, 12.5, "sigue", 130, 385, 84]]
+			"voz": [],
+			"letras": [
+				{"frase": "siguen", "de": 2, "a": 4, "texto": "y\nsiguen.", "x": 125, "y": 640, "cuerpo": 110, "empieza": 7.4, "hasta": 11.6, "color": "tinta"}
+			]
 		},
 		{
 			"plano": "tarjetas",
 			"desde": 0,
-			"hasta": 12.1,
+			"hasta": 9.6,
 			"camara": [[0, 576, 324, 1152]],
 			"deriva": 0.0025,
-			"carteles": [[0.2, 3.6, "elegir", 125, 445, 72], [4.3, 7.5, "numero", 125, 445, 72], [8.2, 12.1, "comparar", 125, 445, 68]]
+			"voz": [[0.2, "imagen"], [3.3, "numero"], [6.5, "justo"]],
+			"letras": [
+				{"frase": "imagen", "de": 0, "a": 4, "texto": "Una\nimagen\npara\nelegir.", "x": 125, "y": 630, "cuerpo": 92, "empieza": 0.2, "hasta": 3.0, "color": "tinta"},
+				{"frase": "numero", "de": 0, "a": 4, "texto": "Un\nnúmero\nsin\nvueltas.", "x": 125, "y": 630, "cuerpo": 92, "empieza": 3.3, "hasta": 6.0, "color": "tinta"},
+				{"frase": "justo", "de": 0, "a": 6, "texto": "Te\nmuestra\nlo justo\npara\ndecidir.", "x": 125, "y": 635, "cuerpo": 76, "empieza": 6.5, "hasta": 9.6, "color": "tinta"}
+			]
 		},
 		{
 			"plano": "chat",
-			"desde": 0.1,
-			"hasta": 8.3,
+			"desde": 0,
+			"hasta": 7.0,
 			"camara": [[0, 640, 425, 770]],
-			"carteles": [[0.3, 4.6, "escribir", 70, 70, 76], [5.9, 8.3, "contesta", 70, 70, 76]]
+			"voz": [[0.35, "pregunta", 0, 1.28], [4.6, "pregunta", 1.28, null]],
+			"letras": [
+				{"frase": "pregunta", "de": 0, "a": 2, "texto": "Una pregunta…", "x": 490, "y": 60, "cuerpo": 92, "empieza": 0.35, "hasta": 3.9, "color": "tinta"},
+				{"frase": "pregunta", "de": 2, "a": 7, "texto": "y te contesta\nahí mismo.", "x": 490, "y": 60, "cuerpo": 92, "empieza": 3.32, "hasta": 7.0, "color": "tinta"}
+			]
 		},
 		{
 			"plano": "noche",
 			"desde": 0,
-			"hasta": 7.6,
-			"noche": [1.2, 3.4],
-			"camara": [[0, 700, 296, 900], [0.8, 700, 296, 900], [3.6, 576, 324, 1152]],
-			"carteles": [[1.6, 4.0, "noche", "centro", 760, 100], [4.4, 7.6, "cierre", "centro", 760, 130]]
+			"hasta": 8.4,
+			"noche": [0.3, 1.9],
+			"camara": [[0, 700, 296, 900], [0.5, 700, 296, 900], [2.4, 576, 324, 1152]],
+			"voz": [[1.9, "cierre"]],
+			"letras": [
+				{"frase": "cierre", "de": 0, "a": 4, "texto": "Sin pilas de texto.", "x": "centro", "y": 700, "cuerpo": 120, "empieza": 1.9, "hasta": 3.75, "color": "papel"},
+				{"frase": "cierre", "de": 4, "a": 9, "texto": "Solo lo que hace falta.", "x": "centro", "y": 700, "cuerpo": 120, "empieza": 1.9, "hasta": 5.7, "color": "papel"},
+				{"cartel": "cierre", "x": "centro", "y": 690, "cuerpo": 150, "empieza": 5.9, "hasta": 8.4, "color": "papel"}
+			]
 		}
 	]
 }

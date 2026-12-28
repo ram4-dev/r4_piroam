@@ -41,7 +41,7 @@ capturar() {
 	(cd "$OBRA/pi-captains" && timeout -k 20 1800 node --disable-warning=ExperimentalWarning \
 		--import @earendil-works/pi-roam/v1/testing/register test/video/capturar.ts "$1" "$OBRA/cuadros" ${SEGUNDOS:-})
 }
-PLANOS=("$@"); [ $# -gt 0 ] || PLANOS=(lobby beta tarjetas chat noche)
+PLANOS=("$@"); [ $# -gt 0 ] || PLANOS=(pila lobby beta tarjetas chat noche)
 for plano in "${PLANOS[@]}"; do [ "$plano" = montar ] || capturar "$plano"; done
 [ $# -eq 0 ] || [ "${!#}" = montar ] || exit 0
 timeout -k 20 3000 "$PYTHON" "$AQUI/montar.py" "$OBRA" "$TEXTOS"

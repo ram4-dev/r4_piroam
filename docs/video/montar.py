@@ -8,21 +8,29 @@ import math
 import os
 import subprocess
 import sys
+import wave
 from collections import deque
 from functools import lru_cache
 from multiprocessing import Pool
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 AQUI = Path(__file__).parent
 OBRA, TEXTOS = Path(sys.argv[1]), Path(sys.argv[2])
 SOLO = sys.argv[3] if len(sys.argv) > 3 else None
 W, H = 1920, 1080
-CARTELES = json.loads(TEXTOS.read_text())["carteles"]
+TODO = json.loads(TEXTOS.read_text())
+CARTELES, VOZ = TODO["carteles"], TODO["voz"]
+VOCES = Path(os.environ.get("VOCES", AQUI / "voz"))
+MUESTRAS = 48000
 PLANOS = [p for p in json.loads((AQUI / "montaje.json").read_text())["planos"] if SOLO in (None, p["plano"])]
 FUENTE = os.environ["FONT"]
-TINTA, PAPEL = (16, 16, 24), (253, 253, 255)
+COLORES = {"tinta": (16, 16, 24), "papel": (253, 253, 255)}
+TINTA = COLORES["tinta"]
+# El fondo claro de Pi: el velo que aclara lo que está atrás.
+VELO = (243, 238, 255)
 # La cámara nunca queda quieta del todo: se acerca esto por segundo.
 DERIVA = 0.004
 
@@ -52,18 +60,46 @@ def camara(claves, t, desde, ancho, alto, deriva):
 
 
 @lru_cache(None)
-def cartel(texto, cuerpo):
-    letra = ImageFont.truetype(FUENTE, cuerpo)
-    letra.set_variation_by_axes([800])
-    lineas = texto.split("\n")
-    paso, aire = round(cuerpo * 1.12), round(cuerpo * 0.36)
-    ancho = max(math.ceil(letra.getlength(x)) for x in lineas)
-    alto = round(cuerpo * 0.74) + paso * (len(lineas) - 1)
-    hoja = Image.new("RGBA", (ancho + 2 * aire, alto + 2 * aire), (*TINTA, 255))
-    dibujo = ImageDraw.Draw(hoja)
-    for n, linea in enumerate(lineas):
-        dibujo.text((aire, aire + round(cuerpo * 0.74) + n * paso), linea, font=letra, fill=PAPEL, anchor="ls")
+def letra(cuerpo):
+    fuente = ImageFont.truetype(FUENTE, cuerpo)
+    fuente.set_variation_by_axes([800])
+    return fuente
+
+
+@lru_cache(None)
+def palabra(texto, cuerpo, color):
+    fuente = letra(cuerpo)
+    hoja = Image.new("RGBA", (math.ceil(fuente.getlength(texto)) + 8, round(cuerpo * 1.4)), (*COLORES[color], 0))
+    ImageDraw.Draw(hoja).text((4, cuerpo), texto, font=fuente, fill=(*COLORES[color], 255), anchor="ls")
     return hoja
+
+
+def escribir(sale, letras, t):
+    """Las palabras de una frase, directo sobre la imagen: cada una entra cuando se dice."""
+    cuerpo, color = letras["cuerpo"], letras["color"]
+    if "cartel" in letras:
+        texto = CARTELES[letras["cartel"]]
+        momentos = [letras["empieza"]] * len(texto.split())
+    else:
+        texto = letras["texto"]
+        dichas = VOZ[letras["frase"]]["palabras"][letras["de"] : letras["a"]]
+        momentos = [letras["empieza"] + cuando - 0.06 for _, cuando in dichas]
+    if len(momentos) != len(texto.split()):
+        raise ValueError(f"no coinciden las palabras de «{texto}» con las que se dicen")
+    queda = suave((letras["hasta"] - t) / 0.18)
+    fuente, espacio, n = letra(cuerpo), letra(cuerpo).getlength(" ") * 0.9, 0
+    for renglon, linea in enumerate(texto.split("\n")):
+        palabras = linea.split()
+        x = letras["x"]
+        if x == "centro":
+            x = (W - sum(fuente.getlength(p) for p in palabras) - espacio * (len(palabras) - 1)) / 2
+        y = letras["y"] + renglon * cuerpo * 1.02
+        for p in palabras:
+            entra = suave((t - momentos[n]) / 0.24)
+            if entra > 0 and queda > 0:
+                pegar(sale, palabra(p, cuerpo, color), x - 4, y - cuerpo * 0.26 + (1 - entra) * 14, min(entra, queda))
+            x += fuente.getlength(p) + espacio
+            n += 1
 
 
 @lru_cache(None)
@@ -112,13 +148,13 @@ def cuadro(pedido):
     sale = una.resize((W, H), Image.Resampling.LANCZOS, box=caja)
     if otra is not None:
         sale = Image.blend(sale, otra.resize((W, H), Image.Resampling.LANCZOS, box=caja), parte)
-    for a, b, cual, x, y, cuerpo in plano["carteles"]:
-        if a <= t < b:
-            entra, queda = suave((t - a) / 0.3), suave((b - t) / 0.2) if b < plano["hasta"] or plano.get("corta") else 1
-            hoja = cartel(CARTELES[cual], cuerpo)
-            if x == "centro":
-                x, y = (W - hoja.width) / 2, y - hoja.height / 2
-            pegar(sale, hoja, x, y + (1 - entra) * 18, min(entra, queda))
+    if "velo" in plano:
+        desde_velo, hasta_velo = plano["velo"]
+        tapa = 0.9 * min(suave((t - desde_velo) / 0.45), suave((hasta_velo + 0.35 - t) / 0.45))
+        if tapa > 0:
+            sale = Image.blend(sale, Image.new("RGB", (W, H), VELO), tapa)
+    for letras in plano["letras"]:
+        escribir(sale, letras, t)
     raton = datos["frames"][n]
     if raton["seen"] or n and any(f["seen"] for f in datos["frames"][max(0, n - 12) : n]):
         visto = suave(sum(datos["frames"][m]["seen"] for m in range(max(0, n - 12), n + 1)) / 13)
@@ -133,17 +169,66 @@ def cuadro(pedido):
     return sale.tobytes()
 
 
+def onda(archivo):
+    pide = ["ffmpeg", "-v", "error", "-i", str(archivo), "-ar", str(MUESTRAS), "-ac", "1", "-f", "f32le", "-"]
+    return np.frombuffer(subprocess.run(pide, capture_output=True, check=True).stdout, np.float32).copy()
+
+
+def sonido(total, clics, voces):
+    """La voz, un toque en cada clic y una brisa muy baja: todo menos la voz se hace acá, sin nada de terceros."""
+    azar = np.random.default_rng(164)
+    pista = np.zeros(round(total * MUESTRAS) + MUESTRAS, np.float32)
+    # Brisa: ruido con pocos agudos, que sube y baja despacio.
+    crudo = np.fft.rfft(azar.standard_normal(len(pista)))
+    f = np.fft.rfftfreq(len(pista), 1 / MUESTRAS)
+    brisa = np.fft.irfft(crudo * (f / 120) / (1 + (f / 260) ** 2.2), len(pista))
+    t = np.arange(len(pista)) / MUESTRAS
+    brisa *= (0.75 + 0.25 * np.sin(t * 0.9)) * 0.0028 / brisa.std()
+    pista += (brisa * np.clip(t / 0.6, 0, 1) * np.clip((total - t) / 1.2, 0, 1)).astype(np.float32)
+    # Un clic: dos golpecitos cortos, el de apretar y el de soltar.
+    largo = np.arange(round(0.03 * MUESTRAS)) / MUESTRAS
+    golpe = np.sin(2 * np.pi * 1900 * largo) * np.exp(-largo * 420) + 0.5 * np.sin(2 * np.pi * 620 * largo) * np.exp(-largo * 260)
+    for cuando, fuerza in clics:
+        i = round(cuando * MUESTRAS)
+        pista[i : i + len(golpe)] += (golpe * 0.07 * fuerza).astype(np.float32)
+    if not VOCES.is_dir():
+        print(f"sin voz: no están las frases en {VOCES}")
+        voces = []
+    for cuando, frase, a, b in voces:
+        habla = onda(VOCES / f"{frase}.mp3")
+        habla = habla[round(a * MUESTRAS) : None if b is None else round(b * MUESTRAS)]
+        borde = min(len(habla) // 4, round(0.02 * MUESTRAS))
+        habla[:borde] *= np.linspace(0, 1, borde)
+        habla[-borde:] *= np.linspace(1, 0, borde)
+        i = round(cuando * MUESTRAS)
+        pista[i : i + len(habla)] += habla[: len(pista) - i]
+    pista = np.clip(pista[: round(total * MUESTRAS)], -0.89, 0.89)
+    with wave.open(str(OBRA / "sonido.wav"), "wb") as sale:
+        sale.setnchannels(1)
+        sale.setsampwidth(2)
+        sale.setframerate(MUESTRAS)
+        sale.writeframes((pista * 32767).astype("<i2").tobytes())
+
+
 def main():
-    pedidos, tabla, van = [], [], 0
+    pedidos, tabla, van, clics, voces = [], [], 0, [], []
     for plano in PLANOS:
         datos = json.loads((OBRA / "cuadros" / plano["plano"] / "cuadros.json").read_text())
         n0, n1 = round(plano["desde"] * datos["fps"]), round(plano["hasta"] * datos["fps"])
         n1 = min(n1, len(datos["frames"]))
         tabla.append({"plano": plano["plano"], "desde": van, "cuadros": n1 - n0})
+        fps = datos["fps"]
+        for n in range(max(1, n0), n1):
+            antes, ahora = datos["frames"][n - 1]["down"], datos["frames"][n]["down"]
+            if antes != ahora:
+                clics.append(((van + n - n0) / fps, 1 if ahora else 0.6))
+        for cuando, frase, *parte in plano["voz"]:
+            voces.append((van / fps + cuando - plano["desde"], frase, *(parte or (0, None))))
         van += n1 - n0
         pedidos += [(plano, datos, n) for n in range(n0, n1)]
     fps = pedidos[0][1]["fps"]
     (OBRA / "tabla.json").write_text(json.dumps({"fps": fps, "cuadros": van, "planos": tabla}))
+    sonido(van / fps, clics, voces)
     maestro = OBRA / (f"prueba-{SOLO}.mp4" if SOLO else "maestro.mp4")
     a_video = ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(fps), "-i", "-"]
     a_video += ["-vf", "scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p"]
@@ -163,10 +248,10 @@ def main():
         raise SystemExit("ffmpeg falló")
     if SOLO:
         return
-    comun = ["-an", "-c:v", "libx264", "-preset", "slow", "-profile:v", "high", "-pix_fmt", "yuv420p", "-movflags", "+faststart"]
-    for nombre, tope, crf in (("vos.mp4", "4100k", "19"), ("vos-liviano.mp4", "1320k", "24")):
+    comun = ["-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "128k", "-shortest", "-c:v", "libx264", "-preset", "slow", "-profile:v", "high", "-pix_fmt", "yuv420p", "-movflags", "+faststart"]
+    for nombre, tope, crf in (("vos-voz.mp4", "4100k", "19"), ("vos-voz-liviano.mp4", "1150k", "24")):
         rate = ["-crf", crf, "-maxrate", tope, "-bufsize", f"{int(tope[:-1]) * 2}k"]
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(maestro), *comun, *rate, str(OBRA / nombre)], check=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(maestro), "-i", str(OBRA / "sonido.wav"), *comun, *rate, str(OBRA / nombre)], check=True)
 
 
 if __name__ == "__main__":
