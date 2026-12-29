@@ -21,7 +21,7 @@ import {
 import { useState } from "react";
 import { type Cage, LASTS, type Lasts, MODES, type Mode } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { grantNote, isSecret, lastsOf, openedOf, troubleOf } from "./words.ts";
+import { grantNote, grantTitle, isSecret, lastsOf, troubleOf } from "./words.ts";
 
 const MODE_WORDS = { read: "addRead", write: "addWrite", port: "addPort" } as const;
 
@@ -75,7 +75,7 @@ export function CageSettings({ held, readOnly }: ThingSettingsProps<typeof Cage>
 						}
 						description={grantNote(grant, now.on, t)}
 						key={grant.id}
-						label={openedOf(grant.mode, grant.what, t)}
+						label={grantTitle(grant, t)}
 					/>
 				))}
 				{open === undefined ? null : (

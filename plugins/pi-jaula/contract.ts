@@ -188,7 +188,6 @@ export const Opening = jaulaPlugin.request("opening", {
 	workerRaise: true,
 	title: messages.message("askTitle"),
 	describe: ({ what, mode, on }) => `${mode} ${what} (${on})`,
-	waiting: "Waiting for a person to open it",
 	lasts: 24 * 60 * 60 * 1000,
 	toAgent: (outcome) =>
 		outcome.kind === "resolved"

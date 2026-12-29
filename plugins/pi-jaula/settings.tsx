@@ -20,7 +20,7 @@ import {
 import { useState } from "react";
 import type { Jaula, MachineNow } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { grantNote, logLine, openedOf, troubleOf, when } from "./words.ts";
+import { grantNote, grantTitle, logLine, troubleOf, when } from "./words.ts";
 
 const HOLES = ["Ports", "Git", "Own", "Keys", "Others", "Admin", "Kernel"] as const;
 
@@ -114,7 +114,7 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 						}
 						description={grantNote(grant, nameOf(grant.machine), t)}
 						key={grant.id}
-						label={openedOf(grant.mode, grant.what, t)}
+						label={grantTitle(grant, t)}
 					/>
 				))}
 			</RowList>
@@ -146,7 +146,7 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 			{log.length === 0 ? <RowNote>{t("logNone")}</RowNote> : null}
 			<RowList>
 				{log.map((row) => (
-					<ValueRow description={when(row.at)} key={row.id} label={logLine(row, t)} />
+					<ValueRow description={logLine(row, t)} key={row.id} label={when(row.at)} />
 				))}
 			</RowList>
 			{asking === undefined || edit === undefined ? null : (

@@ -38,12 +38,16 @@ export function refusalOf({ why, detail }: Trouble) {
 	return key === undefined ? messages.message("troubleOther", why, detail) : messages.message(key, detail);
 }
 
-export const openedOf = (mode: Mode, what: string, t: T): string => t(mode, what);
+const MODE_WORDS = { read: "addRead", write: "addWrite" } as const;
+/** Short: a path as long as they come goes in the note, which wraps. */
+export const grantTitle = ({ mode, what }: Grant, t: T): string =>
+	mode === "port" ? t("port", what) : t(MODE_WORDS[mode]);
 
 export function grantNote(grant: Grant, machine: string, t: T): string {
 	const whose = grant.session === "" ? t("everySession", machine) : t("oneSession", grant.name);
 	const until = grant.until === 0 ? t("always") : t("until", when(grant.until));
-	return [`${whose}, ${until}`, `${grant.who || t("someone")}, ${when(grant.at)}`, grant.why]
+	const what = grant.mode === "port" ? "" : grant.what;
+	return [what, `${whose}, ${until}`, `${grant.who || t("someone")}, ${when(grant.at)}`, grant.why]
 		.filter(Boolean)
 		.join(" · ");
 }
