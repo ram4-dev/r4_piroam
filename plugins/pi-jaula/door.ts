@@ -10,6 +10,7 @@ import type { Accounts, Grant, Trouble } from "./contract.ts";
 const PATIENCE_MS = 90_000;
 /** Raw from the first byte; what the script says goes the same way, before pi-env's. */
 const RAW = 'stty raw -echo 2>/dev/null; exec /bin/sh -c "$@" 2>/dev/null';
+const IN = /JAULA-IN (\d+) (empty|full|tree)/;
 const SAID = /JAULA-NO (\S+) ([^\r\n]*)\r?\n/;
 
 export class NoCage extends Error {
@@ -70,6 +71,7 @@ export async function enter(
 	plan: Plan,
 	token: string,
 	events: TransportEvents,
+	inside: (folder: { readonly inode: string; readonly how: string }) => void,
 ): Promise<Transport> {
 	const { terminals } = host;
 	if (terminals === undefined) throw new NoCage("terminals", "");
@@ -77,7 +79,7 @@ export async function enter(
 		let said = Buffer.alloc(0);
 		/** pi-env's bytes from its first line on, until whoever takes them is there; then `undefined`. */
 		let held: Uint8Array[] | undefined;
-		let [inside, ended] = [false, false];
+		let [through, ended] = [false, false];
 		const timer = setTimeout(() => {
 			fail(new NoCage("offline", "it took too long"));
 			void opened.then((terminal) => terminal.close()).catch(() => undefined);
@@ -89,14 +91,16 @@ export async function enter(
 		};
 		const hear = (bytes: Uint8Array) => {
 			if (ended) return;
-			if (inside) return held === undefined ? events.data(bytes) : void held.push(bytes);
+			if (through) return held === undefined ? events.data(bytes) : void held.push(bytes);
 			said = Buffer.concat([said, bytes]);
 			const no = SAID.exec(said.toString("utf8"));
 			if (no !== null) return fail(new NoCage(no[1]!, no[2]!.trim()));
 			const from = said.indexOf(`PI-ENV ${token}\n`);
 			if (from < 0) return;
 			clearTimeout(timer);
-			inside = true;
+			through = true;
+			const [, inode, how] = IN.exec(said.toString("utf8", 0, from)) ?? [];
+			if (inode !== undefined) inside({ inode, how: how! });
 			held = [said.subarray(from)];
 			void opened.then((terminal) => {
 				resolve({ write: (data) => terminal.write(data), close: () => terminal.close() });
@@ -117,7 +121,7 @@ export async function enter(
 		opened.then(
 			({ exited }) => {
 				const over = (why: string) => {
-					if (inside) events.end(why);
+					if (through) events.end(why);
 					else if (!ended) fail(new NoCage("bwrap", said.toString("utf8").trim().slice(-300) || why));
 				};
 				exited.then(

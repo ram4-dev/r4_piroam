@@ -70,6 +70,10 @@ export class Keeper {
 	readonly #looked = new Map<string, number>();
 	/** What a cage said it closed, by session. */
 	readonly #closed = new Map<string, { ports: number[]; can: boolean }>();
+	/** The folder that was empty when its session's cage was made: a worktree may be put in its place. */
+	readonly #empty = new Map<string, string>();
+	/** The sessions in a worktree: the repository behind it is others' too. */
+	readonly #trees = new Set<string>();
 	readonly #following = new Set<string>();
 	/** The sessions being moved into their cage: their folder is known, and no machine is asked for it. */
 	readonly placing = new Set<string>();
@@ -598,7 +602,13 @@ export class Keeper {
 			const row = this.cageOf(session);
 			if (row === undefined) throw new NoCage("offline", "the session has no cage now");
 			try {
-				const transport = await enter(await this.#hostOf(row, ctx as Root), this.#planOf(row), token, events);
+				const host = await this.#hostOf(row, ctx as Root);
+				const transport = await enter(host, this.#planOf(row), token, events, ({ inode, how }) => {
+					if (how === "empty") this.#empty.set(session, inode);
+					else this.#empty.delete(session);
+					if (how === "tree") this.#trees.add(session);
+					else this.#trees.delete(session);
+				});
 				await this.#trouble(session, FINE, ctx as Root);
 				return transport;
 			} catch (error) {
@@ -621,11 +631,41 @@ export class Keeper {
 		this.#changed();
 	}
 
+	/** Called at each use of a cage, before it: whoever put a worktree in its empty folder made another folder of it. */
+	async fresh(session: string): Promise<void> {
+		const inode = this.#empty.get(session);
+		if (inode === undefined) return;
+		await this.#for(session, async (ctx) => {
+			const row = this.cageOf(session);
+			if (row === undefined || this.#empty.get(session) !== inode) return;
+			let said = "";
+			const look = ["/bin/sh", "-c", 'stat -c %i -- "$1"; ls -A -- "$1" | head -n 1', "jaula", row.folder];
+			const onOutput = (text: string) => void (said += text);
+			const ran = await (await this.#hostOf(row, ctx)).env.exec(look, { timeout: 20, onOutput }, ctx);
+			if (!ran.ok) return;
+			const [now = "", first = ""] = said.split("\n");
+			if (now !== "" && now !== inode) {
+				this.#empty.delete(session);
+				await reconnectMachine(row.cage as string as MachineId, ctx);
+				await this.#end(row, false);
+			} else if (first !== "") this.#empty.delete(session);
+		});
+	}
+
 	/** Called at each use of a cage: a machine that came since is closed too. */
 	look(session: string): void {
 		if (Date.now() - (this.#looked.get(session) ?? 0) < LOOK_MS) return;
 		this.#looked.set(session, Date.now());
 		void this.settle(session as SessionId).catch((error) => reportError("jaula: a session", error, BACKGROUND_CONTEXT));
+		const row = this.cageOf(session);
+		if (row === undefined || !this.#trees.has(session)) return;
+		// Its repository as it is now, in case the session deletes it by mistake.
+		void this.#runtime()
+			.host.root(
+				async (ctx) => act(await this.#hostOf(row, ctx as Root), ["save", session, row.folder], ctx),
+				BACKGROUND_CONTEXT,
+			)
+			.catch((error) => reportError("jaula: a repository isn't kept", error, BACKGROUND_CONTEXT));
 	}
 
 	/** Until `root` ends: takes back what was opened for a while, once it is over. */

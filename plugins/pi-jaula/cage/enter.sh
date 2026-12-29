@@ -1,9 +1,11 @@
 # Puts pi-env inside a session's cage, making the cage first if it isn't up. Runs on the machine, as a child of pi-env.
 #   enter.sh run <id> <folder> <want> <accounts> [grant...] -- <guard> <pi-env args...>
 #   enter.sh end <id> [forget]    stops the cage; `forget` also deletes what it kept
+#   enter.sh save <id> <folder>   keeps a copy of the .git behind the session's worktree
 #   enter.sh check                says whether cages can be made here
 # A grant is r:<path>, w:<path> or p:<port>. `want` names what the cage was asked to be: another one replaces it.
-# On trouble it prints `JAULA-NO <why> <detail>` and nothing runs.
+# On trouble it prints `JAULA-NO <why> <detail>` and nothing runs. Else, before pi-env's own, `JAULA-IN <folder's inode>
+# <empty|full|tree>`: a folder made anew in its place, as a worktree that comes later is, needs a cage made anew.
 set -u
 umask 077
 no() { printf 'JAULA-NO %s %s\n' "$1" "$2"; exit 3; }
@@ -17,10 +19,10 @@ for program in bwrap nsenter flock setpriv setsid realpath find awk timeout; do
 done
 
 began() { sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f20; }
-# Sets `pid`, `start`, `have` and `inodes` of the cage that is up; fails when there is none.
+# Sets `pid`, `start`, `have`, `inodes` and `was` (its folder's inode) of the cage that is up; fails when there is none.
 up() {
-	pid= start= have= inodes=
-	[ -f "$at/cage" ] && read -r pid start have inodes <"$at/cage" || return 1
+	pid= start= have= inodes= was=
+	[ -f "$at/cage" ] && read -r pid start have inodes was <"$at/cage" || return 1
 	[ -n "$pid" ] && [ "$(began "$pid")" = "$start" ]
 }
 stop() {
@@ -52,6 +54,61 @@ if [ "$what" = end ]; then
 	exit 0
 fi
 
+# A worktree writes in its repository's .git: only when that repository says so too, so that nobody gets one by asking.
+# Sets `behind`, that .git, and `admin`, the worktree's own part of it; empty for none.
+tree() {
+	behind= admin=
+	[ -f "$1/.git" ] || return 0
+	g=$(sed -n '1s/^gitdir: //p' "$1/.git")
+	case $g in /*) ;; *) g=$1/$g ;; esac
+	# As it was when nothing was lost: what a session deleted by mistake is put back.
+	[ -f "${g%/worktrees/*}/HEAD" ] || back "${g%/worktrees/*}" "$g"
+	g=$(realpath -- "$g" 2>/dev/null) && c=$(realpath -- "$g/$(cat "$g/commondir" 2>/dev/null)" 2>/dev/null) || return 0
+	[ "${g%/*}" = "$c/worktrees" ] && [ "$(realpath -- "$(cat "$g/gitdir")" 2>/dev/null)" = "$1/.git" ] || return 0
+	[ -f "$c/HEAD" ] && [ -d "$c/objects" ] || return 0
+	case $home/ in "$c"/*) return 0 ;; esac
+	behind=$c admin=$g
+}
+saved() { printf '%s/git/%s' "$root" "$(printf %s "$1" | cksum | tr ' ' -)"; }
+# Several sessions write in one .git, and any may delete it by mistake, with the others' commits. Its objects are never
+# changed once written, so links to them cost nothing and stay.
+save() {
+	kept=$(saved "$1")
+	mkdir -p "$root/git" || return 0
+	(
+		flock -n 8 || exit 0
+		[ -f "$1/HEAD" ] && [ -d "$1/objects/pack" ] || exit 0
+		# Anew each day, or what git packed again would never leave the disk.
+		[ -z "$(find "$kept/day" -mmin +1440 2>/dev/null)" ] || rm -rf -- "$kept"
+		mkdir -p "$kept"
+		[ -e "$kept/day" ] || : >"$kept/day"
+		printf '%s\n' "$1" >"$kept/of"
+		cp -Rln -- "$1/objects" "$kept/" 2>/dev/null
+		rm -rf -- "$kept/refs.new"
+		cp -R -- "$1/refs" "$kept/refs.new" 2>/dev/null && rm -rf -- "$kept/refs" && mv -- "$kept/refs.new" "$kept/refs"
+		for f in HEAD config packed-refs shallow; do [ ! -f "$1/$f" ] || { cp -- "$1/$f" "$kept/$f.new" && mv -f -- "$kept/$f.new" "$kept/$f"; }; done
+	) 8>"$kept.lock"
+}
+back() {
+	kept=$(saved "$1")
+	[ -d "$1" ] && [ "$(cat "$kept/of" 2>/dev/null)" = "$1" ] && [ -f "$kept/HEAD" ] || return 0
+	# Only where the repository still knows its worktree: that part was never writable from a cage.
+	[ -f "$2/commondir" ] || return 0
+	(
+		flock -w 30 8 || exit 0
+		[ ! -f "$1/HEAD" ] || exit 0
+		cp -Rln -- "$kept/objects" "$1/" 2>/dev/null
+		cp -Rn -- "$kept/refs" "$1/" 2>/dev/null
+		for f in config packed-refs shallow HEAD; do [ ! -f "$kept/$f" ] || cp -n -- "$kept/$f" "$1/$f"; done
+	) 8>"$kept.lock"
+}
+if [ "$what" = save ]; then
+	folder=$(realpath -- "$1" 2>/dev/null) || exit 0
+	tree "$folder"
+	[ -z "$behind" ] || save "$behind"
+	exit 0
+fi
+
 asked=$1 want=$2 accounts=$3; shift 3
 mkdir -p "$at" "$root/bin" || no disk "$root"
 exec 9>"$at/lock"
@@ -73,16 +130,20 @@ case $folder/ in "$root"/*) no wide "$folder" ;; esac
 LOGINS=".claude/.credentials.json .codex/auth.json .local/share/opencode/auth.json .gemini/oauth_creds.json"
 logins() { for f in $LOGINS; do stat -c %i -- "$home/$f" 2>/dev/null || echo 0; done | tr '\n' ,; }
 if up; then
-	if [ "$have" != "$want" ]; then stop
+	if [ "$have" != "$want" ] || [ "$was" != "$(stat -c %i -- "$folder")" ]; then stop
 	elif [ "$inodes" != "$(logins)" ] && [ "$(enter sh -c 'set -- /proc/[0-9]*; echo $#' 2>/dev/null || echo 9)" -le 4 ]; then stop
 	fi
 fi
+
+tree "$folder"
+[ -z "$behind" ] || save "$behind"
 
 # pi-env itself: whoever started this.
 exe=/proc/$PPID/exe
 case $(readlink "$exe" 2>/dev/null) in *pi-env*) ;; *) no pi-env "$(readlink "$exe" 2>/dev/null)" ;; esac
 
 if ! up; then
+	inode=$(stat -c %i -- "$folder")
 	bin=$root/bin/$(stat -Lc '%s-%Y' "$exe")
 	if [ ! -x "$bin" ]; then cp -- "$exe" "$bin.$$" && chmod 700 "$bin.$$" && mv -f -- "$bin.$$" "$bin" || no disk "$bin"; fi
 	mkdir -p "$at/tmp" "$at/run" "$at/home" "$at/cache"
@@ -156,25 +217,17 @@ if ! up; then
 		} >"$at/masked"
 		while IFS= read -r p; do set -- "$@" --ro-bind /dev/null "$p"; done <"$at/masked"
 
-		# A worktree writes in its repository's .git: only when that repository says so too, so that nobody gets one by asking.
-		if [ -f "$folder/.git" ]; then
-			g=$(sed -n '1s/^gitdir: //p' "$folder/.git")
-			case $g in /*) ;; *) g=$folder/$g ;; esac
-			if g=$(realpath -- "$g" 2>/dev/null) && c=$(realpath -- "$g/$(cat "$g/commondir" 2>/dev/null)" 2>/dev/null) &&
-				[ "${g%/*}" = "$c/worktrees" ] && [ "$(realpath -- "$(cat "$g/gitdir")" 2>/dev/null)" = "$folder/.git" ] &&
-				[ -f "$c/HEAD" ] && [ -d "$c/objects" ]; then
-				case $home/ in "$c"/*) ;; *)
-					set -- "$@" --bind "$c" "$c" --ro-bind "$c/worktrees" "$c/worktrees" --bind "$g" "$g"
-					[ ! -d "$c/hooks" ] || set -- "$@" --ro-bind "$c/hooks" "$c/hooks" ;;
-				esac
-			fi
+		if [ -n "$behind" ]; then
+			set -- "$@" --bind "$behind" "$behind" --ro-bind "$behind/worktrees" "$behind/worktrees" --bind "$admin" "$admin"
+			[ ! -d "$behind/hooks" ] || set -- "$@" --ro-bind "$behind/hooks" "$behind/hooks"
 		fi
 		up=$home/.local/share/pi/uploads/$id; mkdir -p "$up"
 		set -- "$@" --bind "$up" "$up"
 		while IFS= read -r p; do
 			q=$(realpath -- "${p#?:}" 2>/dev/null) || continue
+			[ "$q" != / ] || continue
 			case $home/ in "$q"/*) continue ;; esac
-			case $q/ in / | "$root"/*) continue ;; esac
+			case $q/ in "$root"/*) continue ;; esac
 			case $p in w:*) set -- "$@" --bind "$q" "$q" ;; r:*) set -- "$@" --ro-bind "$q" "$q" ;; esac
 		done <"$at/grants"
 		set -- "$@" --bind "$folder" "$folder" --remount-ro "$home"
@@ -192,9 +245,12 @@ if ! up; then
 	pid=$(sed -n 's/.*"child-pid": *\([0-9]*\).*/\1/p' "$at/status" | head -n 1)
 	start=$(began "$pid")
 	[ -n "$start" ] || no bwrap "$(tr '\n' ' ' <"$at/log" | cut -c1-300)"
-	printf '%s %s %s %s\n' "$pid" "$start" "$want" "$(logins)" >"$at/cage"
+	printf '%s %s %s %s %s\n' "$pid" "$start" "$want" "$(logins)" "$inode" >"$at/cage"
 fi
 exec 9>&-
+full=full; [ -n "$(ls -A -- "$folder" 2>/dev/null)" ] || full=empty
+[ -z "$behind" ] || full=tree
+printf 'JAULA-IN %s %s\n' "$(stat -c %i -- "$folder")" "$full"
 
 set -- /run/jaula/pi-env "$@"
 if command -v python3 >/dev/null 2>&1; then set -- python3 -I -c "$guard" "$ports" "$@"; else rm -f -- "$at/run/guard"; fi

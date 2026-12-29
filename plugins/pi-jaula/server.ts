@@ -180,6 +180,7 @@ export default defineFacet((host, self) => {
 				ready: async () => {
 					own();
 					ours().look(session);
+					await ours().fresh(session);
 					if (relay === undefined) throw invalid("args", "jaula: still starting");
 					return relay.ticketOf(session);
 				},
