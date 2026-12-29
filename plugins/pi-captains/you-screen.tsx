@@ -274,7 +274,7 @@ function Chat({
 	const reel = useRef<HTMLDivElement>(null);
 	const glass = useRef<HTMLElement>(null);
 	const foot = useRef<HTMLDivElement>(null);
-	useShares(foot, front);
+	const isTight = useShares(foot, front);
 	const field = useRef<HTMLTextAreaElement>(null);
 	const turned = useRef(0);
 
@@ -564,7 +564,20 @@ function Chat({
 		if (first !== undefined) turnTo(first);
 		else setDeck(deckOf(rows));
 	};
-	const wordsOf = (id: string): ReactNode => {
+	const stageOf = (of: Piece, isOnField: boolean, away: boolean) => (
+		<Stage
+			at={at(of)}
+			away={away}
+			face={face}
+			front={of.id === front && open}
+			onEnlarge={(nthFile) => viewer.show(of, nthFile)}
+			onField={isOnField}
+			piece={of}
+			voice={voice}
+		/>
+	);
+	/** `isCopy`: only to know how tall they are. */
+	const wordsOf = (id: string, isCopy = true): ReactNode => {
 		const one = id === front ? row : byId.get(id);
 		if (one === undefined)
 			return (
@@ -591,6 +604,7 @@ function Chat({
 				may={may}
 				row={one}
 				rows={byId}
+				seen={!isCopy && isTight && isSeen(one.piece) ? stageOf(one.piece, true, false) : undefined}
 				talk={talk.find((said) => said.piece === one.piece.id && said.how === "say")}
 				voice={voice}
 			/>
@@ -622,7 +636,9 @@ function Chat({
 					still,
 				}),
 			later: leave,
-			play: () => pressIn(reel.current, `[data-you-slide="${CSS.escape(front)}"] [data-you-play]`),
+			play: () =>
+				pressIn(reel.current, `[data-you-slide="${CSS.escape(front)}"] [data-you-play]`) ||
+				pressIn(glass.current, "[data-you-play]"),
 			write: () => field.current?.focus(),
 			find: () => openBook("pieces"),
 			help: () => over.open("keys"),
@@ -700,15 +716,7 @@ function Chat({
 											/>
 										)
 									) : near ? (
-										<Stage
-											onField={onField}
-											at={at(one.piece)}
-											face={face}
-											front={id === front && open}
-											onEnlarge={(nthFile) => viewer.show(one.piece, nthFile)}
-											piece={one.piece}
-											voice={voice}
-										/>
+										stageOf(one.piece, onField, id === front && isTight)
 									) : null}
 								</article>
 							);
@@ -812,7 +820,7 @@ function Chat({
 						>
 							{alone === undefined ? <Marks deck={deck} fresh={fresh} onTurn={turnTo} rows={byId} /> : null}
 							<div className={styles.words} data-you-words="" key={front}>
-								{wordsOf(front)}
+								{wordsOf(front, false)}
 							</div>
 						</section>
 						{may ? (

@@ -27,6 +27,7 @@ La app de las capturas es inventada.
 - **El fondo se elige** abajo, cuando no te espera nada: Campo, Quieto o Color. Se detiene solo mientras escribís o deslizás, y con poca batería si el navegador la dice (Safari no).
 - **Si el navegador no puede dibujar el campo,** queda un pasto liso, todo lo demás anda igual y el fondo se elige entre Quieto y Color.
 - **Si algo no entra, se desplaza** dentro de la tarjeta, en cualquier ventana: con el dedo, la rueda, `↓` y `↑`, o `Av Pág`. Los botones quedan siempre enteros y a la vista. Se cuida desde 768 × 640 en una computadora y 360 × 568 en un celular; en una ventana todavía más baja, los botones también pueden quedar más abajo.
+- **Si no queda lugar para la imagen, la cifra o el botón de escuchar** arriba del texto, van adentro, debajo del título.
 - **Con el dedo,** hacia arriba o hacia abajo se desplaza lo que tiene más para leer. Para ver el detalle o dejarlo para después ahí, tocá el título o el reloj.
 - **Los nombres de las imágenes** van debajo de cada una si entran todos en dos líneas. Si no, ves el nombre completo de la que estás mirando.
 - **Con nada pendiente** ves el campo entero y cómo va cada trabajo. Con el fondo en Color, el rebaño está en una loma, cada oveja tan arriba como su trabajo. Cada una dice lo mismo que en la pestaña **Rebaño**: «Trabajando», «En revisión», «Espera a…». Dice que una sesión te espera solo si ahí hay algo para contestar. Si el collie te dejó algo pendiente de ella, dice qué, con sus palabras.
