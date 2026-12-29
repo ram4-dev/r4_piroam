@@ -69,7 +69,9 @@ it(
 				await t.host.root(async (ctx) => (await ctx.get(LocaleChoice, {})).choose(language, ctx), context, {
 					principal: owner,
 				});
-				await browser.wait(`document.querySelector("${trees}")?.innerText.includes("${words[language]}")`);
+				await browser.wait(
+					`document.querySelector("[data-balancer-settings]")?.innerText.includes("${words[language]}")`,
+				);
 				for (const [name, size] of [
 					["desktop", DESKTOP],
 					["phone", PHONE],
@@ -89,8 +91,8 @@ it(
 			await t.host.root(async (ctx) => (await ctx.get(LocaleChoice, {})).choose("en", ctx), context, {
 				principal: owner,
 			});
-			await browser.wait(`document.querySelector("${trees}").innerText.includes("${words.en}")`);
-			await browser.click(`${trees} [role="switch"], ${trees}[role="switch"]`);
+			await browser.wait(`document.querySelector("[data-balancer-settings]").innerText.includes("${words.en}")`);
+			await browser.click(trees);
 			await eventually("they are off", async () => !(await asOwner(async (edit) => edit.worktrees.value)));
 			// Never, from its sheet: the agents' Work there is told at once.
 			await browser.click(row(patio));

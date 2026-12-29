@@ -25,7 +25,6 @@ import {
 	machine,
 	opened,
 	restart,
-	says,
 	start,
 	t,
 	tell,
@@ -84,16 +83,17 @@ const heard = (session: SessionId) =>
 		const { answers } = await (await ctx.get(SessionControl, { session })).answer({ entries: 50 }, ctx);
 		return answers.filter(({ author }) => author != null && "name" in author && author.name === "Balancer").length;
 	});
-/** Git that waits for the file `go` before a fetch. */
-const slowGit = () => {
+/** Git that does what the shell's `when` says for the arguments it names, and then what it always does. */
+const stubGit = (when: string) => {
 	const bin = join(folder, "bin");
 	mkdirSync(bin);
-	writeFileSync(
-		join(bin, "git"),
-		`#!/bin/sh\ncase "$*" in *" fetch "*) while [ ! -e "${folder}/go" ]; do sleep 0.05; done ;; esac\nPATH="${PATH}" exec git "$@"\n`,
-		{ mode: 0o755 },
-	);
+	const text = `#!/bin/sh\ncase "$*" in ${when} esac\nPATH="${PATH}" exec git "$@"\n`;
+	writeFileSync(join(bin, "git"), text, { mode: 0o755 });
 	process.env.PATH = `${bin}:${PATH}`;
+};
+/** Git that waits before a fetch until what this answers is called. */
+const slowGit = () => {
+	stubGit(`*" fetch "*) while [ ! -e "${folder}/go" ]; do sleep 0.05; done ;;`);
 	return () => writeFileSync(join(folder, "go"), "");
 };
 
@@ -162,18 +162,25 @@ describe("a session opened with a repo", () => {
 		assert.match((await toldIn(session, "worktree")).at(-1)!, /is a git worktree/);
 	});
 
-	it("gets it after its machine went away or the server stopped in the middle", async () => {
+	it("gets it after its machine cut it off in the middle", async () => {
+		// The first fetch kills the script that runs it, as a machine that goes away does.
+		stubGit(
+			`*" fetch "*) [ -e "${folder}/cut" ] || { touch "${folder}/cut"; kill -9 $(ps -o ppid= -p $PPID) $PPID; exit 1; } ;;`,
+		);
+		const { session, folder: at } = await opened({ repo: "acme/tienda" });
+		const tree = await settled(session);
+		assert.equal(tree.state, "ready", tree.why);
+		assert.ok(existsSync(join(folder, "cut")) && existsSync(join(at!, "README.md")));
+	});
+
+	it("gets it after the server stopped in the middle", async () => {
 		const go = slowGit();
-		const taller = await machine("galpon");
-		await allow(taller, { priority: "high" });
-		const { session, folder: at, machine: on } = await opened({ repo: "acme/tienda" });
-		assert.equal(on, "galpon");
+		const { session, folder: at } = await opened({ repo: "acme/tienda" });
 		await new Promise((resolve) => setTimeout(resolve, 500));
 		await restart();
 		go();
 		assert.equal((await settled(session)).state, "ready");
 		assert.ok(existsSync(join(at!, "README.md")));
-		says(taller, {}, "fails");
 	});
 
 	it("has none where it is off, not wanted, in a folder asked for, or without a repo", async () => {
