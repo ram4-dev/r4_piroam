@@ -26,9 +26,6 @@ export function OpeningForm({
 	const { what, mode, on } = input;
 	return (
 		<Stack align="stretch" data-jaula-ask="" gap="small">
-			<span>
-				{t(ASKS[mode])} <code style={{ overflowWrap: "anywhere" }}>{what}</code>
-			</span>
 			<RowNote>{t("askOn", on)}</RowNote>
 			{mode !== "port" && isSecret(what) ? (
 				<Notice.Root live={false} semantic="warning">

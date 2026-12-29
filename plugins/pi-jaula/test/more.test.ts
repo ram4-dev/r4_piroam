@@ -7,7 +7,20 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { join } from "node:path";
 import { after, before, it } from "node:test";
 import { Workspace, withTicks } from "@earendil-works/pi-roam/v1";
-import { bash, changed, eventually, HOME, madeUp, read, SCRATCH, SKIP, size, type World, world } from "./world.ts";
+import {
+	bash,
+	changed,
+	eventually,
+	HOME,
+	madeUp,
+	read,
+	SCRATCH,
+	SKIP,
+	script,
+	size,
+	type World,
+	world,
+} from "./world.ts";
 
 const options = { skip: SKIP };
 let w: World;
@@ -70,6 +83,27 @@ it("tells of an agent that administers Pi: no role shuts it in", options, async 
 	assert.match(trouble.detail, /This device/);
 	// It works in its cage all the same, while it doesn't leave it.
 	assert.equal(read(join(SCRATCH, "jefa/a")), "1\n");
+});
+
+it("gets another cage when its own is deleted, by its agents too", options, async () => {
+	const s = await w.session("borra", box, [
+		"ok",
+		script(
+			"const all = await tools.pi__things__workspace__things({ kind: 'pi__environments__machine' }); for (const { thing, may } of all) if (may.includes('work')) await tools.pi__things__workspace__remove({ thing }); return 1",
+		),
+		"ok",
+		bash("echo 1 > a; touch ~/ENTRO-borra"),
+		"ok",
+	]);
+	await w.turn(s);
+	const first = await w.cageOf(s);
+	await w.turn(s);
+	await eventually("it has another", async () => ![undefined, first].includes(await w.cageOf(s)));
+	await eventually("it is in it", async () => (await w.location(s))?.machine === (await w.cageOf(s)));
+	await w.turn(s);
+	assert.equal(read(join(SCRATCH, "borra/a")), "1\n");
+	assert.equal(existsSync(join(HOME, "ENTRO-borra")), false);
+	assert.deepEqual([await w.may(s, box), await w.may(s, w.device)], [false, false]);
 });
 
 it("leaves nothing of a session that is removed, but its folder", options, async () => {

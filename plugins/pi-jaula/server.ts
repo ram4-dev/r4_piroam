@@ -148,6 +148,7 @@ export default defineFacet((host, self) => {
 			},
 		]);
 		part.onLive(async (ctx) => {
+			mine.live = ctx;
 			const ways = new Relay((session, token, events) => mine.enter(session, token, events));
 			await ways.start();
 			relay = ways;
@@ -243,7 +244,10 @@ export default defineFacet((host, self) => {
 				},
 			};
 		},
-		deleted: (cage, ctx) => machineGone(cage as string as MachineId, ctx),
+		deleted: async (cage, ctx) => {
+			await machineGone(cage as string as MachineId, ctx);
+			keeper?.lost(cage);
+		},
 	});
 });
 

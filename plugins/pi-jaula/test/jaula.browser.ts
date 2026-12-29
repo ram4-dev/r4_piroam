@@ -114,7 +114,7 @@ it(
 			await shot("cage");
 			await browser.click("[data-jaula-add]");
 			await has("[data-jaula-add-sheet]");
-			await browser.type("[data-jaula-what] input", join(HOME, ".aws"));
+			await browser.type("[data-jaula-what]", join(HOME, ".aws"));
 			await browser.settled("[data-jaula-add-sheet]");
 			await shot("add");
 			await browser.click("[data-jaula-open]");
