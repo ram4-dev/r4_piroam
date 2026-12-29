@@ -13,8 +13,8 @@ const LIFTS = 60;
 const GIVES = 0.35;
 
 export type Moves = {
-	/** By how many pieces: 1, the next. */
-	readonly turn: (by: 1 | -1 | 0) => void;
+	/** By how many pieces from the one in front now: 1, the next. */
+	readonly turn: (by: number) => void;
 	readonly up: () => void;
 	readonly down: () => void;
 };
@@ -35,6 +35,9 @@ export function useMoves(
 			const onGlass = event.currentTarget === pane;
 			if (event.button !== 0 || (!onGlass && event.pointerType === "mouse")) return;
 			if (event.target instanceof Element && event.target.closest("[data-you-drag]")) return;
+			// There a finger that goes up or down scrolls (`Scroll`). At its edge a browser says it is on what is around it.
+			const under = document.elementFromPoint(event.clientX, event.clientY);
+			const scrolls = event.pointerType !== "mouse" && under !== null && under.closest("[data-scrolls]") !== null;
 			end?.();
 			const [x, y, from, start] = [event.clientX, event.clientY, strip.scrollLeft, event.timeStamp];
 			let axis: "x" | "y" | undefined;
@@ -46,7 +49,7 @@ export function useMoves(
 					if (axis === "x" && onGlass) strip.style.scrollSnapType = "none";
 				}
 				if (axis === "x" && onGlass) strip.scrollLeft = from - dx;
-				if (axis === "y") pane.style.transform = `translateY(${dy * GIVES}px)`;
+				if (axis === "y" && !scrolls) pane.style.transform = `translateY(${dy * GIVES}px)`;
 			};
 			const leave = (last: PointerEvent) => {
 				if (last.pointerId !== event.pointerId) return;
@@ -55,9 +58,14 @@ export function useMoves(
 				const lifted = last.type === "pointerup";
 				if (axis === "x" && onGlass) {
 					const enough = Math.abs(dx) > (last.timeStamp - start < FLICK_MS ? FLICKS : TURNS);
-					latest.current.turn(lifted && enough ? (dx < 0 ? 1 : -1) : 0);
+					// One from where it began, however far the finger went: past the half of it, the next is in front already.
+					const [began, now] = [from, strip.scrollLeft].map((at) => Math.round(at / strip.clientWidth)) as [
+						number,
+						number,
+					];
+					latest.current.turn(began - now + (lifted && enough ? (dx < 0 ? 1 : -1) : 0));
 				}
-				if (axis === "y") {
+				if (axis === "y" && !scrolls) {
 					const { transform } = pane.style;
 					pane.style.transform = "";
 					if (!still)
@@ -104,6 +112,8 @@ function swallowClick(): void {
 export type Keys = {
 	readonly turn: (by: 1 | -1) => void;
 	readonly detail: () => void;
+	/** Through what of the piece has no room, by a little or by what is seen of it; whether there was more. */
+	readonly scroll: (by: 1 | -1, page: boolean) => boolean;
 	readonly later: () => void;
 	readonly play: () => void;
 	readonly write: () => void;
@@ -128,7 +138,10 @@ export function useKeys(keys: Keys, on: boolean): void {
 			const now = latest.current;
 			if (key === "ArrowRight") now.turn(1);
 			else if (key === "ArrowLeft") now.turn(-1);
-			else if (key === "ArrowUp") now.detail();
+			else if (key === "ArrowDown") now.scroll(1, false);
+			else if (key === "ArrowUp") now.scroll(-1, false) || now.detail();
+			else if (key === "PageDown") now.scroll(1, true);
+			else if (key === "PageUp") now.scroll(-1, true);
 			else if (key === "Escape") now.leave();
 			else if (key === "?") now.help();
 			else if (/^[1-9]$/.test(key)) {

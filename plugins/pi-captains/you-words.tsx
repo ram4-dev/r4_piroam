@@ -3,18 +3,19 @@
 
 import { Button, SegmentedControl } from "@earendil-works/elanor-react";
 import { ChevronRightIcon, HistoryIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { createContext, type ReactNode } from "react";
+import { createContext, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { plainOrCode } from "./plain.ts";
 import styles from "./you.module.css";
 import { answeredBy } from "./you-asked.ts";
 import { BACKS, type Back } from "./you-back.ts";
-import type { Exchange, PieceRow } from "./you-contract.ts";
+import type { Exchange, Piece, PieceRow } from "./you-contract.ts";
 import { countOf, type Deck, END } from "./you-deck.ts";
 import { STEPS, type Stage, sheepOfWork, stepOf } from "./you-field.tsx";
 import { goesOn, MOST_WORKS, type Work, waitingIn } from "./you-flock.ts";
 import { youMessages } from "./you-messages.ts";
 import { choicesOf, groupOf } from "./you-pieces.ts";
-import { Picture, SheepFace, Sign } from "./you-stage.tsx";
+import { Scroll } from "./you-room.tsx";
+import { haveShortNames, Picture, SheepFace, Sign } from "./you-stage.tsx";
 import type { Voice } from "./you-voice.ts";
 
 export type Acts = {
@@ -115,6 +116,21 @@ export function Words({
 	const title = piece.title ?? piece.text ?? "";
 	const last = title.lastIndexOf(" ") + 1;
 	const more = piece.title === undefined ? undefined : piece.text;
+	const choices = <Choices acts={acts} at={at} may={may} row={row} />;
+	// Of pictures one is picked, with one button.
+	const answers = piece.kind === "choice" ? [] : choicesOf(piece);
+	const isStanding = answers.length <= 3 && answers.every((choice) => choice.length <= LONGEST);
+	const pair = useRef<HTMLButtonElement>(null);
+	const said = talk === undefined ? undefined : `${talk.id} ${talk.reply === null ? "" : talk.reply.at}`;
+	const wasSaid = useRef(said);
+	// What was just said, or answered, is what they wait to see: it may be further down than there is room for.
+	useLayoutEffect(() => {
+		if (said === wasSaid.current) return;
+		wasSaid.current = said;
+		const room = pair.current?.closest("[data-you-scroll]");
+		const from = pair.current?.querySelector<HTMLElement>("[data-you-reply]") ?? pair.current;
+		if (room != null && from != null) room.scrollTop = from.offsetTop;
+	}, [said]);
 	return (
 		<>
 			<div className={styles.kind}>
@@ -133,44 +149,67 @@ export function Words({
 					</Button>
 				) : null}
 			</div>
-			<button
-				aria-label={t("see", title)}
-				className={styles.title}
-				data-long={title.length > 60 ? "" : undefined}
-				data-you-detail=""
-				onClick={() => acts.detail(row)}
-				type="button"
-			>
-				<h2>
-					{title.slice(0, last)}
-					{/* Its sign never stands in a line alone. */}
-					<span>
-						{title.slice(last)}
-						<ChevronRightIcon />
-					</span>
-				</h2>
-			</button>
-			{piece.kind === "audio" ? (
-				<p className={styles.sentence} data-you-sentence="">
-					{voice.sentences[voice.at] ?? ""}
-				</p>
-			) : more === undefined ? null : (
-				// What Pi asks may be long: it is whole in the detail.
-				<p data-asked={answeredBy(piece) === undefined ? undefined : ""}>{more}</p>
-			)}
-			<Buttons acts={acts} at={at} may={may} row={row} />
-			{piece.also === undefined ? null : (
-				<button className={styles.pair} data-you-also="" onClick={() => acts.detail(row)} type="button">
-					<span>
-						<b>{t("also")}</b> {plainOrCode(piece.also)}
-					</span>
+			<Scroll className={styles.says}>
+				<button
+					aria-label={t("see", title)}
+					className={styles.title}
+					data-long={title.length > 60 ? "" : undefined}
+					data-you-detail=""
+					onClick={() => acts.detail(row)}
+					type="button"
+				>
+					<h2>
+						{title.slice(0, last)}
+						{/* Its sign never stands in a line alone. */}
+						<span>
+							{title.slice(last)}
+							<ChevronRightIcon />
+						</span>
+					</h2>
 				</button>
-			)}
-			{talk === undefined ? null : (
-				<button className={styles.pair} data-you-pair="" onClick={() => acts.detail(row)} type="button">
-					<Pair collie={collie} said={talk} />
-				</button>
-			)}
+				{piece.kind === "audio" ? (
+					<p className={styles.sentence} data-you-sentence="">
+						{voice.sentences[voice.at] ?? ""}
+					</p>
+				) : more === undefined ? null : (
+					<p data-asked={answeredBy(piece) === undefined ? undefined : ""}>{more}</p>
+				)}
+				{/* Its picture has the place where it would stand. */}
+				{piece.value === undefined || piece.files === undefined ? null : (
+					<p className={styles.value} data-you-value="">
+						<b>{piece.value}</b>
+					</p>
+				)}
+				{piece.kind === "compare" && !haveShortNames(piece) ? (
+					<p>
+						<b>{t("before")}</b> {piece.files?.[0]?.label ?? ""}
+						<br />
+						<b>{t("now")}</b> {piece.files?.[1]?.label ?? ""}
+					</p>
+				) : null}
+				<Pictures acts={acts} at={at} may={may} row={row} />
+				{isStanding ? null : choices}
+				<Stamp row={row} />
+				{piece.also === undefined ? null : (
+					<button className={styles.pair} data-you-also="" onClick={() => acts.detail(row)} type="button">
+						<span>
+							<b>{t("also")}</b> {plainOrCode(piece.also)}
+						</span>
+					</button>
+				)}
+				{talk === undefined ? null : (
+					<button
+						className={styles.pair}
+						data-you-pair=""
+						onClick={() => acts.detail(row)}
+						ref={pair}
+						type="button"
+					>
+						<Pair collie={collie} said={talk} />
+					</button>
+				)}
+			</Scroll>
+			{isStanding ? choices : null}
 		</>
 	);
 }
@@ -194,79 +233,48 @@ export function Pair({ said, collie }: { readonly said: Exchange; readonly colli
 			<span>
 				<b>{t("me")}</b> {said.text === "" ? t("told", "") : said.text}
 			</span>
-			<span data-waits={reply === undefined ? "" : undefined}>
+			<span data-waits={reply === undefined ? "" : undefined} data-you-reply={reply === undefined ? undefined : ""}>
 				<Sign d="M6 5v7h11M13 8l4 4-4 4" /> {answer}
 			</span>
 		</>
 	);
 }
 
-function Buttons({
-	row,
-	at,
-	may,
-	acts,
-}: {
-	readonly row: PieceRow;
-	readonly at: number;
-	readonly may: boolean;
-	readonly acts: Acts;
-}) {
+type Of = { readonly row: PieceRow; readonly at: number; readonly may: boolean; readonly acts: Acts };
+
+/** What it was answered. */
+function Stamp({ row: { piece, answer } }: Pick<Of, "row">) {
+	const { t } = useMessages(youMessages);
+	if (answer === null) return null;
+	return answeredBy(piece) !== undefined && answer.what === "" ? (
+		<p className={styles.stamp} data-you-answer="">
+			{t("noLonger")}
+		</p>
+	) : (
+		<p className={styles.stamp} data-you-answer={answer.what}>
+			<Sign d="M5 12.5 10 17.5 19.5 7" />
+			<span>{t("told", answer.what)}</span>
+		</p>
+	);
+}
+
+/** Its pictures, where there are some to go through. */
+function Pictures({ row: { piece, answer }, at, may, acts }: Of) {
+	const isChoice = piece.kind === "choice";
+	if (answer !== null || !(isChoice || (piece.kind === "images" && (piece.files?.length ?? 0) > 1))) return null;
+	return <Thumbs at={at} isSaid={isChoice && may} onPick={(nth) => acts.pick(piece.id, nth)} piece={piece} />;
+}
+
+/** The longest answer that has a place of its own on the card: more than any a collie writes. Pi's may be of any length. */
+const LONGEST = 48;
+
+/** What can be done about it. */
+function Choices({ row, at, may, acts }: Of) {
 	const { t } = useMessages(youMessages);
 	const { piece, answer } = row;
 	const { kind, files = [], actions = [], url } = piece;
 	const by = answeredBy(piece);
-	if (answer !== null)
-		return by !== undefined && answer.what === "" ? (
-			<p className={styles.stamp} data-you-answer="">
-				{t("noLonger")}
-			</p>
-		) : (
-			<p className={styles.stamp} data-you-answer={answer.what}>
-				<Sign d="M5 12.5 10 17.5 19.5 7" />
-				{t("told", answer.what)}
-			</p>
-		);
-	const thumbs =
-		(kind === "images" && files.length > 1) || kind === "choice" ? (
-			<div className={styles.thumbs}>
-				{files.map((file, nth) => {
-					const name = file.label ?? t("picture", nth + 1, files.length);
-					return (
-						<button
-							aria-label={piece.pick === nth + 1 ? `${name}. ${t("mine")}` : name}
-							aria-pressed={nth === at}
-							data-you-thumb={nth}
-							// biome-ignore lint/suspicious/noArrayIndexKey: a picture is its place among them.
-							key={nth}
-							onClick={() => acts.pick(piece.id, nth)}
-							type="button"
-						>
-							<span className={styles.thumb}>
-								<Picture file={file} name="" />
-							</span>
-							{file.label === undefined ? null : <span>{file.label}</span>}
-						</button>
-					);
-				})}
-			</div>
-		) : null;
-	if (kind === "choice") {
-		const name = files[at]?.label ?? "";
-		return (
-			<>
-				{thumbs}
-				{may ? (
-					<div className={styles.buttons}>
-						<Button data-you-choice={name} hierarchy="primary" onClick={() => acts.choose(row, name)}>
-							{t("pickIt", name)}
-							<Key>1</Key>
-						</Button>
-					</div>
-				) : null}
-			</>
-		);
-	}
+	if (answer !== null) return null;
 	if (url !== undefined)
 		return (
 			<div className={styles.buttons}>
@@ -281,8 +289,20 @@ function Buttons({
 				</Button>
 			</div>
 		);
+	if (!may) return null;
+	if (kind === "choice") {
+		const name = files[at]?.label ?? "";
+		return (
+			<div className={styles.buttons}>
+				<Button data-you-choice={name} hierarchy="primary" onClick={() => acts.choose(row, name)}>
+					{t("pickIt", name)}
+					<Key>1</Key>
+				</Button>
+			</div>
+		);
+	}
 	const choices = choicesOf(piece);
-	if ((choices.length === 0 && by === undefined) || !may) return thumbs;
+	if (choices.length === 0 && by === undefined) return null;
 	return (
 		<div className={styles.buttons} data-many={choices.length > 3 ? "" : undefined}>
 			{by === "flock" ? (
@@ -311,6 +331,70 @@ function Buttons({
 	);
 }
 
+/** Whether each name has room under its picture: in two lines, with no word broken. */
+const haveRoom = (row: HTMLElement) =>
+	[...row.querySelectorAll<HTMLElement>("[data-you-name]")].every(
+		(name) =>
+			name.scrollWidth <= name.clientWidth &&
+			name.offsetHeight < Number.parseFloat(getComputedStyle(name).lineHeight) * 2.5,
+	);
+
+/** The pictures to go through, each with its name; where one has no room for its own, only that of the one looked at. */
+function Thumbs({
+	piece: { files = [], pick },
+	at,
+	isSaid,
+	onPick,
+}: {
+	readonly piece: Piece;
+	readonly at: number;
+	/** The name of the one looked at is in the button under them. */
+	readonly isSaid: boolean;
+	readonly onPick: (nth: number) => void;
+}) {
+	const { t } = useMessages(youMessages);
+	const row = useRef<HTMLDivElement>(null);
+	const [named, setNamed] = useState(true);
+	const names = files.map(({ label }) => label).join("\n");
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `names`: others have another room.
+	useLayoutEffect(() => {
+		const box = row.current;
+		if (box === null) return;
+		const measure = () => setNamed(haveRoom(box));
+		measure();
+		const sized = new ResizeObserver(measure);
+		sized.observe(box);
+		return () => sized.disconnect();
+	}, [names]);
+	const label = files[at]?.label;
+	return (
+		<>
+			<div className={styles.thumbs} data-you-named={named ? "" : undefined} ref={row}>
+				{files.map((file, nth) => {
+					const name = file.label ?? t("picture", nth + 1, files.length);
+					return (
+						<button
+							aria-label={pick === nth + 1 ? `${name}. ${t("mine")}` : name}
+							aria-pressed={nth === at}
+							data-you-thumb={nth}
+							// biome-ignore lint/suspicious/noArrayIndexKey: a picture is its place among them.
+							key={nth}
+							onClick={() => onPick(nth)}
+							type="button"
+						>
+							<span className={styles.thumb}>
+								<Picture file={file} name="" />
+							</span>
+							{file.label === undefined ? null : <span data-you-name="">{file.label}</span>}
+						</button>
+					);
+				})}
+			</div>
+			{named || isSaid || label === undefined ? null : <p className={styles.name}>{label}</p>}
+		</>
+	);
+}
+
 /** Nothing left to go through: how everything goes. */
 export function Calm({
 	waiting,
@@ -321,6 +405,7 @@ export function Calm({
 	onWork,
 	onFlock,
 	back,
+	draws,
 	onBack,
 }: {
 	readonly waiting: number;
@@ -333,6 +418,8 @@ export function Calm({
 	readonly onFlock: () => void;
 	/** What is behind it all. What moves by itself has to have a way to be stopped. */
 	readonly back: Back;
+	/** Whether the field can be drawn: where it can't, what is left of it is its grass, still. */
+	readonly draws: boolean;
 	readonly onBack: (back: Back) => void;
 	readonly onWork: (work: Work) => void;
 }) {
@@ -340,6 +427,7 @@ export function Calm({
 	const going = works.filter(goesOn).length;
 	// A session may wait for them with nothing shown of it: it is never said that nothing does.
 	const asking = waitingIn(works);
+	const isQuiet = waiting === 0 && asking.all === 0 && !flockUnread;
 	return (
 		<>
 			<div className={styles.title} data-you-calm={waiting + asking.all}>
@@ -369,15 +457,18 @@ export function Calm({
 						<Key>1</Key>
 					</Button>
 				</div>
-			) : asking.all > 0 ? null : (
-				<p>{going > 0 ? t("goesOn", going) : ever ? t("quiet") : t("firstTime")}</p>
-			)}
-			{works.length === 0 ? null : (
-				<div className={styles.works}>
-					{works.slice(0, MOST_WORKS).map((work) => (
-						<WorkItem key={work.id} onPress={() => onWork(work)} work={work} />
-					))}
-				</div>
+			) : null}
+			{works.length === 0 && !isQuiet ? null : (
+				<Scroll className={styles.says}>
+					{isQuiet ? <p>{going > 0 ? t("goesOn", going) : ever ? t("quiet") : t("firstTime")}</p> : null}
+					{works.length === 0 ? null : (
+						<div className={styles.works}>
+							{works.slice(0, MOST_WORKS).map((work) => (
+								<WorkItem key={work.id} onPress={() => onWork(work)} work={work} />
+							))}
+						</div>
+					)}
+				</Scroll>
 			)}
 			<div className={styles.backs}>
 				<span>{t("back_")}</span>
@@ -385,9 +476,9 @@ export function Calm({
 					aria-label={t("back_")}
 					density="compact"
 					onValueChange={([next]) => next !== undefined && onBack(next)}
-					value={[back]}
+					value={[!draws && back === "live" ? "still" : back]}
 				>
-					{BACKS.map((each) => (
+					{BACKS.filter((each) => draws || each !== "live").map((each) => (
 						<SegmentedControl.Item data-you-back-is={each} key={each} value={each}>
 							{t(`back_${each}`)}
 						</SegmentedControl.Item>

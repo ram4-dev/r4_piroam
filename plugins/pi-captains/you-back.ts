@@ -14,6 +14,15 @@ export const YouBack = plugin(captainsPlugin.name).pageSlot<Back>("you-back", {
 	stored: { version: 1, schema: WAYS },
 });
 
+/** Whether the browser gives a canvas at all: some are told not to, and then what moves can't be offered. */
+export function givesCanvas(): boolean {
+	try {
+		return document.createElement("canvas").getContext("2d") !== null;
+	} catch {
+		return false;
+	}
+}
+
 type Battery = EventTarget & { readonly level: number; readonly charging: boolean };
 const LOW = 0.2;
 /** Whether the device runs on a battery with little left; where the browser doesn't tell, it isn't known and goes on. */

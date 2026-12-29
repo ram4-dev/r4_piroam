@@ -10,6 +10,7 @@ import { plainOrCode } from "./plain.ts";
 import { useLogbook } from "./use-logbook.ts";
 import styles from "./you.module.css";
 import { ALSO_MAX, type Exchange, type Piece, type PieceRow } from "./you-contract.ts";
+import { emsOf } from "./you-fit.ts";
 import { type Doing, Doings, doingOf, lookOf } from "./you-flock.ts";
 import { youMessages } from "./you-messages.ts";
 import { CHAT, groupOf } from "./you-pieces.ts";
@@ -195,6 +196,8 @@ function PieceLine({ row, onPress }: { readonly row: PieceRow; readonly onPress:
 	);
 }
 
+/** The longest number a thumb has room for; of a longer one, a sign of it. */
+const MINI_EMS = 3.5;
 /** A piece as large as a thumb. */
 function Mini({ piece }: { readonly piece: Piece }) {
 	const doing = doingOf(piece.session, use(Doings));
@@ -203,7 +206,7 @@ function Mini({ piece }: { readonly piece: Piece }) {
 		<span aria-hidden="true" className={styles.mini} data-tone={toneOf(piece, 0)}>
 			{file !== undefined && piece.kind !== "video" ? (
 				<Picture file={file} name="" />
-			) : piece.kind === "number" ? (
+			) : piece.kind === "number" && emsOf(piece.value ?? "") <= MINI_EMS ? (
 				piece.value
 			) : piece.kind === "job" ? (
 				<SheepFace look={doing?.sheep ?? lookOf(piece.stage ?? "idea")} />
@@ -215,7 +218,9 @@ function Mini({ piece }: { readonly piece: Piece }) {
 						d={
 							piece.kind === "video" || piece.kind === "audio"
 								? "M8 5.5 18.5 12 8 18.5Z"
-								: "M4.5 6.5h15v10h-8L7 20v-3.5H4.5Z"
+								: piece.kind === "number"
+									? "M5 13h3.5v6H5zM10.3 9h3.5v10h-3.5zM15.5 5H19v14h-3.5z"
+									: "M4.5 6.5h15v10h-8L7 20v-3.5H4.5Z"
 						}
 					/>
 				</svg>
@@ -426,6 +431,7 @@ export function KeysSheet({ onClose }: { readonly onClose: () => void }) {
 		["1 2 3", "keyChoice"],
 		["D", "keyLater"],
 		["↑", "keyDetail"],
+		["↓ ↑", "keyScroll"],
 		[t("space"), "keyPlay"],
 		["E", "keyWrite"],
 		["B", "keyFind"],
@@ -442,6 +448,25 @@ export function KeysSheet({ onClose }: { readonly onClose: () => void }) {
 					</div>
 				))}
 			</dl>
+		</SheetFrame>
+	);
+}
+
+/** A few words, whole. */
+export function WordsSheet({
+	title,
+	words,
+	onClose,
+}: {
+	readonly title: string;
+	readonly words: string;
+	readonly onClose: () => void;
+}) {
+	return (
+		<SheetFrame onClose={onClose} title={title}>
+			<p className={styles.sheet} data-you-words-whole="">
+				{words}
+			</p>
 		</SheetFrame>
 	);
 }

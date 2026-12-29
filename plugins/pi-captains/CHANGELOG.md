@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.25.1]
+
+- **Every card of You keeps one rule, in any window**: what of it has no room is scrolled through, with a finger, the wheel or the keyboard (`↓`, `↑`, `Page Down`); its buttons stay whole and in view; and nothing is squeezed, cut or run over. What was just answered is what you see.
+- **A number is in one line**, as large as its card lets it be. The card is as wide as what is said under it. Bars that say much lie one under the other.
+- What is seen of a piece keeps a place of its own, whatever its words take. In a low window they are a little smaller.
+- What you said of a piece and what was answered is read whole on it, no longer in two lines.
+- A file that is gone says so on a face of its own: by day it was white on the grass. Where the words don't fit, a sign says it.
+- The names of the pictures to choose from are under each where all have room, whole; else only that of the one you look at.
+- What went wrong with a picture and a number shows the number too.
+- **You** opens where the browser gives no canvas, or an error for one, with the grass alone behind it: it stopped with an error. There it doesn't offer the live field.
+- What could not be sent, or was not taken, says so in two lines, and a press tells it whole: it took the place of the words of the piece in a low window.
+- A finger that goes more than half the screen sideways over a card turns to the next piece, and no longer skips one.
+
 ## [0.25.0]
 
 - A collie finds words in the text of all its pages at once (`find_text`): the lines that have them, with their page and line. Case, accents and a word's ending don't matter. Before it answers something that may have changed, or says it has no note, it looks.

@@ -23,7 +23,7 @@
 
 	position: relative;
 	isolation: isolate;
-	container: you / inline-size;
+	container: you / size;
 	flex: 1;
 	block-size: 100%;
 	min-block-size: 0;
@@ -204,6 +204,54 @@
 	color: var(--ram4-onBlock, var(--semantic-color-text-on-primary-fill));
 }
 
+/*
+ * How the height is shared out, the same in any window (`you-room.tsx`). The glass takes what its words need, up to what
+ * leaves `--least` to what is seen of a piece; what of the words has no room is scrolled through, and nothing of a card is
+ * squeezed. `--head` and `--around` are measured on the page. `--over` and `--gap`: from the top to what is seen, and from
+ * there to the glass, or how much of it goes on under it.
+ */
+.slide,
+.foot {
+	--over: 12px;
+	--gap: -40px;
+	--least: 0px;
+	--free: calc(var(--head, 54px) + var(--over) + max(var(--gap), 0px) + var(--least));
+}
+
+:is(.slide, .foot)[data-seen] {
+	--least: min(100px, 18cqh);
+}
+
+.scroll {
+	position: relative;
+	box-sizing: border-box;
+	min-inline-size: 0;
+	overflow: hidden auto;
+	/* Down to its end, and no further. Sideways it goes on to what it is on, that has the pieces go by. */
+	overscroll-behavior-y: contain;
+	scrollbar-width: thin;
+	/* A scroller takes the finger that goes up for the detail, or down for later: only while it needs it. */
+	touch-action: none;
+}
+
+.scroll[data-scrolls] {
+	touch-action: pan-y;
+}
+
+/* Sideways, over what is seen, it is the reel that goes along with the finger: whether there is more to scroll or not. */
+.reel .scroll {
+	touch-action: pan-x;
+}
+
+.reel .scroll[data-scrolls] {
+	touch-action: pan-x pan-y;
+}
+
+.scroll:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+
 /* ── The pieces, going by ── */
 
 .reel {
@@ -233,7 +281,10 @@
 	--on: var(--ram4-onBlock, var(--semantic-color-text-on-primary-fill));
 	--veil: color-mix(in srgb, var(--on) 12%, transparent);
 	/* The glass over a slide: its words (`--covered`), what is around them, and the field below. */
-	--cover: calc(var(--covered, 190px) + 125px + env(safe-area-inset-bottom));
+	--cover: calc(
+		min(var(--covered, var(--said, 190px)), 100cqh - var(--free) - var(--around, 125px)) +
+		var(--around, 125px)
+	);
 
 	position: relative;
 	flex: 0 0 100%;
@@ -291,18 +342,30 @@
 	display: none;
 }
 
-/* What is drawn or written in a piece stands on a card of its color. */
+/* What is drawn or written in a piece stands on a card of its color: what is in it goes by the card's size, and never by
+   the window's. */
 .plate {
 	display: grid;
+	/* What is in it shrinks, and the card never grows out of its box. */
+	grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 	place-items: center;
 	box-sizing: border-box;
 	container-type: size;
 	overflow: hidden;
+	--clear: max(0px, 10px - var(--gap));
+
 	inline-size: min(100cqw - 28px, 440px);
-	block-size: min(100cqh - 24px, 380px);
-	margin-block-end: 24px;
+	block-size: min(100cqh - var(--clear), 380px);
+	margin-block-end: var(--clear);
 	border-radius: min(30px, calc(var(--round) * 1.2));
 	box-shadow: var(--semantic-shadow-popup);
+}
+
+/* All behind the piece is its color already. */
+.plate[data-bare] {
+	overflow: visible;
+	background: none;
+	box-shadow: none;
 }
 
 :is(.ground, .plate, .mini)[data-tone="blue"] {
@@ -351,24 +414,27 @@
 	--at-2: 4% 78%;
 }
 
-/* It goes on under the glass a little: its colors show through. */
+/* It goes on under the glass a little, where there is room: its colors show through. */
 .medium {
 	position: absolute;
-	inset: calc(66px + env(safe-area-inset-top)) 0 calc(var(--cover) - 40px);
+	inset: calc(var(--head, 54px) + var(--over)) 0 calc(var(--cover) + var(--gap));
 	display: grid;
 	justify-items: center;
 	align-items: start;
 	container-type: size;
 }
 
+/* A sliver of it is nothing to be seen. */
+@container (height < 60px) {
+	.medium > * {
+		visibility: hidden;
+	}
+}
+
 /* Of what is short, all stays clear of the glass. */
 .medium > * {
 	align-self: center;
 	max-block-size: 100cqh;
-}
-
-.reel[data-writing] .medium {
-	inset-block-end: calc(200px + env(safe-area-inset-bottom));
 }
 
 /* As large as its picture allows (`--ratio`): what doesn't fit goes on under the glass, from the bottom. */
@@ -420,14 +486,51 @@ button.card.card {
 	background: var(--veil);
 }
 
+/* On a face of its own: what is behind may be the field, and by day that is as light as the words on a color. */
 .missing {
 	position: absolute;
 	inset: 0;
 	display: grid;
 	place-items: center;
-	padding: 16px;
-	color: var(--on, var(--words));
+	padding: 6px;
+	container-type: size;
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+	font-weight: 500;
+	font-size: 0.95rem;
+	line-height: 1.25;
+	letter-spacing: normal;
 	text-align: center;
+}
+
+.missing > [role="img"] {
+	display: none;
+	line-height: 0;
+}
+
+/* No room for the words. */
+@container (width < 84px) or (height < 64px) {
+	.missing > :first-child {
+		display: none;
+	}
+
+	.missing > [role="img"] {
+		display: block;
+	}
+}
+
+:is(.card, .compare):has(.missing) {
+	--ratio: 1.2;
+}
+
+/* Of two, each says it in its own half, clear of the knob and of their names. */
+.compare .missing {
+	inset-inline-end: calc(100% - var(--share));
+	padding: 46px 34px 6px;
+}
+
+.compare .after .missing {
+	inset-inline: var(--share) 0;
 }
 
 .emblem {
@@ -448,48 +551,78 @@ button.card.card {
 	object-position: center;
 }
 
+/* What stands on it goes by its size (`cqh`), down to what can be read; from there on it is scrolled through. */
+.stand {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+:is(.chart, .told, .said) {
+	--pad: min(20px, 7cqh);
+
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	min-block-size: 100cqh;
+	padding: var(--pad) 24px;
+	color: var(--on, var(--words));
+}
+
+:is(.chart, .told) {
+	/* In one line, whatever it takes: `--ems` is how long it is. */
+	--size: min((100cqw - 48px) / var(--ems, 4), max(1.75rem, var(--tall, 34cqh)), 11rem);
+}
+
 .figure {
+	flex: none;
+	inline-size: max-content;
 	color: var(--on, var(--words));
 	font-weight: 800;
-	font-size: clamp(3.5rem, 21vw, 7rem);
+	font-size: var(--size);
 	line-height: 0.95;
 	letter-spacing: -0.06em;
-	overflow-wrap: anywhere;
+	white-space: nowrap;
 }
 
 .chart {
-	align-self: stretch;
-	display: flex;
-	flex-direction: column;
+	--between: min(14px, 5cqh);
+	/* What the number leaves. */
+	--left: calc(100cqh - 2 * var(--pad) - var(--between) - 0.95 * var(--size));
+
 	justify-content: space-between;
-	box-sizing: border-box;
-	inline-size: min(100%, 460px);
-	block-size: 100cqh;
-	padding-inline: 24px;
-	color: var(--on, var(--words));
+	gap: var(--between);
+}
+
+.chart:has([data-lying]) {
+	--tall: 18cqh;
 }
 
 .bars {
 	display: flex;
+	flex: none;
 	align-items: flex-end;
 	gap: 10px;
-	block-size: min(56%, 230px);
+	block-size: clamp(100px, var(--left), 230px);
 	list-style: none;
 	font-weight: 600;
 	font-variant-numeric: tabular-nums;
 	text-align: center;
+	white-space: nowrap;
 }
 
 .bars li {
 	display: flex;
-	flex: 1;
+	flex: 1 1 0;
 	flex-direction: column;
+	align-items: center;
 	justify-content: flex-end;
 	min-inline-size: 0;
 	block-size: 100%;
 }
 
 .bars i {
+	flex: 0 1 calc(var(--share) * 76%);
+	inline-size: 100%;
 	min-block-size: 6px;
 	margin-block: 4px;
 	border-radius: 10px;
@@ -500,27 +633,50 @@ button.card.card {
 	background: var(--on);
 }
 
-/* The names of the days stand clear of the glass. */
 .bars small {
-	overflow: hidden;
 	font-size: 0.8125rem;
-	text-overflow: ellipsis;
-	white-space: nowrap;
 }
 
-.chart {
-	padding-block-end: 48px;
+/* One under the other, each with its name before it. */
+.bars[data-lying] {
+	display: grid;
+	grid-template-columns: auto minmax(40px, 1fr) auto;
+	grid-auto-rows: clamp(20px, var(--left) / var(--rows), 30px);
+	align-items: center;
+	gap: 0 10px;
+	block-size: auto;
+	line-height: 20px;
 }
 
-.plate .chart {
-	padding: 20px 24px;
+.bars[data-lying] li {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
+	align-items: center;
+	block-size: auto;
+	text-align: start;
+}
+
+.bars[data-lying] span {
+	grid-area: 1 / 3;
+	justify-self: end;
+}
+
+.bars[data-lying] small {
+	grid-area: 1 / 1;
+}
+
+.bars[data-lying] i {
+	grid-area: 1 / 2;
+	inline-size: calc(var(--share) * 100%);
+	min-inline-size: 6px;
+	block-size: 12px;
+	margin: 0;
 }
 
 .told {
-	align-self: center;
-	display: grid;
-	justify-items: center;
-	color: var(--on, var(--words));
+	align-items: center;
+	justify-content: center;
 	text-align: center;
 }
 
@@ -531,10 +687,25 @@ button.card.card {
 }
 
 .told .sheep.sheep {
+	flex: none;
 	inline-size: 168px;
 	block-size: 168px;
 	margin-block-end: 8px;
 	filter: drop-shadow(0 14px 18px rgb(20 0 20 / 0.4));
+}
+
+.told .sheep.sheep:not(:last-child) {
+	--high: clamp(48px, 100cqh - 2 * var(--pad) - 8px - 0.95 * var(--size), 168px);
+
+	inline-size: var(--high);
+	block-size: var(--high);
+}
+
+/* What it is worth goes first. */
+@container (height < 120px) {
+	.told .sheep.sheep:not(:last-child) {
+		display: none;
+	}
 }
 
 .speaker {
@@ -576,20 +747,19 @@ button.card.card {
 }
 
 .said {
-	align-self: center;
-	display: grid;
-	justify-items: center;
-	gap: 34px;
-	box-sizing: border-box;
-	inline-size: min(100%, 460px);
-	padding-inline: 26px;
-	color: var(--on, var(--words));
+	align-items: center;
+	justify-content: center;
+	gap: min(34px, 8cqh);
+}
+
+.said > * {
+	flex: none;
 }
 
 .said .play.play {
 	position: static;
-	inline-size: 116px;
-	block-size: 116px;
+	inline-size: clamp(44px, 36cqh, 116px);
+	block-size: clamp(44px, 36cqh, 116px);
 	margin: 0;
 	color: var(--semantic-color-text-primary);
 }
@@ -599,7 +769,7 @@ button.card.card {
 	align-items: center;
 	gap: 3px;
 	inline-size: 100%;
-	block-size: 92px;
+	block-size: clamp(36px, 26cqh, 92px);
 }
 
 .wave i {
@@ -663,21 +833,32 @@ button.card.card {
 	outline: 3px solid var(--semantic-color-focus-ring);
 }
 
-.tag {
+/* Side by side, or where they are long, one under the other. */
+.tags {
 	position: absolute;
-	inset-block-start: 12px;
-	inset-inline-start: 12px;
+	inset: 12px 12px auto;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 6px;
+	pointer-events: none;
+}
+
+.tags span {
+	max-inline-size: 100%;
+	box-sizing: border-box;
 	padding: 5px 11px;
 	border-radius: var(--inner);
 	background: var(--semantic-color-background-fill-inverse);
 	color: var(--semantic-color-text-on-inverse-fill);
 	font-weight: 600;
 	font-size: 0.8125rem;
-	pointer-events: none;
+	line-height: 1.25;
+	overflow-wrap: anywhere;
 }
 
-.tag[data-end] {
-	inset-inline: auto 12px;
+.tags :last-child {
+	margin-inline-start: auto;
 }
 
 /* ── Nothing left: the flock on its hill ── */
@@ -782,28 +963,62 @@ button.card.card {
 	position: absolute;
 	z-index: 3;
 	inset: auto 0 0;
-	display: grid;
+	display: flex;
+	flex-direction: column;
 	gap: 8px;
+	max-block-size: calc(100% - var(--free));
 	padding: 0 10px max(10px, env(safe-area-inset-bottom));
 	pointer-events: none;
 }
 
 .foot > * {
+	flex: none;
 	pointer-events: auto;
 }
 
-.screen .refused.refused {
+/* Said for a moment, over what is seen: nothing moves for it. */
+.passing {
+	position: absolute;
+	inset: auto 10px calc(100% + 8px);
 	display: grid;
 	gap: 8px;
-	padding: 12px 16px;
+}
+
+/* It stays until something is done about it, so it is no taller than it must. */
+.screen .refused.refused {
+	display: grid;
+	gap: 6px;
+	padding: 10px 14px;
 	border-radius: var(--round);
 }
 
-.refused p {
-	max-block-size: 8em;
-	overflow-y: auto;
+.screen .refused > button {
+	display: grid;
+	gap: 2px;
+	min-inline-size: 0;
+	line-height: 1.25;
+	text-align: start;
+}
+
+.refused > button > span {
+	display: -webkit-box;
+	overflow: hidden;
 	overflow-wrap: anywhere;
-	white-space: pre-wrap;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+:root:root:root:root .screen .refused .buttons > button[data-hierarchy] {
+	min-block-size: 40px;
+}
+
+/* With it there, the words of the piece keep a few lines, and what is seen of it gives way first in a low window. */
+.foot:has(> [data-you-refused]) .says {
+	min-block-size: 48px;
+}
+
+.whole:has([data-you-refused]) :is(.slide, .foot)[data-seen] {
+	--least: clamp(0px, 100cqh - 700px, 100px);
 }
 
 /* Said only of what takes longer than a moment. */
@@ -830,11 +1045,47 @@ button.card.card {
 	touch-action: none;
 }
 
+.pane,
 .words {
-	display: grid;
-	gap: 9px;
+	display: flex;
+	flex: 0 1 auto;
+	flex-direction: column;
 	min-inline-size: 0;
+	min-block-size: 0;
+}
+
+/* Its marks, what it is and its buttons keep their size: what gives is `.says`. */
+:is(.pane, .words) > * {
+	flex: none;
+}
+
+.pane > .words,
+.words > .says {
+	flex: 0 1 auto;
+}
+
+.words {
+	gap: 9px;
 	padding-block-start: 9px;
+}
+
+/* A little wider than its words: what one chooses, and the ring of what has the focus, stand out of them. */
+.says {
+	margin: -1px -6px -4px;
+	padding-inline: 6px;
+}
+
+.says[data-scrolls] {
+	margin-inline-end: -12px;
+	padding-inline-end: 12px;
+	box-shadow: 0 1px 0 var(--semantic-color-border-secondary);
+}
+
+.says > .inside {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 9px;
+	padding-block-end: 5px;
 }
 
 .words p {
@@ -886,6 +1137,8 @@ button.card.card {
 	/* Its key is a word on glass, not a link. */
 	--key: var(--semantic-color-text-primary);
 
+	position: relative;
+	z-index: 1;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -922,8 +1175,10 @@ button.card.card {
 .screen .title.title {
 	display: block;
 	inline-size: 100%;
-	padding-block: 9px;
-	margin-block: -9px;
+	/* As tall as a finger needs, with one line too. */
+	min-block-size: 38px;
+	padding-block: 6px;
+	margin-block-end: -5px;
 	text-align: start;
 }
 
@@ -937,7 +1192,8 @@ button.card.card {
 }
 
 .title h2 > span {
-	white-space: nowrap;
+	display: inline-block;
+	max-inline-size: 100%;
 }
 
 .title[data-long] h2 {
@@ -966,45 +1222,73 @@ button.card.card {
 }
 
 .words p[data-asked] {
-	display: -webkit-box;
-	overflow: hidden;
 	white-space: pre-line;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 4;
 }
 
-/* Of what Pi asks there may be ten, and long. */
+.words .value {
+	white-space: nowrap;
+}
+
+/* Of what Pi asks there may be ten, and long: they are among the words, and scroll with them. */
 .buttons[data-many] {
 	flex-direction: column;
 	flex-wrap: nowrap;
-	max-block-size: min(38svh, 320px);
-	overflow-y: auto;
 }
 
 .screen .buttons > button {
 	flex: 1 1 auto;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	block-size: auto;
 	min-block-size: 50px;
+	padding-block: 6px;
 	font-weight: 650;
 	font-size: 1.05rem;
+	line-height: 1.2;
+	overflow-wrap: anywhere;
+	white-space: normal;
 }
 
 .thumbs {
 	display: flex;
-	gap: 8px;
-	overflow-x: auto;
-	scrollbar-width: none;
+	gap: 4px;
+	/* No scroller of its own: six have room on the narrowest phone, and a finger that goes sideways turns to the next piece. */
+	overflow: clip;
 }
 
 .screen .thumbs button {
+	position: relative;
 	display: grid;
 	flex: 1 1 0;
+	grid-template-columns: minmax(0, 1fr);
 	justify-items: center;
 	gap: 4px;
-	min-inline-size: 60px;
-	padding: 6px 2px;
+	min-inline-size: 44px;
+	padding: 6px 0;
 	border-radius: min(18px, var(--round));
 	font-weight: 600;
 	font-size: 0.85rem;
+	line-height: 1.2;
+	white-space: normal;
+}
+
+.thumbs [data-you-name] {
+	box-sizing: border-box;
+	inline-size: 100%;
+	padding-inline: 3px;
+}
+
+/* Kept as wide as they would be, to know when they have room again. */
+.thumbs:not([data-you-named]) [data-you-name] {
+	position: absolute;
+	inset: 0 0 auto;
+	visibility: hidden;
+}
+
+.words .name {
+	font-weight: 600;
+	font-size: 0.95rem;
+	text-align: center;
 }
 
 .screen .thumbs [aria-pressed="true"] {
@@ -1015,8 +1299,8 @@ button.card.card {
 .thumb {
 	position: relative;
 	overflow: hidden;
-	inline-size: 52px;
-	block-size: 52px;
+	inline-size: min(52px, 100%);
+	aspect-ratio: 1;
 	border-radius: min(14px, var(--round));
 }
 
@@ -1044,6 +1328,7 @@ button.card.card {
 	gap: 3px;
 	inline-size: 100%;
 	font-size: 0.95rem;
+	line-height: 1.35;
 	text-align: start;
 }
 
@@ -1054,13 +1339,6 @@ button.card.card {
 
 .pair > span {
 	overflow-wrap: anywhere;
-}
-
-button.pair > span {
-	display: -webkit-box;
-	overflow: hidden;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
 }
 
 .pair svg {
@@ -1122,9 +1400,11 @@ button.pair > span {
 	background: var(--waits);
 }
 
-/* While they write, it is out of the way but for what it is about. */
-.foot[data-writing] .words > :not(.kind, .title) {
-	display: none;
+/* While they write with the keyboard of a phone up, it is out of the way but for what it is about. */
+@media (width < 48rem) {
+	.foot[data-writing] :is(.words > :not(.kind, .title, .says), .says > .inside > :not(.title)) {
+		display: none;
+	}
 }
 
 .backs {
@@ -1571,24 +1851,37 @@ button.pair > span {
 		font-size: 1.85rem;
 	}
 
-	.medium {
-		inset: 70px max(14px, min(100px, 50% - 260px)) calc(var(--cover) + 30px);
+	.slide,
+	.foot {
+		--over: 30px;
+		--gap: 30px;
 	}
 
-	/* All of it is seen: nothing is under the glass. */
-	.screen :is(.card, .compare) {
-		--wide: min(100cqw, 100cqh * var(--ratio, 0.5625));
+	.medium {
+		inset-inline: max(14px, min(100px, 50% - 260px));
+	}
+
+	/* All of it is seen: nothing is under the glass, whatever its shape. */
+	.screen.screen :is(.card, .compare) {
+		--wide: min(100cqw, 640px, 100cqh * var(--ratio, 0.5625));
 
 		align-self: center;
 		margin: 0;
 	}
 
-	.emblem {
-		inline-size: min(78cqh, 100cqw, 420px);
+	/* Never too narrow for the names of the two. */
+	.screen.screen .compare {
+		--wide: max(min(100cqw, 300px), min(100cqw, 640px, 100cqh * var(--ratio, 0.5625)));
 	}
 
-	.figure {
-		font-size: clamp(5rem, 11vw, 11rem);
+	.emblem {
+		inline-size: min(max(78cqh, 100cqh - 60px), 100cqh, 100cqw, 420px);
+	}
+
+	/* As wide as what is said under it, and in the same shape as on a phone. */
+	.plate {
+		inline-size: min(100cqw, var(--column));
+		block-size: min(100cqh, 484px);
 	}
 
 	.screen .turn.turn.turn {
@@ -1612,10 +1905,6 @@ button.pair > span {
 		opacity: 0.35;
 	}
 
-	.foot[data-writing] .words > :not(.kind, .title) {
-		display: revert-layer;
-	}
-
 	.key {
 		display: inline;
 	}
@@ -1630,10 +1919,6 @@ button.pair > span {
 /* Where what the page keeps in that row leaves ours too little, ours goes under it. */
 .top[data-under] {
 	margin-block-start: var(--title-row-block-size, 0px);
-}
-
-.screen:has(.top[data-under]) .medium {
-	inset-block-start: calc(78px + var(--title-row-block-size, 0px));
 }
 
 /* Beside a panel there is no room for them at the sides of the column. */
@@ -1661,23 +1946,177 @@ button.pair > span {
 	}
 }
 
-@media (width < 48rem) and (height < 700px) {
+/* ── Low: a laptop's window, a small phone ── */
+
+/* Only to look better: smaller words, so more of them are seen with no scrolling, and more of the picture. */
+@container you (height < 840px) {
+	.slide,
+	.foot {
+		--over: 8px;
+		--gap: 10px;
+	}
+
+	.foot {
+		gap: 8px;
+	}
+
+	.screen .pane.pane {
+		padding-block: 4px 10px;
+	}
+
+	.words,
+	.says > .inside {
+		gap: 7px;
+	}
+
+	.words {
+		padding-block-start: 4px;
+	}
+
+	.kind {
+		margin-block: -4px;
+	}
+
 	.title h2 {
 		font-size: 1.4rem;
 	}
 
-	.screen .pane.pane {
-		padding-block-end: 10px;
+	.title[data-long] h2 {
+		font-size: 1.1rem;
 	}
 
-	.thumb {
+	.words p {
+		font-size: 1rem;
+		line-height: 1.32;
+	}
+
+	.buttons {
+		gap: 6px;
+		margin-block-start: 0;
+	}
+
+	.screen .buttons > button {
+		min-block-size: 44px;
+		font-size: 1rem;
+	}
+
+	.emblem {
+		inline-size: min(100cqh, 100cqw, 300px);
+	}
+}
+
+@container you (height < 680px) {
+	:is(.slide, .foot)[data-seen] {
+		--least: min(80px, 18cqh);
+	}
+
+	.words,
+	.says > .inside {
+		gap: 5px;
+	}
+
+	.buttons {
+		gap: 4px;
+	}
+
+	.title h2 {
+		font-size: 1.25rem;
+	}
+
+	.words p {
+		font-size: 0.95rem;
+	}
+
+	.screen .thumb {
 		inline-size: 42px;
-		block-size: 42px;
+	}
+
+	.screen .thumbs button {
+		padding-block: 3px;
+	}
+}
+
+@container you (height < 600px) {
+	:is(.slide, .foot)[data-seen] {
+		--least: min(66px, 18cqh);
+	}
+
+	.screen .marks button {
+		block-size: 16px;
+	}
+
+	.screen .pane.pane {
+		padding-block-end: 8px;
+	}
+
+	.title h2 {
+		font-size: 1.1rem;
+	}
+
+	.title[data-long] h2 {
+		font-size: 1rem;
+	}
+
+	.words p {
+		font-size: 0.9rem;
+		line-height: 1.25;
+	}
+
+	.write textarea {
+		block-size: 36px;
+		padding-block: 6px;
+	}
+}
+
+@media (width >= 48rem) {
+	@container you (height < 840px) {
+		.foot {
+			padding-block-end: 14px;
+		}
+	}
+}
+
+@media (width < 48rem) {
+	/* Too little of it would be over the glass: it is seen whole, smaller. */
+	@container you (height < 760px) {
+		.screen.screen .card {
+			--wide: min(100cqw - 28px, 100cqh * var(--ratio, 0.5625));
+
+			margin: 0;
+		}
+	}
+
+	@container you (height < 680px) {
+		:root:root:root:root .screen .buttons > button[data-hierarchy] {
+			min-block-size: 44px;
+		}
+	}
+
+	@container you (height < 600px) {
+		.top {
+			margin-block-start: max(4px, env(safe-area-inset-top));
+		}
+
+		.foot {
+			padding-block-end: max(8px, env(safe-area-inset-bottom));
+		}
+	}
+}
+
+/* So low that a card's buttons alone would fill it: they are scrolled to as well. */
+@container you (height < 440px) {
+	.words {
+		overflow: hidden auto;
+		touch-action: pan-y;
+	}
+
+	.words > .says {
+		flex: none;
 	}
 }
 
 @media (prefers-reduced-motion: no-preference) {
-	.pane > .words > * {
+	.pane > .words {
 		animation: comes 300ms var(--out);
 	}
 

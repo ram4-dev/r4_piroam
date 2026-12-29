@@ -95,7 +95,7 @@ it(
 			const called = await waits("What is the shop called?");
 			await page.visit();
 			await inFront(browser, `ask:${called}`);
-			assert.equal(await browser.evaluate(`document.querySelector("[data-you-text]").placeholder`), "Your answer");
+			await browser.wait(`document.querySelector("[data-you-text]")?.placeholder === "Your answer"`);
 			await browser.type("[data-you-text]", "La Esquina");
 			await browser.click("[data-you-send]");
 			assert.deepEqual(await outcomeOf(called), ["resolved", "La Esquina"]);

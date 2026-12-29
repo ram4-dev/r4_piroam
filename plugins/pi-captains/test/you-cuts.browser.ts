@@ -4,32 +4,8 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { until } from "@earendil-works/pi-roam/v1";
 import { BROWSER_SKIP, type Browser, callAnswer, PHONE, within } from "@earendil-works/pi-roam/v1/testing";
-import { inFront, pause, type YouPage, youPage } from "./you-page.ts";
+import { inFront, LINK, link, pause, type YouPage, youPage } from "./you-page.ts";
 
-/** `link.deaf()`: the page hears no answer; `cut()`: no link, over a reload too; `back()`. */
-const LINK = `(() => {
-	const Real = WebSocket;
-	const all = new Set();
-	let deaf = false;
-	const off = () => sessionStorage.getItem("link") === "off";
-	window.WebSocket = class extends Real {
-		constructor(url, ...rest) {
-			super(off() ? "ws://127.0.0.1:9/" : url, ...rest);
-			all.add(this);
-			this.addEventListener("message", (event) => deaf && event.stopImmediatePropagation());
-		}
-	};
-	window.link = {
-		deaf: () => { deaf = true; },
-		cut: () => { sessionStorage.setItem("link", "off"); for (const each of all) each.close(); },
-		back: () => { deaf = false; sessionStorage.removeItem("link"); dispatchEvent(new Event("online")); },
-	};
-})()`;
-const link = async (browser: Browser, how: "deaf" | "cut" | "back") => {
-	// Whether they may write here is known a moment after the pieces are.
-	if (how !== "back") await browser.wait(`document.querySelector("[data-you-text]") !== null`);
-	await browser.evaluate(`link.${how}()`);
-};
 const NOTE = { id: "note", kind: "text", title: "The new agenda", text: "It opens by day." };
 const PAY = { id: "pay", kind: "decision", title: "Publish it?", actions: ["Publish", "Not yet"] };
 

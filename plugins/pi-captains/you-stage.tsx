@@ -2,7 +2,16 @@
 
 import { formatNumber } from "@earendil-works/pi-roam/v1";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type CSSProperties, type PointerEvent, type ReactNode, use, useEffect, useRef, useState } from "react";
+import {
+	type CSSProperties,
+	type PointerEvent,
+	type ReactNode,
+	use,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import sheepStyles from "./sheep.module.css";
 import type { Sheep } from "./sheep.ts";
 import styles from "./you.module.css";
@@ -10,6 +19,7 @@ import type { Piece } from "./you-contract.ts";
 import { type PieceFile, useAddress } from "./you-file.ts";
 import { Doings, doingOf, lookOf } from "./you-flock.ts";
 import { youMessages } from "./you-messages.ts";
+import { Scroll } from "./you-room.tsx";
 import type { Voice } from "./you-voice.ts";
 
 const TONES = ["sky", "leaf", "dusk", "plum"] as const;
@@ -52,33 +62,41 @@ export type StageProps = {
 	readonly face: ReactNode;
 };
 
+/** Whether there is something to see of a piece, besides its words. */
+export const isSeen = ({ kind, files = [], value }: Piece): boolean =>
+	files.length > 0 || value !== undefined || kind === "audio";
+
 /** `onField`: the field is behind, and not the color of the piece. */
 export function Stage({ onField, ...props }: StageProps & { readonly onField: boolean }) {
 	const { piece, at } = props;
 	const { kind, files = [], value } = piece;
 	const isWritten = kind === "audio" || kind === "number";
 	const isPicture = files.length > 0 && !isWritten;
-	const medium = <Medium {...props} />;
-	if (!onField)
-		return (
-			<>
-				<div aria-hidden="true" className={styles.ground} data-tone={toneOf(piece, at)} />
-				<div className={styles.medium}>{medium}</div>
-			</>
-		);
+	const isSaid = isWritten || (!isPicture && value !== undefined);
 	// With nothing of its own to look at, what is seen is the field, and its words say the rest.
-	if (!isPicture && !isWritten && value === undefined) return null;
+	if (onField && !isSeen(piece)) return null;
+	const tone = toneOf(piece, at);
 	return (
-		<div className={styles.medium}>
-			{/* A picture is a card by itself; what is drawn or written stands on one of its color. */}
-			{isPicture ? (
-				medium
-			) : (
-				<div className={styles.plate} data-tone={toneOf(piece, at)} data-you-solid="">
-					{medium}
-				</div>
-			)}
-		</div>
+		<>
+			{onField ? null : <div aria-hidden="true" className={styles.ground} data-tone={tone} />}
+			<div className={styles.medium}>
+				{/* A picture is a card by itself; what is drawn or written stands on one of its color. */}
+				{isSaid ? (
+					<div
+						className={styles.plate}
+						data-bare={onField ? undefined : ""}
+						data-tone={onField ? tone : undefined}
+						data-you-solid=""
+					>
+						<Scroll className={styles.stand}>
+							<Medium {...props} />
+						</Scroll>
+					</div>
+				) : (
+					<Medium {...props} />
+				)}
+			</div>
+		</>
 	);
 }
 
@@ -105,7 +123,7 @@ function Medium({ piece, at, front, voice, onEnlarge, face }: StageProps) {
 	return (
 		<div className={styles.told}>
 			<SheepFace look={kind === "job" ? of : kind === "trouble" ? "negra" : "campana"} />
-			{piece.value === undefined ? null : <b className={styles.figure}>{piece.value}</b>}
+			{piece.value === undefined ? null : <Value>{piece.value}</Value>}
 		</div>
 	);
 }
@@ -156,10 +174,9 @@ export function Picture({
 	/** Told its width by its height once it is in. */
 	readonly onRatio?: (ratio: number) => void;
 }) {
-	const { t } = useMessages(youMessages);
 	const [address, failed] = useAddress(file);
 	if (address === "loading") return <span aria-hidden="true" className={styles.coming} />;
-	if (address === "none") return <span className={styles.missing}>{t("noFile")}</span>;
+	if (address === "none") return <Missing />;
 	return (
 		<img
 			alt={name}
@@ -172,10 +189,28 @@ export function Picture({
 	);
 }
 
+/** That a file is gone: in words, or by a sign where there is no room for them. */
+function Missing() {
+	const { t } = useMessages(youMessages);
+	return (
+		<span className={styles.missing} data-you-gone="">
+			<span>{t("noFile")}</span>
+			<span aria-label={t("noFile")} role="img">
+				<Sign d="M4 5h16v14H4zM4 5l16 14" />
+			</span>
+		</span>
+	);
+}
+
+/** Whether the names of two pictures have room over them, side by side; else they are among the words of the piece. */
+export const haveShortNames = ({ files = [] }: Pick<Piece, "files">): boolean =>
+	files.every(({ label = "" }) => label.length <= 14);
+
 /** Two pictures and a line between: dragged, pressed anywhere, or moved with the arrows. */
 function Compare({ before, after }: { readonly before: PieceFile; readonly after: PieceFile }) {
 	const { t } = useMessages(youMessages);
 	const [share, setShare] = useState(50);
+	const isShort = haveShortNames({ files: [before, after] });
 	const [ratio, setRatio] = useState<number>();
 	const box = useRef<HTMLDivElement>(null);
 	const put = (x: number) => {
@@ -219,11 +254,9 @@ function Compare({ before, after }: { readonly before: PieceFile; readonly after
 			<span aria-hidden="true" className={`${styles.glass} ${styles.knob}`} data-glass-tint="field">
 				<Sign d="M9 6.5 3.5 12 9 17.5M15 6.5 20.5 12 15 17.5" />
 			</span>
-			<span aria-hidden="true" className={styles.tag}>
-				{before.label ?? t("before")}
-			</span>
-			<span aria-hidden="true" className={styles.tag} data-end="">
-				{after.label ?? t("now")}
+			<span aria-hidden="true" className={styles.tags}>
+				<span>{(isShort && before.label) || t("before")}</span>
+				<span>{(isShort && after.label) || t("now")}</span>
 			</span>
 		</div>
 	);
@@ -240,7 +273,12 @@ function Film({ file, front, title }: { readonly file: PieceFile; readonly front
 	useEffect(() => {
 		if (!front) film.current?.pause();
 	}, [front]);
-	if (address === "none") return <span className={styles.missing}>{t("noFile")}</span>;
+	if (address === "none")
+		return (
+			<div className={styles.card}>
+				<Missing />
+			</div>
+		);
 	const toggle = () => {
 		const now = film.current;
 		if (now === null) return;
@@ -338,22 +376,77 @@ function PlayButton({
 	);
 }
 
-/** A number as large as fits, and how it went. */
-function Figure({ piece: { value, series = [] } }: { readonly piece: Piece }) {
-	const most = Math.max(...series.map((each) => Math.abs(each.value)), Number.MIN_VALUE);
+/**
+ * A few words in one line, as large as their card lets them be. Its styles do the rest, of how long they are by the size
+ * of their letters (`--ems`): measured, as each font has its own.
+ */
+function Value({ children }: { readonly children: string }) {
+	const line = useRef<HTMLElement>(null);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `children`: others are longer or shorter.
+	useLayoutEffect(() => {
+		const box = line.current;
+		const card = box?.parentElement;
+		if (box == null || card == null) return;
+		let known = 0;
+		const measure = () => {
+			const ems = box.getBoundingClientRect().width / Number.parseFloat(getComputedStyle(box).fontSize);
+			// The same letters, larger, are not as wide to the last hundredth.
+			if (ems === 0 || Math.abs(ems - known) < 0.03) return;
+			known = ems;
+			card.style.setProperty("--ems", (ems + 0.04).toFixed(3));
+		};
+		measure();
+		const sized = new ResizeObserver(measure);
+		sized.observe(box);
+		return () => sized.disconnect();
+	}, [children]);
 	return (
-		<div className={styles.chart}>
-			<b className={styles.figure}>{value}</b>
-			<ol className={styles.bars}>
-				{series.map((each) => (
-					<li key={each.label}>
-						<span>{formatNumber(each.value)}</span>
-						<i aria-hidden="true" style={{ blockSize: `${(Math.abs(each.value) / most) * 76}%` }} />
-						<small>{each.label}</small>
-					</li>
-				))}
-			</ol>
+		<b className={styles.figure} data-you-figure="" ref={line}>
+			{children}
+		</b>
+	);
+}
+
+/** A number as large as fits, and how it went. */
+function Figure({ piece: { value = "", series = [] } }: { readonly piece: Piece }) {
+	return (
+		<div className={styles.chart} style={{ "--rows": series.length } as CSSProperties}>
+			<Value>{value}</Value>
+			<Bars series={series} />
 		</div>
+	);
+}
+
+/** Between two bars that stand. */
+const GAP = 10;
+/** Bars side by side; where what one of them says has no room so, one under the other. */
+function Bars({ series }: { readonly series: NonNullable<Piece["series"]> }) {
+	const list = useRef<HTMLOListElement>(null);
+	const [stands, setStands] = useState(true);
+	const most = Math.max(...series.map(({ value }) => Math.abs(value)), Number.MIN_VALUE);
+	useLayoutEffect(() => {
+		const box = list.current;
+		if (box === null) return;
+		const measure = () => {
+			const words = [...box.querySelectorAll<HTMLElement>("span, small")];
+			const widest = Math.max(...words.map(({ offsetWidth }) => offsetWidth));
+			setStands(series.length * (widest + GAP) - GAP <= box.clientWidth);
+		};
+		measure();
+		const sized = new ResizeObserver(measure);
+		for (const each of [box, ...box.querySelectorAll("span, small")]) sized.observe(each);
+		return () => sized.disconnect();
+	}, [series]);
+	return (
+		<ol className={styles.bars} data-lying={stands ? undefined : ""} ref={list}>
+			{series.map(({ label, value }) => (
+				<li key={label} style={{ "--share": Math.abs(value) / most } as CSSProperties}>
+					<span>{formatNumber(value)}</span>
+					<i aria-hidden="true" />
+					<small>{label}</small>
+				</li>
+			))}
+		</ol>
 	);
 }
 
