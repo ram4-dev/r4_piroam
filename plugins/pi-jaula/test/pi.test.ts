@@ -32,11 +32,13 @@ import {
 } from "./world.ts";
 
 const options = { skip: SKIP };
+/** More plugins to try it with, by folder, with colons: those of the Pi where it is to be used. */
+const BESIDE = (process.env.JAULA_BESIDE ?? "").split(":").filter((each) => each !== "");
 let w: World;
 let box: string;
 before(async () => {
 	if (SKIP !== false) return;
-	w = await world([join(ROOT, "test", "probe")]);
+	w = await world([join(ROOT, "test", "probe"), ...BESIDE]);
 	box = await w.box("taller");
 });
 after(() => w?.close());
@@ -66,7 +68,7 @@ it("comes turned off: a session works as it always did", options, async () => {
 		["This device", false],
 		["taller", false],
 	]);
-	assert.deepEqual(view.unknown, []);
+	assert.deepEqual(view.unknown, ["Test boxes", "Test probe"]);
 });
 
 it("shuts in every tool an agent has, by every road", options, async () => {

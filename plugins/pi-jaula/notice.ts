@@ -28,6 +28,16 @@ export function textOf({ folder, accounts, grants, closed, on }: CageNow): strin
 	return lines.join("\n");
 }
 
+/** The same for Claude Code, Codex and the like, which don't get Pi's own prompt nor its tools. */
+export const textForCli = (now: CageNow): string =>
+	textOf(now)
+		.split("\n")
+		.slice(0, -1)
+		.concat(
+			"Don't look for a way around it. When the work needs something else, stop and say in your answer which file, folder or port and why: a person opens it in this session's Settings, under Cage (Jaula).",
+		)
+		.join("\n");
+
 const STOPPED = /Read-only file system|EROFS|read-only file system/;
 const PORT = /(?:connect|ECONNREFUSED|EACCES|Permission denied)[^\n]*?(?:127\.0\.0\.1|localhost|::1)[^\n]*?(\d{2,5})/i;
 const PATH = /(?:'|"|`|\s|:)((?:\/[^\s'"`:,;)]+)+)/g;

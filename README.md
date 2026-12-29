@@ -30,6 +30,7 @@ Necesitan Pi Roam 1.10.0 o posterior.
 | [WhatsApp](plugins/pi-whatsapp/README.md) | Tu WhatsApp en la barra, con una IA que resume y propone respuestas. Cliente no oficial. **Viene apagado** |
 | [Feed](plugins/pi-feed/README.md) | Un feed de posts elegidos, traducidos y explicados para tus proyectos por el modelo que elijas. Solo fuentes gratis y sin clave. **Viene apagado** |
 | [Agent access](plugins/pi-agent-access/README.md) | Pasarle una conversación del correo a un agente que solo la lee y deja borradores. Necesita Mail |
+| [Jaula](plugins/pi-jaula/README.md) | Cada sesión escribe solo en su carpeta, en las máquinas que elijas: un borrado por error no llega a lo tuyo. Linux. **Viene apagado** |
 | [Server access](plugins/pi-server-access/README.md) | Qué agentes pueden usar el equipo donde corre Pi: cortarlo, devolverlo o prestarlo por una hora. **Viene apagado** |
 | [Inbox](plugins/pi-inbox/README.md) | Una sola lista con tu correo, tus chats de WhatsApp y lo que te piden tus agentes. **Viene apagado** |
 | [Modelos por fecha](plugins/pi-model-order/README.md) | Ordena los modelos del más nuevo al más viejo |

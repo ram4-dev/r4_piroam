@@ -1,76 +1,39 @@
 # Jaula por sesión: diseño
 
-Investigación de #168, para decidir antes de programar. Lo probado está en [COMPARACION.md](COMPARACION.md), los atajos en [HUECOS.md](HUECOS.md) y cómo repetirlo en [prototipo/](prototipo/README.md).
+Cómo funciona [Jaula](../../plugins/pi-jaula/README.md) y por qué. Viene de la investigación de #168; lo probado antes de construirla está en [COMPARACION.md](COMPARACION.md) y se repite con [prototipo/](prototipo/README.md).
 
-## Recomendación
-
-1. **Ahora, sin plugin:** los agentes trabajan con un usuario del sistema aparte y sin `sudo`. Protege a la persona, no a una sesión de otra.
-2. **Después, un plugin chico:** cada sesión trabaja en una máquina «enjaulada» con bubblewrap. Protege también a las sesiones entre sí y a los accesos de los agentes.
-3. **Si alcanza con trabajar sobre una copia del código**, probar antes [Sandboxes](https://github.com/PedroKlein/pi-roam-plugins/tree/main/plugins/sandboxes), que ya existe: un contenedor Docker por sesión. Tiene días de vida.
+El dueño eligió la jaula sin un usuario aparte del sistema. Por eso, una sesión que queda suelta tiene todos los permisos de ese usuario, también `sudo`.
 
 ## Dónde engancha
 
-En Pi Roam un plugin puede agregar clases de máquina; ya hay quien lo hace con contenedores y máquinas virtuales. Esta arrancaría `bwrap … pi-env serve` en la máquina de siempre. `pi-env` es el programa que hace todo lo que Pi pide en una máquina, así que quedan encerrados juntos `bash`, `read`, `write`, `edit`, las terminales y los arneses.
+En Pi Roam un plugin puede agregar clases de máquina. La jaula es una, y cada sesión encerrada tiene la suya, apoyada en la máquina de siempre.
 
-**Pi no necesita cambios.** Le falta una comodidad: desde el servidor, un plugin puede abrir una terminal en una máquina, pero no un programa con entrada y salida limpias. Pasar todo por una terminal anda: se probó con las clases de Pi, y 50 MB llegaron completos.
+1. **Antes de que arranque la sesión**, el servidor le crea su jaula, le quita a sus agentes el permiso sobre todas las otras máquinas y la muda ahí, en la misma carpeta. Si algo de eso falla, la sesión no arranca.
+2. **En el primer uso**, `cage/enter.sh` corre en la máquina, arma la jaula con `bwrap` y mete adentro el `pi-env` por el que Pi hace todo: comandos, archivos, terminales, programas y pedidos web. Va por una terminal en modo crudo, que es lo que Pi deja abrir a un plugin en cualquier máquina.
+3. **La jaula vive aparte de la conexión.** La siguiente entra en la misma con `nsenter`. Así, reiniciar Pi no corta lo que quedó en segundo plano.
 
-## Qué puede hacer una sesión
+Un gancho antes de `bash` no alcanzaba: los archivos, las terminales y los arneses no pasan por ahí.
 
-| | Por defecto |
+## Decisiones
+
+| Decisión | Por qué |
 |---|---|
-| Escribe | Su carpeta y un `/tmp` propio |
-| Lee | El sistema y las herramientas de la casa que estén en una lista |
-| No ve | El resto de la casa (claves, configuración, otras sesiones), los procesos de afuera ni las variables de Pi |
-| Cachés, como `~/.npm` | Lee la compartida; lo nuevo queda en la sesión, así ninguna ensucia la de otra |
-| Red | Abierta |
+| La carpeta personal se ve, menos lo que empieza con punto y no está en una lista | Lo pide #175. Lo desconocido queda tapado, porque ahí suelen estar las claves |
+| Es de solo lectura, en vez de una vacía por sesión | Escribir mal da un error, no se pierde en silencio |
+| Se cierra cada máquina con un permiso propio de la sesión | Ocultarla no alcanza: quien abrió la sesión puede volver a mostrarla |
+| Los puertos se cierran por número, con Landlock | Corta los servicios de la máquina sin cortar la red. No distingue `localhost` de otro equipo |
+| Las cuentas de Claude Code y Codex se pueden escribir | Renuevan su clave solas. De solo lectura, la primera renovación dejaría la cuenta afuera en toda la máquina |
+| El `.git` del repo de un worktree se abre solo si ese repo reconoce al worktree | Si no, bastaba escribir otro nombre en `.git` para darse permiso |
+| Se guarda una copia de ese `.git`, con enlaces duros | Lo comparten varias sesiones, y un `rm -rf "$HOME"` adentro también lo alcanza |
+| Permitir algo vuelve a armar la jaula | Linux no deja sumarle una carpeta a una ya hecha |
 
-**Abrir algo más** lo autoriza una persona, en los ajustes o al responder un pedido del agente: una carpeta concreta, para leer o escribir, en esa sesión o en el proyecto. El agente nunca se da permiso solo. La carpeta personal entera no se puede abrir. El cambio reinicia la jaula y corta lo que esté corriendo.
+## Los huecos
 
-**Las credenciales** son permisos con nombre («GitHub», «Claude»), de solo lectura. La sesión que recibe una puede leerla.
+Los que ve la persona están en Ajustes y en el [README](../../plugins/pi-jaula/README.md#lo-que-no-frena). Los caminos de cada plugin y de cada herramienta hasta una máquina están en [`paths.ts`](../../plugins/pi-jaula/paths.ts), con una prueba que falla si aparece otro.
 
-**Cuando algo se frena**, el sistema solo dice `Read-only file system` o `No such file or directory`. El plugin agrega:
+**Lo que quedó de `localhost`:** se cierra lo que ya escuchaba al entrar. Para cerrar también lo que arranque después haría falta una red propia por sesión, con `pasta`, que no viene instalado y cambia cómo se ven los servidores de prueba.
 
-> La jaula de esta sesión no deja escribir en `~/.config/gh`. Podés permitirlo para esta sesión, para el proyecto, o dejarlo así.
+## Lo que mejoraría en Pi
 
-En `write` y `edit` conoce la ruta. En `bash` y en los arneses la deduce del error, y a veces no podrá; por eso el agente también recibe al empezar la lista de lo que puede escribir.
-
-**Encender:** por lugar, para las sesiones nuevas, o al elegir la máquina de una sesión. **Apagar:** una persona pasa la sesión a la máquina común; los archivos ya están ahí. **Si `bwrap` falla**, la sesión no arranca y dice por qué: nunca sigue sin jaula.
-
-## Qué no protege
-
-Los servicios de `localhost`, los ganchos de git que deja en su carpeta y corren afuera, lo que hace con sus credenciales, su propia carpeta y un fallo del kernel. Es una defensa contra errores, no contra alguien que ataca a propósito.
-
-## ¿Alcanza con un usuario aparte?
-
-| | Usuario aparte, sin `sudo` | Jaula |
-|---|---|---|
-| Borrar la carpeta de la persona | No puede | No puede |
-| `rm -rf "$HOME"` | **Borra la casa de los agentes**: sesiones y accesos | Solo puede borrar lo suyo |
-| Leer o borrar otra sesión | **Puede** | No puede |
-| Una sesión que quedó sin jaula | Sigue limitada | Sin límite |
-| Rompe | Lo que use `sudo` | Docker, `sudo`, servicios |
-| Cuesta | Un administrador, una vez por máquina | Un plugin |
-
-No alcanza: si la casa borrada ya era la de los agentes, el accidente se repite. Conviene sumar las dos, y tener copias de seguridad igual.
-
-**¿Se resuelve sin escribir un plugin?** Lo más grave, sí. Además del usuario aparte, un administrador puede cerrar el servicio de `pi-env` desde el `systemd` del sistema: una jaula por máquina, igual para todas las sesiones (no se probó). Separar una sesión de otra pide saber cuál es cuál, y eso lo sabe Pi.
-
-## Primera versión
-
-Entra: Linux, permisos por carpeta y credencial, el aviso, encender y apagar. No entra: Mac, filtro de red, Docker adentro, límites de memoria.
-
-Lo que falta, de más a menos trabajo:
-
-1. Una jaula por sesión y no por conexión: el agente y las terminales usan conexiones distintas. Se probó que una segunda puede entrar en la misma jaula.
-2. El puente entre el servidor y los agentes, y el reenvío de puertos. [Gondolin](https://github.com/badlogic/pi-roam-gondolin), con licencia MIT, tiene un puente para copiar.
-3. Quitarle a la sesión el permiso sobre las otras máquinas, y devolvérselo.
-4. Ajustes, pedidos de permiso y el aviso.
-5. Ver qué pasa si la caché compartida cambia mientras una sesión la usa: el kernel no garantiza el resultado.
-
-Hecho por un agente, calculo una o dos horas, casi todas de pruebas en un Pi de verdad. En Ubuntu 24.04 un administrador tiene que cargar antes un perfil de AppArmor; desde 25.04 ya viene.
-
-## Qué decide el dueño
-
-1. **¿Usuario aparte sin `sudo` en cada máquina de agentes?** Recomendado, sin esperar al resto.
-2. **¿Plugin propio o Sandboxes?** Propio si los agentes tienen que usar la carpeta real y los programas ya instalados.
-3. **¿Red abierta en la primera versión?** Recomendado: cerrarla rompe mucho más que cerrar archivos.
+- Que `MachineHost` deje abrir un programa con entrada y salida limpias, y no solo una terminal.
+- Que diga quién abrió cada sesión: hoy se deduce.

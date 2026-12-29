@@ -16,6 +16,7 @@ import {
 	type ConnectionFetch,
 	chord,
 	connectionFetch,
+	GenerationTask,
 	hook,
 	openProcess,
 	RemoteExecutionEnv,
@@ -28,7 +29,7 @@ import {
 import { MachineEnvs } from "@earendil-works/pi-roam/v1/worker/environments";
 import { answered, defineTool, thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { Cage, type CageId, type CageNow, Mode, Opening, type Ticket, What } from "./contract.ts";
-import { ASK, noticeFor, textOf } from "./notice.ts";
+import { ASK, noticeFor, textForCli, textOf } from "./notice.ts";
 import { jaulaPlugin } from "./plugin.ts";
 import { relayed } from "./relayed.ts";
 
@@ -72,6 +73,22 @@ export default defineFacet((host, self) => {
 				}),
 			],
 			hooks: [
+				hook(GenerationTask, {
+					// The harnesses' programs are handed the talk alone.
+					beforeRequest: async ({ messages }, api, context) => {
+						const seen = now();
+						if (seen === undefined) return undefined;
+						const { model } = await api.agent(context);
+						if (model === undefined || !api.models.getModel(model.provider, model.modelId)?.api.endsWith("-cli"))
+							return undefined;
+						const [system, rest] = [
+							messages.filter(({ role }) => role === "system"),
+							messages.filter(({ role }) => role !== "system"),
+						];
+						const note = { role: "user" as const, content: `[cage] ${textForCli(seen)}`, timestamp: 0 };
+						return { messages: [...system, note, ...rest] };
+					},
+				}),
 				hook(ToolTask, {
 					afterTool: (call, result) => {
 						const seen = now();

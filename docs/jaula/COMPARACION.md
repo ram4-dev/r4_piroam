@@ -1,6 +1,6 @@
 # Jaula por sesión: lo que existe y lo que se probó
 
-Diciembre de 2026, en Ubuntu 26.04 con kernel 7.0 (Landlock ABI 8) y `kernel.apparmor_restrict_unprivileged_userns=1`, sin tocar la configuración del sistema. En Mac no se probó nada: lo que dice de Mac sale de la documentación de cada proyecto.
+De antes de construir [el plugin](../../plugins/pi-jaula/README.md): los números son del prototipo. Diciembre de 2026, en Ubuntu 26.04 con kernel 7.0 (Landlock ABI 8) y `kernel.apparmor_restrict_unprivileged_userns=1`, sin tocar la configuración del sistema. En Mac no se probó nada: lo que dice de Mac sale de la documentación de cada proyecto.
 
 ## Los ataques
 
@@ -66,7 +66,7 @@ Mediana de 25 arranques, con la máquina ocupada; sirven para comparar entre sí
 | `codex sandbox` | 165 |
 | srt | 367 |
 
-Con el enganche propuesto la jaula se paga una vez por conexión. Tres corridas, con las clases de Pi:
+Con el enganche que se eligió la jaula se paga una vez por conexión. Tres corridas, con las clases de Pi:
 
 | | Abrir la conexión | `bash` con `true` | `write` |
 |---|---|---|---|
@@ -105,4 +105,4 @@ Mantenimiento y licencia, mirados en cada repo.
 | [Gondolin](https://github.com/badlogic/pi-roam-gondolin) (MIT) | Una máquina virtual chica, con lista de sitios y claves que no entran. Lo más fuerte | Solo en la máquina donde corre Pi. Pide KVM. Alpine, sin las herramientas instaladas |
 | [Container](https://github.com/LJimmy9/agent-extensions/tree/main/pi-roam/container) | Un contenedor Podman por chat | Su autor avisa que no es una barrera de seguridad |
 
-Ninguno enjaula la carpeta real de una máquina remota con sus propias herramientas. Eso es lo que haría el plugin propuesto.
+Ninguno enjaula la carpeta real de una máquina remota con sus propias herramientas. Eso es lo que hace Jaula.

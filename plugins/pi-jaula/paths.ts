@@ -338,4 +338,24 @@ export const ROADS: readonly { readonly tools: RegExp; readonly how: How; readon
 		how: "none",
 		why: "Pi's own data",
 	},
+	{
+		tools: /^ram4__captains__/,
+		how: "open",
+		why: "a collie opens sessions on the machines its person may use, as in `OURS`",
+	},
+	{
+		tools: /^ram4__balancer__/,
+		how: "none",
+		why: "opens sessions only where whoever asks may work",
+	},
+	{
+		tools: /^ram4__github_prs__/,
+		how: "none",
+		why: "GitHub, by `gh` with fixed arguments on Pi's machine",
+	},
+	{
+		tools: /^ram4__(automations|dino|feed|visuals|web|mail|inbox|whatsapp|agent_access|workspaces|limits|verdicts)__|^show_visual$/,
+		how: "none",
+		why: "their own data",
+	},
 ];

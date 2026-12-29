@@ -168,6 +168,11 @@ if ! up; then
 				.deno .npm-global .opencode .pyenv .rbenv .sdkman .tool-versions .vimrc .cargo/bin .cargo/env .cargo/config.toml .local/bin .local/lib \
 				.local/share/claude .local/share/uv .local/share/mise .local/share/fnm .local/share/vite-plus .local/share/pipx \
 				.local/share/man .local/share/bash-completion .local/share/fonts .local/share/pi-antigravity
+			# A program linked there from a folder that doesn't show: that file alone.
+			for p in "$home"/.local/bin/*; do
+				[ -L "$p" ] && q=$(realpath -- "$p" 2>/dev/null) && [ -f "$q" ] || continue
+				case $q in "$home"/.*) printf '%s\n' "$q" ;; esac
+			done
 			# What a shell or npm reads, unless it holds a key.
 			for p in .bashrc .bash_profile .profile .zshrc .zshenv .zprofile .npmrc; do
 				[ ! -f "$home/$p" ] || grep -qiE '(token|secret|passw|api_?key|_auth)[a-z_]*["'"'"']?[=:]' "$home/$p" || printf '%s\n' "$home/$p"
