@@ -90,6 +90,7 @@ export function Words({
 	may,
 	alone,
 	acts,
+	seen,
 }: {
 	readonly row: PieceRow;
 	readonly deck: Deck;
@@ -103,6 +104,8 @@ export function Words({
 	/** Shown by itself, from among the old ones: when it is from. */
 	readonly alone: string | undefined;
 	readonly acts: Acts;
+	/** What is seen of the piece, where there is no room for it over its words. */
+	readonly seen: ReactNode;
 }) {
 	const { t } = useMessages(youMessages);
 	const { piece, answer } = row;
@@ -167,6 +170,11 @@ export function Words({
 						</span>
 					</h2>
 				</button>
+				{seen === undefined ? null : (
+					<div className={styles.within} data-kind={piece.kind} data-you-within="">
+						{seen}
+					</div>
+				)}
 				{piece.kind === "audio" ? (
 					<p className={styles.sentence} data-you-sentence="">
 						{voice.sentences[voice.at] ?? ""}

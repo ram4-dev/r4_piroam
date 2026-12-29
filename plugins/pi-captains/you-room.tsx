@@ -2,7 +2,7 @@
 // buttons above all; the rest of it is in a `Scroll`, that takes what is left and is scrolled through. Nothing is
 // squeezed, so nothing runs over anything else. What is seen of the piece has what the card leaves, as measured.
 
-import { type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
+import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import styles from "./you.module.css";
 
 /**
@@ -36,6 +36,9 @@ export function Scroll({ className, children }: { readonly className?: string; r
 	);
 }
 
+/** Lower than this, nothing can be told of what is seen (px); its styles hide it so too, as it goes by. */
+const SEEN = 60;
+
 /** A pixel is what rounding makes of nothing. */
 const hasMore = ({ scrollHeight, clientHeight }: HTMLElement) => scrollHeight > clientHeight + 1;
 
@@ -55,9 +58,11 @@ export function scrollOn(
 
 /**
  * Tells the styles, on what holds them all, what they share out: `--head`, how far down the top goes; `--around`, all
- * there is from the lid of the glass to the foot of the window but the words; `--said`, how tall those are now.
+ * there is from the lid of the glass to the foot of the window but the words; `--said`, how tall those are now. Whether
+ * what is seen of the piece is left with no room: then it goes among its words, and is scrolled to as they are.
  */
-export function useShares(foot: RefObject<HTMLElement | null>, front: string): void {
+export function useShares(foot: RefObject<HTMLElement | null>, front: string): boolean {
+	const [isTight, setTight] = useState(false);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `front`: each piece has its words.
 	useLayoutEffect(() => {
 		const glass = foot.current;
@@ -73,10 +78,14 @@ export function useShares(foot: RefObject<HTMLElement | null>, front: string): v
 			all.style.setProperty("--head", `${top.offsetTop + top.offsetHeight}px`);
 			all.style.setProperty("--around", `${all.clientHeight - over - words.offsetHeight}px`);
 			all.style.setProperty("--said", `${words.offsetHeight}px`);
+			// Among the words they are taller, and it has less room yet: it doesn't go back and forth.
+			const medium = all.querySelector<HTMLElement>("[data-you-slide]:not([inert]) [data-you-medium]");
+			setTight(medium !== null && medium.clientHeight < SEEN);
 		};
 		measure();
 		const sized = new ResizeObserver(measure);
 		for (const each of [all, top, glass, pane, words]) sized.observe(each);
 		return () => sized.disconnect();
 	}, [foot, front]);
+	return isTight;
 }
