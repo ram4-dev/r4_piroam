@@ -64,12 +64,17 @@ export async function measure(host: MachineHost, context: Context): Promise<Told
 	return readMeasure(await outputOf(host, SCRIPT, context));
 }
 
-/** What `script` says on `host`; rejects when it can't run there. */
-export async function outputOf(host: MachineHost, script: string, context: Context): Promise<string> {
+/** What `script` says on `host`, given `args`; rejects when it can't run there. */
+export async function outputOf(
+	host: MachineHost,
+	script: string,
+	context: Context,
+	args: readonly string[] = [],
+): Promise<string> {
 	if (host.platform !== "posix") throw new Error("only macOS and Linux can be measured");
 	let output = "";
 	const ran = await host.env.exec(
-		["sh", "-c", script],
+		["sh", "-c", script, "sh", ...args],
 		{
 			cwd: host.home,
 			onOutput: (text, _context, { stream }) => {

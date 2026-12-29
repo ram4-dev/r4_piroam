@@ -433,7 +433,20 @@ export type Waiting = Static<typeof Waiting>;
 const QueueId = str({ min: 1, max: 300 });
 
 /** Version 7: where there is no room a session waits in a queue; rstack's file says each machine's own limits. */
-export const BalancerKind = BalancerKindV6.evolve((e) =>
+const EDIT_V7 = [
+	"read",
+	"setMachine",
+	"setSeparateVerifier",
+	"setRepo",
+	"forgetFile",
+	"setSpread",
+	"setBusy",
+	"queue",
+	"moveWaiting",
+	"cancelWaiting",
+] as const;
+const USE_V7 = ["read", "open", "machines", "setBusy", "cancelWaiting", "myWaiting"] as const;
+export const BalancerKindV7 = BalancerKindV6.evolve((e) =>
 	e
 		.state("file", union([FileView, nul()]))
 		.addState("queue", arr(Waiting))
@@ -445,21 +458,55 @@ export const BalancerKind = BalancerKindV6.evolve((e) =>
 		/** The calling session's own that wait. */
 		.addMethod("myWaiting", obj({}), arr(Waiting))
 		// The names of others' sessions: for who sets the balancer up alone.
-		.changeTick("edit", {
-			gives: [
-				"read",
-				"setMachine",
-				"setSeparateVerifier",
-				"setRepo",
-				"forgetFile",
-				"setSpread",
-				"setBusy",
-				"queue",
-				"moveWaiting",
-				"cancelWaiting",
-			],
-		})
-		.changeTick("use", { gives: ["read", "open", "machines", "setBusy", "cancelWaiting", "myWaiting"] }),
+		.changeTick("edit", { gives: [...EDIT_V7] })
+		.changeTick("use", { gives: [...USE_V7] }),
+);
+
+/** What a session's worktree is to be; all optional, and none of it without a `repo`. */
+export const TREE_ASKED = {
+	/** The GitHub issue it works on, for its branch's name. */
+	issue: opt(int({ min: 1, max: 999_999_999 })),
+	/** What it is to look at, on no branch: a commit, or the newest of a pull request. */
+	commit: opt(str({ pattern: "^[0-9a-f]{7,40}$" })),
+	pr: opt(int({ min: 1, max: 999_999_999 })),
+	/** `false`: an empty folder, as without a repo. */
+	worktree: opt(bool()),
+};
+const TreeAskedOnly = obj({ role: opt(Role), ...TREE_ASKED });
+export type TreeAsked = Static<typeof TreeAskedOnly>;
+export const OPEN_V8 = { ...OPEN_NOW, ...TREE_ASKED };
+
+/** A session's worktree, as its agents read it. */
+export const MyTree = obj({
+	state: oneOf("making", "ready", "none"),
+	repo: str(),
+	folder: str(),
+	/** `""`: none, it is at `commit`. */
+	branch: str(),
+	/** The branch that was there already, so it has another; `""`: it has the one wanted. */
+	instead: str(),
+	commit: str(),
+	main: str(),
+	/** The clone behind it. */
+	clone: str(),
+	/** What isn't in it: `lfs`, `submodules`, `branch`. */
+	notes: arr(str()),
+	/** Why there is none. */
+	why: str(),
+});
+export type MyTree = Static<typeof MyTree>;
+
+/** Version 8: a session opened with a repo gets a worktree of its own. */
+export const BalancerKind = BalancerKindV7.evolve((e) =>
+	e
+		.addState("worktrees", bool())
+		.addMethod("setWorktrees", obj({ on: bool() }), nul())
+		.args("open", obj(OPEN_V8))
+		/** The calling session's. `left`: its agents were told it isn't ready yet, and get a message when it is over. */
+		.addMethod("myWorktree", obj({ left: bool() }), union([MyTree, nul()]))
+		.changeTick("read", { gives: ["config", "changed", "hardware", "file", "spread", "busy", "worktrees"] })
+		.changeTick("edit", { gives: [...EDIT_V7, "setWorktrees"] })
+		.changeTick("use", { gives: [...USE_V7, "myWorktree"] }),
 );
 
 /**

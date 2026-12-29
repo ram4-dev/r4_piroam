@@ -62,6 +62,8 @@ base="$root/$repo.git"
 mkdir -p "$base" 2>/dev/null || no "its folder for clones, $root, can't be written there"
 has=$(room "$base")
 [ "$has" -ge "$LEAVES" ] || no "only $has MB of disk are free there"
+# One cut as it began may have its first file empty, and git takes it for none of its own.
+[ ! -e "$base/HEAD" ] || [ -s "$base/HEAD" ] || echo 'ref: refs/heads/main' >"$base/HEAD"
 [ "$(b rev-parse --is-bare-repository 2>/dev/null)" = true ] ||
 	said=$(g init -q --bare --template= "$base" 2>&1) || no "$(because "$said")"
 
@@ -76,13 +78,13 @@ elif printf 'protocol=https\nhost=github.com\n\n' | git credential fill 2>/dev/n
 else ways="$ssh $https"; fi
 found='' first=''
 for url in $ways; do
-	if said=$(b ls-remote --symref "$url" HEAD "refs/heads/$branch*" 2>&1); then found=$url; break; fi
+	if said=$(b ls-remote --symref "$url" HEAD "refs/heads/\${branch:-HEAD}*" 2>&1); then found=$url; break; fi
 	[ -n "$first" ] || first=$said
 done
 [ -n "$found" ] || no "$(because "$first")"
 if [ "$found" != "$known" ]; then
-	b config --local remote.origin.url "$found" &&
-		b config --local remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*' ||
+	b config --local remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*' &&
+		b config --local remote.origin.url "$found" ||
 		no "its clone there can't be written"
 fi
 main=$(printf '%s\n' "$said" | sed -n "s#^ref: refs/heads/\(.*\)$tab"'HEAD$#\1#p' | head -1)
