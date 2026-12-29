@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ram4.web-test-carrier",
+	"version": "0.0.1",
+	"title": "Test carrier",
+	"description": "Only for this plugin's tests: gives this machine's ports an address, as Radius does."
+}

@@ -1,0 +1,209 @@
+/* The site's panel (a thin bar over the frame, which fills the rest) and the bar's own rows. */
+.view {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-block-size: 0;
+	min-inline-size: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	container-type: inline-size;
+}
+
+.view[data-full] {
+	inset: 0;
+	max-inline-size: none;
+	max-block-size: none;
+	inline-size: 100%;
+	block-size: 100%;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: var(--semantic-color-background-surface);
+}
+
+.bar {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block-end: var(--semantic-dimension-space-gap-small);
+}
+
+.view[data-full] .bar {
+	display: none;
+}
+
+.bridged {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+button.bridged {
+	padding: 0;
+	border: 0;
+	background: none;
+	text-align: start;
+	cursor: pointer;
+}
+
+.why {
+	margin: 0;
+	padding-block-end: var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.bridged > svg {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+.short {
+	display: none;
+}
+
+@container (inline-size < 50rem) {
+	.long {
+		display: none;
+	}
+
+	.short {
+		display: inline;
+	}
+}
+
+.space {
+	flex: 1;
+}
+
+.frame {
+	flex: 1;
+	min-block-size: 0;
+	inline-size: 100%;
+	border: 0;
+	/* A site that paints nothing counts on the browser's white, and on black letters over it. */
+	background: white;
+	color-scheme: light;
+}
+
+.stage {
+	position: relative;
+	display: flex;
+	flex: 1;
+	min-block-size: 0;
+}
+
+/* Over the frame until its page is there: what it draws before is nobody's. */
+.over,
+.opening {
+	position: absolute;
+	inset: 0;
+	background: var(--semantic-color-background-surface);
+}
+
+.opening {
+	display: grid;
+	place-items: center;
+}
+
+.note {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--semantic-dimension-space-control-gap-large);
+	min-block-size: 0;
+	text-align: center;
+}
+
+.ask {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-control-gap-large);
+	padding-block-end: var(--semantic-dimension-space-gap-small);
+}
+
+/* Together, also where the line above takes the whole width. */
+.choices {
+	display: flex;
+	gap: var(--semantic-dimension-space-control-gap-large);
+}
+
+/* Under the button that leaves, never behind it. */
+.view[data-full] .ask {
+	padding: 1.75rem var(--semantic-dimension-space-control-gap-large) var(--semantic-dimension-space-gap-small);
+}
+
+/* In the middle of the top edge, where games put the least. */
+.leave {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 50%;
+	display: grid;
+	place-items: center;
+	inline-size: 3rem;
+	block-size: 1.5rem;
+	padding: 0;
+	border: 0;
+	border-end-start-radius: var(--semantic-dimension-radius-small);
+	border-end-end-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+	opacity: 0.6;
+	translate: -50% 0;
+	cursor: pointer;
+}
+
+.leave:hover,
+.leave:focus-visible {
+	opacity: 1;
+}
+
+.icon {
+	display: grid;
+	flex: none;
+	place-items: center;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	overflow: hidden;
+	font-size: 0.875em;
+	line-height: 1;
+	white-space: nowrap;
+}
+
+/* Two letters, the widest too, in the place of one emoji. */
+.icon[data-letters] {
+	font-size: 0.5625rem;
+	font-weight: 700;
+	letter-spacing: -0.04em;
+}
+
+/* Pi's own rows, on the bar's grid. */
+.pinned {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* The address has the whole width: it is what the person came to write. */
+.field {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.field > small {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
