@@ -1,7 +1,7 @@
 // A real server of Pi with the plugin, something that gives its ports an address, and a site.
 import { randomBytes } from "node:crypto";
 import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
-import { appendFile, cp, mkdir, realpath, symlink } from "node:fs/promises";
+import { cp, mkdir, readFile, realpath, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -94,8 +94,16 @@ export async function installed(t: TestServer) {
 		/** Another version of it, with Pi going on. */
 		update: async () => {
 			version += 1;
-			await appendFile(join(to, "visits.ts"), `\nexport const VERSION_${version} = ${version};\n`);
-			await t.apply(context);
+			// What a build leaves out changes nothing: these words are in it.
+			const file = join(to, "visits.ts");
+			const text = await readFile(file, "utf8");
+			await writeFile(file, text.replace(/"web: stopping[^"]*"/, `"web: stopping ${version}"`));
+			// Its files are looked at every so often: until then there is nothing to apply.
+			for (let n = 0; n < 60; n += 1) {
+				await new Promise((resolve) => setTimeout(resolve, 250));
+				if (JSON.stringify(await t.apply(context)).includes('"changed":["pi-web"]')) return;
+			}
+			throw new Error("it wasn't updated");
 		},
 	};
 }

@@ -12,7 +12,7 @@ import { owner as machineOwner, testServer, within } from "@earendil-works/pi-ro
 import { Visit } from "../contract.ts";
 import { setWorld } from "../world.ts";
 import { HOST, site } from "./site.ts";
-import { add, as, asServer, CARRIER, carrier, handed, installed, piOf } from "./world.ts";
+import { add, as, CARRIER, carrier, handed, installed, piOf } from "./world.ts";
 
 it("off, nothing is open; on again, what was saved is there", async () => {
 	const there = await site();
