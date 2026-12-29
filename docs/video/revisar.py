@@ -9,6 +9,8 @@ import numpy as np
 
 OBRA = Path(sys.argv[1])
 VIDEO = Path(sys.argv[2]) if len(sys.argv) > 2 else OBRA / "maestro.mp4"
+if (OBRA / "vistas").is_symlink():
+    raise SystemExit(f"revisar.py: «{OBRA / 'vistas'}» es un enlace a otra carpeta. No se borró nada.")
 ANCHO, ALTO = 640, 360
 tabla = json.loads((OBRA / "tabla.json").read_text())
 cortes = {p["desde"] for p in tabla["planos"]}
@@ -40,7 +42,8 @@ print(f"cambio entre cuadros: mediana {np.median(cambios):.2f}, mayor fuera de l
 print(f"cambios de golpe (cuadro, segundo, cuánto): {saltos}")
 vistas = OBRA / "vistas"
 vistas.mkdir(exist_ok=True)
-for viejo in vistas.glob("*.jpg"):
+# Solo las que nombra este script.
+for viejo in vistas.glob("[0-9][0-9].jpg"):
     viejo.unlink()
 subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(VIDEO), "-vf", "fps=1:round=down,scale=960:-1", "-q:v", "3", str(vistas / "%02d.jpg")], check=True)
 print(f"uno por segundo, en {vistas}")

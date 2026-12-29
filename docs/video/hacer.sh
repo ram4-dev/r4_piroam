@@ -39,7 +39,7 @@ if [ -n "$NUEVA" ]; then
 elif [ ! -f "$OBRA/$MARCA" ] || [ -L "$OBRA/$MARCA" ]; then
 	no "«${OBRA}» ya existe y no la creó este script. Elegí en VIDEO_OBRA una que no exista"
 fi
-[ ! -L "$OBRA/cuadros" ] || no "«${OBRA}/cuadros» es un enlace a otra carpeta"
+for d in cuadros vistas; do [ ! -L "$OBRA/$d" ] || no "«${OBRA}/${d}» es un enlace a otra carpeta"; done
 export VIDEO_OBRA="$OBRA"
 export TMPDIR="${VIDEO_TMP:-$OBRA/t}" TEXTOS="${TEXTOS:-$AQUI/textos.es.json}"
 export PI_ROAM_SHOTS="$OBRA/avisos" LOOK="$OBRA/pi-ram4-look"
@@ -48,8 +48,11 @@ PYTHON="${PYTHON:-python3}"
 # Todo en un solo turno de la máquina, si los reparte.
 if [ -z "${EN_TURNO:-}" ] && command -v heavy-turn >/dev/null; then
 	export EN_TURNO=1
-	exec heavy-turn --mem 2500M timeout -k 30 "${LIMITE:-5400}" "$0" "$@"
+	exec heavy-turn --mem 2500M timeout -k 30 "${LIMITE:-5400}" bash "$AQUI/hacer.sh" "$@"
 fi
+# Una corrida por carpeta: la segunda borraría lo que la primera está haciendo.
+(set -C; echo $$ >"$OBRA/.en-uso") 2>/dev/null || no "otra corrida usa «${OBRA}». Si no hay ninguna, quedó de una cortada: borrá «${OBRA}/.en-uso»"
+trap 'rm -f "$OBRA/.en-uso"' EXIT
 # En una Mac no hay `timeout`: el mismo límite, con lo que trae.
 command -v timeout >/dev/null || timeout() {
 	[ "$1" != -k ] || shift 2
