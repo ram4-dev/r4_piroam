@@ -177,6 +177,11 @@ async function sideways(page: YouPage, chance: Chance): Promise<readonly string[
 	})()`);
 	if (box === null) return [];
 	const y = box.y + box.height * (0.15 + 0.7 * chance());
+	// What is seen of it goes on under the glass, and what was refused is on none of the two.
+	const isOn = await browser.evaluate<boolean>(
+		`document.elementFromPoint(${box.x + box.width / 2}, ${y})?.closest("[data-you-slide], [data-you-pane]") != null`,
+	);
+	if (!isOn) return [];
 	const [left, right] = [box.x + box.width * 0.12, box.x + box.width * 0.88];
 	await browser.swipe(
 		by === 1 ? right : left,

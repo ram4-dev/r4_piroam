@@ -364,8 +364,13 @@ function Chat({
 			const to = heading.current;
 			if (to === undefined || performance.now() - headed.current < TURNS_MS) return;
 			heading.current = undefined;
-			const { ids, goTo: jump } = latest.current;
-			if (ids.includes(to)) jump(to);
+			const { ids, front: now, goTo: jump } = latest.current;
+			const [at, place] = [reel.current, ids.indexOf(to)];
+			if (at === null || place < 0) return;
+			// Others that came or went as it was on its way may have left it between two.
+			if (Math.abs(at.scrollLeft - place * at.clientWidth) > 1)
+				at.scrollTo({ left: place * at.clientWidth, behavior: "instant" });
+			if (now !== to) jump(to);
 		}, TURNS_MS / 2);
 		const taken = () => {
 			heading.current = undefined;
@@ -380,7 +385,6 @@ function Chat({
 	}, []);
 	const turn = (by: number) => turnTo(deck.ids[Math.min(deck.ids.length - 1, Math.max(0, place + by))] ?? END);
 	const arrive = (id: string) => {
-		if (id === heading.current) heading.current = undefined;
 		if (id === deck.front || alone !== undefined) return;
 		const last = byId.get(deck.front);
 		// Gone past, it was seen: it doesn't come again unless it changes.
