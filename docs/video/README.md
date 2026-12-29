@@ -22,7 +22,7 @@ Lo que se dice, en qué momento cae cada palabra y todo lo inventado están en [
 
 ## Rehacerlo
 
-Hace falta el entorno de [CONTRIBUTING](../../CONTRIBUTING.md#preparar-el-entorno), con las dependencias de `pi-captains` y `pi-ram4-look` enlazadas, `ffmpeg` y un Python con `pillow` y `numpy`.
+Hace falta el entorno de [CONTRIBUTING](../../CONTRIBUTING.md#preparar-el-entorno), con las dependencias de `pi-captains` y `pi-ram4-look` enlazadas, `ffmpeg` y un Python con `pillow` y `numpy`. `musica.py` pide además `scipy`.
 
 ```sh
 CHROMIUM_BIN=/ruta/a/chromium PYTHON=/ruta/a/python docs/video/hacer.sh
@@ -30,10 +30,13 @@ CHROMIUM_BIN=/ruta/a/chromium PYTHON=/ruta/a/python docs/video/hacer.sh
 
 Deja `vos-voz.mp4`, `vos-voz-liviano.mp4` y un cuadro por segundo en `vistas/`, en la carpeta `video-obra` de al lado del clon (`VIDEO_OBRA` la cambia). Usa unos 3 GB de disco. En una MacBook Air tarda 22 minutos; anda igual en Linux. Los cuadros quedan en `cuadros/`: borralos al terminar.
 
+**La carpeta de trabajo la crea el script**, que borra y rehace lo que hay adentro. Por eso `VIDEO_OBRA` tiene que ser una que no exista, o la que creó otra vez. Se niega si es otra carpeta que ya existía, si está dentro del repo o si es tu carpeta personal, `/` o vacía.
+
 - **Un plano solo:** `docs/video/hacer.sh beta`. Con `montar` al final, también arma el video.
+- **Una prueba corta:** `SEGUNDOS=1 docs/video/hacer.sh beta` captura solo el primer segundo de ese plano. Sirve para ver que anda, no para armar el video: después capturá el plano entero.
 - **Cambiar la cámara o dónde va un texto:** editá [montaje.json](montaje.json) y corré `docs/video/hacer.sh montar`. No vuelve a capturar.
 - **La voz:** un mp3 por frase, con los nombres de `voz` en los textos (`pila.mp3`, `falta.mp3`…), en la carpeta que diga `VOCES`. No están en el repo. Sin ellos el video sale igual, sin voz. Con otra voz hay que corregir en los textos cuándo cae cada palabra.
-- **La música:** `python musica.py <herramientas/musica.py de ram4-dev/presentation> musica.wav`, y su ruta en `MUSICA`. Sin ella sale sin música.
+- **La música:** `python musica.py <herramientas/musica.py de ram4-dev/presentation> musica.wav`, y su ruta en `MUSICA`. Sin ella sale sin música. Si el video no es de Ramiro, usá una tuya: ver [Origen de cada cosa](#origen-de-cada-cosa).
 - **Cambiar solo el sonido:** `python montar.py <obra> textos.es.json sonido`. No toca la imagen.
 - **`VIDEO_TMP`** tiene que ser una ruta corta: ahí van los sockets del Pi de prueba.
 
@@ -62,8 +65,8 @@ Deja `vos-voz.mp4`, `vos-voz-liviano.mp4` y un cuadro por segundo en `vistas/`, 
 
 ## Origen de cada cosa
 
-- **Voz:** «Melody - Meditative & Gentle», argentina, de la biblioteca de ElevenLabs, hecha en su web con Eleven v4 y la indicación `[whispers]`. Donde volvía a voz plena se le sacó el tono, para que susurre de punta a punta. Se hizo con el plan gratis: antes de un uso comercial hay que ver su licencia.
-- **Música:** «First light», para piano, de Ramiro. La compone por síntesis el script de [presentation](https://github.com/ram4-dev/presentation), sin samples. Va unos 17 dB por debajo de la voz mientras habla y unos 8 cuando calla.
+- **Voz:** «Melody - Meditative & Gentle», argentina, de la biblioteca de ElevenLabs, hecha en su web con Eleven v4 y la indicación `[whispers]`. Donde volvía a voz plena se le sacó el tono, para que susurre de punta a punta. **Se hizo con el plan gratis, que no permite uso comercial**, y puede hacer falta nombrar a ElevenLabs donde se publique. Para un uso comercial hay que rehacerla con un plan pago o usar otra voz.
+- **Música:** «First light», para piano, de Ramiro. La compone por síntesis el script de [presentation](https://github.com/ram4-dev/presentation), sin samples. **Ese repo no tiene licencia: la música es solo para los videos de Ramiro.** Si rehacés el video, poné la tuya en `MUSICA`. Va unos 17 dB por debajo de la voz mientras habla y unos 8 cuando calla.
 - **Brisa y clics:** los genera `montar.py`.
 - **Dibujos de la app:** hechos para este video.
 - **Letra:** Niphra Sans, la de Pi.
