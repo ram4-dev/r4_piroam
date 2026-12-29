@@ -1,0 +1,206 @@
+# Puts pi-env inside a session's cage, making the cage first if it isn't up. Runs on the machine, as a child of pi-env.
+#   enter.sh run <id> <folder> <want> <accounts> [grant...] -- <guard> <pi-env args...>
+#   enter.sh end <id> [forget]    stops the cage; `forget` also deletes what it kept
+#   enter.sh check                says whether cages can be made here
+# A grant is r:<path>, w:<path> or p:<port>. `want` names what the cage was asked to be: another one replaces it.
+# On trouble it prints `JAULA-NO <why> <detail>` and nothing runs.
+set -u
+umask 077
+no() { printf 'JAULA-NO %s %s\n' "$1" "$2"; exit 3; }
+home=$(realpath -- "$HOME" 2>/dev/null) || no home "$HOME"
+root=$home/.local/share/pi/jaula
+
+what=$1; shift
+[ "$(uname -s)" = Linux ] || no system "$(uname -s)"
+for program in bwrap nsenter flock setpriv setsid realpath find awk timeout; do
+	command -v "$program" >/dev/null 2>&1 || no program "$program"
+done
+
+began() { sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f20; }
+# Sets `pid`, `start`, `have` and `inodes` of the cage that is up; fails when there is none.
+up() {
+	pid= start= have= inodes=
+	[ -f "$at/cage" ] && read -r pid start have inodes <"$at/cage" || return 1
+	[ -n "$pid" ] && [ "$(began "$pid")" = "$start" ]
+}
+stop() {
+	up || return 0
+	kill -KILL "$pid" 2>/dev/null
+	n=0
+	while [ -n "$(began "$pid")" ] && [ "$(began "$pid")" = "$start" ] && [ $n -lt 100 ]; do sleep 0.05; n=$((n + 1)); done
+	rm -f -- "$at/cage"
+}
+enter() { nsenter -U --preserve-credentials -m -p -i -u -t "$pid" -- "$@"; }
+
+if [ "$what" = check ]; then
+	said=$(bwrap --ro-bind / / --dev /dev --proc /proc --unshare-user --disable-userns --unshare-pid --unshare-ipc --unshare-uts true 2>&1) || no bwrap "$(printf %s "$said" | tr '\n' ' ' | cut -c1-300)"
+	py=0; command -v python3 >/dev/null 2>&1 && py=1
+	printf 'JAULA-OK %s %s\n' "$py" "$home"
+	exit 0
+fi
+
+id=$1; shift
+case $id in '' | *[!0-9a-zA-Z-]*) no id "$id" ;; esac
+at=$root/$id
+if [ "$what" = end ]; then
+	[ -d "$at" ] || exit 0
+	exec 9>"$at/lock"
+	flock -w 20 9 || no busy "$id"
+	stop
+	# Only ever this folder of ours, by its whole name.
+	[ "${1:-}" != forget ] || case $at in "$home/.local/share/pi/jaula/$id") chmod -R u+rwX -- "$at" 2>/dev/null; rm -rf -- "$at" ;; esac
+	exit 0
+fi
+
+asked=$1 want=$2 accounts=$3; shift 3
+mkdir -p "$at" "$root/bin" || no disk "$root"
+exec 9>"$at/lock"
+flock -w 40 9 || no busy "$id"
+: >"$at/grants"; ports=
+while [ $# -gt 0 ] && [ "$1" != -- ]; do
+	case $1 in p:*) ports=$ports,${1#p:} ;; *) printf '%s\n' "$1" >>"$at/grants" ;; esac
+	shift
+done
+[ $# -gt 1 ] || no args ""
+guard=$2; shift 2
+
+folder=$(realpath -- "$asked" 2>/dev/null) && [ -d "$folder" ] || no folder "$asked"
+case $home/ in "$folder"/*) no wide "$folder" ;; esac
+[ "$folder" != / ] || no wide "$folder"
+case $folder/ in "$root"/*) no wide "$folder" ;; esac
+
+# The accounts' files are bound one by one, so a program outside that replaces one leaves the cage with the old one.
+LOGINS=".claude/.credentials.json .codex/auth.json .local/share/opencode/auth.json .gemini/oauth_creds.json"
+logins() { for f in $LOGINS; do stat -c %i -- "$home/$f" 2>/dev/null || echo 0; done | tr '\n' ,; }
+if up; then
+	if [ "$have" != "$want" ]; then stop
+	elif [ "$inodes" != "$(logins)" ] && [ "$(enter sh -c 'set -- /proc/[0-9]*; echo $#' 2>/dev/null || echo 9)" -le 4 ]; then stop
+	fi
+fi
+
+# pi-env itself: whoever started this.
+exe=/proc/$PPID/exe
+case $(readlink "$exe" 2>/dev/null) in *pi-env*) ;; *) no pi-env "$(readlink "$exe" 2>/dev/null)" ;; esac
+
+if ! up; then
+	bin=$root/bin/$(stat -Lc '%s-%Y' "$exe")
+	if [ ! -x "$bin" ]; then cp -- "$exe" "$bin.$$" && chmod 700 "$bin.$$" && mv -f -- "$bin.$$" "$bin" || no disk "$bin"; fi
+	mkdir -p "$at/tmp" "$at/run" "$at/home" "$at/cache"
+	rm -f -- "$at/run/up" "$at/status"
+	touch "$at/run/pi-env"
+
+	make() { # $1: whether caches are read from the shared ones
+		shared=$1
+		set -- --ro-bind / / --dev /dev --proc /proc --tmpfs /dev/shm --tmpfs /run --bind "$at/tmp" /tmp --bind "$at/tmp" /var/tmp
+		for p in /run/systemd/resolve /run/resolvconf /run/NetworkManager/resolv.conf /run/nscd; do [ ! -e $p ] || set -- "$@" --ro-bind $p $p; done
+		# Whose turn it is, among all the machine's sessions (heavy-turn).
+		[ ! -d /run/lock/heavy-turn ] || set -- "$@" --bind /run/lock/heavy-turn /run/lock/heavy-turn
+		# Inside, root looks like nobody, and ssh refuses the files its configuration includes.
+		[ ! -d /etc/ssh/ssh_config.d ] || set -- "$@" --tmpfs /etc/ssh/ssh_config.d
+		set -- "$@" --bind "$at/run" /run/jaula --ro-bind "$bin" /run/jaula/pi-env --tmpfs "$home"
+
+		see() { for p; do [ ! -e "$home/$p" ] || printf '%s\n' "$home/$p"; done; }
+		{
+			for p in "$home"/*; do [ ! -e "$p" ] || printf '%s\n' "$p"; done
+			see .agents .bash_logout .inputrc .editorconfig .gitconfig .gitignore .gitignore_global .config/git .bun .rustup .nvm .volta .asdf \
+				.deno .npm-global .opencode .pyenv .rbenv .sdkman .tool-versions .vimrc .cargo/bin .cargo/env .cargo/config.toml .local/bin .local/lib \
+				.local/share/claude .local/share/uv .local/share/mise .local/share/fnm .local/share/vite-plus .local/share/pipx \
+				.local/share/man .local/share/bash-completion .local/share/fonts .local/share/pi-antigravity
+			# What a shell or npm reads, unless it holds a key.
+			for p in .bashrc .bash_profile .profile .zshrc .zshenv .zprofile .npmrc; do
+				[ ! -f "$home/$p" ] || grep -qiE '(token|secret|passw|api_?key|_auth)[a-z_]*["'"'"']?[=:]' "$home/$p" || printf '%s\n' "$home/$p"
+			done
+			case " $accounts " in *" github "*) see .config/gh .git-credentials ;; esac
+		} >"$at/seen"
+		while IFS= read -r p; do set -- "$@" --ro-bind-try "$p" "$p"; done <"$at/seen"
+
+		own() { # A folder of the session's own, with some of the person's to read in it: $1, the rest
+			of=$1; shift
+			mkdir -p "$at/home/$of"
+			printf '%s\n' "--bind" "$at/home/$of" "$home/$of"
+			for p; do [ ! -e "$home/$of/$p" ] || printf '%s\n' --ro-bind "$home/$of/$p" "$home/$of/$p"; done
+		}
+		login() { [ ! -f "$home/$1" ] || printf '%s\n' --bind "$home/$1" "$home/$1"; }
+		{
+			own .cache ms-playwright puppeteer
+			for p in "$home"/.cache/playwright*; do [ ! -d "$p" ] || printf '%s\n' --ro-bind "$p" "$p"; done
+			own .config/opencode
+			case " $accounts " in *" agents "*)
+				own .claude settings.json CLAUDE.md skills agents commands plugins hooks rules output-styles statusline.sh
+				own .codex config.toml AGENTS.md skills prompts rules
+				own .local/share/opencode
+				own .gemini settings.json GEMINI.md
+				for p in opencode.json opencode.jsonc AGENTS.md; do [ ! -e "$home/.config/opencode/$p" ] || printf '%s\n' --ro-bind "$home/.config/opencode/$p" "$home/.config/opencode/$p"; done
+				for p in $LOGINS; do login "$p"; done ;;
+			esac
+		} >"$at/own"
+		while IFS= read -r p; do set -- "$@" "$p"; done <"$at/own"
+
+		# Caches: the shared one is read, what is new stays in the session.
+		n=0
+		for c in .npm .cache/pip .cache/uv .cache/go-build .cache/node-gyp .cache/pnpm .local/share/pnpm .bun/install/cache .cargo/registry .cargo/git go/pkg .gradle/caches .gradle/wrapper .m2/repository; do
+			n=$((n + 1)); new=$at/cache/$n; mkdir -p "$new/new" "$new/work"
+			if [ "$shared" = 1 ] && [ -d "$home/$c" ]; then set -- "$@" --overlay-src "$home/$c" --overlay "$new/new" "$new/work" "$home/$c"
+			elif [ -d "$home/$c" ] || [ "$c" = .npm ]; then set -- "$@" --bind "$new/new" "$home/$c"; fi
+		done
+
+		# Keys that lie in the folders that are seen, and sockets anywhere: whoever listens there runs outside.
+		{
+			timeout 15 find "$home" -maxdepth 4 \( -name node_modules -o -name .git -o -path "$home/.*" -o -path "$folder" \) -prune -o -type f \
+				\( -name .env -o -name '.env.*' -o -name '*.pem' -o -name '*.p12' -o -name 'id_rsa*' -o -name 'id_ed25519*' -o -name 'id_ecdsa*' -o -name .npmrc -o -name credentials.json -o -name service-account*.json \) \
+				! -name '*.example' ! -name '*.sample' ! -name '*.template' ! -name '*.pub' -print 2>/dev/null | head -n 1000
+			awk 'NR > 1 && $8 ~ /^\// {print $8}' /proc/net/unix | sort -u | while IFS= read -r p; do
+				case $p in /run/* | /var/run/* | /tmp/* | /var/tmp/* | /dev/* | "$home"/.* | "$folder"/*) continue ;; esac
+				[ ! -S "$p" ] || printf '%s\n' "$p"
+			done
+		} >"$at/masked"
+		while IFS= read -r p; do set -- "$@" --ro-bind /dev/null "$p"; done <"$at/masked"
+
+		# A worktree writes in its repository's .git: only when that repository says so too, so that nobody gets one by asking.
+		if [ -f "$folder/.git" ]; then
+			g=$(sed -n '1s/^gitdir: //p' "$folder/.git")
+			case $g in /*) ;; *) g=$folder/$g ;; esac
+			if g=$(realpath -- "$g" 2>/dev/null) && c=$(realpath -- "$g/$(cat "$g/commondir" 2>/dev/null)" 2>/dev/null) &&
+				[ "${g%/*}" = "$c/worktrees" ] && [ "$(realpath -- "$(cat "$g/gitdir")" 2>/dev/null)" = "$folder/.git" ] &&
+				[ -f "$c/HEAD" ] && [ -d "$c/objects" ]; then
+				case $home/ in "$c"/*) ;; *)
+					set -- "$@" --bind "$c" "$c" --ro-bind "$c/worktrees" "$c/worktrees" --bind "$g" "$g"
+					[ ! -d "$c/hooks" ] || set -- "$@" --ro-bind "$c/hooks" "$c/hooks" ;;
+				esac
+			fi
+		fi
+		up=$home/.local/share/pi/uploads/$id; mkdir -p "$up"
+		set -- "$@" --bind "$up" "$up"
+		while IFS= read -r p; do
+			q=$(realpath -- "${p#?:}" 2>/dev/null) || continue
+			case $home/ in "$q"/*) continue ;; esac
+			case $q/ in / | "$root"/*) continue ;; esac
+			case $p in w:*) set -- "$@" --bind "$q" "$q" ;; r:*) set -- "$@" --ro-bind "$q" "$q" ;; esac
+		done <"$at/grants"
+		set -- "$@" --bind "$folder" "$folder" --remount-ro "$home"
+		set -- "$@" --unshare-user --disable-userns --unshare-pid --unshare-ipc --unshare-uts --chdir / --clearenv --setenv PATH /usr/bin:/bin
+		# It outlives the connection that made it, and goes when nothing ran in it for a while.
+		setsid bwrap --json-status-fd 3 "$@" -- /bin/sh -c 'echo up >/run/jaula/up; while sleep 1800; do set -- /proc/[0-9]*; [ $# -gt 3 ] || exit 0; done' \
+			3>"$at/status" </dev/null >"$at/log" 2>&1 9>&- &
+		made=$!
+		n=0
+		while [ ! -s "$at/run/up" ] && kill -0 "$made" 2>/dev/null && [ $n -lt 300 ]; do sleep 0.02; n=$((n + 1)); done
+		[ -s "$at/run/up" ]
+	}
+	caches=1
+	make 1 || { caches=0; make 0; } || no bwrap "$(tr '\n' ' ' <"$at/log" | cut -c1-300)"
+	pid=$(sed -n 's/.*"child-pid": *\([0-9]*\).*/\1/p' "$at/status" | head -n 1)
+	start=$(began "$pid")
+	[ -n "$start" ] || no bwrap "$(tr '\n' ' ' <"$at/log" | cut -c1-300)"
+	printf '%s %s %s %s\n' "$pid" "$start" "$want" "$(logins)" >"$at/cage"
+fi
+exec 9>&-
+
+set -- /run/jaula/pi-env "$@"
+if command -v python3 >/dev/null 2>&1; then set -- python3 -I -c "$guard" "$ports" "$@"; else rm -f -- "$at/run/guard"; fi
+for v in LANG LANGUAGE LC_ALL LC_CTYPE TZ http_proxy https_proxy no_proxy HTTP_PROXY HTTPS_PROXY NO_PROXY NODE_EXTRA_CA_CERTS SSL_CERT_FILE; do
+	eval "[ -z \"\${$v+x}\" ] || set -- \"$v=\$$v\" \"\$@\""
+done
+shell=/bin/sh; [ ! -x /bin/bash ] || shell=/bin/bash
+set -- "HOME=$home" "PATH=$PATH" "USER=$(id -un)" "LOGNAME=$(id -un)" "SHELL=$shell" "TMPDIR=/tmp" "JAULA=1" "$@"
+exec nsenter -U --preserve-credentials -m -p -i -u -t "$pid" -- /bin/sh -c 'cd "$1" 2>/dev/null || cd /; shift; exec setpriv --no-new-privs env -i "$@"' sh "$folder" "$@"

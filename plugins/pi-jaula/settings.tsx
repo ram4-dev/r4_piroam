@@ -1,0 +1,199 @@
+// The one page of the plugin, in Pi's Settings: which machines shut their sessions in, what people opened, and what a
+// cage doesn't stop, said there and not only in the README.
+
+import { Button, Notice, Stack } from "@earendil-works/elanor-react";
+import {
+	ConfirmSheet,
+	ErrorLine,
+	LockIcon,
+	RowHeading,
+	RowList,
+	RowNote,
+	RowSheet,
+	SwitchRow,
+	type ThingSettingsProps,
+	useAction,
+	useMessages,
+	useWatch,
+	ValueRow,
+} from "@earendil-works/pi-roam/v1/web";
+import { useState } from "react";
+import type { Jaula, MachineNow } from "./contract.ts";
+import { messages } from "./messages.ts";
+import { grantNote, logLine, openedOf, troubleOf, when } from "./words.ts";
+
+const HOLES = ["Ports", "Git", "Own", "Keys", "Others", "Admin", "Kernel"] as const;
+
+export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaula>) {
+	const { t } = useMessages(messages);
+	const view = useWatch(held.can.read?.view);
+	const edit = readOnly ? undefined : held.can.edit;
+	const action = useAction(held);
+	const [asking, setAsking] = useState<MachineNow>();
+	const [chosen, setChosen] = useState<string>();
+	if (view === undefined) return null;
+	const { machines, grants, loose, unknown, log } = view;
+	const nameOf = (id: string) => machines.find(({ machine }) => machine === id)?.name ?? id;
+	const open = machines.filter(({ on, closesPorts }) => on && !closesPorts).map(({ name }) => name);
+	const accounts = machines.find(({ machine }) => machine === chosen);
+	return (
+		<Stack align="stretch" data-jaula-settings="" gap="small">
+			<RowNote>{t("note")}</RowNote>
+			<ErrorLine text={action.error} />
+			<RowHeading>{t("machines")}</RowHeading>
+			{machines.length === 0 ? <RowNote>{t("noMachines")}</RowNote> : null}
+			<RowList>
+				{machines.map((row) => (
+					<SwitchRow
+						checked={row.on}
+						data={{ "data-jaula-machine": row.machine }}
+						description={troubleOf(row.trouble, t) || (row.on ? t("onNote", String(row.sessions)) : t("offNote"))}
+						disabled={action.pending}
+						key={row.machine}
+						label={row.name}
+						onChange={edit === undefined ? undefined : () => setAsking(row)}
+					/>
+				))}
+				{machines
+					.filter(({ on }) => on)
+					.map((row) => (
+						<ValueRow
+							data={{ "data-jaula-accounts": row.machine }}
+							key={row.machine}
+							label={t("accounts", row.name)}
+							onChoose={() => setChosen(row.machine)}
+							value={
+								[row.accounts.github ? "GitHub" : "", row.accounts.agents ? "Claude Code, Codex…" : ""]
+									.filter(Boolean)
+									.join(", ") || t("none")
+							}
+						/>
+					))}
+			</RowList>
+			{loose.length === 0 ? null : (
+				<>
+					<RowHeading>{t("loose")}</RowHeading>
+					<RowList>
+						{loose.map(({ session, name, who, at }) => (
+							<ValueRow
+								control={
+									edit === undefined ? undefined : (
+										<Button
+											disabled={action.pending}
+											hierarchy="secondary"
+											onClick={() => action.run((ctx) => edit.shut({ session }, ctx))}
+										>
+											{t("shut")}
+										</Button>
+									)
+								}
+								description={`${t("looseNote", who || t("someone"))} · ${when(at)}`}
+								key={session}
+								label={name}
+							/>
+						))}
+					</RowList>
+				</>
+			)}
+			<RowHeading>{t("opened")}</RowHeading>
+			{grants.length === 0 ? <RowNote>{t("openedNone")}</RowNote> : null}
+			<RowList>
+				{grants.map((grant) => (
+					<ValueRow
+						control={
+							edit === undefined ? undefined : (
+								<Button
+									data-jaula-take-back={grant.id}
+									disabled={action.pending}
+									hierarchy="secondary"
+									onClick={() => action.run((ctx) => edit.takeBack({ grant: grant.id }, ctx))}
+								>
+									{t("takeBack")}
+								</Button>
+							)
+						}
+						description={grantNote(grant, nameOf(grant.machine), t)}
+						key={grant.id}
+						label={openedOf(grant.mode, grant.what, t)}
+					/>
+				))}
+			</RowList>
+			<RowHeading>{t("holes")}</RowHeading>
+			<RowNote>{t("holesNote")}</RowNote>
+			{unknown.length === 0 ? null : (
+				<Notice.Root data-jaula-unknown="" live={false} semantic="warning">
+					<Notice.Icon />
+					<Notice.Trigger>{t("unknown")}</Notice.Trigger>
+					<Notice.Detail>{t("unknownNote", unknown.join(", "))}</Notice.Detail>
+				</Notice.Root>
+			)}
+			<RowList>
+				{HOLES.map((hole) => (
+					<ValueRow
+						data={{ "data-jaula-hole": hole }}
+						description={[
+							t(`hole${hole}Note`),
+							hole === "Ports" && open.length > 0 ? t("holePortsOpen", open.join(", ")) : "",
+						]
+							.filter(Boolean)
+							.join(" ")}
+						key={hole}
+						label={t(`hole${hole}`)}
+					/>
+				))}
+			</RowList>
+			<RowHeading>{t("log")}</RowHeading>
+			{log.length === 0 ? <RowNote>{t("logNone")}</RowNote> : null}
+			<RowList>
+				{log.map((row) => (
+					<ValueRow description={when(row.at)} key={row.id} label={logLine(row, t)} />
+				))}
+			</RowList>
+			{asking === undefined || edit === undefined ? null : (
+				<ConfirmSheet
+					act={t(asking.on ? "turnOff" : "turnOn")}
+					data={{ "data-jaula-confirm": "" }}
+					onClose={() => setAsking(undefined)}
+					onConfirm={(ctx) => edit.turn({ machine: asking.machine, on: !asking.on }, ctx)}
+					text={t(asking.on ? "confirmOffNote" : "confirmOnNote")}
+					title={t(asking.on ? "confirmOff" : "confirmOn", asking.name)}
+				/>
+			)}
+			{accounts === undefined ? null : (
+				<RowSheet
+					data={{ "data-jaula-accounts-sheet": "" }}
+					Icon={LockIcon}
+					line={t("accountsWhen")}
+					onClose={() => setChosen(undefined)}
+					title={t("accounts", accounts.name)}
+				>
+					{() => (
+					<RowList>
+						{(["github", "agents"] as const).map((which) => (
+							<SwitchRow
+								checked={accounts.accounts[which]}
+								data={{ "data-jaula-account": which }}
+								description={t(`${which}Note`)}
+								disabled={action.pending}
+								key={which}
+								label={t(which)}
+								onChange={
+									edit === undefined
+										? undefined
+										: (on) =>
+												action.run((ctx) =>
+													edit.setAccounts(
+														{ machine: accounts.machine, accounts: { ...accounts.accounts, [which]: on } },
+														ctx,
+													),
+												)
+								}
+							/>
+						))}
+					</RowList>
+					)}
+				</RowSheet>
+			)}
+		</Stack>
+	);
+}

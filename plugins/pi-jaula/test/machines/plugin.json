@@ -1,0 +1,1 @@
+{ "name": "ram4.jaula-boxes", "version": "0.0.1", "title": "Test boxes", "description": "Machines a test makes: this device behind a pi-env of its own, as a machine of Radius or SSH is.", "requires": ["pi.environments"] }
