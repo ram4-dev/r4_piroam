@@ -142,7 +142,7 @@ const TEXTS = `(() => {
 				box.bottom = Math.min(box.bottom, clip.bottom);
 			}
 			const [width, height] = [box.right - box.left, box.bottom - box.top];
-			if (width > 2 && height > 2 && box.top >= 0 && box.bottom <= innerHeight) all.push({ text: node.data.trim().slice(0, 40), color: rgb(style.color), least: large ? 3 : 4.5, x: box.left, y: box.top, width, height });
+			if (width > 2 && height > size / 2 && box.top >= 0 && box.bottom <= innerHeight) all.push({ text: node.data.trim().slice(0, 40), color: rgb(style.color), least: large ? 3 : 4.5, x: box.left, y: box.top, width, height });
 		}
 	}
 	const hide = new CSSStyleSheet();

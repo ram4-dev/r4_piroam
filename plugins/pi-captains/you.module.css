@@ -701,6 +701,13 @@ button.card.card {
 	block-size: var(--high);
 }
 
+/* What it is worth goes first. */
+@container (height < 120px) {
+	.told .sheep.sheep:not(:last-child) {
+		display: none;
+	}
+}
+
 .speaker {
 	align-self: center;
 }

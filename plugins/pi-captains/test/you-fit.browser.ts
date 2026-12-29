@@ -182,11 +182,12 @@ async function sideways(page: YouPage, chance: Chance): Promise<readonly string[
 		`document.elementFromPoint(${box.x + box.width / 2}, ${y})?.closest("[data-you-slide], [data-you-pane]") != null`,
 	);
 	if (!isOn) return [];
+	const wide = await browser.evaluate<number>("innerWidth");
 	const [left, right] = [box.x + box.width * 0.12, box.x + box.width * 0.88];
 	await browser.swipe(
 		by === 1 ? right : left,
 		y,
-		by === 1 ? Math.max(8, right - 260) : Math.min(352, left + 260),
+		by === 1 ? Math.max(4, right - 260) : Math.min(wide - 4, left + 260),
 		y + 3,
 	);
 	for (let tries = 0; tries < 12; tries += 1) {
