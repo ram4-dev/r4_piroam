@@ -15,6 +15,7 @@ import { gitWorld } from "./git-world.ts";
 import {
 	allow,
 	asAgents,
+	asker,
 	asOwner,
 	asServer,
 	close,
@@ -191,6 +192,18 @@ describe("a session opened with a repo", () => {
 		await asOwner((edit, ctx) => edit.setWorktrees({ on: true }, ctx));
 		assert.equal((await settled((await opened({ repo: "acme/tienda" })).session)).state, "ready");
 		assert.equal((await listed()).length, 1);
+	});
+
+	it("gets one on this device itself, as Pi connects to it", async () => {
+		const device = (await asAgents(asker, (use, ctx) => use.machines({}, ctx))).machines.find(
+			({ name }) => name === "This device",
+		)!;
+		await allow(device.machine, { priority: "high", minRamGb: 0, minDiskGb: 0, brake: false });
+		const { session, folder: at, machine: on } = await opened({ repo: "acme/tienda", issue: 5 });
+		assert.equal(on, "This device");
+		const tree = await settled(session);
+		assert.equal(tree.state, "ready", tree.why);
+		assert.ok(tree.clone.startsWith(`${t.home}/`) && existsSync(join(at!, "README.md")));
 	});
 
 	it("gets one too when who asks holds the version before", async () => {
