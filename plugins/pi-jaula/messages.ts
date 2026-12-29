@@ -125,6 +125,10 @@ export const messages = jaulaPlugin.messages({
 		no: "Don't open",
 		close: "Close",
 		someone: "Someone",
+		noPort: (a: string) => `${a} is no port.`,
+		noPath: (a: string) => `${a} is no full path.`,
+		notThere: (a: string, b: string) => `${a} isn't on ${b}.`,
+		tooWide: (a: string) => `${a} holds your whole home folder. Open the folder that is needed.`,
 	},
 	es: {
 		title: "Jaula",
@@ -250,5 +254,9 @@ export const messages = jaulaPlugin.messages({
 		no: "No abrir",
 		close: "Cerrar",
 		someone: "Alguien",
+		noPort: (a: string) => `${a} no es un puerto.`,
+		noPath: (a: string) => `${a} no es una ruta completa.`,
+		notThere: (a: string, b: string) => `${a} no está en ${b}.`,
+		tooWide: (a: string) => `${a} contiene toda tu carpeta personal. Abrí solo la carpeta que hace falta.`,
 	},
 });

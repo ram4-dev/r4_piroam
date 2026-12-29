@@ -370,13 +370,24 @@ it("turned off, sessions go on in their folders as before, with what they had", 
 it("isn't turned on where no cage can be made", options, async () => {
 	const other = await w.box("pobre");
 	boxesNow.jaulaBoxes = { away: true, noTerminals: false };
-	await assert.rejects(w.turnOn(other), /doesn't answer/);
+	await assert.rejects(w.turnOn(other), /offline/);
 	boxesNow.jaulaBoxes = { away: false, noTerminals: true };
 	const bare = await w.box("sin-terminales");
-	await assert.rejects(w.turnOn(bare), /no pi-env/);
+	await assert.rejects(w.turnOn(bare), /terminals/);
+	// A Mac, as far as it says.
+	const { mkdirSync } = await import("node:fs");
+	const bins = join(w.base, "mac");
+	mkdirSync(bins);
+	writeFileSync(join(bins, "uname"), "#!/bin/sh\necho Darwin\n", { mode: 0o755 });
+	boxesNow.jaulaBoxes = { away: false, noTerminals: false, path: `${bins}:/usr/bin:/bin` };
+	const mac = await w.box("mac");
+	await assert.rejects(w.turnOn(mac), /system Darwin/);
+	const s = await w.session("en-mac", mac, [bash("echo sigue > a"), "ok"]);
+	await w.turn(s);
+	assert.equal(read(join(SCRATCH, "en-mac/a")), "sigue\n");
 	boxesNow.jaulaBoxes = { away: false, noTerminals: false };
 	assert.deepEqual(
-		(await w.view()).machines.filter(({ on }) => on),
+		(await w.view()).machines.filter(({ on, name }) => on && name !== "taller"),
 		[],
 	);
 	assert.deepEqual(changed(), []);

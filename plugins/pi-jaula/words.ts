@@ -1,7 +1,7 @@
 // The page's words for what the server says in codes.
 import { formatTime, type Messages, type Translator } from "@earendil-works/pi-roam/v1";
 import type { Grant, Lasts, LogRow, Mode, Trouble } from "./contract.ts";
-import type { messages } from "./messages.ts";
+import { messages } from "./messages.ts";
 
 export type T = typeof messages extends Messages<infer N, infer M> ? Translator<N, M> : never;
 
@@ -29,6 +29,13 @@ export function troubleOf({ why, detail }: Trouble, t: T): string {
 	if (why === "gone") return t("troubleGone");
 	const key = TROUBLES[why as keyof typeof TROUBLES];
 	return key === undefined ? t("troubleOther", why, detail) : t(key, detail);
+}
+
+/** The same for a refusal the server gives, which the page says in the reader's language. */
+export function refusalOf({ why, detail }: Trouble) {
+	if (why === "terminals" || why === "pi-env") return messages.message("troubleTerminals");
+	const key = TROUBLES[why as keyof typeof TROUBLES];
+	return key === undefined ? messages.message("troubleOther", why, detail) : messages.message(key, detail);
 }
 
 export const openedOf = (mode: Mode, what: string, t: T): string => t(mode, what);

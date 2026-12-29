@@ -51,10 +51,12 @@ import {
 } from "./contract.ts";
 import { act, enter, NoCage, nameOf, type Plan } from "./door.ts";
 import { HOUR_MS, Lines, soon } from "./limits.ts";
+import { messages } from "./messages.ts";
 import { unknownPlugins } from "./paths.ts";
 import { jaulaPlugin } from "./plugin.ts";
 import { Roles, type Root } from "./roles.ts";
 import { type CageRow, type MachineRow, NOTHING, type Seal, Store, type Write } from "./store.ts";
+import { refusalOf } from "./words.ts";
 
 /** How often a session at work is looked at again: a machine may have come since. */
 const LOOK_MS = 30_000;
@@ -421,7 +423,25 @@ export class Keeper {
 	// --- What people decide
 
 	async turn(machine: MachineId, on: boolean, who: string, running: readonly SessionId[]): Promise<void> {
-		await this.#for("", async (ctx) => {
+		await this.#turn(machine, on, who).catch((error) => {
+			if (!(error instanceof NoCage)) throw error;
+			throw invalid("args", `jaula: ${error.trouble.why} ${error.trouble.detail}`, {
+				message: refusalOf(error.trouble),
+			});
+		});
+		// Those at work now, at once; the others before their next message.
+		const about = on
+			? running
+			: [...this.#cages.values()].flatMap((row) => (row.machine === machine ? [row.session] : []));
+		const sealed = on ? [] : [...this.#seals.values()].map(({ session }) => session);
+		for (const session of new Set<string>([...about, ...sealed]))
+			void this.settle(session as SessionId).catch((error) =>
+				reportError("jaula: a session", error, BACKGROUND_CONTEXT),
+			);
+	}
+
+	#turn = (machine: MachineId, on: boolean, who: string): Promise<void> =>
+		this.#for("", async (ctx) => {
 			const had = this.#machines.get(machine);
 			if (had?.on === on || (had === undefined && !on)) return;
 			let row: MachineRow;
@@ -441,16 +461,6 @@ export class Keeper {
 			const note = { act: on ? ("on" as const) : ("off" as const), who, name: row.name, what: "" };
 			await this.#write({ machines: [row], notes: [note] }, ctx);
 		});
-		// Those at work now, at once; the others before their next message.
-		const about = on
-			? running
-			: [...this.#cages.values()].flatMap((row) => (row.machine === machine ? [row.session] : []));
-		const sealed = on ? [] : [...this.#seals.values()].map(({ session }) => session);
-		for (const session of new Set<string>([...about, ...sealed]))
-			void this.settle(session as SessionId).catch((error) =>
-				reportError("jaula: a session", error, BACKGROUND_CONTEXT),
-			);
-	}
 
 	setAccounts = (machine: MachineId, accounts: Accounts, who: string): Promise<void> =>
 		this.#for("", async (ctx) => {
@@ -492,16 +502,22 @@ export class Keeper {
 	async #checked(what: string, mode: Mode, row: CageRow, machine: MachineRow, ctx: Root): Promise<string> {
 		if (mode === "port") {
 			if (!/^\d{1,5}$/.test(what) || Number(what) < 1 || Number(what) > 65_535)
-				throw invalid("args", `jaula: ${what} is no port`);
+				throw invalid("args", `jaula: ${what} is no port`, { message: messages.message("noPort", what) });
 			return String(Number(what));
 		}
-		if (/^\d/.test(what) || NO_SHELL.test(what)) throw invalid("args", `jaula: ${what} is no full path`);
+		if (/^\d/.test(what) || NO_SHELL.test(what))
+			throw invalid("args", `jaula: ${what} is no full path`, { message: messages.message("noPath", what) });
 		const host = await this.#hostOf(row, ctx);
 		const real = await host.env.canonicalPath(what, ctx);
-		if (!real.ok) throw invalid("args", `jaula: ${what} isn't on ${machine.name}: ${real.error.message}`);
+		if (!real.ok)
+			throw invalid("args", `jaula: ${what} isn't on ${machine.name}: ${real.error.message}`, {
+				message: messages.message("notThere", what, machine.name),
+			});
 		const path = real.value;
 		if (`${machine.home}/`.startsWith(path === "/" ? "/" : `${path}/`))
-			throw invalid("args", `jaula: ${path} holds the whole home folder. Open the folder that is needed`);
+			throw invalid("args", `jaula: ${path} holds the whole home folder. Open the folder that is needed`, {
+				message: messages.message("tooWide", path),
+			});
 		if (`${path}/`.startsWith(`${machine.home}/.local/share/pi/jaula/`))
 			throw invalid("args", "jaula: that is the cages' own");
 		return path;
