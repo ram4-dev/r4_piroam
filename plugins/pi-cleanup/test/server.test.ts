@@ -166,8 +166,11 @@ it("keeps the folder of a session deleted from Pi for good", async () => {
 	const one = await w.session("Borrada");
 	await w.noted(one);
 	await w.remove(one);
+	await w.keeper({}, async (keeper) => {
+		await eventually("it is known", () => rowOf(keeper, one)?.why === "deleted");
+	});
 	await w.keeper(LATER, async (keeper) => {
-		await eventually("it is looked at", () => rowOf(keeper, one));
+		await eventually("it is looked at", () => rowOf(keeper, one)?.state === "keep");
 		assert.deepEqual([rowOf(keeper, one)!.why, own(rowOf(keeper, one))], ["deleted", ["deleted"]]);
 	});
 });
