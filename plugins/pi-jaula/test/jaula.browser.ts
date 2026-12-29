@@ -71,7 +71,7 @@ it(
 			);
 			await open(jaula);
 			await has(`[data-jaula-machine="${box}"]`);
-			await browser.settled("[data-jaula-settings]");
+			await browser.settled(`[data-jaula-machine="${box}"]`);
 			await shot("off");
 			await browser.click(`[data-jaula-machine="${box}"]`);
 			await has("[data-jaula-confirm]");
@@ -106,7 +106,7 @@ it(
 				),
 			);
 			await has("[data-jaula-cage]");
-			await browser.settled("[data-jaula-cage]");
+			await browser.settled("[data-jaula-add]");
 			assert.match(
 				String(await browser.evaluate('document.querySelector("[data-jaula-cage]").innerText')),
 				/proyecto/,
@@ -122,11 +122,11 @@ it(
 			await gone("[data-jaula-add-sheet]");
 			await open(jaula);
 			await has("[data-jaula-take-back]");
-			await browser.settled("[data-jaula-settings]");
+			await browser.settled(`[data-jaula-machine="${box}"]`);
 			assert.equal(await browser.evaluate(FITS), true);
 			await shot("on");
 			await browser.evaluate('document.querySelector("[data-jaula-hole=Ports]").scrollIntoView()');
-			await browser.settled("[data-jaula-settings]");
+			await browser.settled("[data-jaula-hole=Ports]");
 			await shot("holes");
 			await browser.click("[data-jaula-take-back]");
 			await eventually("it is taken back", async () => (await w.now(s)).grants.length === 1);
