@@ -107,7 +107,7 @@ it(
 			await browser.settled("[data-web-reload-pi]");
 			assert.ok(Date.now() - start < 6_000, `${Date.now() - start} ms`);
 			await shot("load-again");
-			assert.equal(await browser.evaluate("document.querySelector('[data-web-opening]')"), null);
+			assert.equal(await browser.evaluate("document.querySelector('[data-web-opening]') === null"), true);
 			await browser.click("[data-web-reload-pi]");
 			await browser.wait(
 				"document.querySelector('[data-web-reload-pi]') === null && document.querySelector('[data-web-frame]') !== null",
@@ -147,7 +147,11 @@ it(
 			await browser.open(address);
 			await has("[data-web-frame]");
 			await plays('game.found?.startsWith("saved s")');
-			assert.equal(await browser.evaluate("document.querySelector('[data-web-blocked]')"), null, "only that once");
+			assert.equal(
+				await browser.evaluate("document.querySelector('[data-web-blocked]') === null"),
+				true,
+				"only that once",
+			);
 
 			// The plugin is updated with the panel open: the site comes back by itself, with what was saved.
 			for (let n = 0; n < 3; n += 1) {
@@ -157,7 +161,7 @@ it(
 					`window.game.id !== ${id} && document.querySelector("[data-web-opening], [data-web-failed]") === null || document.querySelector("[data-web-failed]") !== null`,
 				);
 				await browser.wait('window.game.found?.startsWith("saved s")');
-				assert.equal(await browser.evaluate("document.querySelector('[data-web-failed]')"), null);
+				assert.equal(await browser.evaluate("document.querySelector('[data-web-failed]') === null"), true);
 			}
 		} finally {
 			await page.close(context);

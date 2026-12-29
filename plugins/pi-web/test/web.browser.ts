@@ -363,7 +363,7 @@ it("on a phone it says where it opens, and Pi goes on", { skip: BROWSER_SKIP, ti
 		const { pi, game: id } = await addGame(page);
 		await page.open(`/at/w/${pi}/t/${id}?app=${CodingApp}`);
 		await has("[data-web-outside]");
-		assert.equal(await page.browser.evaluate("document.querySelector('iframe')"), null);
+		assert.equal(await page.browser.evaluate("document.querySelector('iframe') === null"), true);
 		assert.equal(await page.browser.evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
 	} finally {
 		await page.close(context);
@@ -442,7 +442,7 @@ it(
 			for (let n = 0; n < 60 && (await kept()) === ""; n += 1)
 				await new Promise((resolve) => setTimeout(resolve, 100));
 			assert.match(await kept(), /saved s/);
-			assert.equal(await browser.evaluate("document.querySelector('[data-web-lost]')"), null);
+			assert.equal(await browser.evaluate("document.querySelector('[data-web-lost]') === null"), true);
 			await press("[data-web-reload]");
 			await wait('game.found?.startsWith("saved s")');
 			await has("[data-web-frame]");
@@ -517,7 +517,7 @@ it(
 			await wait(`game.id === ${same}`);
 			await page.open(address);
 			await has("[data-web-newer]");
-			assert.equal(await page.browser.evaluate("document.querySelector('[data-web-frame]')"), null);
+			assert.equal(await page.browser.evaluate("document.querySelector('[data-web-frame]') === null"), true);
 			await hear();
 			await press(`[data-web-keep-this]${PRESS}`);
 			await wait('game.found?.startsWith("saved s")');
@@ -639,7 +639,7 @@ it(
 			await page.open(address(id));
 			await hear();
 			await wait("game.found === null");
-			assert.equal(await browser.evaluate("document.querySelector('[data-web-newer]')"), null);
+			assert.equal(await browser.evaluate("document.querySelector('[data-web-newer]') === null"), true);
 			// Hers is there as she comes back.
 			await browser.evaluate(`localStorage.setItem(${storage}, ${JSON.stringify(hers)})`);
 			await page.open(address(id));
@@ -734,7 +734,7 @@ it(
 			await wait('game.keys === "s"');
 			await press("[data-web-reload]");
 			await wait('game.found?.startsWith("saved s")');
-			assert.equal(await page.browser.evaluate("document.querySelector('[data-web-unkept]')"), null);
+			assert.equal(await page.browser.evaluate("document.querySelector('[data-web-unkept]') === null"), true);
 			assert.equal(await page.browser.evaluate("document.querySelector('[data-web-frame]').title"), "Named");
 			await page.open(`/at/w/${pi}/t/${mute}?app=${CodingApp}`);
 			await has("[data-web-unkept]");
@@ -757,7 +757,7 @@ it(
 			isDown = true;
 			await page.open(`/at/w/${pi}/t/${id}?app=${CodingApp}`);
 			await has("[data-web-failed] button");
-			assert.equal(await page.browser.evaluate("document.querySelector('[data-web-frame]')"), null);
+			assert.equal(await page.browser.evaluate("document.querySelector('[data-web-frame]') === null"), true);
 			await shot("down");
 			isDown = false;
 			await hear();
@@ -835,7 +835,7 @@ it(
 			// From the site, that has the keys; and from the button.
 			await browser.escape();
 			await browser.wait(`${q("[data-web-leave]")} === null`);
-			assert.equal(await browser.evaluate(`document.querySelector("[inert] [data-coding-places]")`), null);
+			assert.equal(await browser.evaluate(`document.querySelector("[inert] [data-coding-places]") === null`), true);
 			// For a moment what the screen has there is still the site, and it takes the press: a hand is never that fast.
 			await pause(200);
 			await browser.settled("[data-web-full]");
