@@ -16,7 +16,7 @@ export function treeText({ state, repo, folder, branch, instead, commit, main, c
 	if (state === "none")
 		return `No worktree of ${repo} could be made in this session's folder, ${folder}: ${why}. The folder is empty; if you need the repository, get it there yourself, and say in your answer that you had to.`;
 	if (state === "making")
-		return `A git worktree of ${repo} is still being made for this session in ${folder}. Don't write there nor clone it yourself: you get a message when it is there, or if it can't be. If all your work needs it, end your turn until then.`;
+		return `A git worktree of ${repo} is still being made for this session in ${folder}. Don't write there nor clone it yourself. Do what doesn't need it, or \`sleep 60\` and look again, without ending your turn: you are told as soon as it is there, or if it can't be.`;
 	const at = commit.slice(0, 10);
 	const on =
 		branch === ""

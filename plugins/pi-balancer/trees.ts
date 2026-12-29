@@ -31,6 +31,8 @@ const GITHUB_REPO = /^\w[\w-]*\/[\w.-]+$/;
 const TRY_MS = 30 * 60_000;
 /** How often one is tried whose machine went away in the middle, and how long after the last time. */
 const TRIES = 5;
+/** How long a session's first request waits for those being opened now, one of which may be it. */
+const OPENING_MS = 15_000;
 const AGAIN_MS = Number(process.env.RAM4_BALANCER_LOOK_MS ?? 30_000);
 
 /** The part of a branch's name that says what it is for: a few words of the session's name. */
@@ -117,7 +119,8 @@ export class Trees {
 		const store = await root.get(BalancerStore, {});
 		let row = await store.tree({ session }, root);
 		if (row === null) {
-			await Promise.all(this.#opening);
+			const late = new Promise((resolve) => setTimeout(resolve, OPENING_MS).unref());
+			await Promise.race([Promise.all(this.#opening), late]);
 			row = await store.tree({ session }, root);
 		}
 		if (row === null) return null;

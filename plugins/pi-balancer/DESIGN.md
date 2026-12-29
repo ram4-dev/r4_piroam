@@ -35,7 +35,7 @@ La sesión abre como siempre, en su carpeta vacía, y el worktree se hace aparte
 
 ## El registro
 
-En la base del Pi, una fila por sesión. Se publica como `Worktrees`, versión 1, en `contract.server.ts`. No se borra al borrar la sesión: la carpeta sigue en el disco y la limpieza (#171) la necesita. El balanceador no borra carpetas ni ramas de nadie.
+En la base del Pi, una fila por sesión: sesión, máquina, carpeta, clon, repo, rama, commit de partida, rama principal, PR y quién creó la carpeta. Se publica como `Worktrees`, versión 1, en `contract.server.ts`. El plugin que lo lea tiene que pedir `ram4.balancer` en su `requires`: sin quien sirve un registro, el que lo lee espera para siempre. No se borra al borrar la sesión: la carpeta sigue en el disco y la limpieza (#171) la necesita. La PR la avisa Collies cuando la sesión la abre; si no, sale de la rama. El balanceador no borra carpetas ni ramas de nadie.
 
 ## Apagarlo
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.26.0]
+
+- With Balancer 0.4.0, a session started with a `repo` begins in a git worktree of its own: `start` passes on its name and its issue, for the branch, and takes `commit`, `pr` and `worktree: false`. The skill to hand out issues says so.
+- The balancer is told which pull request a flock session opened, to note it with its worktree.
+
 ## [0.25.1]
 
 - **Every card of You keeps one rule, in any window**: what of it has no room is scrolled through, with a finger, the wheel or the keyboard (`↓`, `↑`, `Page Down`); its buttons stay whole and in view; and nothing is squeezed, cut or run over. What was just answered is what you see.
