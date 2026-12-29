@@ -326,6 +326,8 @@ function Chat({
 	/** Where it is being turned to, until it is there: what is laid out on the way may take the reel back. */
 	const heading = useRef<string>(undefined);
 	const headed = useRef(0);
+	/** It was turned, and it isn't known yet whether it got there. */
+	const settles = useRef(false);
 	const order = strip.join("\n");
 	/** Puts the one in front there, at once: as others come and go around it, and when it was named and not scrolled to. */
 	const align = () => {
@@ -356,24 +358,26 @@ function Chat({
 		moved.current = true;
 		heading.current = id === front ? undefined : id;
 		headed.current = performance.now();
+		settles.current = true;
 		at.scrollTo({ left: to * at.clientWidth, behavior: still ? "instant" : "smooth" });
 	};
 	useEffect(() => {
 		// Not there after a while, it is put there. A finger or a wheel takes it from where it is.
 		const late = setInterval(() => {
+			if (!settles.current || performance.now() - headed.current < TURNS_MS) return;
+			settles.current = false;
 			const to = heading.current;
-			if (to === undefined || performance.now() - headed.current < TURNS_MS) return;
 			heading.current = undefined;
 			const { ids, front: now, goTo: jump } = latest.current;
-			const [at, place] = [reel.current, ids.indexOf(to)];
-			if (at === null || place < 0) return;
-			// Others that came or went as it was on its way may have left it between two.
-			if (Math.abs(at.scrollLeft - place * at.clientWidth) > 1)
+			if (to !== undefined) return ids.includes(to) ? jump(to) : undefined;
+			// There, others that came or went as it was on its way may have left it between two.
+			const [at, place] = [reel.current, ids.indexOf(now)];
+			if (at !== null && place >= 0 && Math.abs(at.scrollLeft - place * at.clientWidth) > 1)
 				at.scrollTo({ left: place * at.clientWidth, behavior: "instant" });
-			if (now !== to) jump(to);
 		}, TURNS_MS / 2);
 		const taken = () => {
 			heading.current = undefined;
+			settles.current = false;
 		};
 		addEventListener("pointerdown", taken);
 		addEventListener("wheel", taken, { passive: true });
@@ -385,6 +389,7 @@ function Chat({
 	}, []);
 	const turn = (by: number) => turnTo(deck.ids[Math.min(deck.ids.length - 1, Math.max(0, place + by))] ?? END);
 	const arrive = (id: string) => {
+		if (id === heading.current) heading.current = undefined;
 		if (id === deck.front || alone !== undefined) return;
 		const last = byId.get(deck.front);
 		// Gone past, it was seen: it doesn't come again unless it changes.
