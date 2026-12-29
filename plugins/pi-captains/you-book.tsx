@@ -431,6 +431,7 @@ export function KeysSheet({ onClose }: { readonly onClose: () => void }) {
 		["1 2 3", "keyChoice"],
 		["D", "keyLater"],
 		["↑", "keyDetail"],
+		["↓ ↑", "keyScroll"],
 		[t("space"), "keyPlay"],
 		["E", "keyWrite"],
 		["B", "keyFind"],
@@ -447,6 +448,25 @@ export function KeysSheet({ onClose }: { readonly onClose: () => void }) {
 					</div>
 				))}
 			</dl>
+		</SheetFrame>
+	);
+}
+
+/** A few words, whole. */
+export function WordsSheet({
+	title,
+	words,
+	onClose,
+}: {
+	readonly title: string;
+	readonly words: string;
+	readonly onClose: () => void;
+}) {
+	return (
+		<SheetFrame onClose={onClose} title={title}>
+			<p className={styles.sheet} data-you-words-whole="">
+				{words}
+			</p>
 		</SheetFrame>
 	);
 }

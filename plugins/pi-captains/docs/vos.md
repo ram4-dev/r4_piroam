@@ -21,16 +21,17 @@ La app de las capturas es inventada.
 - **Sin conexión,** lo que escribiste dice «Mandando» y sale solo cuando vuelve, aunque recargues. Se manda una sola vez.
 - **Si el collie dijo algo solo en Rebaño,** ahí queda sin leer: ese botón lleva un punto y, sin nada pendiente, dice «Hay algo sin leer en Rebaño», con el botón para ir.
 - **«Dijo además: …»** es lo que agregó al terminar una vuelta en la que te mostró algo. Va en la última pieza, entero en su detalle, y en «Lo que hablamos». Si ya la habías visto, vuelve a aparecer.
-- **Si algo tuyo no se pudo mandar,** queda abajo con su texto, también si habías salido, para volver a escribirlo o descartarlo.
+- **Si algo tuyo no se pudo mandar,** queda abajo con sus primeros dos renglones, también si habías salido, para volver a escribirlo o descartarlo. Tocalo y lo ves entero.
 - **Si no pudo contestarte,** lo dice en vez de «Te lee enseguida».
 - **De fondo está el campo del Lobby,** en vivo, con este collie y sus ovejas y nadie más. Tocá una oveja y ves qué hace, su último informe y la entrada a su sesión. Con más de 30, se dibujan primero las que te esperan, las que fallaron y las que trabajan.
 - **El fondo se elige** abajo, cuando no te espera nada: Campo, Quieto o Color. Se detiene solo mientras escribís o deslizás, y con poca batería si el navegador la dice (Safari no).
 - **Si el navegador no puede dibujar el campo,** queda un pasto liso, todo lo demás anda igual y el fondo se elige entre Quieto y Color.
-- **En una ventana baja** los textos se achican un poco para dejarle lugar a la imagen. Nada se corta desde 768 × 640 en una computadora y 360 × 568 en un celular. Más baja, se desplaza lo que no entra, o tocás el título y lees el texto entero.
+- **Si algo no entra, se desplaza** dentro de la tarjeta, en cualquier ventana: con el dedo, la rueda, `↓` y `↑`, o `Av Pág`. Los botones quedan siempre enteros y a la vista. Se cuida desde 768 × 640 en una computadora y 360 × 568 en un celular; en una ventana todavía más baja, los botones también pueden quedar más abajo.
+- **Con el dedo,** hacia arriba o hacia abajo se desplaza lo que tiene más para leer. Para ver el detalle o dejarlo para después ahí, tocá el título o el reloj.
 - **Los nombres de las imágenes** van debajo de cada una si entran todos en dos líneas. Si no, ves el nombre completo de la que estás mirando.
 - **Con nada pendiente** ves el campo entero y cómo va cada trabajo. Con el fondo en Color, el rebaño está en una loma, cada oveja tan arriba como su trabajo. Cada una dice lo mismo que en la pestaña **Rebaño**: «Trabajando», «En revisión», «Espera a…». Dice que una sesión te espera solo si ahí hay algo para contestar. Si el collie te dejó algo pendiente de ella, dice qué, con sus palabras.
 
-Con el teclado: `← →` pasar, `1 2 3` los botones, `D` después, `↑` el detalle, `Espacio` ver o escuchar, `E` escribir, `B` buscar, `?` esta lista.
+Con el teclado: `← →` pasar, `1 2 3` los botones, `D` después, `↓ ↑` seguir leyendo si hay más, `↑` el detalle, `Espacio` ver o escuchar, `E` escribir, `B` buscar, `?` esta lista.
 
 ## Qué puede mostrar
 
@@ -63,6 +64,7 @@ Los colores salen del tema de Pi y de tu paleta. Con [Glass look](../../pi-glass
 | `you-flock.ts` | Qué hace cada sesión, por la misma regla que la pestaña Rebaño, la barra y el Lobby |
 | `you-stage.tsx`, `you-words.tsx`, `you-field.tsx` | La pieza, lo que se dice de ella sobre el vidrio, y la loma |
 | `you-write.tsx`, `you-book.tsx`, `you-viewer.tsx`, `you-said.tsx` | Dónde escribís, las ventanas, las imágenes en grande, y cómo se lee lo tuyo en el chat del rebaño |
+| `you-room.tsx` | Cómo se reparte el alto de la pantalla, y lo que se desplaza de una tarjeta |
 | `you-ground.tsx`, `you-herd.ts`, `you-back.ts` | El campo de fondo, a quién dibuja, y cuál fondo eligió cada uno. El dibujo es el del Lobby (`lobby-stage.ts`) |
 | `you-gestures.ts`, `you-hold.ts`, `you-voice.ts`, `you-heard.ts`, `you-file.ts` | El dedo y las teclas, deshacer, la voz, lo que ya viste y las direcciones de los archivos |
 

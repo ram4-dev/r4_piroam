@@ -1,0 +1,143 @@
+import { webPlugin } from "./plugin.ts";
+
+const size = (locale: string, bytes: number) =>
+	bytes < 1_048_576
+		? `${Math.ceil(bytes / 1_024)} KB`
+		: `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(bytes / 1_048_576)} MB`;
+/** When something of these days was saved. */
+const moment = (locale: string, at: number) =>
+	new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(at);
+const day = (locale: string, at: number) =>
+	new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(at);
+
+export const messages = webPlugin.messages({
+	en: {
+		kindTitle: "Web",
+		view: "Site",
+		tickRead: "Open the site",
+		tickEdit: "Change its icon",
+		address: "Address",
+		addressHint: "example.com/game",
+		icon: "Icon",
+		saveIcon: "Save",
+		iconHint: "An emoji or two letters",
+		addressMissing: "Write the site's address.",
+		about: "You decide to show somebody else's site inside your Pi. Whoever can see it here can open it.",
+		ownerOnly: "Only an owner of this Pi adds sites.",
+		badAddress: "That isn't a public web address.",
+		elsewhere: (host: string) => `That address leads to ${host}. If that is the one you want, add it.`,
+		noAnswer: (status: number) =>
+			status === 0 ? "The site doesn't answer." : `The site answered with an error (${status}).`,
+		noWay: "This site needs the bridge, and the bridge needs Remote access: turn it on in Settings, Global, Radius. Meanwhile, you can open it outside.",
+		bridged: "Through your bridge",
+		bridgedWhy: "This site doesn't let itself be shown inside others: you see it through a bridge that only you use.",
+		reload: "Reload",
+		outside: "Open outside of Pi",
+		full: "Full screen",
+		leaveFull: "Leave full screen",
+		pin: "Pin to the bar",
+		unpin: "Unpin from the bar",
+		opening: "Opening…",
+		failed: "The site didn't open.",
+		retry: "Try again",
+		reloadPi: "To show a new site, Pi has to load its page again. Just this once.",
+		reloadPiNow: "Load Pi again",
+		down: "The site doesn't answer.",
+		leadsAway: "The site leads to another one, and the bridge doesn't follow it. Open it outside.",
+		big: "The page is too big for the bridge.",
+		lost: "This page opened without what you had saved, and what you do here isn't copied. Open it again before you go on.",
+		openAgain: "Open again",
+		late: "Pi hasn't confirmed yet what you saved last. It is in this browser, and goes to Pi by itself.",
+		lateOpening:
+			"Pi hasn't confirmed yet what you saved last from this browser, and the site waits for it. If you open what Pi has, the other one stays here and you are asked about it another time.",
+		openPast: "Open what Pi has",
+		lateAgain:
+			"To open it again, first Pi has to confirm what you saved last. It is in this browser, and goes by itself.",
+		stay: "Don't open again",
+		loose: "This browser can't keep a copy here. Until Pi answers, don't close or reload the panel.",
+		silent: "The page doesn't answer: what it saved in the last moments may not be copied.",
+		wait: "Wait",
+		openAnyway: "Open again anyway",
+		unkept: "What you do here isn't copied to Pi: this site doesn't allow it. It may be gone when you close it.",
+		signIn: "People sign in with a password here, so it doesn't open inside Pi.",
+		phone: "Sites open inside Pi on a computer.",
+		newer: (at: number, here: number) =>
+			`Pi has another one, of ${moment("en", at)}. The one here is of ${moment("en", here)}. Which one stays?`,
+		gone: (at: number, here: number) =>
+			`The copy in Pi was deleted on ${moment("en", at)}. The one here is of ${moment("en", here)}. Do you go on with it?`,
+		startOver: "Start over",
+		useNewer: "Pi's",
+		keepThis: "The one here",
+		tooBig:
+			"What this site saves doesn't fit in Pi (4 MB). It stays in this browser: on another one you won't find it.",
+		copy: "Your saved copy",
+		copyOf: (at: number, bytes: number) => `${day("en", at)}, ${size("en", bytes)}`,
+		noCopy: "None",
+		forget: "Delete it",
+		forgetSure: "What the site saved for you is deleted from Pi. This can't be undone.",
+	},
+	es: {
+		kindTitle: "Web",
+		view: "Sitio",
+		tickRead: "Abrir el sitio",
+		tickEdit: "Cambiar su ícono",
+		address: "Dirección",
+		addressHint: "ejemplo.com/juego",
+		icon: "Ícono",
+		saveIcon: "Guardar",
+		iconHint: "Un emoji o dos letras",
+		addressMissing: "Escribí la dirección del sitio.",
+		about: "Vos decidís mostrar un sitio ajeno adentro de tu Pi. Lo puede abrir quien lo vea acá.",
+		ownerOnly: "Solo un dueño de este Pi agrega sitios.",
+		badAddress: "Esa no es una dirección pública de internet.",
+		elsewhere: (host: string) => `Esa dirección lleva a ${host}. Si es la que querés, agregá esa.`,
+		noAnswer: (status: number) =>
+			status === 0 ? "El sitio no contesta." : `El sitio contestó con un error (${status}).`,
+		noWay: "Este sitio necesita el puente, y el puente necesita el acceso remoto: prendelo en Ajustes, Global, Radius. Mientras, podés abrirlo afuera.",
+		bridged: "Por tu puente",
+		bridgedWhy: "Este sitio no se deja mostrar adentro de otros: se ve por un puente que solo usás vos.",
+		reload: "Recargar",
+		outside: "Abrir afuera de Pi",
+		full: "Pantalla completa",
+		leaveFull: "Salir de pantalla completa",
+		pin: "Fijar en la barra",
+		unpin: "Sacar de la barra",
+		opening: "Abriendo…",
+		failed: "El sitio no se abrió.",
+		retry: "Probar de nuevo",
+		reloadPi: "Para mostrar un sitio nuevo, Pi tiene que recargar su página. Es una sola vez.",
+		reloadPiNow: "Recargar Pi",
+		down: "El sitio no contesta.",
+		leadsAway: "El sitio lleva a otro, y el puente no lo sigue. Abrilo afuera.",
+		big: "La página es demasiado grande para el puente.",
+		lost: "Esta página abrió sin lo que tenías guardado, y lo que hagas acá no se copia. Abrila de nuevo antes de seguir.",
+		openAgain: "Abrir de nuevo",
+		late: "Pi todavía no confirmó lo último que guardaste. Está en este navegador y va a Pi solo.",
+		lateOpening:
+			"Pi todavía no confirmó lo último que guardaste en este navegador, y el sitio lo espera. Si abrís lo que tiene Pi, lo otro queda acá y te pregunta por eso otra vez.",
+		openPast: "Abrir lo que tiene Pi",
+		lateAgain:
+			"Para abrirlo de nuevo, primero Pi tiene que confirmar lo último que guardaste. Está en este navegador y va solo.",
+		stay: "No recargar",
+		loose: "Este navegador no deja guardar una copia acá. Hasta que Pi conteste, no cierres ni recargues el panel.",
+		silent: "La página no contesta: puede faltar copiar lo que guardó en los últimos momentos.",
+		wait: "Esperar",
+		openAnyway: "Abrir de nuevo igual",
+		unkept: "Lo que hagas acá no se copia en Pi: este sitio no lo permite. Puede perderse al cerrarlo.",
+		signIn: "Acá se entra con usuario y clave: no se abre adentro de Pi.",
+		phone: "Los sitios se abren adentro de Pi en la computadora.",
+		newer: (at: number, here: number) =>
+			`Pi tiene otra, del ${moment("es", at)}. La de acá es del ${moment("es", here)}. ¿Cuál queda?`,
+		gone: (at: number, here: number) =>
+			`La copia de Pi se borró el ${moment("es", at)}. La de acá es del ${moment("es", here)}. ¿Seguís con ella?`,
+		startOver: "Empezar de nuevo",
+		useNewer: "La de Pi",
+		keepThis: "La de acá",
+		tooBig: "Lo que guarda este sitio no entra en Pi (4 MB). Queda en este navegador: en otro no lo vas a encontrar.",
+		copy: "Tu copia guardada",
+		copyOf: (at: number, bytes: number) => `${day("es", at)}, ${size("es", bytes)}`,
+		noCopy: "Ninguna",
+		forget: "Borrarla",
+		forgetSure: "Se borra de Pi lo que el sitio guardó para vos. No se puede deshacer.",
+	},
+});

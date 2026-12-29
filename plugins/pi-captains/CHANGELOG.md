@@ -1,13 +1,26 @@
 # Changelog
 
-## [0.24.2]
+## [0.25.1]
 
-- **All that a piece says is read in You**, from a window of 768 by 640 on a computer and of 360 by 568 on a phone; in a lower one you scroll to it, and nothing stands over anything else. A number and its bars go by the size of their card, which is now as wide as what is said under it. Bars with much to say lie one under the other.
-- **What is seen of a piece keeps its place in a low window**: its words are smaller there and leave room to its picture, that was down to nothing.
+- **Every card of You keeps one rule, in any window**: what of it has no room is scrolled through, with a finger, the wheel or the keyboard (`↓`, `↑`, `Page Down`); its buttons stay whole and in view; and nothing is squeezed, cut or run over. What was just answered is what you see.
+- **A number is in one line**, as large as its card lets it be. The card is as wide as what is said under it. Bars that say much lie one under the other.
+- What is seen of a piece keeps a place of its own, whatever its words take. In a low window they are a little smaller.
+- What you said of a piece and what was answered is read whole on it, no longer in two lines.
 - A file that is gone says so on a face of its own: by day it was white on the grass. Where the words don't fit, a sign says it.
-- The names of the pictures to choose from are under each where all have room, whole; else only that of the one you look at. They ran over each other, or broke in the middle of a word.
+- The names of the pictures to choose from are under each where all have room, whole; else only that of the one you look at.
 - What went wrong with a picture and a number shows the number too.
 - **You** opens where the browser gives no canvas, or an error for one, with the grass alone behind it: it stopped with an error. There it doesn't offer the live field.
+- What could not be sent, or was not taken, says so in two lines, and a press tells it whole: it took the place of the words of the piece in a low window.
+- A finger that goes more than half the screen sideways over a card turns to the next piece, and no longer skips one.
+
+## [0.25.0]
+
+- A collie finds words in the text of all its pages at once (`find_text`): the lines that have them, with their page and line. Case, accents and a word's ending don't matter. Before it answers something that may have changed, or says it has no note, it looks.
+- When it changes a page, the answer helps it see where else the same is said: it looks in the other pages for the words the change took out, shows up to 6 lines, the likest first, and counts the rest. It looks for each word whole and as it was written, whatever its case and accents: another form of it (`afiches` for `afiche`, `14 de enero` for `14/01`) or another word for it is not found. The answer says what was looked for and what was not. It is a help, not a guarantee.
+- The index has room for 13,000 characters, not 4,000: with 27 pages or more it had been down to their names. Where there is still no room for all, the pages in use and those changed last are described whole, and it says what it lacks.
+- Pinned pages have more room: 12,000 characters with the mission, the rules and the issues, from which the index no longer takes. Every one that came before comes still; the room there is besides goes to the others.
+- Looking through the pages is done a little at a time, so no other session waits for it.
+- Nothing of what is kept changes.
 
 ## [0.24.1]
 

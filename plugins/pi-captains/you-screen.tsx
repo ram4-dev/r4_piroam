@@ -41,7 +41,7 @@ import { useLogbook, useLogbookId } from "./use-logbook.ts";
 import styles from "./you.module.css";
 import { answeredBy, askedId, askedPiece, type Question, requestOf } from "./you-asked.ts";
 import { givesCanvas, useLowBattery, YouBack } from "./you-back.ts";
-import { Detail, Everything, KeysSheet, type Reads, SheepSheet, type Tab } from "./you-book.tsx";
+import { Detail, Everything, KeysSheet, type Reads, SheepSheet, type Tab, WordsSheet } from "./you-book.tsx";
 import { type Exchange, type Piece, type PieceRow, You } from "./you-contract.ts";
 import { useCovers } from "./you-covers.tsx";
 import { type Deck, dealt, deckOf, END, placeOf, putBack, putOff } from "./you-deck.ts";
@@ -55,6 +55,7 @@ import { useHold } from "./you-hold.ts";
 import { youMessages } from "./you-messages.ts";
 import { type Out, useOutbox } from "./you-outbox.ts";
 import { CHAT, groupOf, inOrder } from "./you-pieces.ts";
+import { scrollOn, useShares } from "./you-room.tsx";
 import { isSeen, Picture, Stage } from "./you-stage.tsx";
 import { Top, Turn } from "./you-top.tsx";
 import { useViewer } from "./you-viewer.tsx";
@@ -87,6 +88,9 @@ const SLIDES_MS = 180;
 const PRESSED = "button, a, input, video, [data-you-compare], [data-you-solid]";
 /** Away for so long, they come back: what waits is first again. */
 const AWAY_MS = 10 * 60_000;
+/** What they said; of an answer, to what too. */
+const wordsOfRefused = ({ how, title, text }: Out) => (how === "say" || title === "" ? text : `«${title}» ${text}`);
+
 /** A press this soon after another piece came in front was meant for the one before. */
 const SETTLES_MS = 250;
 
@@ -256,7 +260,7 @@ function Chat({
 	// What waits for the window over the page to be gone: the page doesn't turn under one.
 	const next = useRef<() => void>(undefined);
 	const over = {
-		open: (id: "book" | "detail" | "keys" | "sheep") =>
+		open: (id: "book" | "detail" | "keys" | "sheep" | "refused") =>
 			sheet.open(id, {
 				ended: () => {
 					const run = next.current;
@@ -264,11 +268,13 @@ function Chat({
 					run?.();
 				},
 			}),
-		isOpen: () => sheet.isOpen("book") || sheet.isOpen("detail") || sheet.isOpen("keys") || sheet.isOpen("sheep"),
+		isOpen: () => ["book", "detail", "keys", "sheep", "refused"].some((id) => sheet.isOpen(id)),
 	};
 
 	const reel = useRef<HTMLDivElement>(null);
 	const glass = useRef<HTMLElement>(null);
+	const foot = useRef<HTMLDivElement>(null);
+	useShares(foot, front);
 	const field = useRef<HTMLTextAreaElement>(null);
 	const turned = useRef(0);
 
@@ -320,6 +326,8 @@ function Chat({
 	/** Where it is being turned to, until it is there: what is laid out on the way may take the reel back. */
 	const heading = useRef<string>(undefined);
 	const headed = useRef(0);
+	/** It was turned, and it isn't known yet whether it got there. */
+	const settles = useRef(false);
 	const order = strip.join("\n");
 	/** Puts the one in front there, at once: as others come and go around it, and when it was named and not scrolled to. */
 	const align = () => {
@@ -350,19 +358,26 @@ function Chat({
 		moved.current = true;
 		heading.current = id === front ? undefined : id;
 		headed.current = performance.now();
+		settles.current = true;
 		at.scrollTo({ left: to * at.clientWidth, behavior: still ? "instant" : "smooth" });
 	};
 	useEffect(() => {
 		// Not there after a while, it is put there. A finger or a wheel takes it from where it is.
 		const late = setInterval(() => {
+			if (!settles.current || performance.now() - headed.current < TURNS_MS) return;
+			settles.current = false;
 			const to = heading.current;
-			if (to === undefined || performance.now() - headed.current < TURNS_MS) return;
 			heading.current = undefined;
-			const { ids, goTo: jump } = latest.current;
-			if (ids.includes(to)) jump(to);
+			const { ids, front: now, goTo: jump } = latest.current;
+			if (to !== undefined) return ids.includes(to) ? jump(to) : undefined;
+			// There, others that came or went as it was on its way may have left it between two.
+			const [at, place] = [reel.current, ids.indexOf(now)];
+			if (at !== null && place >= 0 && Math.abs(at.scrollLeft - place * at.clientWidth) > 1)
+				at.scrollTo({ left: place * at.clientWidth, behavior: "instant" });
 		}, TURNS_MS / 2);
 		const taken = () => {
 			heading.current = undefined;
+			settles.current = false;
 		};
 		addEventListener("pointerdown", taken);
 		addEventListener("wheel", taken, { passive: true });
@@ -601,6 +616,11 @@ function Chat({
 		{
 			turn,
 			detail: () => row !== undefined && detail(row),
+			scroll: (by, page) =>
+				scrollOn([glass.current, reel.current?.querySelector(`[data-you-slide="${CSS.escape(front)}"]`)], by, {
+					page,
+					still,
+				}),
 			later: leave,
 			play: () => pressIn(reel.current, `[data-you-slide="${CSS.escape(front)}"] [data-you-play]`),
 			write: () => field.current?.focus(),
@@ -668,7 +688,8 @@ function Chat({
 										over.open("sheep");
 									}}
 									key={id}
-									style={covers.get(id)}
+									// Of the one in front it is known how tall its words are now (`useShares`).
+									style={id === front ? undefined : covers.get(id)}
 								>
 									{one === undefined ? (
 										onField ? null : (
@@ -733,6 +754,7 @@ function Chat({
 						className={styles.foot}
 						data-seen={piece !== undefined && isSeen(piece) ? "" : undefined}
 						data-writing={writing ? "" : undefined}
+						ref={foot}
 					>
 						{refused === undefined ? null : (
 							<div
@@ -741,8 +763,11 @@ function Chat({
 								data-you-refused=""
 								role="alert"
 							>
-								<b>{refused.how === "say" ? t("refused") : t("answerRefused", refused.title)}</b>
-								<p>{refused.text}</p>
+								{/* Its first lines: a press tells it whole. */}
+								<button data-you-refused-detail="" onClick={() => over.open("refused")} type="button">
+									<b>{t(refused.how === "say" ? "refused" : "answerRefused")}</b>
+									<span>{wordsOfRefused(refused)}</span>
+								</button>
 								<div className={styles.buttons}>
 									<Button data-you-rewrite="" hierarchy="primary" onClick={() => rewrite(refused)}>
 										{refused.how === "say" ? t("writeAgain") : t("seeIt")}
@@ -757,20 +782,27 @@ function Chat({
 								</div>
 							</div>
 						)}
-						{outbox.going.length === 0 ? null : (
-							<output className={`${styles.glass} ${styles.outbox}`} data-glass-tint="field" data-you-outbox="">
-								{connected ? t("sendingIt", outbox.going.at(-1)!.text || t("noNeed")) : t("sendsLater")}
-							</output>
-						)}
-						{held === undefined ? null : (
-							<output className={styles.held} data-you-held="" key={held.says}>
-								<i aria-hidden="true" style={{ animationDuration: `${held.ms}ms` }} />
-								{held.says}
-								<button data-you-undo="" onClick={undo} type="button">
-									{t("undo")}
-								</button>
-							</output>
-						)}
+						{/* They pass by: over what is seen, and none of it moves for them. */}
+						<div className={styles.passing}>
+							{outbox.going.length === 0 ? null : (
+								<output
+									className={`${styles.glass} ${styles.outbox}`}
+									data-glass-tint="field"
+									data-you-outbox=""
+								>
+									{connected ? t("sendingIt", outbox.going.at(-1)!.text || t("noNeed")) : t("sendsLater")}
+								</output>
+							)}
+							{held === undefined ? null : (
+								<output className={styles.held} data-you-held="" key={held.says}>
+									<i aria-hidden="true" style={{ animationDuration: `${held.ms}ms` }} />
+									{held.says}
+									<button data-you-undo="" onClick={undo} type="button">
+										{t("undo")}
+									</button>
+								</output>
+							)}
+						</div>
 						<section
 							aria-label={piece?.title ?? piece?.text ?? t("going")}
 							className={`${styles.glass} ${styles.pane}`}
@@ -835,6 +867,13 @@ function Chat({
 						/>
 					) : null}
 					{sheet.isOpen("keys") ? <KeysSheet onClose={sheet.close} /> : null}
+					{sheet.isOpen("refused") && refused !== undefined ? (
+						<WordsSheet
+							onClose={sheet.close}
+							title={t(refused.how === "say" ? "refused" : "answerRefused")}
+							words={wordsOfRefused(refused)}
+						/>
+					) : null}
 				</YouFiles>
 			</Doings>
 		</Collie>

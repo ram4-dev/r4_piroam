@@ -276,7 +276,8 @@ it(
 			await browser.escape();
 
 			// And the chat with its flock is a press away, and this one from there.
-			await browser.click("[data-you-flock]");
+			// Not where it was a moment ago: the top moves a little as something is unread there.
+			await browser.evaluate('document.querySelector("[data-you-flock]").click()');
 			await browser.wait('document.querySelector("[data-coding-session]") !== null');
 			assert.equal(await count(browser, "[data-you]"), 0);
 			await browser.click("[data-captain-you]");

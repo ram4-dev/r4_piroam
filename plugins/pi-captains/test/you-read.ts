@@ -1,22 +1,23 @@
-// Whether what the owner's chat says can be read: that nothing of it is cut or covered, and that it stands out of what is
-// behind it.
+// Whether what the owner's chat says can be read: that nothing of it is out of reach or covered, and that it stands out of
+// what is behind it.
 import assert from "node:assert/strict";
 import type { Browser } from "@earendil-works/pi-roam/v1/testing";
 import { picture, type Rgb } from "./pixels.ts";
 
 /**
- * What of the piece in front can't be read whole: a text or a bar out of what clips it or of its button, under the glass
- * or over another text; one that ends in dots; a picture too small to be told; and the glass over the top. `scrolls`: what
- * one can scroll to is no less read.
+ * What of the piece in front breaks the rule of every card, in any window: nothing runs over anything else, nothing is
+ * cut but what one can scroll to, a number is in one line, its buttons are whole and in view, and its pictures are seen;
+ * where something was refused, they may give way to its words.
  */
-const cut = (scrolls: boolean) => `(() => {
+const WRONG = `(() => {
 	const screen = document.querySelector("[data-you]");
 	const pane = screen.querySelector("[data-you-pane]");
 	const slide = screen.querySelector('[data-you-slide="' + CSS.escape(pane.dataset.youPane) + '"]');
 	const glass = pane.getBoundingClientRect();
 	const wrong = new Set();
 	const say = (what, by, how) => by > 1 && wrong.add(what + ": " + Math.round(by) + " px " + how);
-	/** What is seen of it, once it was scrolled to where that can be done. */
+	const isScroller = (at) => at.matches("[data-you-scroll], [data-you-words]") && at.scrollHeight > at.clientHeight + 1;
+	/** What is seen of it now; undefined: nothing, it is to be scrolled to. */
 	const seen = (what, whole, from) => {
 		let box = whole;
 		for (let at = from; at !== screen.parentElement; at = at.parentElement) {
@@ -24,7 +25,7 @@ const cut = (scrolls: boolean) => `(() => {
 			if (overflowX === "visible" && overflowY === "visible" && at.localName !== "button") continue;
 			const clip = at.getBoundingClientRect();
 			say(what, Math.max(clip.left - box.left, box.right - clip.right), "cut at a side");
-			if (${scrolls} && overflowY === "auto" && at.scrollHeight > at.clientHeight) {
+			if (isScroller(at) && overflowY === "auto") {
 				say(what, clip.top - box.top - at.scrollTop, "over where one can scroll to");
 				say(what, box.bottom - clip.top + at.scrollTop - at.scrollHeight, "under where one can scroll to");
 				box = { ...box, top: Math.max(box.top, clip.top), bottom: Math.min(box.bottom, clip.bottom) };
@@ -34,52 +35,87 @@ const cut = (scrolls: boolean) => `(() => {
 		if (slide.contains(from)) say(what, box.bottom - glass.top, "under the glass");
 		return box;
 	};
+	const over = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+	const boxOf = (element) => { const { left, right, top, bottom } = element.getBoundingClientRect(); return { left, right, top, bottom }; };
 	for (const part of [slide, pane]) {
-		const texts = [];
+		const things = [...part.querySelectorAll("[data-you-thumb] > :first-child, [data-you-choice], [data-you-later], ol i")].filter((of) => of.checkVisibility({ visibilityProperty: true })).flatMap((of) => {
+			const what = "«" + (of.dataset.youChoice ?? of.localName) + "»";
+			const box = seen(what, boxOf(of), of.parentElement);
+			return box === undefined ? [] : [{ ...box, of, what }];
+		});
 		const walk = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
 		for (let node = walk.nextNode(); node !== null; node = walk.nextNode()) {
 			const of = node.parentElement;
 			if (node.data.trim() === "" || !of.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
 			const what = node.data.trim().slice(0, 30);
-			const { fontSize, textOverflow } = getComputedStyle(of);
+			const { fontSize, textOverflow, webkitLineClamp } = getComputedStyle(of);
 			if (textOverflow === "ellipsis" && of.scrollWidth > of.clientWidth) wrong.add(what + ": ends in dots");
+			if (webkitLineClamp !== "none" && of.scrollHeight > of.clientHeight + 1) wrong.add(what + ": has only its first lines");
 			const range = document.createRange();
 			range.selectNodeContents(node);
 			for (const { left, right, top, bottom } of range.getClientRects()) {
 				// As tall as its letters, and not as its font.
 				const [middle, half] = [(top + bottom) / 2, parseFloat(fontSize) * 0.42];
 				const box = seen(what, { left, right, top: middle - half, bottom: middle + half }, of);
-				if (box === undefined) continue;
-				for (const other of texts)
-					if (other.node !== node && Math.min(box.right, other.right) - Math.max(box.left, other.left) > 1 && Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top) > 1)
-						wrong.add(what + ": over " + other.what);
-				texts.push({ ...box, node, what });
+				if (box !== undefined) things.push({ ...box, of: node, what });
 			}
 		}
-		const bars = [...part.querySelectorAll("ol i")].map((bar) => [bar, bar.getBoundingClientRect()]);
-		for (const [bar, whole] of bars) {
-			const box = seen("a bar", whole, bar.parentElement);
-			if (box !== undefined && texts.some((text) => Math.min(box.right, text.right) - Math.max(box.left, text.left) > 1 && Math.min(box.bottom, text.bottom) - Math.max(box.top, text.top) > 1)) wrong.add("a bar: over a text");
-		}
-		if (bars.length > 0 && Math.max(...bars.map(([, { width, height }]) => Math.max(width, height))) < 24) wrong.add("its bars are too small to be told apart");
+		for (const [at, a] of things.entries())
+			for (const b of things.slice(at + 1)) if (a.of !== b.of && !a.of.contains(b.of) && !b.of.contains(a.of) && over(a, b)) wrong.add(b.what + ": over " + a.what);
 	}
-	for (const [box, least] of [[slide.querySelector("img, video, [data-you-gone]"), 64], ...[...pane.querySelectorAll("[data-you-thumb] > :first-child")].map((thumb) => [thumb, 40])]) {
-		if (box === null) continue;
-		const { width, height, top, bottom } = box.getBoundingClientRect();
-		const shown = Math.min(width, slide.contains(box) ? Math.min(bottom, glass.top) - top : height);
-		if (shown < least) wrong.add("a picture " + Math.round(shown) + " px large");
+	for (const number of screen.querySelectorAll('[data-you-slide]:not([inert]) [data-you-figure], [data-you-pane] [data-you-value]')) {
+		const range = document.createRange();
+		range.selectNodeContents(number);
+		if (new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size > 1) wrong.add(number.innerText + ": in more than a line");
+	}
+	for (const button of pane.querySelectorAll("[data-you-choice]"))
+		if (button.closest("[data-many]") === null) {
+			const { top, bottom, height } = button.getBoundingClientRect();
+			if (top < glass.top || bottom > glass.bottom || height < (innerWidth < 768 ? 40 : 28) || button.closest("[data-you-scroll]") !== null) wrong.add("«" + button.dataset.youChoice + "»: not whole in view");
+		}
+	const refused = screen.querySelector("[data-you-refused]");
+	const stands = [...slide.querySelectorAll("img, video, [data-you-gone], [data-you-figure], [data-you-play]")][0];
+	const isHidden = stands !== undefined && !stands.checkVisibility({ visibilityProperty: true });
+	if (isHidden && refused === null) wrong.add("nothing of it is seen");
+	if (refused !== null) {
+		const box = refused.getBoundingClientRect();
+		say("what was refused", box.bottom - glass.top, "over the glass");
+		say("what was refused", screen.querySelector("[data-you-top]").getBoundingClientRect().bottom - box.top, "over the top");
+		for (const button of refused.querySelectorAll("button")) say("a button of what was refused", button.getBoundingClientRect().bottom - box.bottom, "cut");
+	}
+	const says = pane.querySelector("[data-you-scroll]");
+	if (says !== null && isScroller(says) && says.clientHeight < 38) wrong.add("its words have " + says.clientHeight + " px");
+	const bars = isHidden ? [] : [...slide.querySelectorAll("ol i")].map((bar) => bar.getBoundingClientRect());
+	if (bars.length > 0 && Math.max(...bars.map(({ width, height }) => Math.max(width, height))) < 24) wrong.add("its bars are too small to be told apart");
+	const picture = slide.querySelector("img, video, [data-you-gone]");
+	if (picture !== null && !isHidden) {
+		const { width, top, bottom } = picture.getBoundingClientRect();
+		const large = Math.min(width, Math.min(bottom, glass.top) - top);
+		if (large < 60) wrong.add("its picture is " + Math.round(large) + " px large");
 	}
 	for (const thumb of pane.querySelectorAll("[data-you-thumb]")) {
-		const [box, clip] = [thumb.getBoundingClientRect(), thumb.parentElement.getBoundingClientRect()];
-		say("a small picture", box.right - clip.right, "cut at a side");
+		const { width, height } = thumb.firstElementChild.getBoundingClientRect();
+		if (Math.min(width, height) < 40) wrong.add("a small picture is " + Math.round(Math.min(width, height)) + " px large");
 	}
-	const top = screen.querySelector("[data-you-home]").getBoundingClientRect().bottom;
-	say("the glass", top - glass.top, "over the top");
+	say("the glass", screen.querySelector("[data-you-top]").getBoundingClientRect().bottom - glass.top, "over the top");
 	const write = screen.querySelector("[data-you-write]")?.getBoundingClientRect();
-	if (write !== undefined) say("the glass", glass.bottom - write.top, "over where they write");
+	if (write !== undefined) {
+		say("the glass", glass.bottom - write.top, "over where they write");
+		say("where they write", write.bottom - screen.getBoundingClientRect().bottom, "out of the window");
+	}
+	// What is scrolled is so by a finger and by the keyboard too.
+	for (const scroller of screen.querySelectorAll("[data-you-slide]:not([inert]) [data-you-scroll], [data-you-pane] [data-you-scroll]"))
+		if (isScroller(scroller) && (scroller.tabIndex !== 0 || !getComputedStyle(scroller).touchAction.includes("pan-y"))) wrong.add("it doesn't say that it scrolls");
 	return [...wrong];
 })()`;
-export const cutIn = (browser: Browser, { scrolls = false } = {}) => browser.evaluate<readonly string[]>(cut(scrolls));
+/** Tried for a moment: what comes in moves, and is laid out anew. */
+export async function wrongIn(browser: Browser): Promise<readonly string[]> {
+	for (let tries = 0; ; tries += 1) {
+		await new Promise((done) => setTimeout(done, 200));
+		const wrong = await browser.evaluate<readonly string[]>(WRONG);
+		if (wrong.length === 0 || tries === 6) return wrong;
+	}
+}
 
 /** The texts of the chat, each with its color and where it is; and from then on, none of them drawn. */
 const TEXTS = `(() => {
@@ -95,10 +131,18 @@ const TEXTS = `(() => {
 		const style = getComputedStyle(of);
 		const large = parseFloat(style.fontSize) >= 24 || (parseFloat(style.fontSize) >= 18.6 && Number(style.fontWeight) >= 700);
 		const size = parseFloat(style.fontSize);
-		for (const { x, top, bottom, width } of range.getClientRects()) {
+		for (const { left, right, top, bottom } of range.getClientRects()) {
 			// As tall as its letters, and not as its font: that of a large one goes out of its card.
-			const [y, height] = [(top + bottom - size) / 2, size];
-			if (width > 2 && y >= 0 && y + height <= innerHeight) all.push({ text: node.data.trim().slice(0, 40), color: rgb(style.color), least: large ? 3 : 4.5, x, y, width, height });
+			const box = { left, right, top: (top + bottom - size) / 2, bottom: (top + bottom + size) / 2 };
+			// What is seen of it, where it is scrolled or has only its first lines.
+			for (let at = of; at !== null && !at.matches("[data-you]"); at = at.parentElement) {
+				if (getComputedStyle(at).overflowY === "visible") continue;
+				const clip = at.getBoundingClientRect();
+				box.top = Math.max(box.top, clip.top);
+				box.bottom = Math.min(box.bottom, clip.bottom);
+			}
+			const [width, height] = [box.right - box.left, box.bottom - box.top];
+			if (width > 2 && height > size / 2 && box.top >= 0 && box.bottom <= innerHeight) all.push({ text: node.data.trim().slice(0, 40), color: rgb(style.color), least: large ? 3 : 4.5, x: box.left, y: box.top, width, height });
 		}
 	}
 	const hide = new CSSStyleSheet();

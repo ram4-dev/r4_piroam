@@ -31,10 +31,13 @@ import {
 	withUsed,
 	writeNotes,
 } from "./wiki.ts";
+import { alsoSaid, noteOf } from "./wiki-also.ts";
 import {
 	type DropPage,
 	type EditPage,
 	type FileKey,
+	type FindTexts,
+	FOUND_CHARS,
 	isFile,
 	type Page,
 	type PageAct,
@@ -44,10 +47,13 @@ import {
 	type PageVersion,
 	type PutPage,
 	type StoredPage,
+	type TextFound,
 	type Wiki,
 	type WikiIndex,
 } from "./wiki-contract.ts";
+import { findText } from "./wiki-find.ts";
 import { wholePages } from "./wiki-marks.ts";
+import { inSlices } from "./wiki-slices.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 type LogbookId = IdOf<typeof LogbookKind>;
@@ -111,13 +117,20 @@ export function wikiMembers({ thing, caller, book, kept }: Logbook) {
 	const change = (work: (wiki: Wiki, who: Writer) => ReturnType<typeof putPage>, ctx: Root): Promise<PageSaved> => {
 		const who = writer();
 		return inLine(thing, async () => {
-			const done = refusing(() => work(current().wiki, who));
+			const before = current().wiki;
+			const done = refusing(() => work(before, who));
 			if ("now" in done) return { kind: "changed", now: done.now === null ? null : shown(done.now) };
 			const key = done.page?.key;
 			await store(isCaptain() && key !== undefined ? withUsed(done.wiki, [key]) : done.wiki, ctx);
 			if (done.page === null) return { kind: "saved", page: null };
-			const note = pinNote(done.page);
-			return { kind: "saved", page: shown(done.page), ...(note === undefined ? {} : { note }) };
+			const { page } = done;
+			const was = before.pages.find((each) => each.key === key);
+			const notes = [
+				pinNote(page),
+				was?.text === page.text ? undefined : noteOf(await inSlices(alsoSaid(before.pages, was, page))),
+			];
+			const note = notes.filter((each) => each !== undefined).join("\n");
+			return { kind: "saved", page: shown(page), ...(note === "" ? {} : { note }) };
 		});
 	};
 	/** Why a pinned page doesn't come whole. */
@@ -220,6 +233,14 @@ export function wikiMembers({ thing, caller, book, kept }: Logbook) {
 						if (next !== now) await store(next, ctx);
 					});
 				return { pages: found, missing };
+			},
+			/** What it finds is not read: the pages in use stay as they were. */
+			findTexts: async ({ texts }: FindTexts): Promise<TextFound[]> => {
+				const { pages } = current().wiki;
+				const asked = [...new Set(texts)];
+				const found: TextFound[] = [];
+				for (const text of asked) found.push(await inSlices(findText(pages, text, FOUND_CHARS / asked.length)));
+				return found;
 			},
 			putPage: (asked: PutPage, ctx: Root) => change((wiki, who) => putPage(wiki, asked, who), ctx),
 			editPage: (asked: EditPage, ctx: Root): Promise<PageSaved> => {
