@@ -1,6 +1,7 @@
 import type { Context } from "@earendil-works/pi-roam/v1";
 
-export const HOUR_MS = 60 * 60 * 1000;
+/** Shorter in the tests. */
+export const HOUR_MS = Number(process.env.RAM4_JAULA_HOUR_MS ?? 60 * 60 * 1000);
 
 /** One thing at a time about each `K`; the others go on. */
 export class Lines<K> {
