@@ -52,6 +52,7 @@ for (const kind of ["a computer", "a phone"] as const)
 				await page.visit();
 				if (back === "color") await browser.click("[data-you-back-is=color]");
 				const pieces: AnyPiece[] = [];
+				const gone = new Set<string>();
 				const kinds = KINDS.map((each) => ({ each, at: chance() }))
 					.toSorted((a, b) => a.at - b.at)
 					.map(({ each }) => each);
@@ -66,8 +67,8 @@ for (const kind of ["a computer", "a phone"] as const)
 				await more(PIECES);
 				const check = async (when: string, { width, height }: { width: number; height: number }) => {
 					const id = await inView(page);
-					// The end is no piece.
-					if (id === "") return;
+					// The end is no piece, nor is one that is gone.
+					if (id === "" || gone.has(id)) return;
 					const where = `${width}x${height}, ${when}, ${JSON.stringify(pieces.find((piece) => piece.id === id) ?? { id }).replaceAll(/"path":"[^"]*",?/g, "")}`;
 					const all = [...(await wrongIn(browser))];
 					if (chance() < 0.3) {
@@ -93,16 +94,22 @@ for (const kind of ["a computer", "a phone"] as const)
 					await page.visit();
 					// Every other time, something they wrote was refused, and says so until they do something about it.
 					const isRefused = round % 2 === 1;
-					const gone = isRefused ? await refuse(page, anySaid(chance)) : "";
+					if (isRefused) gone.add(await refuse(page, anySaid(chance)));
 					await browser.wait(`(document.querySelector("[data-you-ground]") === null) === ${back === "color"}`);
 					await check("just opened", size);
 					for (let each = 0; each < 3; each += 1) {
-						await turnTo(page, oneOf(chance, (await marked(page)).filter(Boolean)));
+						await turnTo(
+							page,
+							oneOf(
+								chance,
+								(await marked(page)).filter((id) => id !== "" && !gone.has(id)),
+							),
+						);
 						await check("turned to", size);
 					}
 					// Something is written about it, and answered.
 					const about = await inView(page);
-					if (about !== "" && about !== gone) {
+					if (about !== "" && !gone.has(about)) {
 						await write(page, `${anySaid(chance)} ${round}`);
 						await check("written about", size);
 						const reply = { id: `re${round}`, kind: "text", about, ...anyReply(chance) };
