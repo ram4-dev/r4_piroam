@@ -1,0 +1,58 @@
+# Cleanup
+
+Las carpetas de las sesiones terminadas quedan en la máquina y llenan el disco. Este plugin muestra cuáles se podrían borrar, cuánto ocupan y por qué las demás se conservan.
+
+**Por ahora solo muestra.** No borra, no mueve ni cambia ningún archivo, y no tiene un modo que lo haga. **Viene apagado:** se enciende en Plugins.
+
+![La lista](docs/claro.webp)
+
+## Uso
+
+Abrí **Cleanup** entre las cosas de tu Pi. La lista la ven solo los dueños del Pi, porque nombra sesiones y carpetas. Ningún agente la puede leer.
+
+| Grupo | Qué tiene |
+| --- | --- |
+| **Se borrarían** | Nada de lo que hay ahí se perdería |
+| **Se conservarían** | Algo lo impide, y dice qué |
+| **En espera** | La sesión terminó hace menos de 24 horas |
+
+**Comprobar de nuevo** vuelve a mirar todas. Si no, cada una se comprueba cada 6 horas, de a una, y cada hora si la máquina o GitHub no respondieron.
+
+## Cuándo entra una sesión
+
+- **Archivada** hace más de 24 horas.
+- **Sin archivar, con sus PRs terminadas:** todas mergeadas o cerradas, y la sesión quieta hace más de 24 horas. Una que trabaja o espera una respuesta no entra.
+
+Restaurarla o seguir trabajando la saca de la lista, y la espera empieza de nuevo.
+
+El plugin anota dónde trabaja cada sesión mientras está abierta, porque Pi no lo dice de una archivada. **Las que archivaste antes de encenderlo no aparecen.** Lo anotado sobrevive a un reinicio, y al arrancar busca lo que se archivó mientras Pi estaba apagado.
+
+## Qué carpeta se podría borrar
+
+Solo la carpeta temporal que Pi creó para esa sesión. Tiene que cumplir todo esto:
+
+- su ruta termina en el id de la sesión y está en la carpeta `scratch` de Pi en esa máquina;
+- la ruta real, sin enlaces simbólicos, es esa misma;
+- no es la raíz, la carpeta personal ni la de un proyecto, ni contiene a ninguna;
+- ninguna otra sesión abierta trabaja ahí o adentro.
+
+En cualquier otra no entra ni a mirar.
+
+## Qué se comprueba
+
+Un script de solo lectura corre en la máquina, en Linux o macOS, con un límite de 3 minutos. **Lo que no se puede comprobar, se conserva.**
+
+- **Programas:** ninguno trabaja ahí ni tiene un archivo de ahí abierto.
+- **Repos,** a cualquier profundidad: sin cambios, archivos nuevos, stashes, submódulos ni un rebase a medias.
+- **Archivos ignorados:** solo pasan `node_modules`, `.next`, `.turbo`, `.vite`, `.parcel-cache`, `__pycache__`, `.pytest_cache`, `.mypy_cache` y `.ruff_cache`. Un `.env` o un `dist` la conservan.
+- **Commits:** el de cada rama y el de un HEAD suelto están en GitHub, en su rama, en la principal o en una PR mergeada. En un worktree alcanza con que estén en una rama de su repo.
+- **Fuera de los repos:** ningún archivo.
+
+A GitHub le pregunta Pi, con el `gh` de la máquina donde corre. Si esa cuenta no ve el repo, o el repo está en otro lado, la carpeta se conserva.
+
+## Qué no ve
+
+- **Los programas de otros usuarios** de la máquina, `root` incluido: el sistema no los muestra.
+- **Los de tu usuario que no se dejan mirar** la conservan. No cuentan `sshd`, `ssh-agent`, `gpg-agent` y `(sd-pam)`, que nunca trabajan en una carpeta, ni `timeout`, porque sí se ve lo que ejecuta.
+- **Los worktrees que crea Pi:** se suman cuando exista su registro.
+- **Una sesión sin archivar en la carpeta de un proyecto:** no se comprueba, porque esa carpeta nunca se borraría.

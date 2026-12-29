@@ -1,0 +1,145 @@
+// The page in a real browser, on a computer and on a phone, in Spanish and English, light and dark, over a Pi with
+// made-up sessions: npm run test:browser, with CHROMIUM_BIN; pictures go to PI_ROAM_SHOTS.
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { it } from "node:test";
+import {
+	BACKGROUND_CONTEXT as context,
+	LocaleChoice,
+	type SessionId,
+	ThingsList,
+	until,
+} from "@earendil-works/pi-roam/v1";
+import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
+import {
+	BROWSER_SKIP,
+	DESKTOP,
+	openPage,
+	owner,
+	PHONE,
+	SHOTS,
+	TEST_MODEL_PROVIDER,
+} from "@earendil-works/pi-roam/v1/testing";
+import { DeskKind } from "../contract.ts";
+import type { Look } from "../look.ts";
+import { Store } from "../store.ts";
+import { box } from "./repos.ts";
+import { copyPlugin, DAY, eventually, over, pause } from "./world.ts";
+
+const q = (selector: string) => `document.querySelector(${JSON.stringify(selector)})`;
+const GB = 1024 ** 2;
+
+for (const [name, viewport, language, colorScheme] of [
+	["computer-es-light", { ...DESKTOP, width: 1440 }, "es", "light"],
+	["computer-en-dark", { ...DESKTOP, width: 1440 }, "en", "dark"],
+	["phone-es-dark", { ...PHONE, width: 390 }, "es", "dark"],
+	["phone-en-light", { ...PHONE, width: 390 }, "en", "light"],
+] as const)
+	it(`shows what it would do, on ${name}`, { skip: BROWSER_SKIP }, async () => {
+		await mkdir(SHOTS, { recursive: true });
+		const { at, close } = await box();
+		const own = join(at, "p", "pi-cleanup");
+		await copyPlugin(own);
+		const page = await openPage({ plugins: [own, TEST_MODEL_PROVIDER], as: owner, viewport, colorScheme }, context);
+		try {
+			const { browser, server } = page;
+			const w = await over(server, page.as);
+			const es = language === "es";
+			await (await server.client(page.as, context)).root(
+				async (ctx) => (await ctx.get(LocaleChoice, {})).choose(language, ctx),
+				context,
+			);
+			const desk = await w.asServer(async (ctx) => {
+				const { list } = await ctx.get(ThingsList, { workspace: w.pi, kind: DeskKind.name, from: "" });
+				return (await until(list, ({ rows }) => rows.length > 0, ctx)).rows[0]!.thing;
+			});
+			const open = async (ready: string) => {
+				await page.open(`/at/w/${w.pi}/t/${desk}?app=${CodingApp}`);
+				await browser.wait(`${q(ready)} !== null`);
+			};
+			const shot = async (what: string, over = "[data-cleanup] h1") => {
+				await browser.settled(over);
+				assert.equal(await browser.evaluate("document.documentElement.scrollWidth <= innerWidth"), true, what);
+				await browser.screenshot(join(SHOTS, `${name}-${what}.png`));
+			};
+			await open("[data-cleanup-empty]");
+			await shot("empty");
+
+			// What was seen of each is put in the store: the machine and GitHub have tests of their own.
+			const pull = { merged: true, open: false, endedAt: Date.now() - 3 * DAY };
+			const seen = (sizeKb: number, reasons: Look["reasons"] = [], n?: number): Look => ({
+				...{ gone: false, reasons, sizeKb },
+				pulls: n === undefined ? [] : [{ ...pull, url: `https://github.com/acme/tienda/pull/${n}` }],
+			});
+			const made: { session: SessionId; days: number; look: Look | undefined }[] = [];
+			const archive = async (title: string, days: number, look: Look | undefined) => {
+				const session = await w.session(title);
+				await w.noted(session);
+				await w.archive(session);
+				made.push({ session, days, look });
+			};
+			await archive(es ? "Arreglar el buscador" : "Fix the search", 4, seen(2.3 * GB, [], 41));
+			await archive(es ? "Subir fotos del producto" : "Upload product photos", 2, seen(0.9 * GB, [], 38));
+			await archive(
+				es ? "Probar otro carrito" : "Try another cart",
+				6,
+				seen(1.4 * GB, [
+					{ key: "ignored", names: ["tienda/.env", "tienda/dist/"] },
+					{ key: "commits", names: ["carrito-nuevo"] },
+				]),
+			);
+			await archive(
+				es ? "Medir la portada" : "Measure the home page",
+				3,
+				seen(0.2 * GB, [{ key: "programs", names: ["node"] }]),
+			);
+			await archive(
+				es ? "Notas de la reunión" : "Meeting notes",
+				9,
+				seen(12, [{ key: "loose", names: ["notas.md"] }]),
+			);
+			await archive(es ? "Cambiar los colores" : "Change the colors", 0, undefined);
+			await eventually("all are known to be archived", async () =>
+				(await w.notes()).every(({ archivedAt }) => archivedAt > 0),
+			);
+			// The plugin's own round ends first: it would set the dates right.
+			await pause(4_000);
+			for (const { session, days, look } of made) {
+				if (look === undefined) continue;
+				const { machine, folder, archivedAt: at } = (await w.notes()).find((note) => note.session === session)!;
+				const archivedAt = at - days * DAY;
+				await w.asServer(async (ctx) => {
+					const store = await ctx.get(Store, {});
+					await store.archived({ session, at: archivedAt, deleted: false }, ctx);
+					const seen = { at: Date.now(), look: JSON.stringify(look) };
+					await store.looked({ session, machine, folder, archivedAt, ...seen }, ctx);
+				});
+			}
+			await open("[data-cleanup-group=go]");
+			await browser.wait(`document.querySelectorAll("[data-cleanup-folder]").length === 6`);
+			const words = await browser.evaluate<string>(`${q("[data-cleanup]")}.innerText`);
+			assert.match(words, es ? /Modo muestra: no se borra nada\./ : /Preview only: nothing is deleted\./);
+			assert.match(words, es ? /podrían borrar 2 carpetas/ : /2 folders could go/);
+			assert.match(
+				words,
+				es ? /Commits que no están en GitHub: carrito-nuevo\./ : /Commits that aren't on GitHub: carrito-nuevo\./,
+			);
+			assert.match(words, /acme\/tienda#41/);
+			await shot("list");
+			// The only thing to press is to look again.
+			const buttons = await browser.evaluate<number>(`document.querySelectorAll("[data-cleanup] button").length`);
+			assert.equal(buttons, 1);
+			await browser.evaluate(`${q("[data-cleanup-group=wait]")}.scrollIntoView({ block: "end" })`);
+			await shot("end", "[data-cleanup-group=wait] li");
+			const pressed = Date.now();
+			await browser.evaluate(`${q("[data-cleanup-again]")}.click()`);
+			await eventually("each is looked at again", async () =>
+				(await w.notes()).every(({ archivedAt, lookedAt }) => archivedAt > Date.now() - DAY || lookedAt > pressed),
+			);
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await page.close(context);
+			await close();
+		}
+	});
