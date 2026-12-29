@@ -33,7 +33,7 @@ import { type LocationChoiceInput, SessionControl, SessionWorkspace } from "@ear
 import { asked as askedHere } from "./automations.ts";
 import { Boards, boardOf } from "./board-desk.ts";
 import { checkThisDevice } from "./captain.ts";
-import { type CrewEnd, CrewListeners, type CrewPlaced, CrewPlacers, CrewQueues } from "./contract.server.ts";
+import { type CrewEnd, CrewListeners, type CrewPlaced, CrewPlacers, CrewQueues, Worktrees } from "./contract.server.ts";
 import {
 	Book,
 	CrewPosts,
@@ -46,7 +46,7 @@ import {
 	type Report,
 	type Started,
 } from "./contract.ts";
-import { sameRepo } from "./github-contract.ts";
+import { parseRef, sameRepo } from "./github-contract.ts";
 import { iconNamed, library } from "./library.ts";
 import { lines } from "./lines.ts";
 import { FROM_US, unlikeUs } from "./owed.ts";
@@ -142,6 +142,11 @@ const BEFORE_ENTRIES = {
 };
 /** Holders built before `write` told what it replaced. */
 const BEFORE_PAGES = { write: { args: sameArgs, result: () => null } };
+/** What names the branch of a session's worktree: an issue counts where it is of its own repo. */
+const treeOf = (name: string, issue: number | string | undefined, repo: string | undefined) => {
+	const at = typeof issue === "string" ? parseRef(issue) : undefined;
+	return at !== undefined && repo !== undefined && sameRepo(at.repo, repo) ? { name, issue: at.number } : { name };
+};
 const onlySession = ({ session }: Started) => ({ session });
 /** Holders built before crew sessions had a role and a machine. */
 const BEFORE_PLACES = {
@@ -192,7 +197,8 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 			9: { methods: BEFORE_ENTRIES },
 			10: { methods: { ...BEFORE_ENTRIES, ...SAME_QUEUE } },
 			11: { methods: BEFORE_REVIEWS },
-			12: {},
+			12: { methods: { ...SAME_START, ...SAME_QUEUE } },
+			13: { methods: { ...SAME_START, ...SAME_QUEUE } },
 		},
 		making: async ({ thing, workspace, input, by }, ctx) => {
 			const icon = input.icon === undefined ? undefined : iconNamed(input.icon);
@@ -230,6 +236,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 			const connections = self.registry(MachineConnections);
 			const placer = self.registry(CrewPlacers);
 			const queue = self.registry(CrewQueues);
+			const worktrees = self.registry(Worktrees);
 			const pendings = Pendings.at(self, thing);
 			const standing = Standings.at(self, thing);
 			const listeners = self.registry(CrewListeners);
@@ -428,7 +435,15 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 						return session;
 					};
 					await queue.value?.place(
-						{ home, owner: at.owner, captain, usual: preset, ...asked, ticket },
+						{
+							home,
+							owner: at.owner,
+							captain,
+							usual: preset,
+							...asked,
+							...treeOf(name, issue, asked.repo),
+							ticket,
+						},
 						open,
 						root,
 					);
@@ -476,7 +491,8 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					let made: SessionId | undefined;
 					try {
 						const { preset } = await usualPlace(home, root);
-						const wanted = { home, owner: at.owner, captain, usual: preset, ...asked };
+						const from = { home, owner: at.owner, captain, usual: preset };
+						const wanted = { ...from, ...asked, ...treeOf(name, issue, asked.repo) };
 						const makeHere = async (location: LocationChoiceInput) => {
 							made = await make(location);
 							return made;
@@ -608,6 +624,11 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					const { session } = caller;
 					if (session !== captain) await asServer((root) => crewMember(home, captain, session, root), ctx);
 					await board.saw(seen, session, ctx);
+					const { what, repo, number } = seen;
+					if (what === "opened" && repo !== null && number !== null)
+						await asServer(async (root) => worktrees.value?.pull(session, repo, number, root), ctx).catch(
+							(error: unknown) => reportError("collies: a worktree's pull request was not told", error, ctx),
+						);
 					return null;
 				},
 				...pages.members,

@@ -300,7 +300,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			const row = { ...found, notes: [...found.notes] };
 			const changed = change(row);
 			if (changed === null) return null;
-			tx.update(trees, { session }, changed);
+			if (Object.keys(changed).length > 0) tx.update(trees, { session }, changed);
 			return { ...row, ...changed };
 		};
 		return {

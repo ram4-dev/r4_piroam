@@ -11,7 +11,7 @@ const sh = (text: TemplateStringsArray, ...values: readonly string[]) =>
 
 const COMMON = sh`LC_ALL=C; export LC_ALL
 PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin"; export PATH
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY SSH_ASKPASS
+unset CDPATH GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY SSH_ASKPASS
 tab=$(printf '\t')
 tell() { printf '@%s\t%s\n' "$1" "$2"; }
 no() { tell no "$1"; exit 0; }

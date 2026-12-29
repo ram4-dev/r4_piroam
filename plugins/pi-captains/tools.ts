@@ -20,7 +20,7 @@ import {
 import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool, getThingWith, type HarnessTool } from "@earendil-works/pi-roam/v1/worker/harness";
-import { CrewRow, type LogbookId, LogbookKind, PLACE_ASKED, TEXT_MAX } from "./contract.ts";
+import { CrewRow, type LogbookId, LogbookKind, PLACE_ASKED, TEXT_MAX, TREE_ASKED } from "./contract.ts";
 import { GithubStatus, IssueAnswer, IssueRef, NOTICE, Repo } from "./github-contract.ts";
 import { IssueLists, issueLists } from "./issue-lists.ts";
 import { Attended, AttendReview, OwedPast, OwedShown } from "./owed-contract.ts";
@@ -52,7 +52,10 @@ export function captainTools(
 				"message. Answers `{ session }`. With the Balancer plugin set up, it chooses the machine: leave `machine` out and " +
 				"give `role`, `repo` (`owner/name`), `complexity` and, for a verifier, `workerMachine` (where its worker ran, " +
 				"from `list_crew`), and `ramGb`, what its work will need, when that is much (a big build); the answer's `placed` " +
-				"says where, why and what was left out. When no machine has room now it waits in a queue: the answer is " +
+				"says where, why and what was left out. With `repo` and no `folder`, the session starts in a git worktree of its own: " +
+				"on a new branch from the main one, or on none for a verifier, at `commit` (all its 40 characters) or the newest of " +
+				"the pull request `pr`, so give one. It is told so: the brief needn't say to clone or branch. `worktree: false`: an " +
+				"empty folder. When no machine has room now it waits in a queue: the answer is " +
 				"`{ queued: { id, place, why } }`, with no `session`. Go on with other work: it opens by itself, with its brief, " +
 				'and you get a message when it does, or when it can\'t any more. Never start it again meanwhile. `reviews`: the session of your flock whose work it is to review, seen as in review from then on, also while this one waits. `priority: "high"` ' +
 				"goes before the others, only for what your owner said is urgent. Refused with why when no machine may ever take it.",
@@ -62,6 +65,7 @@ export function captainTools(
 				model: opt(ModelChoice),
 				issue: opt(union([int({ min: 1 }), IssueRef])),
 				...PLACE_ASKED,
+				...TREE_ASKED,
 				...ROOM_ASKED,
 				reviews: opt(SessionId),
 			}),

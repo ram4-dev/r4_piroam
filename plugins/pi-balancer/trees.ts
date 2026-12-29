@@ -152,7 +152,7 @@ export class Trees {
 	}
 
 	async #on(row: Tree, root: Root, context: Parameters<typeof outputOf>[2]) {
-		const { session, machine, folder, repo, branch, commit, pr, tries } = row;
+		const { session, machine, folder, repo, asked: branch, commit, pr, tries } = row;
 		// Its name goes into paths there.
 		if (!GITHUB_REPO.test(repo)) throw new NoTree(`${repo} is no repository of GitHub`);
 		const { keep } = this.#server();

@@ -97,6 +97,9 @@ export const messages = balancerPlugin.messages({
 		spread: "Balance those you open too",
 		spreadNote:
 			"With no machine chosen, a session starts on the one with the most room, whatever its roles. It is chosen again every minute. A project with a folder of its own stays there.",
+		worktrees: "A worktree for each session with a repo",
+		worktreesNote:
+			"It starts with the repo's code there, on a branch of its own; a verifier, at the commit it checks. All of a machine's share one clone. Off, it starts in an empty folder.",
 		verifiers: "Verifiers",
 		separate: "On another machine than the worker",
 		repos: "Exceptions by repo",
@@ -206,6 +209,9 @@ export const messages = balancerPlugin.messages({
 		spread: "Repartir también las que abrís vos",
 		spreadNote:
 			"Si no elegís máquina, la sesión abre en la que tenga más lugar, sin mirar los roles. Se vuelve a elegir cada minuto. Un proyecto con carpeta propia sigue en la suya.",
+		worktrees: "Un worktree para cada sesión con repo",
+		worktreesNote:
+			"Empieza con el código del repo, en una rama suya; un verifier, en el commit que revisa. Las de una misma máquina comparten un solo clon. Apagado, empieza en una carpeta vacía.",
 		verifiers: "Verifiers",
 		separate: "En otra máquina que el worker",
 		repos: "Excepciones por repo",
