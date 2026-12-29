@@ -1,7 +1,5 @@
 // The plugin as somebody installs it, turned off and on again: the bridge closes, and what was saved stays.
 import assert from "node:assert/strict";
-import { cp, mkdir, realpath, symlink } from "node:fs/promises";
-import { basename, join } from "node:path";
 import { it } from "node:test";
 import {
 	type Ctx,
@@ -10,33 +8,17 @@ import {
 	type Reference,
 	until,
 } from "@earendil-works/pi-roam/v1";
-import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { owner as machineOwner, testServer, within } from "@earendil-works/pi-roam/v1/testing";
 import { Visit } from "../contract.ts";
 import { setWorld } from "../world.ts";
 import { HOST, site } from "./site.ts";
-import { add, as, asServer, CARRIER, carrier, handed, piOf, WEB } from "./world.ts";
+import { add, as, asServer, CARRIER, carrier, handed, installed, piOf } from "./world.ts";
 
 it("off, nothing is open; on again, what was saved is there", async () => {
 	const there = await site();
 	const t = await testServer({ plugins: [CARRIER], leaveOut: ["radius"] }, context);
 	try {
-		const to = join(t.userRoot, "pi-web");
-		const own = (path: string) => !["node_modules", "test"].includes(basename(path));
-		await cp(WEB, to, { recursive: true, filter: own });
-		await mkdir(join(to, "node_modules"));
-		const roam = "node_modules/@earendil-works";
-		await symlink(await realpath(join(WEB, roam)), join(to, roam));
-		await t.apply(context);
-		const turn = (on: boolean) =>
-			asServer(t, async (ctx) => {
-				const { plugins } = (await t.host.registry(ServerRuntime, context)).value;
-				const answer = await plugins.change(
-					{ kind: "switch", request: { plugins: ["ram4.web"], on } } as never,
-					ctx,
-				);
-				assert.notEqual((answer as { kind: string }).kind, "refused", JSON.stringify(answer));
-			});
+		const { turn } = await installed(t);
 		setWorld({ ask: there.ask });
 		const pi = await piOf(t);
 		const ana = await machineOwner(t, context);

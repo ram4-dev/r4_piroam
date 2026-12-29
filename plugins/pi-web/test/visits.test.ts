@@ -1,14 +1,30 @@
 // The visits and their bridges: what opens, what closes with what, and whose copy stays.
 import assert from "node:assert/strict";
+import { request } from "node:http";
 import { it } from "node:test";
-import { copyOf, type Start, Visits } from "../visits.ts";
+import { copyOf, type Outside, type Start, Visits } from "../visits.ts";
+import { site } from "./site.ts";
 
-function world() {
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+/** As a browser asks: `fetch` keeps those headers for itself. */
+const get = (url: string, headers: Record<string, string>) =>
+	new Promise<number>((resolve, reject) => {
+		request(url, { headers }, (answer) => {
+			answer
+				.resume()
+				.on("end", () => resolve(answer.statusCode ?? 0))
+				.on("error", reject);
+		})
+			.on("error", reject)
+			.end();
+	});
+function world(outside: Outside = {}) {
 	const forwards = new Set<string>();
 	const copies = new Map<string, { rev: number; text: string }>();
 	let id = 0;
 	const key = (site: string, person: string) => `${site} ${person}`;
 	const visits = new Visits({
+		outside,
 		forward: async (port) => {
 			const forward = `f${++id}`;
 			forwards.add(forward);
@@ -66,6 +82,35 @@ it("one on this machine never goes out", async () => {
 	assert.match((await open("1", "ana", true)).url, /^http:\/\/s[0-9a-f]{12}\.localhost:\d+\//);
 	assert.equal(forwards.size, 0);
 	await visits.stop();
+});
+
+it("what the bridge of an opening says is of that one: cut for the next, it is no failure of the next", async () => {
+	const slow = await site({
+		"/play/": (_asked, answer) => void setTimeout(() => answer.writeHead(200).end("hi"), 300),
+	});
+	const { visits, open } = world({ ask: slow.ask });
+	const enter = async (url: string) => {
+		const { headers } = await fetch(url, { redirect: "manual" });
+		const cookie = headers.get("set-cookie")!.split(";")[0]!;
+		const frame = {
+			cookie,
+			"sec-fetch-site": "cross-site",
+			"sec-fetch-mode": "navigate",
+			"sec-fetch-dest": "iframe",
+		};
+		return get(new URL("/play/", url).href, frame);
+	};
+	const first = enter((await open("1")).url).catch(() => "cut");
+	await pause(120);
+	const { url, run } = await open("1");
+	assert.equal(await first, "cut");
+	const second = enter(url);
+	await pause(120);
+	assert.deepEqual([visits.shown("1", "ana").run, visits.shown("1", "ana").failed], [run, ""]);
+	assert.equal(await second, 200);
+	assert.equal(visits.shown("1", "ana").came, true);
+	await visits.stop();
+	slow.close();
 });
 
 it("each opening has an address of its own, and the script with the copy, or with what it is told to start from", async () => {

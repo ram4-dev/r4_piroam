@@ -60,7 +60,7 @@ const SiteValue = webPlugin.thingValue(SiteKind, "about", {
 
 type Host = ServerRuntime["host"];
 type Reads = Reference<typeof Store>;
-type Running = { readonly visits: Visits; readonly listeners: Set<() => void> };
+type Running = { readonly visits: Visits };
 type Whose = {
 	readonly visit: string;
 	readonly workspace: WorkspaceId;
@@ -75,6 +75,13 @@ export default defineFacet((host) => {
 		if (running === undefined) throw invalid("args", "web: still starting");
 		return running;
 	};
+	/** The panels that are told. They are there from before this starts: one open as Pi, or the plugin, starts again. */
+	const listeners = new Set<() => void>();
+	const tell = () => {
+		for (const listener of listeners) listener();
+	};
+	/** What waits for this to start. */
+	const starting = Promise.withResolvers<void>();
 
 	contribute(host, webPlugin.id("server"), (self) => {
 		const runtime = self.registry(ServerRuntime);
@@ -83,16 +90,13 @@ export default defineFacet((host) => {
 		self.open(
 			async (context) => {
 				const pi = runtime.value.host;
-				const listeners = new Set<() => void>();
 				const forwards = forwarding(pi, () => carriers.value.get(ThisDevice.name)?.value);
 				const store = <T>(fn: (kept: Reads, ctx: Ctx<PiRoamPrincipal>) => Promise<T>) =>
 					pi.root(async (ctx) => fn(await ctx.get(Store, {}), ctx), BACKGROUND_CONTEXT);
 				const visits = new Visits({
 					...forwards,
 					copy: (site, person) => store((kept, ctx) => kept.copy({ site: site as SiteId, person }, ctx)),
-					changed: () => {
-						for (const listener of listeners) listener();
-					},
+					changed: tell,
 					failed: (error) => reportError("web: something went wrong with the bridge", error),
 					outside: outside(),
 				});
@@ -100,9 +104,11 @@ export default defineFacet((host) => {
 				void forwards
 					.sweep()
 					.catch((error) => reportError("web: an address of the bridge may be open still", error));
-				const mine: Running = { visits, listeners };
+				const mine: Running = { visits };
 				const stop = await followHolds(pi, visits, references, context);
 				running = mine;
+				starting.resolve();
+				tell();
 				return { mine, stop };
 			},
 			async ({ mine, stop }) => {
@@ -146,7 +152,6 @@ export default defineFacet((host) => {
 				return unpacked(packed, most);
 			};
 			self.onLive((ctx) => {
-				const { listeners } = now();
 				const listener = () => changes.set(changes.value + 1);
 				listeners.add(listener);
 				ctx.abortSignal?.addEventListener("abort", () => listeners.delete(listener), { once: true });
@@ -168,6 +173,7 @@ export default defineFacet((host) => {
 						throw invalid("args", "web: not the page's address");
 					const text = start === "" ? undefined : textOf(start, START_MAX);
 					if (start !== "" && text === undefined) throw invalid("args", "web: too big to open with");
+					await starting.promise;
 					return now().visits.open({
 						...{ visit, site, person, address, framers, local },
 						start: text === undefined ? undefined : { text, rev: base },

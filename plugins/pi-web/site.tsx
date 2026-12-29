@@ -6,7 +6,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Bridged } from "./bridged.tsx";
 import type { SiteId, SiteKind } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { Frame, openOutside, Panel, type SITE_READ, type SiteProps } from "./panel.tsx";
+import { Blocked, Frame, openOutside, Panel, type SITE_READ, type SiteProps } from "./panel.tsx";
 import styles from "./web.module.css";
 
 type Props = ThingViewProps<typeof SiteKind, typeof SITE_READ>;
@@ -43,10 +43,22 @@ function Outside({ address, why }: { readonly address: string; readonly why: str
 
 function Direct({ held, workspace, thing }: SiteProps) {
 	const frame = useRef<HTMLIFrameElement>(null);
+	const [isBlocked, setBlocked] = useState(false);
 	const [round, setRound] = useState(0);
 	return (
 		<Panel held={held} onReload={() => setRound((now) => now + 1)} page={frame}>
-			<Frame frame={frame} key={round} src={held.data.site.address} thing={thing} workspace={workspace} />
+			{isBlocked ? (
+				<Blocked />
+			) : (
+				<Frame
+					frame={frame}
+					key={round}
+					onBlocked={() => setBlocked(true)}
+					src={held.data.site.address}
+					thing={thing}
+					workspace={workspace}
+				/>
+			)}
 		</Panel>
 	);
 }

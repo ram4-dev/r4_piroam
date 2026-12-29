@@ -1,8 +1,9 @@
 // A real server of Pi with the plugin, something that gives its ports an address, and a site.
 import { randomBytes } from "node:crypto";
 import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { appendFile, cp, mkdir, realpath, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import {
@@ -14,7 +15,7 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { Things } from "@earendil-works/pi-roam/v1/server";
+import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { type PagePerson, type TestServer, within } from "@earendil-works/pi-roam/v1/testing";
 import { HAND_MAX, type SiteId, SiteKind, type Visit } from "../contract.ts";
 import type { Carrier } from "./carrier/server.ts";
@@ -70,4 +71,31 @@ export async function handed(
 	const step = Math.min(HAND_MAX, Math.ceil(whole.length / 2));
 	for (let at = 0; at < whole.length; at += step) await held.hand({ name, at, part: whole.slice(at, at + step) }, ctx);
 	return held.keep({ name, by, seq, base }, ctx);
+}
+
+/** The plugin as somebody installs it: one that a server is tested with can't be turned off, nor updated. */
+export async function installed(t: TestServer) {
+	const to = join(t.userRoot, "pi-web");
+	const own = (path: string) => !["node_modules", "test"].includes(basename(path));
+	await cp(WEB, to, { recursive: true, filter: own });
+	await mkdir(join(to, "node_modules"));
+	const roam = "node_modules/@earendil-works";
+	await symlink(await realpath(join(WEB, roam)), join(to, roam));
+	await t.apply(context);
+	let version = 0;
+	return {
+		turn: (on: boolean) =>
+			asServer(t, async (ctx) => {
+				const { plugins } = (await t.host.registry(ServerRuntime, context)).value;
+				const request = { kind: "switch", request: { plugins: ["ram4.web"], on } };
+				const answer = (await plugins.change(request as never, ctx)) as { kind: string };
+				if (answer.kind === "refused") throw new Error(JSON.stringify(answer));
+			}),
+		/** Another version of it, with Pi going on. */
+		update: async () => {
+			version += 1;
+			await appendFile(join(to, "visits.ts"), `\nexport const VERSION_${version} = ${version};\n`);
+			await t.apply(context);
+		},
+	};
 }

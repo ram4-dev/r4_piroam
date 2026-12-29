@@ -772,6 +772,41 @@ it(
 );
 
 it(
+	"opened again twice in a row, a slow site is seen, and never said not to answer",
+	{ skip: BROWSER_SKIP, timeout: 120_000 },
+	async () => {
+		const page = await start();
+		const { browser } = page;
+		const { has, hear, wait, game } = hands(page);
+		try {
+			const pi = await piOf(page.server);
+			const id = await add(page.server, page.as, pi, `${HOST}/play/?wait=500`, "", "Slow");
+			await page.open(`/at/w/${pi}/t/${id}?app=${CodingApp}`);
+			await hear();
+			await wait("game.found === null");
+			// All that is ever put over the site, from here on.
+			await browser.evaluate(`window.over = new Set(); new MutationObserver(() => {
+			for (const what of ["failed", "opening"]) if (document.querySelector("[data-web-" + what + "]")) over.add(what);
+		}).observe(document.body, { subtree: true, childList: true, attributes: true }); true`);
+			for (const gap of [60, 250, 450, 700]) {
+				const { id: same } = await game();
+				for (let n = 0; n < 2; n += 1) {
+					await browser.evaluate("document.querySelector('[data-web-reload]').click()");
+					await pause(gap);
+				}
+				await wait(`game.id !== ${same}`);
+				await browser.wait("document.querySelector('[data-web-opening]') === null");
+				await pause(800);
+			}
+			assert.equal(await browser.evaluate("over.has('failed')"), false);
+			await has("[data-web-frame]");
+		} finally {
+			await page.close(context);
+		}
+	},
+);
+
+it(
 	"without a whole screen to give, it covers Pi's window, and Escape leaves",
 	{ skip: BROWSER_SKIP, timeout: 90_000 },
 	async () => {

@@ -87,7 +87,7 @@ export class Visits {
 		// Each opening has an address of its own: what a page of the one before left in the browser is not there.
 		if (before !== undefined) this.end(visit);
 		const url = new URL(address);
-		const door = this.#door(url.hostname);
+		const door: Door = this.#door(url.hostname, () => going);
 		const going: Going = { ...{ id: visit, site, person, door, start, run: ++this.#runs }, ...FRESH };
 		this.#going.set(visit, going);
 		try {
@@ -105,37 +105,32 @@ export class Visits {
 		}
 	}
 
-	#door(host: string): Door {
+	/** `of`: the opening it is made for. What this bridge tells is of that one, and of none that comes after. */
+	#door(host: string, of: () => Going): Door {
+		const mark = (what: Partial<Shown>) => {
+			const going = of();
+			if (this.#going.get(going.id) !== going) return;
+			Object.assign(going, what);
+			this.#world.changed();
+		};
 		const bridge = new Bridge({
 			...this.#world.outside,
 			host,
 			pi: {
-				entered: (visit) => this.#mark(visit, { entered: true }),
-				came: (visit) => this.#mark(visit, { came: true, failed: "" }),
+				entered: () => mark({ entered: true }),
+				came: () => mark({ came: true, failed: "" }),
 				// Once a page is there, another one that doesn't come is told in its own place.
-				failed: (visit, why) => {
-					if (this.#going.get(visit)?.came === false) this.#mark(visit, { failed: why });
+				failed: (_visit, why) => !of().came && mark({ failed: why }),
+				script: async () => {
+					const { site, person, run, start } = of();
+					mark({ asked: true });
+					const { rev, text } = start ?? (await this.#world.copy(site, person));
+					return keeperScript(text === "" ? {} : copyOf(text), rev, run);
 				},
-				script: (visit) => this.#script(visit),
 			},
 		});
 		return { bridge, port: bridge.listen(), name: `s${randomBytes(6).toString("hex")}` };
 	}
-	#mark(visit: string, what: Partial<Shown>): void {
-		const going = this.#going.get(visit);
-		if (going === undefined) return;
-		Object.assign(going, what);
-		this.#world.changed();
-	}
-
-	async #script(visit: string): Promise<string> {
-		const going = this.#going.get(visit);
-		if (going === undefined) return "";
-		this.#mark(visit, { asked: true });
-		const { rev, text } = going.start ?? (await this.#world.copy(going.site, going.person));
-		return keeperScript(text === "" ? {} : copyOf(text), rev, going.run);
-	}
-
 	/** Ends a visit at once: its bridge closes, and its address with it. */
 	end(visit: string, person?: string): void {
 		const going = this.#going.get(visit);

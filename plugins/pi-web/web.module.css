@@ -100,12 +100,16 @@ button.bridged {
 }
 
 /* Over the frame until its page is there: what it draws before is nobody's. */
+.over,
 .opening {
 	position: absolute;
 	inset: 0;
+	background: var(--semantic-color-background-surface);
+}
+
+.opening {
 	display: grid;
 	place-items: center;
-	background: var(--semantic-color-background-surface);
 }
 
 .note {

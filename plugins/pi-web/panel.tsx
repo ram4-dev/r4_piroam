@@ -86,36 +86,35 @@ type FrameProps = {
 	readonly workspace: WorkspaceId;
 	readonly thing: SiteId;
 	readonly onLoaded?: () => void;
-	/** Pi's page doesn't frame it yet: in its place there is what to do about it. */
-	readonly onBlocked?: () => void;
+	/** Pi's page only frames what was there as it loaded: one added since waits for it to load again (`Blocked`). */
+	readonly onBlocked: () => void;
 };
+export function Blocked() {
+	const { t } = useMessages(messages);
+	return (
+		<div className={styles.note} data-web-blocked="" role="alert">
+			<Text>{t("reloadPi")}</Text>
+			<Button data-web-reload-pi="" onClick={() => location.reload()}>
+				{t("reloadPiNow")}
+			</Button>
+		</div>
+	);
+}
 export function Frame({ frame, src, workspace, thing, onLoaded, onBlocked }: FrameProps) {
 	const { t } = useMessages(messages);
 	const located = useLocate(useMemo(() => ({ kind: "thing", workspace, thing }) as const, [workspace, thing]));
 	const isShown = usePaneShown();
 	useEffect(() => say(frame, isShown), [frame, isShown]);
-	// Pi's page only frames what was there as it loaded: a site added since waits for it to load again.
-	const [isBlocked, setBlocked] = useState(false);
-	const tellBlocked = useEffectEvent(() => onBlocked?.());
+	const tellBlocked = useEffectEvent(() => onBlocked());
 	useLayoutEffect(() => {
 		const blocked = ({ effectiveDirective, blockedURI }: SecurityPolicyViolationEvent) => {
 			if (effectiveDirective === "frame-src" && blockedURI !== "" && src.startsWith(blockedURI)) {
-				setBlocked(true);
 				tellBlocked();
 			}
 		};
 		document.addEventListener("securitypolicyviolation", blocked);
 		return () => document.removeEventListener("securitypolicyviolation", blocked);
 	}, [src]);
-	if (isBlocked)
-		return (
-			<div className={styles.note} data-web-blocked="">
-				<Text>{t("reloadPi")}</Text>
-				<Button data-web-reload-pi="" onClick={() => location.reload()}>
-					{t("reloadPiNow")}
-				</Button>
-			</div>
-		);
 	return (
 		<iframe
 			allow={ALLOW}

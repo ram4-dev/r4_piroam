@@ -1,3 +1,29 @@
+# Diseño
+
+Dos modelos: qué se ve al abrir un sitio por el puente, y qué pasa con lo que guarda.
+
+# La apertura
+
+Cada vez que el panel abre el sitio es **una apertura**, con su número. El servidor le da otro propio (`run`), un puente y una dirección que no comparte con ninguna. El código es `opening.ts` (el estado y lo que se ve, sin página ni red) y `visits.ts` (el servidor).
+
+**Una sola función, `view`, decide qué se ve**, y lo hace mirando el estado de la apertura actual:
+
+| En este orden | Se ve |
+| --- | --- |
+| La página llegó | El sitio, también mientras se prepara la apertura que sigue |
+| Hay una pregunta | La pregunta |
+| Pi todavía no puede mostrar esa dirección | El aviso de recargar Pi, con su botón |
+| El sitio falló, Pi no lo pudo abrir o pasaron 25 segundos | Por qué, con **Probar de nuevo** y **Abrir afuera** |
+| Nada de eso | «Abriendo…» |
+
+Tres reglas:
+
+1. **Lo que llega de otra apertura se ignora.** Cada aviso trae su número. En el servidor, cada puente avisa solo por la apertura que lo creó: cortar un pedido viejo no es una falla de la nueva.
+2. **Que la página llegó le gana a todo.** Si contesta después del límite, se ve.
+3. **Nunca queda tapado.** Todo estado sin resolver tiene un reloj. Si Pi reinicia, se actualiza el plugin o el servidor no conoce la apertura, se abre otra sola, hasta seis veces seguidas; después se dice por qué.
+
+Tocar Recargar mientras Pi está preparando una apertura espera a esa misma: no empieza otra.
+
 # La copia de la partida
 
 Qué pasa con lo que guarda un sitio que va por el puente, desde que lo escribe hasta que Pi lo confirma. El código es `copy.ts` (las reglas), `sender.ts` (de a un envío), `journal.ts` (el cuaderno), `keeper.ts` (el script en la página) y `keep` en `store.ts` (Pi).

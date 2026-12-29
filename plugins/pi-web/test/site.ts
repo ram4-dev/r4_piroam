@@ -67,6 +67,9 @@ export async function site(more: Record<string, (asked: IncomingMessage, answer:
 			});
 			answer.end(body);
 		};
+		// As slow as its address says.
+		const wait = Number(new URL(url, "https://a.com").searchParams.get("wait") ?? 0);
+		if (path === "/play/" && wait > 0) return void setTimeout(() => say("text/html", GAME), wait);
 		if (path === "/play/") return say("text/html", GAME, { "set-cookie": "theirs=1", etag: '"page"' });
 		if (path === "/named/") return say("text/html", NAMED_GAME, NAMED);
 		if (path === "/game.js") return say("text/javascript", SCRIPT, { etag: '"one"', "cache-control": "max-age=60" });

@@ -26,7 +26,7 @@ const { BROWSER_SKIP, DESKTOP, openPage, owner } = await import("@earendil-works
 const { setWorld } = await import("../world.ts");
 const { HOST, site } = await import("./site.ts");
 const { ownAddress } = await import("./tls.ts");
-const { as, CARRIER, carrier, piOf, WEB } = await import("./world.ts");
+const { as, CARRIER, carrier, installed, piOf } = await import("./world.ts");
 
 const SHOTS = process.env.WEB_SHOTS;
 const BESIDE = (process.env.WEB_BESIDE ?? "").split(":").filter((each) => each !== "");
@@ -38,7 +38,7 @@ it(
 		const there = await site();
 		setWorld({ ask: there.ask, away: { all: 1_000, each: 100 } });
 		const page = await openPage(
-			{ plugins: [WEB, CARRIER, ...BESIDE], leaveOut: ["radius"], as: owner, viewport: DESKTOP },
+			{ plugins: [CARRIER, ...BESIDE], leaveOut: ["radius"], as: owner, viewport: DESKTOP },
 			context,
 		);
 		const { browser, server } = page;
@@ -78,6 +78,8 @@ it(
 			writeFileSync(join(SHOTS, `first-${step}-${name}.png`), Buffer.from(data, "base64"));
 		};
 		try {
+			const { turn, update } = await installed(server);
+			await turn(true);
 			const pi = await piOf(server);
 			await as(server, page.as, async (ctx) => {
 				const thing = (await ctx.get(OneThing, { kind: PublicAddressKind.name })).thing.value;
@@ -146,6 +148,17 @@ it(
 			await has("[data-web-frame]");
 			await plays('game.found?.startsWith("saved s")');
 			assert.equal(await browser.evaluate("document.querySelector('[data-web-blocked]')"), null, "only that once");
+
+			// The plugin is updated with the panel open: the site comes back by itself, with what was saved.
+			for (let n = 0; n < 3; n += 1) {
+				const id = await browser.evaluate<number>("window.game.id");
+				await update();
+				await browser.wait(
+					`window.game.id !== ${id} && document.querySelector("[data-web-opening], [data-web-failed]") === null || document.querySelector("[data-web-failed]") !== null`,
+				);
+				await browser.wait('window.game.found?.startsWith("saved s")');
+				assert.equal(await browser.evaluate("document.querySelector('[data-web-failed]')"), null);
+			}
 		} finally {
 			await page.close(context);
 			home.close();
