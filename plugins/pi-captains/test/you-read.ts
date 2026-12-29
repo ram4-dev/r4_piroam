@@ -6,7 +6,8 @@ import { picture, type Rgb } from "./pixels.ts";
 
 /**
  * What of the piece in front breaks the rule of every card, in any window: nothing runs over anything else, nothing is
- * cut but what one can scroll to, a number is in one line, its buttons are whole and in view, and its pictures are seen.
+ * cut but what one can scroll to, a number is in one line, its buttons are whole and in view, and its pictures are seen;
+ * where something was refused, they may give way to its words.
  */
 const WRONG = `(() => {
 	const screen = document.querySelector("[data-you]");
@@ -37,7 +38,7 @@ const WRONG = `(() => {
 	const over = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
 	const boxOf = (element) => { const { left, right, top, bottom } = element.getBoundingClientRect(); return { left, right, top, bottom }; };
 	for (const part of [slide, pane]) {
-		const things = [...part.querySelectorAll("[data-you-thumb] > :first-child, [data-you-choice], [data-you-later], ol i")].flatMap((of) => {
+		const things = [...part.querySelectorAll("[data-you-thumb] > :first-child, [data-you-choice], [data-you-later], ol i")].filter((of) => of.checkVisibility({ visibilityProperty: true })).flatMap((of) => {
 			const what = "«" + (of.dataset.youChoice ?? of.localName) + "»";
 			const box = seen(what, boxOf(of), of.parentElement);
 			return box === undefined ? [] : [{ ...box, of, what }];
@@ -72,10 +73,22 @@ const WRONG = `(() => {
 			const { top, bottom, height } = button.getBoundingClientRect();
 			if (top < glass.top || bottom > glass.bottom || height < (innerWidth < 768 ? 40 : 28) || button.closest("[data-you-scroll]") !== null) wrong.add("«" + button.dataset.youChoice + "»: not whole in view");
 		}
-	const bars = [...slide.querySelectorAll("ol i")].map((bar) => bar.getBoundingClientRect());
+	const refused = screen.querySelector("[data-you-refused]");
+	const stands = [...slide.querySelectorAll("img, video, [data-you-gone], [data-you-figure], [data-you-play]")][0];
+	const isHidden = stands !== undefined && !stands.checkVisibility({ visibilityProperty: true });
+	if (isHidden && refused === null) wrong.add("nothing of it is seen");
+	if (refused !== null) {
+		const box = refused.getBoundingClientRect();
+		say("what was refused", box.bottom - glass.top, "over the glass");
+		say("what was refused", screen.querySelector("[data-you-top]").getBoundingClientRect().bottom - box.top, "over the top");
+		for (const button of refused.querySelectorAll("button")) say("a button of what was refused", button.getBoundingClientRect().bottom - box.bottom, "cut");
+	}
+	const says = pane.querySelector("[data-you-scroll]");
+	if (says !== null && isScroller(says) && says.clientHeight < 38) wrong.add("its words have " + says.clientHeight + " px");
+	const bars = isHidden ? [] : [...slide.querySelectorAll("ol i")].map((bar) => bar.getBoundingClientRect());
 	if (bars.length > 0 && Math.max(...bars.map(({ width, height }) => Math.max(width, height))) < 24) wrong.add("its bars are too small to be told apart");
 	const picture = slide.querySelector("img, video, [data-you-gone]");
-	if (picture !== null) {
+	if (picture !== null && !isHidden) {
 		const { width, top, bottom } = picture.getBoundingClientRect();
 		const large = Math.min(width, Math.min(bottom, glass.top) - top);
 		if (large < 60) wrong.add("its picture is " + Math.round(large) + " px large");
@@ -121,8 +134,9 @@ const TEXTS = `(() => {
 		for (const { left, right, top, bottom } of range.getClientRects()) {
 			// As tall as its letters, and not as its font: that of a large one goes out of its card.
 			const box = { left, right, top: (top + bottom - size) / 2, bottom: (top + bottom + size) / 2 };
-			// What is seen of it, where it is scrolled.
-			for (let at = of.closest("[data-you-scroll]"); at != null; at = at.parentElement.closest("[data-you-scroll]")) {
+			// What is seen of it, where it is scrolled or has only its first lines.
+			for (let at = of; at !== null && !at.matches("[data-you]"); at = at.parentElement) {
+				if (getComputedStyle(at).overflowY === "visible") continue;
 				const clip = at.getBoundingClientRect();
 				box.top = Math.max(box.top, clip.top);
 				box.bottom = Math.min(box.bottom, clip.bottom);

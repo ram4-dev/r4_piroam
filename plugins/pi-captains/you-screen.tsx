@@ -41,7 +41,7 @@ import { useLogbook, useLogbookId } from "./use-logbook.ts";
 import styles from "./you.module.css";
 import { answeredBy, askedId, askedPiece, type Question, requestOf } from "./you-asked.ts";
 import { givesCanvas, useLowBattery, YouBack } from "./you-back.ts";
-import { Detail, Everything, KeysSheet, type Reads, SheepSheet, type Tab } from "./you-book.tsx";
+import { Detail, Everything, KeysSheet, type Reads, SheepSheet, type Tab, WordsSheet } from "./you-book.tsx";
 import { type Exchange, type Piece, type PieceRow, You } from "./you-contract.ts";
 import { useCovers } from "./you-covers.tsx";
 import { type Deck, dealt, deckOf, END, placeOf, putBack, putOff } from "./you-deck.ts";
@@ -88,6 +88,9 @@ const SLIDES_MS = 180;
 const PRESSED = "button, a, input, video, [data-you-compare], [data-you-solid]";
 /** Away for so long, they come back: what waits is first again. */
 const AWAY_MS = 10 * 60_000;
+/** What they said; of an answer, to what too. */
+const wordsOfRefused = ({ how, title, text }: Out) => (how === "say" || title === "" ? text : `«${title}» ${text}`);
+
 /** A press this soon after another piece came in front was meant for the one before. */
 const SETTLES_MS = 250;
 
@@ -257,7 +260,7 @@ function Chat({
 	// What waits for the window over the page to be gone: the page doesn't turn under one.
 	const next = useRef<() => void>(undefined);
 	const over = {
-		open: (id: "book" | "detail" | "keys" | "sheep") =>
+		open: (id: "book" | "detail" | "keys" | "sheep" | "refused") =>
 			sheet.open(id, {
 				ended: () => {
 					const run = next.current;
@@ -265,7 +268,7 @@ function Chat({
 					run?.();
 				},
 			}),
-		isOpen: () => sheet.isOpen("book") || sheet.isOpen("detail") || sheet.isOpen("keys") || sheet.isOpen("sheep"),
+		isOpen: () => ["book", "detail", "keys", "sheep", "refused"].some((id) => sheet.isOpen(id)),
 	};
 
 	const reel = useRef<HTMLDivElement>(null);
@@ -751,8 +754,11 @@ function Chat({
 								data-you-refused=""
 								role="alert"
 							>
-								<b>{refused.how === "say" ? t("refused") : t("answerRefused", refused.title)}</b>
-								<p>{refused.text}</p>
+								{/* Its first lines: a press tells it whole. */}
+								<button data-you-refused-detail="" onClick={() => over.open("refused")} type="button">
+									<b>{t(refused.how === "say" ? "refused" : "answerRefused")}</b>
+									<span>{wordsOfRefused(refused)}</span>
+								</button>
 								<div className={styles.buttons}>
 									<Button data-you-rewrite="" hierarchy="primary" onClick={() => rewrite(refused)}>
 										{refused.how === "say" ? t("writeAgain") : t("seeIt")}
@@ -852,6 +858,13 @@ function Chat({
 						/>
 					) : null}
 					{sheet.isOpen("keys") ? <KeysSheet onClose={sheet.close} /> : null}
+					{sheet.isOpen("refused") && refused !== undefined ? (
+						<WordsSheet
+							onClose={sheet.close}
+							title={t(refused.how === "say" ? "refused" : "answerRefused")}
+							words={wordsOfRefused(refused)}
+						/>
+					) : null}
 				</YouFiles>
 			</Doings>
 		</Collie>

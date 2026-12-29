@@ -137,3 +137,28 @@ export const front = (browser: Browser) =>
 	browser.evaluate<string>('document.querySelector("[data-you-pane]").dataset.youPane');
 export const inFront = (browser: Browser, id: string) =>
 	browser.wait(`document.querySelector("[data-you-pane]")?.dataset.youPane === ${JSON.stringify(id)}`);
+
+/** `link.deaf()`: the page hears no answer; `cut()`: no link, over a reload too; `back()`. */
+export const LINK = `(() => {
+	const Real = WebSocket;
+	const all = new Set();
+	let deaf = false;
+	const off = () => sessionStorage.getItem("link") === "off";
+	window.WebSocket = class extends Real {
+		constructor(url, ...rest) {
+			super(off() ? "ws://127.0.0.1:9/" : url, ...rest);
+			all.add(this);
+			this.addEventListener("message", (event) => deaf && event.stopImmediatePropagation());
+		}
+	};
+	window.link = {
+		deaf: () => { deaf = true; },
+		cut: () => { sessionStorage.setItem("link", "off"); for (const each of all) each.close(); },
+		back: () => { deaf = false; sessionStorage.removeItem("link"); dispatchEvent(new Event("online")); },
+	};
+})()`;
+export const link = async (browser: Browser, how: "deaf" | "cut" | "back") => {
+	// Whether they may write here is known a moment after the pieces are.
+	if (how !== "back") await browser.wait(`document.querySelector("[data-you-text]") !== null`);
+	await browser.evaluate(`link.${how}()`);
+};

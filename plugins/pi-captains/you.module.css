@@ -227,7 +227,8 @@
 	box-sizing: border-box;
 	min-inline-size: 0;
 	overflow: hidden auto;
-	overscroll-behavior: contain;
+	/* Down to its end, and no further. Sideways it goes on to what it is on, that has the pieces go by. */
+	overscroll-behavior-y: contain;
 	scrollbar-width: thin;
 	/* A scroller takes the finger that goes up for the detail, or down for later: only while it needs it. */
 	touch-action: none;
@@ -237,7 +238,11 @@
 	touch-action: pan-y;
 }
 
-/* Sideways, over what is seen, it is the reel that goes along with the finger. */
+/* Sideways, over what is seen, it is the reel that goes along with the finger: whether there is more to scroll or not. */
+.reel .scroll {
+	touch-action: pan-x;
+}
+
 .reel .scroll[data-scrolls] {
 	touch-action: pan-x pan-y;
 }
@@ -417,6 +422,13 @@
 	justify-items: center;
 	align-items: start;
 	container-type: size;
+}
+
+/* A sliver of it is nothing to be seen. */
+@container (height < 60px) {
+	.medium > * {
+		visibility: hidden;
+	}
 }
 
 /* Of what is short, all stays clear of the glass. */
@@ -965,18 +977,41 @@ button.card.card {
 	gap: 8px;
 }
 
+/* It stays until something is done about it, so it is no taller than it must. */
 .screen .refused.refused {
 	display: grid;
-	gap: 8px;
-	padding: 12px 16px;
+	gap: 6px;
+	padding: 10px 14px;
 	border-radius: var(--round);
 }
 
-.refused p {
-	max-block-size: 8em;
-	overflow-y: auto;
+.screen .refused > button {
+	display: grid;
+	gap: 2px;
+	min-inline-size: 0;
+	line-height: 1.25;
+	text-align: start;
+}
+
+.refused > button > span {
+	display: -webkit-box;
+	overflow: hidden;
 	overflow-wrap: anywhere;
-	white-space: pre-wrap;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+:root:root:root:root .screen .refused .buttons > button[data-hierarchy] {
+	min-block-size: 40px;
+}
+
+/* With it there, the words of the piece keep a few lines, and what is seen of it gives way first in a low window. */
+.foot:has(> [data-you-refused]) .says {
+	min-block-size: 48px;
+}
+
+.whole:has([data-you-refused]) :is(.slide, .foot)[data-seen] {
+	--least: clamp(0px, 100cqh - 700px, 100px);
 }
 
 /* Said only of what takes longer than a moment. */
@@ -1210,13 +1245,8 @@ button.card.card {
 .thumbs {
 	display: flex;
 	gap: 4px;
-	overflow: auto hidden;
-	scrollbar-width: none;
-	touch-action: pan-x;
-}
-
-.scroll[data-scrolls] .thumbs {
-	touch-action: pan-x pan-y;
+	/* No scroller of its own: six have room on the narrowest phone, and a finger that goes sideways turns to the next piece. */
+	overflow: clip;
 }
 
 .screen .thumbs button {

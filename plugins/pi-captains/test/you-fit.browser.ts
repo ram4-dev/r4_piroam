@@ -7,14 +7,17 @@ import { join } from "node:path";
 import { it } from "node:test";
 import { until } from "@earendil-works/pi-roam/v1";
 import { BROWSER_SKIP, SHOTS, within } from "@earendil-works/pi-roam/v1/testing";
+import { KINDS } from "../you-pieces.ts";
 import { type AnyPiece, anyPiece, anyReply, anySaid, between, type Chance, chanceOf, oneOf } from "./you-any.ts";
-import { front, inFront, pause, type YouPage, youPage } from "./you-page.ts";
+import { front, inFront, LINK, link, pause, type YouPage, youPage } from "./you-page.ts";
 import { unread, wrongIn } from "./you-read.ts";
 
 const beside = (process.env.YOU_BESIDE ?? "").split(":").filter(Boolean);
 const SEED = Number(process.env.YOU_SEED ?? Math.floor(Math.random() * 1e6));
 const ROUNDS = Number(process.env.YOU_ROUNDS ?? 6);
-const PIECES = 12;
+/** How many are there at first, and how many come with each window: what was seen doesn't come again. */
+const PIECES = 6;
+const MORE = 4;
 
 /** From the lowest and narrowest that is looked after to the largest. */
 const WINDOWS = {
@@ -37,7 +40,7 @@ async function show(page: YouPage, { isGone, ...piece }: AnyPiece): Promise<void
 
 for (const kind of ["a computer", "a phone"] as const)
 	for (const back of ["live", "color"] as const)
-		it(`keeps its rule in any window of ${kind}, ${back}`, { skip: BROWSER_SKIP, timeout: 900_000 }, async (test) => {
+		it(`keeps its rule in any window of ${kind}, ${back}`, { skip: BROWSER_SKIP, timeout: 400_000 }, async (test) => {
 			const seed = SEED + (kind === "a phone" ? 1 : 0) + (back === "color" ? 2 : 0);
 			test.diagnostic(`YOU_SEED=${SEED}`);
 			const chance = chanceOf(seed);
@@ -45,13 +48,27 @@ for (const kind of ["a computer", "a phone"] as const)
 			const { browser } = page;
 			const wrong: string[] = [];
 			try {
+				await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: LINK });
 				await page.visit();
 				if (back === "color") await browser.click("[data-you-back-is=color]");
-				const pieces = Array.from({ length: PIECES }, (_, at) => anyPiece(chance, `p${at}`));
-				for (const piece of pieces) await show(page, piece);
+				const pieces: AnyPiece[] = [];
+				const kinds = KINDS.map((each) => ({ each, at: chance() }))
+					.toSorted((a, b) => a.at - b.at)
+					.map(({ each }) => each);
+				const more = async (count: number) => {
+					for (let each = 0; each < count; each += 1) {
+						// One of each kind before the second of any.
+						const piece = anyPiece(chance, `p${pieces.length}`, kinds[pieces.length % kinds.length]);
+						pieces.push(piece);
+						await show(page, piece);
+					}
+				};
+				await more(PIECES);
 				const check = async (when: string, { width, height }: { width: number; height: number }) => {
-					const id = await browser.evaluate<string>(`document.querySelector("[data-you-pane]").dataset.youPane`);
-					const where = `${width}x${height}, ${when}, ${JSON.stringify(pieces.find((piece) => piece.id === id)).replaceAll(/"path":"[^"]*",?/g, "")}`;
+					const id = await inView(page);
+					// The end is no piece.
+					if (id === "") return;
+					const where = `${width}x${height}, ${when}, ${JSON.stringify(pieces.find((piece) => piece.id === id) ?? { id }).replaceAll(/"path":"[^"]*",?/g, "")}`;
 					const all = [...(await wrongIn(browser))];
 					if (chance() < 0.3) {
 						const scheme = oneOf(chance, ["light", "dark"] as const);
@@ -60,6 +77,10 @@ for (const kind of ["a computer", "a phone"] as const)
 							...(await unread(browser, join(SHOTS, "fit-behind.png"))).map((each) => `${scheme}, ${each}`),
 						);
 					}
+					// It was going, or another came in its place, as it was looked at.
+					if ((await inView(page)) !== id) return;
+					// Sideways, from anywhere on it, it is the next or the one before.
+					if (kind === "a phone" && chance() < 0.6) all.push(...(await sideways(page, chance)));
 					if (all.length > 0) {
 						wrong.push(`${where}: ${all.join(" | ")}`);
 						await browser.screenshot(join(SHOTS, `fit-${seed}-${wrong.length}.png`));
@@ -68,35 +89,104 @@ for (const kind of ["a computer", "a phone"] as const)
 				for (let round = 0; round < ROUNDS; round += 1) {
 					let size = anyWindow(chance, kind);
 					await browser.size(size);
+					await more(MORE);
 					await page.visit();
+					// Every other time, something they wrote was refused, and says so until they do something about it.
+					const isRefused = round % 2 === 1;
+					const gone = isRefused ? await refuse(page, anySaid(chance)) : "";
 					await browser.wait(`(document.querySelector("[data-you-ground]") === null) === ${back === "color"}`);
 					await check("just opened", size);
-					const ids = await browser.evaluate<string[]>(
-						`[...document.querySelectorAll("[data-you-mark]")].map((mark) => mark.dataset.youMark).filter(Boolean)`,
-					);
 					for (let each = 0; each < 3; each += 1) {
-						await turnTo(page, oneOf(chance, ids));
+						await turnTo(page, oneOf(chance, (await marked(page)).filter(Boolean)));
 						await check("turned to", size);
 					}
 					// Something is written about it, and answered.
-					const about = oneOf(chance, ids);
-					await turnTo(page, about);
-					await write(page, `${anySaid(chance)} ${round}`);
-					await check("written about", size);
-					const reply = { id: `re${round}`, kind: "text", about, ...anyReply(chance) };
-					await page.lead((you, ctx) => you.show({ piece: reply, kept: [] }, ctx));
-					await browser.wait(`document.querySelector("[data-you-pane] [data-you-reply]") !== null`);
-					await check("answered", size);
+					const about = await inView(page);
+					if (about !== "" && about !== gone) {
+						await write(page, `${anySaid(chance)} ${round}`);
+						await check("written about", size);
+						const reply = { id: `re${round}`, kind: "text", about, ...anyReply(chance) };
+						await page.lead((you, ctx) => you.show({ piece: reply, kept: [] }, ctx));
+						await turnTo(page, about);
+						await check("answered", size);
+					}
 					// And the window is made another, as it is.
 					size = { ...size, height: anyWindow(chance, kind).height };
 					await browser.size(size);
 					await check("answered, in another window", size);
+					if (isRefused) {
+						await browser.evaluate(`document.querySelector("[data-you-discard]")?.click()`);
+						await browser.wait(`document.querySelector("[data-you-refused]") === null`);
+					}
 				}
 				assert.deepEqual(wrong, [], `YOU_SEED=${SEED}`);
 			} finally {
 				await page.close();
 			}
 		});
+
+/** The piece in front; "" the end. While the page has its link again there is none for a moment. */
+async function inView({ browser }: YouPage): Promise<string> {
+	await browser.wait(`document.querySelector("[data-you=ready] [data-you-pane]") !== null`);
+	return front(browser);
+}
+
+/** Those one can turn to from the one in front, in their order; "" the end. */
+const marked = ({ browser }: YouPage) =>
+	browser.evaluate<string[]>(`[...document.querySelectorAll("[data-you-mark]")].map((mark) => mark.dataset.youMark)`);
+
+/** What they write about the piece in front is refused: it is gone by the time that gets there. Which it was. */
+async function refuse(page: YouPage, text: string): Promise<string> {
+	const { browser } = page;
+	const id = await inView(page);
+	if (id === "") return id;
+	await link(browser, "cut");
+	await browser.type("[data-you-text]", text);
+	await browser.click("[data-you-send]");
+	await browser.wait(`document.querySelector("[data-you-outbox]") !== null`);
+	await page.lead((you, ctx) => you.drop({ id }, ctx));
+	await link(browser, "back");
+	await browser.wait(`document.querySelector("[data-you-refused]") !== null`);
+	await browser.wait(`document.querySelector("[data-you-notice]") === null`);
+	// It stays in front until they go to another.
+	const other = (await marked(page)).find((each) => each !== id);
+	if (other !== undefined) await turnTo(page, other);
+	return id;
+}
+
+/** A finger goes sideways over what is seen of the piece in front, or over its card; what was wrong with that. */
+async function sideways(page: YouPage, chance: Chance): Promise<readonly string[]> {
+	const { browser } = page;
+	const id = await inView(page);
+	const ids = await marked(page);
+	const at = ids.indexOf(id);
+	const by = at === 0 || (at < ids.length - 1 && chance() < 0.5) ? 1 : -1;
+	const onStage = chance() < 0.6;
+	const box = await browser.evaluate<{ x: number; y: number; width: number; height: number } | null>(`(() => {
+		const slide = document.querySelector('[data-you-slide="' + CSS.escape(${JSON.stringify(id)}) + '"]');
+		const on = ${onStage} ? [...slide.querySelectorAll("[data-you-solid], [data-you-picture], [data-you-compare], [data-you-gone]")].find((each) => each.checkVisibility({ visibilityProperty: true })) : undefined;
+		const { x, y, width, height } = (on ?? document.querySelector("[data-you-pane]")).getBoundingClientRect();
+		return { x, y, width, height };
+	})()`);
+	if (box === null) return [];
+	const y = box.y + box.height * (0.15 + 0.7 * chance());
+	const [left, right] = [box.x + box.width * 0.12, box.x + box.width * 0.88];
+	await browser.swipe(
+		by === 1 ? right : left,
+		y,
+		by === 1 ? Math.max(8, right - 260) : Math.min(352, left + 260),
+		y + 3,
+	);
+	for (let tries = 0; tries < 12; tries += 1) {
+		await pause(250);
+		if ((await inView(page)) === ids[at + by]) return [];
+	}
+	// Others came or went as the finger did: which is next is another.
+	if ((await marked(page)).join() !== ids.join()) return [];
+	return [
+		`sideways from ${onStage ? "what is seen" : "its card"} at ${Math.round(y)}: ${await inView(page)} is in front, not ${ids[at + by]}, from ${id}`,
+	];
+}
 
 /** Writes `text` about the piece in front, as they do; until the collie has it. */
 async function write({ browser, lead }: YouPage, text: string): Promise<void> {
@@ -109,10 +199,18 @@ async function write({ browser, lead }: YouPage, text: string): Promise<void> {
 	await browser.wait(`document.querySelector("[data-you-pane] [data-you-pair]") !== null`);
 }
 
-async function turnTo({ browser }: YouPage, id: string): Promise<void> {
-	await browser.evaluate(`document.querySelector("[data-you-mark=${id}]").click()`);
-	await inFront(browser, id);
-	await pause(500);
+/** To the piece `id`; false where it isn't there any more: what was seen goes, and that is known a moment later. */
+async function turnTo(page: YouPage, id: string): Promise<boolean> {
+	const { browser } = page;
+	for (let tries = 0; tries < 20; tries += 1) {
+		if (tries % 8 === 0) await browser.evaluate(`document.querySelector('[data-you-mark="${id}"]')?.click()`);
+		await pause(250);
+		if ((await inView(page)) === id) {
+			await pause(300);
+			return true;
+		}
+	}
+	return false;
 }
 
 const LONG = {

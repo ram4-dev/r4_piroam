@@ -451,3 +451,22 @@ export function KeysSheet({ onClose }: { readonly onClose: () => void }) {
 		</SheetFrame>
 	);
 }
+
+/** A few words, whole. */
+export function WordsSheet({
+	title,
+	words,
+	onClose,
+}: {
+	readonly title: string;
+	readonly words: string;
+	readonly onClose: () => void;
+}) {
+	return (
+		<SheetFrame onClose={onClose} title={title}>
+			<p className={styles.sheet} data-you-words-whole="">
+				{words}
+			</p>
+		</SheetFrame>
+	);
+}
