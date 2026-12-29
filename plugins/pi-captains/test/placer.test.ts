@@ -21,6 +21,7 @@ import { AgentConversation, ROOT_MAIN, SessionControl } from "@earendil-works/pi
 import { callAnswer } from "@earendil-works/pi-roam/v1/testing";
 import { LogbookKind } from "../contract.ts";
 import { OwedDesk } from "../owed-contract.ts";
+import { treeOf } from "../places.ts";
 import {
 	as,
 	asServer,
@@ -100,6 +101,21 @@ it("asks it, says where and why, goes on without one not set up, and makes nothi
 		held.map(({ status, session }) => ({ status, session })),
 		[{ status: "todo", session: null }],
 	);
+});
+
+it("tells it what a session's worktree is to be: an issue only where it is of the same repo", async () => {
+	await machine("taller");
+	await mkdir(join(folder, "repo"));
+	placer.says = { machine: machines.get("taller")!, folder: join(folder, "repo") };
+	const commit = "a".repeat(40);
+	const look = { role: "verifier", repo: "acme/tienda", commit, pr: 7, worktree: false } as const;
+	await as(one, (book, ctx) => book.start({ name: "Look", brief: "Work.", call: "look", ...look }, ctx));
+	const { name, issue, ...asked } = placer.asked.at(-1) as Record<string, unknown>;
+	assert.deepEqual([name, issue], ["Look", undefined]);
+	assert.deepEqual([asked.commit, asked.pr, asked.worktree], [commit, 7, false]);
+	assert.deepEqual(treeOf("Cart", "Acme/Tienda#12", "acme/tienda"), { name: "Cart", issue: 12 });
+	assert.deepEqual(treeOf("Cart", "acme/other#12", "acme/tienda"), { name: "Cart" });
+	assert.deepEqual(treeOf("Cart", 12, "acme/tienda"), { name: "Cart" });
 });
 
 it("keeps from a stopped collie what became of those that wait, until somebody writes to it", async () => {

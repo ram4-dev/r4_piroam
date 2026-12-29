@@ -1,14 +1,7 @@
 // What a balancer plugs into: with one installed, `start` asks it where each crew session goes; with none, sessions
 // start where they always did. A balancer copies this file: the registry's name and version bind them.
 
-import {
-	type Ctx,
-	type PersonId,
-	type PiRoamPrincipal,
-	plugin,
-	type SessionId,
-	type WorkspaceId,
-} from "@earendil-works/pi-roam/v1";
+import type { Ctx, PersonId, PiRoamPrincipal, SessionId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { LocationChoiceInput } from "@earendil-works/pi-roam/v1/sessions";
 import type { CrewRole } from "./contract.ts";
 import { captainsPlugin } from "./plugin.ts";
@@ -87,6 +80,8 @@ export type CrewQueue = {
 	leave(ticket: string, root: Ctx<PiRoamPrincipal>): Promise<void>;
 	/** Which of `tickets` are in the queue. */
 	waiting(tickets: readonly string[], root: Ctx<PiRoamPrincipal>): Promise<readonly string[]>;
+	/** `session` opened that pull request of `repo`: noted with its worktree, if it has one of it. */
+	pulled?(session: SessionId, repo: string, pr: number, root: Ctx<PiRoamPrincipal>): Promise<void>;
 };
 
 /** Contributor: a balancer with a queue; consumer: Captains' `startOrWait`. */
@@ -111,14 +106,5 @@ export type CrewListener = {
 
 /** Contributors: whoever does something with what the crew reports; consumer: the logbook's `report`. */
 export const CrewListeners = captainsPlugin.registry<CrewListener, readonly CrewListener[]>("crew-listener", {
-	version: 1,
-});
-
-/** Of the balancer's `Worktrees`, copied from its `contract.server.ts`: what Collies tells it. A registry it owns. */
-type WorktreeBook = {
-	/** `session` opened that pull request of `repo`; nothing for one with no worktree of it. */
-	pull(session: SessionId, repo: string, pr: number, root: Ctx<PiRoamPrincipal>): Promise<void>;
-};
-export const Worktrees = plugin("ram4.balancer").registry<WorktreeBook, WorktreeBook | undefined>("worktrees", {
 	version: 1,
 });

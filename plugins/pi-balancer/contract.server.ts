@@ -66,5 +66,8 @@ export type WorktreeBook = {
 	forget(session: SessionId, root: Root): Promise<void>;
 };
 
-/** Contributor: the balancer; consumers: a cleaner, and Collies, which tells of the pull requests it sees. */
+/**
+ * Contributor: the balancer; consumer: a cleaner. Whoever reads it needs the balancer there: its `plugin.json` says
+ * `"requires": ["ram4.balancer"]`, or what reads it waits for ever. Collies tells of pull requests by `CrewQueue`.
+ */
 export const Worktrees = balancerPlugin.registry<WorktreeBook, WorktreeBook | undefined>("worktrees", { version: 1 });

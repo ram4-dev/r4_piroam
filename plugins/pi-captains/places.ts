@@ -29,6 +29,7 @@ import {
 import { nearestDefaults } from "@earendil-works/pi-roam/v1/server/sessions";
 import { AgentKind, type LocationChoiceInput, type LocationChoiceOrNull } from "@earendil-works/pi-roam/v1/sessions";
 import type { PlaceAsked } from "./contract.ts";
+import { parseRef, sameRepo } from "./github-contract.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 type Row = Static<typeof MachineRow>;
@@ -101,6 +102,12 @@ export async function reached(desk: Desk, machine: MachineId, root: Root, contex
 	if (host === undefined) throw new Error("it can't be reached from here");
 	return host;
 }
+
+/** What names the branch of a session's worktree: an issue counts where it is of its own repo. */
+export const treeOf = (name: string, issue: number | string | undefined, repo: string | undefined) => {
+	const at = typeof issue === "string" ? parseRef(issue) : undefined;
+	return at !== undefined && repo !== undefined && sameRepo(at.repo, repo) ? { name, issue: at.number } : { name };
+};
 
 /** Where a captain's sessions start when none is asked, and the machine of it (`""`: none). */
 export async function usualPlace(

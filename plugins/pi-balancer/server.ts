@@ -18,7 +18,7 @@ import { MachineConnections } from "@earendil-works/pi-roam/v1/server/environmen
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { type AutomationPlacer, AutomationPlacers } from "./automations.ts";
 import { CrewPlacers } from "./captains.ts";
-import { type Waiter, Waiters, type Worktree, Worktrees } from "./contract.server.ts";
+import { type Waiter, Waiters, type Worktree, type WorktreeBook, Worktrees } from "./contract.server.ts";
 import {
 	BalancerKind,
 	BusyRules,
@@ -230,13 +230,14 @@ export default defineFacet((host) => {
 		};
 		every(LOOK_MS, "the queue was not looked at", (root) => queue.pass(root));
 		every(LOOK_MS, "the worktrees were not looked at", (root) => placer.trees.pass(root));
+		const pulled: WorktreeBook["pull"] = async (session, repo, pr, root) => {
+			const store = await root.get(BalancerStore, {});
+			const row = await store.tree({ session }, root);
+			if (row?.repo === repo.toLowerCase()) await store.pullTree({ session, pr }, root);
+		};
 		self.contribute(Worktrees, {
 			list: async (root) => (await (await root.get(BalancerStore, {})).trees({}, root)).map(worktreeOf),
-			pull: async (session, repo, pr, root) => {
-				const store = await root.get(BalancerStore, {});
-				const row = await store.tree({ session }, root);
-				if (row?.repo === repo.toLowerCase()) await store.pullTree({ session, pr }, root);
-			},
+			pull: pulled,
 			forget: async (session, root) => {
 				await (await root.get(BalancerStore, {})).forgetTree({ session }, root);
 			},
@@ -261,6 +262,7 @@ export default defineFacet((host) => {
 				const all = await (await root.get(BalancerStore, {})).waiting({}, root);
 				return all.filter(({ id }) => tickets.includes(id)).map(({ id }) => id);
 			},
+			pulled,
 		});
 		self.contribute(AutomationQueues, {
 			place: async ({ home, owner, usual, ticket }, make, root) => {
