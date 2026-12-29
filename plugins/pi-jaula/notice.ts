@@ -40,7 +40,14 @@ export function noticeFor<R extends object>(result: R, now: CageNow): R | undefi
 	const text = output.flatMap((part) => (part.type === "text" ? [part.text ?? ""] : [])).join("\n");
 	const why = whyOf(text, now);
 	if (why === undefined || text.includes("[cage]")) return undefined;
-	return { ...result, output: [...output, { type: "text", text: `[cage] ${why}` }] };
+	const line = `[cage] ${why}`;
+	// A script reads the value, not the text.
+	const { structuredOutput: value } = result as { structuredOutput?: unknown };
+	const told =
+		typeof value === "object" && value !== null && typeof (value as { output?: unknown }).output === "string"
+			? { structuredOutput: { ...value, output: `${(value as { output: string }).output}\n${line}` } }
+			: {};
+	return { ...result, ...told, output: [...output, { type: "text", text: line }] };
 }
 
 export function whyOf(text: string, now: CageNow): string | undefined {

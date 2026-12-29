@@ -47,7 +47,7 @@ export class Relay {
 		await rm(served.folder, { recursive: true, force: true });
 	}
 
-	ticketOf(session: string): Ticket {
+	ticketOf(session: string): Omit<Ticket, "name"> {
 		if (this.#served === undefined) throw new Error("the cages are still starting");
 		const [had] = [...this.#tickets].find(([, whose]) => whose === session) ?? [];
 		const ticket = had ?? randomBytes(32).toString("hex");

@@ -88,14 +88,27 @@ export class Roles {
 		}, ctx);
 	}
 
-	/** The sessions whose agents have a role of their own in `session`: whoever opened it is one. */
-	openers(session: SessionId, ctx: Root): Promise<SessionId[]> {
-		return this.#asOwner(async (own) => {
-			const { list } = await own.get(ShareList, { workspace: session as string as WorkspaceId, thing: PLACE });
-			const { rows } = await until(list, () => true, own);
-			return rows.flatMap(({ party, rowHere }) =>
-				party.kind === "agent" && party.session !== session && rowHere ? [party.session] : [],
-			);
+	/**
+	 * Whether an agent of `shut` may have opened `session`: Pi doesn't say who did, but a person who opens one is noted in
+	 * it, and an agent needs to be let make sessions in that place.
+	 */
+	async heir(session: SessionId, shut: readonly string[], ctx: Root): Promise<boolean> {
+		if (shut.length === 0) return false;
+		const workspace = session as string as WorkspaceId;
+		const { info } = await ctx.get(Workspace, { workspace });
+		const parent = info.value.parent;
+		if (parent === null) return false;
+		const byPerson = await this.#asOwner(async (own) => {
+			const { list } = await own.get(ShareList, { workspace, thing: PLACE });
+			return (await until(list, () => true, own)).rows.some(({ party, rowHere }) => party.kind === "person" && rowHere);
 		}, ctx);
+		if (byPerson) return false;
+		const things = await ctx.get(Things, {});
+		for (const each of shut) {
+			const caller = callerKey({ kind: "worker", session: each as SessionId });
+			const answer = await things.answerOf({ workspace: parent, thing: parent, callerKey: caller }, ctx);
+			if (answer?.ticks.includes("make") === true) return true;
+		}
+		return false;
 	}
 }

@@ -1,6 +1,6 @@
 # Runs a program that can't reach the machine's own services: abstract sockets, and what listened on this machine, outside
 # the cage, when it started. Landlock tells ports apart and not addresses, so those ports are closed on every host.
-# guard.py <ports to leave open, by commas> <program> [args...]. Says on /run/jaula/guard what it could close.
+# guard.py <ports to leave open, by commas> <program> [args...]. Prints first `JAULA-SHUT <ports> <what it could close>`.
 import ctypes, os, re, struct, sys
 
 ALWAYS = {22, 53, 80, 443}
@@ -41,12 +41,12 @@ def outside():
 def close(left):
     abi = call(444, None, ctypes.c_size_t(0), ctypes.c_uint32(1))
     if abi < 4:
-        return "none"
+        return "- none"
     scoped = 1 if abi >= 6 else 0
     rules = struct.pack("QQQ", 0, 2, scoped)[: 24 if scoped else 16]
     ruleset = call(444, rules, ctypes.c_size_t(len(rules)), ctypes.c_uint32(0))
     if ruleset < 0:
-        return "none"
+        return "- none"
     shut = outside() - ALWAYS - left
     for name, value in os.environ.items():
         if name.lower().endswith("_proxy"):
@@ -58,15 +58,11 @@ def close(left):
             libc.syscall(445, ruleset, 2, one, 0)
     libc.prctl(38, 1, 0, 0, 0)
     if call(446, ctypes.c_int(ruleset), ctypes.c_uint32(0)) != 0:
-        return "none"
+        return "- none"
     os.close(ruleset)
-    return ("ports sockets " if scoped else "ports ") + ",".join(map(str, sorted(shut)))
+    return (",".join(map(str, sorted(shut))) or "-") + (" ports sockets" if scoped else " ports")
 
 
 said = close({int(port) for port in sys.argv[1].split(",") if port})
-try:
-    with open("/run/jaula/guard", "w") as file:
-        file.write(said + "\n")
-except OSError:
-    pass
+print("JAULA-SHUT", said, flush=True)
 os.execvp(sys.argv[2], sys.argv[2:])

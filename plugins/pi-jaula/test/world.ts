@@ -17,6 +17,7 @@ import {
 	type ThingId,
 	ThingsList,
 	until,
+	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
@@ -165,7 +166,7 @@ export async function world(beside: readonly string[] = []) {
 			const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
 			const location = { kind: "folder", location: { machine, folder: folder ?? w.folder(name) } };
 			return asServer(async (ctx) => {
-				const args = { workspace: pi, name, input: { model, location } as never, by: maker as never };
+				const args = { workspace: pi, name, input: { model, ...(machine === "" ? {} : { location }) } as never, by: maker as never };
 				return sessionOf((await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, args, ctx)).workspace);
 			});
 		},
@@ -195,6 +196,11 @@ export async function world(beside: readonly string[] = []) {
 				const { list } = await ctx.get(ThingsList, { workspace, kind: AgentKind.name, from: "" });
 				const thing = idOf(AgentKind, (await until(list, ({ rows }) => rows.length > 0, ctx)).rows[0]!)!;
 				return (await ctx.get(AgentKind.contract, { workspace, thing })).location.value;
+			}),
+		role: (session: SessionId, role: "admin" | "editor") =>
+			as(owner, async (ctx) => {
+				const share = withTicks(await ctx.get(Workspace, { workspace: pi }), "share")!;
+				await share.setRole({ party: { kind: "agent", session }, role }, ctx);
 			}),
 		/** Pi's own answer: whether the session's agents may work on `machine`. */
 		may: (session: SessionId, machine: string) =>

@@ -23,7 +23,7 @@ import { ASK, noticeFor, textOf } from "./notice.ts";
 import { jaulaPlugin } from "./plugin.ts";
 import { relayed } from "./relayed.ts";
 
-type Way = { readonly connection: Connection; readonly http: ConnectionFetch };
+type Way = { readonly name: string; readonly connection: Connection; readonly http: ConnectionFetch };
 
 export default defineFacet((host, self) => {
 	thingHarness(self, Cage, (cages) => {
@@ -31,7 +31,7 @@ export default defineFacet((host, self) => {
 		if (cage === undefined) return {};
 		const now = (): CageNow | undefined => withTicks(cage.ref, "reach")?.now.value;
 		return {
-			prompt: [{ key: jaulaPlugin.id("cage"), render: () => (now() === undefined ? undefined : textOf(now()!)) }],
+			prompt: [{ key: "cage", render: () => (now() === undefined ? undefined : textOf(now()!)) }],
 			tools: [
 				defineTool({
 					name: ASK,
@@ -91,11 +91,14 @@ export default defineFacet((host, self) => {
 			}, context);
 			tickets.set(cage, ticket);
 			const known = ways.value.get(cage);
-			if (known !== undefined) return known;
+			if (known?.name === ticket.name) return known;
+			// Its cage is another now: what goes on in the one before has ended, or is about to.
+			known?.http.close();
+			void known?.connection.close();
 			const connection = new Connection({
 				transport: (token, events, signal) => relayed(tickets.get(cage) ?? ticket, token, events, signal),
 			});
-			const made = { connection, http: connectionFetch(connection) };
+			const made = { name: ticket.name, connection, http: connectionFetch(connection) };
 			ways.value.set(cage, made);
 			return made;
 		};

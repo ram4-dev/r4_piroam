@@ -1,0 +1,1 @@
+{ "name": "ram4.jaula-probe", "version": "0.0.1", "title": "Test probe", "description": "Tools that reach a machine by each way Pi lends plugins.", "requires": ["pi.environments", "pi.harness"] }

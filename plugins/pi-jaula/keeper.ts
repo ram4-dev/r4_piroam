@@ -49,7 +49,7 @@ import {
 	Opening,
 	type View,
 } from "./contract.ts";
-import { act, enter, NoCage, type Plan } from "./door.ts";
+import { act, enter, nameOf, NoCage, type Plan } from "./door.ts";
 import { HOUR_MS, Lines, soon } from "./limits.ts";
 import { unknownPlugins } from "./paths.ts";
 import { jaulaPlugin } from "./plugin.ts";
@@ -166,6 +166,12 @@ export class Keeper {
 		return { session, folder, round, accounts: this.#accountsOf(row.machine), grants: this.grantsOf(row) };
 	}
 
+	/** Names the cage that `session` is to be in now: a way into one with another name is left. */
+	nameOf = (session: string): string => {
+		const row = this.cageOf(session);
+		return row === undefined ? "" : nameOf(this.#planOf(row));
+	};
+
 	now(cage: CageId): CageNow {
 		const row = [...this.#cages.values()].find((each) => each.cage === cage);
 		if (row === undefined)
@@ -259,15 +265,19 @@ export class Keeper {
 			return this.#release(row, ctx);
 		}
 		const on = [...this.#machines.values()].filter((each) => each.on);
-		if (row !== undefined || on.length === 0) return this.#unseal(session, ctx);
+		if (row !== undefined || on.length === 0) {
+			// Nothing of ours, for whoever never used it.
+			if (row !== undefined || this.#machines.size > 0) await this.#sweep(session, ctx);
+			return this.#unseal(session, ctx);
+		}
 		const agent = await agentOf(workspace, ctx);
 		if (agent === undefined) return;
 		const at = agent.location.value;
 		const machine = at === null ? undefined : on.find((each) => (each.machine as string) === at.machine);
 		if (at === null || machine === undefined) {
 			// It works elsewhere: it can't come here without a cage. One that a shut-in session opened has no machine at all.
-			const inherits = (await this.#roles.openers(session, ctx)).some((opener) => this.cageOf(opener) !== undefined);
-			if (inherits) return this.#seal(session, "", ctx);
+			const shut = [...this.#cages.values()].flatMap((each) => (each.cage === "" ? [] : [each.session]));
+			if (await this.#roles.heir(session, shut, ctx)) return this.#seal(session, "", ctx);
 			for (const seen of await this.#roles.machines(session, ctx))
 				if (on.some((each) => (each.machine as string) === seen.machine)) await this.#close(session, seen, ctx);
 			return;
@@ -275,7 +285,7 @@ export class Keeper {
 		const things = await ctx.get(Things, {});
 		const { info } = await ctx.get(Workspace, { workspace });
 		const by = { kind: "plugin", plugin: jaulaPlugin.name } as const;
-		const input = { workspace, name: machine.name, input: {}, by, key: `cage/${session}` };
+		const input = { workspace, name: machine.name, input: {}, by, key: `cage/${uuidv7()}` };
 		const { thing } = await makeThing(things, Cage, input, ctx);
 		const cage: CageRow = {
 			...{ session, name: info.value.name, cage: thing, machine: machine.machine, folder: at.folder },
@@ -343,19 +353,30 @@ export class Keeper {
 		const session = row.session as SessionId;
 		await this.#unseal(session, ctx);
 		await this.#move(session, row.cage, row.machine, ctx);
-		const things = await ctx.get(Things, {});
-		await things.remove({ thing: row.cage }, ctx);
 		if (loose === undefined) await this.#write({ uncaged: [session] }, ctx);
 		else await this.#write({ cages: [{ ...row, cage: "" as CageId, who: loose.who, at: Date.now() }] }, ctx);
 		this.#closed.delete(session);
-		this.#later("a cage is left running", () => this.#end(row, false));
+		this.#later("a cage is left running", () => this.#end(row));
+		// Later: whoever let it out did so through this very thing, and waits for its answer.
+		this.#later("a cage stays in its session", async () => {
+			await soon(1_000);
+			await this.#for(session, (own) => this.#sweep(session, own));
+		});
 	}
 
-	/** Stops the cage of `row` on its machine; `forget` deletes what it kept there. */
-	async #end(row: CageRow, forget: boolean): Promise<void> {
+	/** Removes the cages in `session` that aren't its own any more. */
+	async #sweep(session: SessionId, ctx: Root): Promise<void> {
+		const { list } = await ctx.get(ThingsList, { workspace: session as string as WorkspaceId, kind: Cage.name, from: "here" });
+		const things = await ctx.get(Things, {});
+		for (const { thing } of (await until(list, () => true, ctx)).rows)
+			if ((thing as string) !== this.cageOf(session)?.cage) await things.remove({ thing }, ctx);
+	}
+
+	/** Stops the cage of `row` on its machine; `forget` deletes what it kept there; `unless`: but one with that name. */
+	async #end(row: CageRow, ...how: readonly string[]): Promise<void> {
 		await this.#runtime().host.root(async (ctx) => {
 			const host = await this.#hostOf(row, ctx as Root);
-			await act(host, ["end", row.session, ...(forget ? ["forget"] : [])], ctx);
+			await act(host, ["end", row.session, ...how], ctx);
 		}, BACKGROUND_CONTEXT);
 	}
 
@@ -387,7 +408,7 @@ export class Keeper {
 				},
 				ctx,
 			);
-			if (row !== undefined && row.cage !== "") this.#later("a cage is left behind", () => this.#end(row, true));
+			if (row !== undefined && row.cage !== "") this.#later("a cage is left behind", () => this.#end(row, "forget"));
 		});
 
 	// --- What people decide
@@ -492,10 +513,16 @@ export class Keeper {
 				await this.#renew(row, ctx);
 	}
 
-	/** Its cage is made anew at the next use: whoever is inside is let go now. */
+	/** Its cage is made anew at the next use, as it is to be now; whoever is in the one before is let go at once. */
 	async #renew(row: CageRow, ctx: Root): Promise<void> {
 		await reconnectMachine(row.cage as string as MachineId, ctx);
-		this.#later("a cage is as it was", () => this.#end(row, false));
+		this.#later("a cage is as it was", () => this.#end(row, "unless", nameOf(this.#planOf(row))));
+	}
+
+	async #anew(row: CageRow, ctx: Root): Promise<void> {
+		const next = { ...row, round: row.round + 1 };
+		await this.#write({ cages: [next] }, ctx);
+		await this.#renew(next, ctx);
 	}
 
 	free = (session: string, who: string): Promise<void> =>
@@ -518,9 +545,7 @@ export class Keeper {
 	again = (session: string): Promise<void> =>
 		this.#for(session, async (ctx) => {
 			const row = this.cageOf(session);
-			if (row === undefined) return;
-			await this.#write({ cages: [{ ...row, round: row.round + 1 }] }, ctx);
-			await reconnectMachine(row.cage as string as MachineId, ctx);
+			if (row !== undefined) await this.#anew(row, ctx);
 		});
 
 	// --- What agents ask for
@@ -559,6 +584,7 @@ export class Keeper {
 
 	/** Does what a person answered. The input is the one the person read, which Pi keeps, never the agent's word. */
 	async #answer(request: RequestId, session: string, ctx: Root): Promise<void> {
+		if (!this.#asks.has(request)) return;
 		const { outcome } = await ctx.get(RequestOutcomeOf, { request });
 		const now = outcome.value;
 		if (now.kind === "open") return;
@@ -595,6 +621,19 @@ export class Keeper {
 	#hostOf = async (row: CageRow, ctx: Root): Promise<MachineHost> =>
 		this.#reach(row.machine, await (await ctx.get(Things, {})).pi({}, ctx), ctx);
 
+	kindOf = (machine: MachineId): Promise<string | undefined> =>
+		this.#runtime().host.root(async (ctx) => {
+			const things = await ctx.get(Things, {});
+			const pi = await things.pi({}, ctx);
+			return (await things.answerOf(server(pi, machine as string as ThingId), ctx))?.kind as string | undefined;
+		}, BACKGROUND_CONTEXT) as Promise<string | undefined>;
+
+	isShut = (session: string, port: number): boolean => {
+		const row = this.cageOf(session);
+		const open = row !== undefined && this.grantsOf(row).some(({ mode, what }) => mode === "port" && Number(what) === port);
+		return !open && this.#closed.get(session)?.ports.includes(port) === true;
+	};
+
 	/** A new way into the cage of `session`, which is made if it isn't up. */
 	enter(session: string, token: string, events: TransportEvents): Promise<Transport> {
 		return this.#runtime().host.root(async (ctx) => {
@@ -603,11 +642,13 @@ export class Keeper {
 			if (row === undefined) throw new NoCage("offline", "the session has no cage now");
 			try {
 				const host = await this.#hostOf(row, ctx as Root);
-				const transport = await enter(host, this.#planOf(row), token, events, ({ inode, how }) => {
+				const transport = await enter(host, this.#planOf(row), token, events, ({ inode, how, shut }) => {
 					if (how === "empty") this.#empty.set(session, inode);
 					else this.#empty.delete(session);
 					if (how === "tree") this.#trees.add(session);
 					else this.#trees.delete(session);
+					this.#closed.set(session, { ports: [...(shut ?? [])], can: shut !== null });
+					this.#changed();
 				});
 				await this.#trouble(session, FINE, ctx as Root);
 				return transport;
@@ -624,15 +665,13 @@ export class Keeper {
 		await this.#write({ cages: [{ ...row, why, detail }] }, ctx);
 	}
 
-	/** What `guard.py` said in the cage of `session`. */
-	guarded(session: string, said: string): void {
-		const ports = [...(said.split(" ").at(-1) ?? "").matchAll(/\d+/g)].map(([port]) => Number(port));
-		this.#closed.set(session, { ports, can: said.startsWith("ports") });
-		this.#changed();
-	}
-
-	/** Called at each use of a cage, before it: whoever put a worktree in its empty folder made another folder of it. */
+	/**
+	 * Called at each use of a cage, before it. What a person just answered counts from now on, though Pi may tell the
+	 * agent first; and whoever put a worktree in its empty folder made another folder of it.
+	 */
 	async fresh(session: string): Promise<void> {
+		for (const [request, whose] of [...this.#asks])
+			if (whose === session) await this.#for(session, (ctx) => this.#answer(request as RequestId, session, ctx));
 		const inode = this.#empty.get(session);
 		if (inode === undefined) return;
 		await this.#for(session, async (ctx) => {
@@ -646,8 +685,7 @@ export class Keeper {
 			const [now = "", first = ""] = said.split("\n");
 			if (now !== "" && now !== inode) {
 				this.#empty.delete(session);
-				await reconnectMachine(row.cage as string as MachineId, ctx);
-				await this.#end(row, false);
+				await this.#anew(row, ctx);
 			} else if (first !== "") this.#empty.delete(session);
 		});
 	}

@@ -4,12 +4,12 @@ import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, before, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { Connection, openTerminal, piEnvDaemons, RemoteExecutionEnv } from "@earendil-works/pi-roam/v1/server";
 import { keptTerminals, type MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
-import { act, enter, NoCage, type Plan } from "../door.ts";
+import { act, enter, type Inside, NoCage, type Plan } from "../door.ts";
 import { changed, furnish, HOME, madeUp, pause, read, SCRATCH, SKIP } from "./world.ts";
 
 const skip = SKIP;
@@ -33,7 +33,8 @@ after(async () => {
 	for (const connection of open) await Promise.race([connection.close(), pause(3_000)]);
 	if (skip === false) for (const id of plans) await act(host, ["end", id, "forget"], context);
 	await Promise.race([base?.close(), pause(3_000)]);
-	rmSync(madeUp(HOME), { recursive: true, force: true });
+	spawnSync("chmod", ["-R", "u+rwX", madeUp(HOME)]);
+	rmSync(dirname(madeUp(HOME)), { recursive: true, force: true });
 });
 
 const plans = new Set<string>();
@@ -43,7 +44,7 @@ const planOf = (session: string, more: Partial<Plan> = {}): Plan => {
 	plans.add(session);
 	return { session, folder, accounts: { github: true, agents: true }, grants: [], round: 0, ...more };
 };
-const seen: { inode: string; how: string }[] = [];
+const seen: Inside[] = [];
 const into = (plan: Plan): Connection => {
 	const connection = new Connection({ transport: (token, events) => enter(host, plan, token, events, (at) => void seen.push(at)) });
 	open.push(connection);
@@ -155,7 +156,7 @@ print(t.getsockname()[1], flush=True); time.sleep(300)`;
 	assert.doesNotMatch(await out(talk(`"${sockets}/u.sock"`)), /^SAID/m);
 	assert.doesNotMatch(await out(talk(`"\\0jaula-test-${process.pid}"`)), /^SAID/m);
 	assert.match(await out(talk(`("127.0.0.1", ${port})`, "AF_INET")), /Permission denied/);
-	assert.match(read(join(HOME, ".local/share/pi/jaula/tres/run/guard")), new RegExp(`^ports sockets .*\\b${port}\\b`));
+	assert.ok(seen.at(-1)?.shut?.includes(Number(port)));
 	await pause(200);
 	assert.equal(victim.exitCode, null);
 	assert.deepEqual(execFileSync("ls", [HOME], { encoding: "utf8" }).match(/ENTRO\S*/g), null);

@@ -1,6 +1,6 @@
 # Puts pi-env inside a session's cage, making the cage first if it isn't up. Runs on the machine, as a child of pi-env.
 #   enter.sh run <id> <folder> <want> <accounts> [grant...] -- <guard> <pi-env args...>
-#   enter.sh end <id> [forget]    stops the cage; `forget` also deletes what it kept
+#   enter.sh end <id> [forget | unless <want>]   stops the cage; `forget` also deletes what it kept
 #   enter.sh save <id> <folder>   keeps a copy of the .git behind the session's worktree
 #   enter.sh check                says whether cages can be made here
 # A grant is r:<path>, w:<path> or p:<port>. `want` names what the cage was asked to be: another one replaces it.
@@ -48,7 +48,8 @@ if [ "$what" = end ]; then
 	[ -d "$at" ] || exit 0
 	exec 9>"$at/lock"
 	flock -w 20 9 || no busy "$id"
-	stop
+	# One made since, as it is wanted now, stays.
+	if [ "${1:-}" != unless ] || { up && [ "$have" != "$2" ]; }; then stop; fi
 	# Only ever this folder of ours, by its whole name.
 	[ "${1:-}" != forget ] || case $at in "$home/.local/share/pi/jaula/$id") chmod -R u+rwX -- "$at" 2>/dev/null; rm -rf -- "$at" ;; esac
 	exit 0
@@ -253,7 +254,7 @@ full=full; [ -n "$(ls -A -- "$folder" 2>/dev/null)" ] || full=empty
 printf 'JAULA-IN %s %s\n' "$(stat -c %i -- "$folder")" "$full"
 
 set -- /run/jaula/pi-env "$@"
-if command -v python3 >/dev/null 2>&1; then set -- python3 -I -c "$guard" "$ports" "$@"; else rm -f -- "$at/run/guard"; fi
+if command -v python3 >/dev/null 2>&1; then set -- python3 -I -c "$guard" "$ports" "$@"; fi
 for v in LANG LANGUAGE LC_ALL LC_CTYPE TZ http_proxy https_proxy no_proxy HTTP_PROXY HTTPS_PROXY NO_PROXY NODE_EXTRA_CA_CERTS SSL_CERT_FILE; do
 	eval "[ -z \"\${$v+x}\" ] || set -- \"$v=\$$v\" \"\$@\""
 done

@@ -11,6 +11,7 @@ const PATIENCE_MS = 90_000;
 /** Raw from the first byte; what the script says goes the same way, before pi-env's. */
 const RAW = 'stty raw -echo 2>/dev/null; exec /bin/sh -c "$@" 2>/dev/null';
 const IN = /JAULA-IN (\d+) (empty|full|tree)/;
+const SHUT = /JAULA-SHUT (\S+) (none|ports)/;
 const SAID = /JAULA-NO (\S+) ([^\r\n]*)\r?\n/;
 
 export class NoCage extends Error {
@@ -47,8 +48,8 @@ export type Plan = {
 /** Names what a cage is: with another name it is made anew. Neither the plugin's version nor the accounts are in it, so
  * neither an update nor a switch ends what runs. */
 export function nameOf({ folder, grants, round }: Plan): string {
-	const files = grants.filter(({ mode }) => mode !== "port").map(({ mode, what }) => `${mode}:${what}`);
-	const text = JSON.stringify([folder, round, [...new Set(files)].sort()]);
+	const open = grants.map(({ mode, what }) => `${mode}:${what}`);
+	const text = JSON.stringify([folder, round, [...new Set(open)].sort()]);
 	let [a, b] = [0x811c9dc5, 0x01000193];
 	for (const char of new TextEncoder().encode(text)) {
 		a = Math.imul(a ^ char, 0x01000193) >>> 0;
@@ -56,6 +57,9 @@ export function nameOf({ folder, grants, round }: Plan): string {
 	}
 	return a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0");
 }
+
+/** How it is inside: the folder's own number, what is in it, and the ports that were closed (`null`: they couldn't be). */
+export type Inside = { readonly inode: string; readonly how: string; readonly shut: readonly number[] | null };
 
 const LETTER = { read: "r", write: "w", port: "p" } as const;
 
@@ -71,7 +75,7 @@ export async function enter(
 	plan: Plan,
 	token: string,
 	events: TransportEvents,
-	inside: (folder: { readonly inode: string; readonly how: string }) => void,
+	inside: (now: Inside) => void,
 ): Promise<Transport> {
 	const { terminals } = host;
 	if (terminals === undefined) throw new NoCage("terminals", "");
@@ -99,8 +103,10 @@ export async function enter(
 			if (from < 0) return;
 			clearTimeout(timer);
 			through = true;
-			const [, inode, how] = IN.exec(said.toString("utf8", 0, from)) ?? [];
-			if (inode !== undefined) inside({ inode, how: how! });
+			const before = said.toString("utf8", 0, from);
+			const [, inode = "", how = ""] = IN.exec(before) ?? [];
+			const [, ports = "", what] = SHUT.exec(before) ?? [];
+			inside({ inode, how, shut: what === "ports" ? ports.split(",").filter((each) => each !== "-").map(Number) : null });
 			held = [said.subarray(from)];
 			void opened.then((terminal) => {
 				resolve({ write: (data) => terminal.write(data), close: () => terminal.close() });

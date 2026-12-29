@@ -129,8 +129,8 @@ export const Jaula = jaulaPlugin.thing("jaula", {
 	seed: { name: "Jaula", input: {} },
 });
 
-/** What a worker shows Pi's server to be let through to its session's cage. */
-export const Ticket = obj({ socket: str(), ticket: str() });
+/** What a worker shows Pi's server to be let through to its session's cage; `name`: which cage it is to be by now. */
+export const Ticket = obj({ socket: str(), ticket: str(), name: str() });
 export type Ticket = Static<typeof Ticket>;
 
 export const CageNow = obj({

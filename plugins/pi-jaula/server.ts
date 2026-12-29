@@ -28,6 +28,7 @@ import {
 	machineGone,
 	machineStatus,
 } from "@earendil-works/pi-roam/v1/server/environments";
+import { type ForwardCarrier, ForwardCarriers } from "@earendil-works/pi-roam/v1/server/ports";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { Cage, type CageId, EMPTY, Jaula, Opening, type View } from "./contract.ts";
 import { Keeper } from "./keeper.ts";
@@ -105,6 +106,45 @@ export default defineFacet((host, self) => {
 				};
 			},
 		});
+		const carriers = part.registry(ForwardCarriers);
+		/** The forwards of a cage are its machine's: the net is the same. */
+		const under = async (cage: MachineId): Promise<{ carrier: ForwardCarrier; machine: MachineId; session: string }> => {
+			const session = mine.sessionOf(cage);
+			const row = session === undefined ? undefined : mine.cageOf(session);
+			const kind = row === undefined ? undefined : await mine.kindOf(row.machine);
+			const carrier = kind === undefined ? undefined : carriers.value.get(kind)?.value;
+			if (session === undefined || row === undefined || carrier === undefined)
+				throw invalid("args", "jaula: that machine can't forward ports");
+			return { carrier, machine: row.machine, session };
+		};
+		part.contribute(ForwardCarriers, [
+			{
+				kind: Cage.name,
+				follow: async (cage, observer, context) => {
+					const { carrier, machine } = await under(cage);
+					return carrier.follow(machine, observer, context);
+				},
+				read: async (cage, context) => {
+					const { carrier, machine } = await under(cage);
+					return carrier.read(machine, context);
+				},
+				open: async (cage, request, context) => {
+					const { carrier, machine, session } = await under(cage);
+					// Forwarded, a service that was closed to the session could be reached from anywhere.
+					if (mine.isShut(session, request.port))
+						throw forbidden(`jaula: port ${request.port} is a program's outside the session's cage`);
+					return carrier.open(machine, request, context);
+				},
+				setPublic: async (cage, request, context) => {
+					const { carrier, machine } = await under(cage);
+					return carrier.setPublic(machine, request, context);
+				},
+				close: async (cage, forward, context) => {
+					const { carrier, machine } = await under(cage);
+					return carrier.close(machine, forward, context);
+				},
+			},
+		]);
 		part.onLive(async (ctx) => {
 			const ways = new Relay((session, token, events) => mine.enter(session, token, events));
 			await ways.start();
@@ -129,11 +169,16 @@ export default defineFacet((host, self) => {
 		implement: ({ caller, self }) => {
 			const view = self.writable<View>(EMPTY);
 			const runtime = self.registry(ServerRuntime);
+			let over = false;
 			const refresh = () =>
 				runtime.value.host
-					.root(async (ctx) => view.set(await ours().view(ctx as Root)), BACKGROUND_CONTEXT)
-					.catch((error) => reportError("jaula: the page is behind", error, BACKGROUND_CONTEXT));
+					.root(async (ctx) => {
+						const now = await ours().view(ctx as Root);
+						if (!over) view.set(now);
+					}, BACKGROUND_CONTEXT)
+					.catch((error) => over || reportError("jaula: the page is behind", error, BACKGROUND_CONTEXT));
 			self.onLive(async (ctx) => {
+				ctx.abortSignal?.addEventListener("abort", () => void (over = true), { once: true });
 				const stop = ours().listen(() => void refresh());
 				ctx.abortSignal?.addEventListener("abort", stop, { once: true });
 				void refresh();
@@ -182,7 +227,7 @@ export default defineFacet((host, self) => {
 					ours().look(session);
 					await ours().fresh(session);
 					if (relay === undefined) throw invalid("args", "jaula: still starting");
-					return relay.ticketOf(session);
+					return { ...relay.ticketOf(session), name: ours().nameOf(session) };
 				},
 				asked: async ({ request }) => {
 					own();
