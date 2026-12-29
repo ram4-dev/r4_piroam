@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ram4.web",
+	"version": "0.1.0",
+	"title": "Web",
+	"description": "Open a website in a panel of Pi: a game, a map, a manual. The ones that don't let themselves be shown inside others come through a private bridge on Pi's server, for you alone.",
+	"default": "off",
+	"requires": ["pi.coding", "pi.ports", "pi.environments"]
+}
