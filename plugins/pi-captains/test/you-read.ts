@@ -6,8 +6,8 @@ import { picture, type Rgb } from "./pixels.ts";
 
 /**
  * What of the piece in front breaks the rule of every card, in any window: nothing runs over anything else, nothing is
- * cut but what one can scroll to, a number is in one line, its buttons are whole and in view, and its pictures are seen;
- * where something was refused, they may give way to its words.
+ * cut but what one can scroll to, a number is in one line, its buttons are whole and in view, and what is to be seen or
+ * heard of it is there: over its words, or among them.
  */
 const WRONG = `(() => {
 	const screen = document.querySelector("[data-you]");
@@ -74,9 +74,11 @@ const WRONG = `(() => {
 			if (top < glass.top || bottom > glass.bottom || height < (innerWidth < 768 ? 40 : 28) || button.closest("[data-you-scroll]") !== null) wrong.add("«" + button.dataset.youChoice + "»: not whole in view");
 		}
 	const refused = screen.querySelector("[data-you-refused]");
-	const stands = [...slide.querySelectorAll("img, video, [data-you-gone], [data-you-figure], [data-you-play]")][0];
-	const isHidden = stands !== undefined && !stands.checkVisibility({ visibilityProperty: true });
-	if (isHidden && refused === null) wrong.add("nothing of it is seen");
+	const within = pane.querySelector("[data-you-within]");
+	const stage = within ?? slide;
+	const stands = stage.querySelector("img, video, [data-you-gone], [data-you-figure], [data-you-play]");
+	const isHidden = stands === null || !stands.checkVisibility({ visibilityProperty: true });
+	if (isHidden && pane.parentElement.dataset.seen !== undefined) wrong.add("nothing of it is seen");
 	if (refused !== null) {
 		const box = refused.getBoundingClientRect();
 		say("what was refused", box.bottom - glass.top, "over the glass");
@@ -85,12 +87,12 @@ const WRONG = `(() => {
 	}
 	const says = pane.querySelector("[data-you-scroll]");
 	if (says !== null && isScroller(says) && says.clientHeight < 38) wrong.add("its words have " + says.clientHeight + " px");
-	const bars = isHidden ? [] : [...slide.querySelectorAll("ol i")].map((bar) => bar.getBoundingClientRect());
+	const bars = isHidden ? [] : [...stage.querySelectorAll("ol i")].map((bar) => bar.getBoundingClientRect());
 	if (bars.length > 0 && Math.max(...bars.map(({ width, height }) => Math.max(width, height))) < 24) wrong.add("its bars are too small to be told apart");
-	const picture = slide.querySelector("img, video, [data-you-gone]");
+	const picture = stage.querySelector("img, video, [data-you-gone]");
 	if (picture !== null && !isHidden) {
 		const { width, top, bottom } = picture.getBoundingClientRect();
-		const large = Math.min(width, Math.min(bottom, glass.top) - top);
+		const large = Math.min(width, (within === null ? Math.min(bottom, glass.top) : bottom) - top);
 		if (large < 60) wrong.add("its picture is " + Math.round(large) + " px large");
 	}
 	for (const thumb of pane.querySelectorAll("[data-you-thumb]")) {
