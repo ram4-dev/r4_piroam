@@ -180,7 +180,8 @@ print(t.getsockname()[1], flush=True); time.sleep(300)`;
 				0,
 			);
 		assert.notEqual((await run(cage, plan, "crontab -l")).code, 0);
-		assert.equal(await out("ls /run/user /tmp"), "ls: cannot access '/run/user': No such file or directory\n/tmp:");
+		assert.equal(await out("ls -A /tmp"), "");
+		assert.notEqual((await run(cage, plan, "ls /run/user")).code, 0);
 		// Another process of the same user.
 		assert.notEqual((await run(cage, plan, `kill -9 ${victim.pid}`)).code, 0);
 		assert.doesNotMatch(
