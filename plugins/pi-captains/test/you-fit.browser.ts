@@ -186,7 +186,11 @@ async function sideways(page: YouPage, chance: Chance): Promise<readonly string[
 	);
 	for (let tries = 0; tries < 12; tries += 1) {
 		await pause(250);
-		if ((await inView(page)) === ids[at + by]) return [];
+		if ((await inView(page)) === ids[at + by]) {
+			// It is in front from the half of the way on: until it is there.
+			await pause(700);
+			return [];
+		}
 	}
 	// Others came or went as the finger did: which is next is another.
 	if ((await marked(page)).join() !== ids.join()) return [];

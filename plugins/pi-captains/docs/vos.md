@@ -21,7 +21,7 @@ La app de las capturas es inventada.
 - **Sin conexión,** lo que escribiste dice «Mandando» y sale solo cuando vuelve, aunque recargues. Se manda una sola vez.
 - **Si el collie dijo algo solo en Rebaño,** ahí queda sin leer: ese botón lleva un punto y, sin nada pendiente, dice «Hay algo sin leer en Rebaño», con el botón para ir.
 - **«Dijo además: …»** es lo que agregó al terminar una vuelta en la que te mostró algo. Va en la última pieza, entero en su detalle, y en «Lo que hablamos». Si ya la habías visto, vuelve a aparecer.
-- **Si algo tuyo no se pudo mandar,** queda abajo con su texto, también si habías salido, para volver a escribirlo o descartarlo.
+- **Si algo tuyo no se pudo mandar,** queda abajo con sus primeros dos renglones, también si habías salido, para volver a escribirlo o descartarlo. Tocalo y lo ves entero.
 - **Si no pudo contestarte,** lo dice en vez de «Te lee enseguida».
 - **De fondo está el campo del Lobby,** en vivo, con este collie y sus ovejas y nadie más. Tocá una oveja y ves qué hace, su último informe y la entrada a su sesión. Con más de 30, se dibujan primero las que te esperan, las que fallaron y las que trabajan.
 - **El fondo se elige** abajo, cuando no te espera nada: Campo, Quieto o Color. Se detiene solo mientras escribís o deslizás, y con poca batería si el navegador la dice (Safari no).
