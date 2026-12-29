@@ -31,9 +31,10 @@ const GITHUB_REPO = /^\w[\w-]*\/[\w.-]+$/;
 const TRY_MS = 30 * 60_000;
 /** How often one is tried whose machine went away in the middle, and how long after the last time. */
 const TRIES = 5;
+const AGAIN_MS = Number(process.env.RAM4_BALANCER_LOOK_MS ?? 30_000);
+
 /** How long a session's first request waits for those being opened now, one of which may be it. */
 const OPENING_MS = 15_000;
-const AGAIN_MS = Number(process.env.RAM4_BALANCER_LOOK_MS ?? 30_000);
 
 /** The part of a branch's name that says what it is for: a few words of the session's name. */
 export function slugOf(name: string, issue?: number): string {
