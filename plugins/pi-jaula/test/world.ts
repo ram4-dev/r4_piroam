@@ -2,14 +2,23 @@
 // aims there: this process's HOME is that folder from before Pi starts, and nothing here runs unless it is.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	realpathSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import { cp, rm } from "node:fs/promises";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-	BACKGROUND_CONTEXT as context,
 	type Ctx,
+	BACKGROUND_CONTEXT as context,
 	idOf,
 	type PiRoamPrincipal,
 	type SessionId,
@@ -100,8 +109,11 @@ const copyPlugin = (from: string, to: string) =>
 		filter: (path) => !["node_modules", "test", ".git", "shots"].includes(relative(from, path).split(sep)[0]!),
 	});
 
-/** `beside`: more plugins, by folder. */
-export async function world(beside: readonly string[] = []) {
+/** `beside`: more plugins, by folder. `start`: starts the server by itself, as one with a page does. */
+export async function world(
+	beside: readonly string[] = [],
+	start?: (plugins: readonly string[]) => Promise<TestServer>,
+) {
 	mkdirSync(HOME, { recursive: true });
 	process.env.HOME = HOME;
 	assert.equal(homedir(), HOME);
@@ -113,10 +125,8 @@ export async function world(beside: readonly string[] = []) {
 	await copyPlugin(ROOT, own);
 	const boxes = join(base, "p", "boxes");
 	await cp(join(ROOT, "test", "machines"), boxes, { recursive: true });
-	let t: TestServer = await testServer(
-		{ plugins: [own, boxes, ...beside, TEST_MODEL_PROVIDER], idleMs: 300_000 },
-		context,
-	);
+	const plugins = [own, boxes, ...beside, TEST_MODEL_PROVIDER];
+	let t: TestServer = await (start?.(plugins) ?? testServer({ plugins, idleMs: 300_000 }, context));
 	const owner: PagePerson = await machineOwner(t, context);
 	const by = { kind: "person", person: owner.person } as const;
 	const asServer = <A>(fn: (ctx: Root) => Promise<A>): Promise<A> => t.host.root(fn, context) as Promise<A>;
@@ -148,7 +158,8 @@ export async function world(beside: readonly string[] = []) {
 		box: (name: string) =>
 			asServer(
 				async (ctx) =>
-					(await makeThing(await ctx.get(Things, {}), Box, { workspace: pi, name, input: {}, by }, ctx)).thing as string,
+					(await makeThing(await ctx.get(Things, {}), Box, { workspace: pi, name, input: {}, by }, ctx))
+						.thing as string,
 			),
 		folder: (name: string) => {
 			const at = join(SCRATCH, name);
@@ -162,11 +173,20 @@ export async function world(beside: readonly string[] = []) {
 			folder?: string,
 			maker: { kind: "person"; person: string } | { kind: "agent"; session: SessionId } = by,
 		): Promise<SessionId> => {
-			const provider = await testModelProvider(t, { workspace: pi, by: owner, script: answers, name: `M ${name}` }, context);
+			const provider = await testModelProvider(
+				t,
+				{ workspace: pi, by: owner, script: answers, name: `M ${name}` },
+				context,
+			);
 			const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
 			const location = { kind: "folder", location: { machine, folder: folder ?? w.folder(name) } };
 			return asServer(async (ctx) => {
-				const args = { workspace: pi, name, input: { model, ...(machine === "" ? {} : { location }) } as never, by: maker as never };
+				const args = {
+					workspace: pi,
+					name,
+					input: { model, ...(machine === "" ? {} : { location }) } as never,
+					by: maker as never,
+				};
 				return sessionOf((await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, args, ctx)).workspace);
 			});
 		},
@@ -233,11 +253,18 @@ export async function world(beside: readonly string[] = []) {
 				const row = await find(Cage, session as string as WorkspaceId, ctx);
 				return row === undefined ? undefined : (row.thing as string);
 			}),
-		cage: <A>(session: SessionId, fn: (open: Open, ctx: Root) => Promise<A>, who: PiRoamPrincipal = owner): Promise<A> =>
+		cage: <A>(
+			session: SessionId,
+			fn: (open: Open, ctx: Root) => Promise<A>,
+			who: PiRoamPrincipal = owner,
+		): Promise<A> =>
 			as(who, async (ctx) => {
 				const thing = await w.cageOf(session);
 				if (thing === undefined) throw new Error("no cage");
-				const held = await ctx.get(Cage.contract, { workspace: session as string as WorkspaceId, thing: thing as never });
+				const held = await ctx.get(Cage.contract, {
+					workspace: session as string as WorkspaceId,
+					thing: thing as never,
+				});
 				const open = withTicks(held, "open");
 				if (open === undefined) throw new Error("no Open");
 				return fn(open, ctx);

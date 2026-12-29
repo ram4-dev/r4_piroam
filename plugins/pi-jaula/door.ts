@@ -106,7 +106,17 @@ export async function enter(
 			const before = said.toString("utf8", 0, from);
 			const [, inode = "", how = ""] = IN.exec(before) ?? [];
 			const [, ports = "", what] = SHUT.exec(before) ?? [];
-			inside({ inode, how, shut: what === "ports" ? ports.split(",").filter((each) => each !== "-").map(Number) : null });
+			inside({
+				inode,
+				how,
+				shut:
+					what === "ports"
+						? ports
+								.split(",")
+								.filter((each) => each !== "-")
+								.map(Number)
+						: null,
+			});
 			held = [said.subarray(from)];
 			void opened.then((terminal) => {
 				resolve({ write: (data) => terminal.write(data), close: () => terminal.close() });
@@ -145,7 +155,12 @@ export async function act(host: MachineHost, args: readonly string[], context: C
 	let said = "";
 	const ran = await host.env.exec(
 		["/bin/sh", "-c", ENTER, "jaula", ...args],
-		{ timeout: 60, onOutput: (text) => void (said += text) },
+		{
+			timeout: 60,
+			onOutput: (text) => {
+				said += text;
+			},
+		},
 		context,
 	);
 	if (!ran.ok) throw new NoCage("offline", ran.error.message);

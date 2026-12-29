@@ -26,16 +26,27 @@ export default defineFacet((host) => {
 							const env = api.env!;
 							let said = "";
 							const text = new TextDecoder();
-							const hear = (bytes: Uint8Array) => void (said += text.decode(bytes));
+							const hear = (bytes: Uint8Array) => {
+								said += text.decode(bytes);
+							};
 							if (way === "process") {
 								const argv = ["/bin/sh", "-c", what];
-								const program = await processes.value.start(env, { argv, onStdout: hear, onStderr: hear }, context);
+								const program = await processes.value.start(
+									env,
+									{ argv, onStdout: hear, onStderr: hear },
+									context,
+								);
 								said += ` → ${await program.exited}`;
 							} else if (way === "fetch") {
-								said = await fetches.value.fetch(env, context)(what).then(
-									async (answer) => `${answer.status} ${await answer.text()}`,
-									(error) => `NO ${error}`,
-								);
+								said = await fetches.value
+									.fetch(
+										env,
+										context,
+									)(what)
+									.then(
+										async (answer) => `${answer.status} ${await answer.text()}`,
+										(error) => `NO ${error}`,
+									);
 							} else said = await uploads.value.folder(env, context);
 							return { output: [{ type: "text", text: said }] };
 						},

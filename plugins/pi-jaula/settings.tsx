@@ -168,29 +168,32 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 					title={t("accounts", accounts.name)}
 				>
 					{() => (
-					<RowList>
-						{(["github", "agents"] as const).map((which) => (
-							<SwitchRow
-								checked={accounts.accounts[which]}
-								data={{ "data-jaula-account": which }}
-								description={t(`${which}Note`)}
-								disabled={action.pending}
-								key={which}
-								label={t(which)}
-								onChange={
-									edit === undefined
-										? undefined
-										: (on) =>
-												action.run((ctx) =>
-													edit.setAccounts(
-														{ machine: accounts.machine, accounts: { ...accounts.accounts, [which]: on } },
-														ctx,
-													),
-												)
-								}
-							/>
-						))}
-					</RowList>
+						<RowList>
+							{(["github", "agents"] as const).map((which) => (
+								<SwitchRow
+									checked={accounts.accounts[which]}
+									data={{ "data-jaula-account": which }}
+									description={t(`${which}Note`)}
+									disabled={action.pending}
+									key={which}
+									label={t(which)}
+									onChange={
+										edit === undefined
+											? undefined
+											: (on) =>
+													action.run((ctx) =>
+														edit.setAccounts(
+															{
+																machine: accounts.machine,
+																accounts: { ...accounts.accounts, [which]: on },
+															},
+															ctx,
+														),
+													)
+									}
+								/>
+							))}
+						</RowList>
 					)}
 				</RowSheet>
 			)}

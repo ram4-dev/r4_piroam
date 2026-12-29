@@ -3,7 +3,10 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
 const at = (name) => new URL(`../cage/${name}`, import.meta.url);
-const text = (name) => JSON.stringify(readFileSync(at(name), "utf8"));
+const text = (name) => {
+	const lines = readFileSync(at(name), "utf8").split("\n");
+	return `[\n${lines.map((line) => `\t${JSON.stringify(line)},\n`).join("")}].join("\\n")`;
+};
 const made = `// Made by scripts/embed.mjs from enter.sh and guard.py: change those.
 export const ENTER = ${text("enter.sh")};
 export const GUARD = ${text("guard.py")};

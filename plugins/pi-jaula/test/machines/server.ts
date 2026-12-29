@@ -7,7 +7,12 @@ import {
 	remoteUploadsDir,
 	thingServer,
 } from "@earendil-works/pi-roam/v1/server";
-import { keptTerminals, MachineHosts, machineGone, machineStatus } from "@earendil-works/pi-roam/v1/server/environments";
+import {
+	keptTerminals,
+	MachineHosts,
+	machineGone,
+	machineStatus,
+} from "@earendil-works/pi-roam/v1/server/environments";
 import { Box, boxesNow, CONNECTOR } from "./contract.ts";
 
 export default defineFacet((host) => {

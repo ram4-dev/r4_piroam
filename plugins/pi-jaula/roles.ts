@@ -100,7 +100,9 @@ export class Roles {
 		if (parent === null) return false;
 		const byPerson = await this.#asOwner(async (own) => {
 			const { list } = await own.get(ShareList, { workspace, thing: PLACE });
-			return (await until(list, () => true, own)).rows.some(({ party, rowHere }) => party.kind === "person" && rowHere);
+			return (await until(list, () => true, own)).rows.some(
+				({ party, rowHere }) => party.kind === "person" && rowHere,
+			);
 		}, ctx);
 		if (byPerson) return false;
 		const things = await ctx.get(Things, {});

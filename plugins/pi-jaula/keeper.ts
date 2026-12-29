@@ -12,8 +12,8 @@ import {
 	type RequestId,
 	reportError,
 	type SessionId,
-	ThingsList,
 	type ThingId,
+	ThingsList,
 	until,
 	uuidv7,
 	Workspace,
@@ -49,11 +49,11 @@ import {
 	Opening,
 	type View,
 } from "./contract.ts";
-import { act, enter, nameOf, NoCage, type Plan } from "./door.ts";
+import { act, enter, NoCage, nameOf, type Plan } from "./door.ts";
 import { HOUR_MS, Lines, soon } from "./limits.ts";
 import { unknownPlugins } from "./paths.ts";
 import { jaulaPlugin } from "./plugin.ts";
-import { type Root, Roles } from "./roles.ts";
+import { Roles, type Root } from "./roles.ts";
 import { type CageRow, type MachineRow, NOTHING, type Seal, Store, type Write } from "./store.ts";
 
 /** How often a session at work is looked at again: a machine may have come since. */
@@ -234,7 +234,9 @@ export class Keeper {
 			unknown: unknownPlugins(
 				this.#runtime()
 					.plugins.rows()
-					.all.flatMap(({ manifest }) => (manifest === null ? [] : [{ name: manifest.name, title: manifest.title }])),
+					.all.flatMap(({ manifest }) =>
+						manifest === null ? [] : [{ name: manifest.name, title: manifest.title }],
+					),
 			),
 			log: this.#log.slice(0, 50),
 		};
@@ -329,7 +331,8 @@ export class Keeper {
 		}
 		const row = this.#cages.get(session);
 		if (row === undefined) return;
-		const [why, detail] = still.length > 0 ? ["admin", still.join(", ")] : row.why === "admin" ? ["", ""] : [row.why, row.detail];
+		const [why, detail] =
+			still.length > 0 ? ["admin", still.join(", ")] : row.why === "admin" ? ["", ""] : [row.why, row.detail];
 		if (why !== row.why || detail !== row.detail) await this.#write({ cages: [{ ...row, why, detail }] }, ctx);
 	}
 
@@ -366,7 +369,11 @@ export class Keeper {
 
 	/** Removes the cages in `session` that aren't its own any more. */
 	async #sweep(session: SessionId, ctx: Root): Promise<void> {
-		const { list } = await ctx.get(ThingsList, { workspace: session as string as WorkspaceId, kind: Cage.name, from: "here" });
+		const { list } = await ctx.get(ThingsList, {
+			workspace: session as string as WorkspaceId,
+			kind: Cage.name,
+			from: "here",
+		});
 		const things = await ctx.get(Things, {});
 		for (const { thing } of (await until(list, () => true, ctx)).rows)
 			if ((thing as string) !== this.cageOf(session)?.cage) await things.remove({ thing }, ctx);
@@ -435,10 +442,14 @@ export class Keeper {
 			await this.#write({ machines: [row], notes: [note] }, ctx);
 		});
 		// Those at work now, at once; the others before their next message.
-		const about = on ? running : [...this.#cages.values()].flatMap((row) => (row.machine === machine ? [row.session] : []));
+		const about = on
+			? running
+			: [...this.#cages.values()].flatMap((row) => (row.machine === machine ? [row.session] : []));
 		const sealed = on ? [] : [...this.#seals.values()].map(({ session }) => session);
 		for (const session of new Set<string>([...about, ...sealed]))
-			void this.settle(session as SessionId).catch((error) => reportError("jaula: a session", error, BACKGROUND_CONTEXT));
+			void this.settle(session as SessionId).catch((error) =>
+				reportError("jaula: a session", error, BACKGROUND_CONTEXT),
+			);
 	}
 
 	setAccounts = (machine: MachineId, accounts: Accounts, who: string): Promise<void> =>
@@ -491,7 +502,8 @@ export class Keeper {
 		const path = real.value;
 		if (`${machine.home}/`.startsWith(path === "/" ? "/" : `${path}/`))
 			throw invalid("args", `jaula: ${path} holds the whole home folder. Open the folder that is needed`);
-		if (`${path}/`.startsWith(`${machine.home}/.local/share/pi/jaula/`)) throw invalid("args", "jaula: that is the cages' own");
+		if (`${path}/`.startsWith(`${machine.home}/.local/share/pi/jaula/`))
+			throw invalid("args", "jaula: that is the cages' own");
 		return path;
 	}
 
@@ -509,7 +521,11 @@ export class Keeper {
 		};
 		await this.#write({ ungranted: [grant.id], notes: [note] }, ctx);
 		for (const row of this.#cages.values())
-			if (row.cage !== "" && row.machine === grant.machine && (grant.session === "" || grant.session === row.session))
+			if (
+				row.cage !== "" &&
+				row.machine === grant.machine &&
+				(grant.session === "" || grant.session === row.session)
+			)
 				await this.#renew(row, ctx);
 	}
 
@@ -594,11 +610,16 @@ export class Keeper {
 			if (asked !== undefined && asked.type === Opening.name && asked.workspace === session) {
 				const { what, mode } = Opening.inputAt(asked.input) as { what: string; mode: Mode };
 				const { lasts } = Opening.answerAt(first?.answer) as { lasts: Lasts };
-				await this.#allow(session, { what, mode, lasts }, first?.name ?? "", asked.why, `ask-${request}`, ctx).catch(
-					async (error) => {
-						reportError("jaula: what a person opened can't be opened", error, ctx);
-					},
-				);
+				await this.#allow(
+					session,
+					{ what, mode, lasts },
+					first?.name ?? "",
+					asked.why,
+					`ask-${request}`,
+					ctx,
+				).catch(async (error) => {
+					reportError("jaula: what a person opened can't be opened", error, ctx);
+				});
 			}
 		}
 		await this.#write({ answered: [request] }, ctx);
@@ -630,7 +651,8 @@ export class Keeper {
 
 	isShut = (session: string, port: number): boolean => {
 		const row = this.cageOf(session);
-		const open = row !== undefined && this.grantsOf(row).some(({ mode, what }) => mode === "port" && Number(what) === port);
+		const open =
+			row !== undefined && this.grantsOf(row).some(({ mode, what }) => mode === "port" && Number(what) === port);
 		return !open && this.#closed.get(session)?.ports.includes(port) === true;
 	};
 
@@ -661,7 +683,8 @@ export class Keeper {
 
 	async #trouble(session: string, { why, detail }: { why: string; detail: string }, ctx: Root): Promise<void> {
 		const row = this.cageOf(session);
-		if (row === undefined || (row.why === why && row.detail === detail) || (why === "" && row.why === "admin")) return;
+		if (row === undefined || (row.why === why && row.detail === detail) || (why === "" && row.why === "admin"))
+			return;
 		await this.#write({ cages: [{ ...row, why, detail }] }, ctx);
 	}
 
@@ -679,7 +702,9 @@ export class Keeper {
 			if (row === undefined || this.#empty.get(session) !== inode) return;
 			let said = "";
 			const look = ["/bin/sh", "-c", 'stat -c %i -- "$1"; ls -A -- "$1" | head -n 1', "jaula", row.folder];
-			const onOutput = (text: string) => void (said += text);
+			const onOutput = (text: string) => {
+				said += text;
+			};
 			const ran = await (await this.#hostOf(row, ctx)).env.exec(look, { timeout: 20, onOutput }, ctx);
 			if (!ran.ok) return;
 			const [now = "", first = ""] = said.split("\n");
@@ -694,7 +719,9 @@ export class Keeper {
 	look(session: string): void {
 		if (Date.now() - (this.#looked.get(session) ?? 0) < LOOK_MS) return;
 		this.#looked.set(session, Date.now());
-		void this.settle(session as SessionId).catch((error) => reportError("jaula: a session", error, BACKGROUND_CONTEXT));
+		void this.settle(session as SessionId).catch((error) =>
+			reportError("jaula: a session", error, BACKGROUND_CONTEXT),
+		);
 		const row = this.cageOf(session);
 		if (row === undefined || !this.#trees.has(session)) return;
 		// Its repository as it is now, in case the session deletes it by mistake.

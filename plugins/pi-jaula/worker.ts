@@ -1,7 +1,16 @@
 // The plugin in a session: its agents' tools, programs and requests go into its cage through the server's relay; the
 // agents read what the cage is, are told when it stopped them, and may ask a person to open something.
 
-import { type Context, contribute, defineFacet, described, obj, str, type WorkspaceId, withTicks } from "@earendil-works/pi-roam/v1";
+import {
+	type Context,
+	contribute,
+	defineFacet,
+	described,
+	obj,
+	str,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
 import {
 	Connection,
 	type ConnectionFetch,
@@ -43,7 +52,10 @@ export default defineFacet((host, self) => {
 					parameters: obj({
 						what: described(What, "A full path on the machine, or a port number."),
 						mode: described(Mode, "`read`, `write` (reading too), or `port`."),
-						why: described(str({ min: 1, max: 1_000 }), "What it is for, in the person's language: it is all they read."),
+						why: described(
+							str({ min: 1, max: 1_000 }),
+							"What it is for, in the person's language: it is all they read.",
+						),
 					}),
 					structuredOutputSchema: obj({ request: str(), status: str() }),
 					execute: async ({ what, mode, why }, api, context) => {

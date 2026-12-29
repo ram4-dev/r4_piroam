@@ -2,8 +2,8 @@ import {
 	BACKGROUND_CONTEXT,
 	contribute,
 	defineFacet,
-	forbidden,
 	type FolderPath,
+	forbidden,
 	invalid,
 	reportError,
 	type SessionId,
@@ -108,7 +108,9 @@ export default defineFacet((host, self) => {
 		});
 		const carriers = part.registry(ForwardCarriers);
 		/** The forwards of a cage are its machine's: the net is the same. */
-		const under = async (cage: MachineId): Promise<{ carrier: ForwardCarrier; machine: MachineId; session: string }> => {
+		const under = async (
+			cage: MachineId,
+		): Promise<{ carrier: ForwardCarrier; machine: MachineId; session: string }> => {
 			const session = mine.sessionOf(cage);
 			const row = session === undefined ? undefined : mine.cageOf(session);
 			const kind = row === undefined ? undefined : await mine.kindOf(row.machine);
@@ -158,7 +160,7 @@ export default defineFacet((host, self) => {
 		});
 	});
 
-	const done = <T,>(work: Promise<T>): Promise<null> => work.then(() => null);
+	const done = <T>(work: Promise<T>): Promise<null> => work.then(() => null);
 	/** The person who acts, by name. */
 	const nameOf = async (caller: { kind: string; person?: unknown }, ctx: Root): Promise<string> => {
 		if (caller.kind !== "person") throw forbidden("jaula: only a person opens or closes a cage");
@@ -178,7 +180,13 @@ export default defineFacet((host, self) => {
 					}, BACKGROUND_CONTEXT)
 					.catch((error) => over || reportError("jaula: the page is behind", error, BACKGROUND_CONTEXT));
 			self.onLive(async (ctx) => {
-				ctx.abortSignal?.addEventListener("abort", () => void (over = true), { once: true });
+				ctx.abortSignal?.addEventListener(
+					"abort",
+					() => {
+						over = true;
+					},
+					{ once: true },
+				);
 				const stop = ours().listen(() => void refresh());
 				ctx.abortSignal?.addEventListener("abort", stop, { once: true });
 				void refresh();

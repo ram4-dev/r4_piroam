@@ -36,7 +36,9 @@ export const openedOf = (mode: Mode, what: string, t: T): string => t(mode, what
 export function grantNote(grant: Grant, machine: string, t: T): string {
 	const whose = grant.session === "" ? t("everySession", machine) : t("oneSession", grant.name);
 	const until = grant.until === 0 ? t("always") : t("until", when(grant.until));
-	return [`${whose}, ${until}`, `${grant.who || t("someone")}, ${when(grant.at)}`, grant.why].filter(Boolean).join(" · ");
+	return [`${whose}, ${until}`, `${grant.who || t("someone")}, ${when(grant.at)}`, grant.why]
+		.filter(Boolean)
+		.join(" · ");
 }
 
 export function lastsOf(lasts: Lasts, machine: string, t: T): string {

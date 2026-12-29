@@ -19,7 +19,8 @@ export function textOf({ folder, accounts, grants, closed, on }: CageNow): strin
 		lines.push(
 			`- Services that ran on the machine before are closed, by port, on every host (\`Permission denied\`): ${closed.slice(0, 40).join(", ")}.`,
 		);
-	if (files.length > 0) lines.push(`- A person opened: ${files.map(({ mode, what }) => `${what} (${mode})`).join(", ")}.`);
+	if (files.length > 0)
+		lines.push(`- A person opened: ${files.map(({ mode, what }) => `${what} (${mode})`).join(", ")}.`);
 	if (ports.length > 0) lines.push(`- Open ports: ${ports.join(", ")}.`);
 	lines.push(
 		`Don't look for a way around it. When the work needs something else, ask with \`${ASK}\` for that file, folder or port alone, and say why; only a person can open it.`,
@@ -54,7 +55,9 @@ export function whyOf(text: string, now: CageNow): string | undefined {
 	const ask = `Ask a person with \`${ASK}\``;
 	if (STOPPED.test(text)) {
 		const line = text.split("\n").find((each) => STOPPED.test(each)) ?? "";
-		const [path] = [...` ${line}`.matchAll(PATH)].map(([, found]) => found!).filter((each) => !each.startsWith("/tmp"));
+		const [path] = [...` ${line}`.matchAll(PATH)]
+			.map(([, found]) => found!)
+			.filter((each) => !each.startsWith("/tmp"));
 		return `This session's cage doesn't let it write ${path === undefined ? "there" : `in ${path}`}: it writes in ${now.folder} and /tmp. ${ask} if the work needs it.`;
 	}
 	const port = PORT.exec(text)?.[1];
@@ -62,7 +65,9 @@ export function whyOf(text: string, now: CageNow): string | undefined {
 		return `Port ${port} belongs to a program of the machine outside this session's cage, so it is closed. ${ask} (mode \`port\`) if the work needs it.`;
 	const home = /^(\/(?:home|Users)\/[^/]+)\//.exec(now.folder)?.[1];
 	if (home !== undefined && /No such file or directory|ENOENT|not_found/.test(text)) {
-		const line = text.split("\n").find((each) => /No such file|ENOENT|not_found/.test(each) && each.includes(`${home}/.`));
+		const line = text
+			.split("\n")
+			.find((each) => /No such file|ENOENT|not_found/.test(each) && each.includes(`${home}/.`));
 		const [path] = line === undefined ? [] : [...` ${line}`.matchAll(PATH)].map(([, found]) => found!);
 		if (path?.startsWith(`${home}/.`) && !path.startsWith(now.folder))
 			return `${path} may be there: this session's cage hides keys and most hidden folders. ${ask} (mode \`read\`) if the work needs it.`;
