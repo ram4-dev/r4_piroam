@@ -212,6 +212,10 @@ export class Keeper {
 			seen.map(async (one) => ({ one, kind: (await things.answerOf(server(pi, one.machine), ctx))?.kind })),
 		);
 		const cages = [...this.#cages.values()];
+		// One with trouble isn't shut in: it is told apart. Of a machine that is off, all who still have a cage are left to do.
+		const insideOf = (machine: string, on: boolean) =>
+			cages.filter((each) => each.cage !== "" && (each.machine as string) === machine && (!on || each.why === ""))
+				.length;
 		const machines = kinds
 			.filter(({ kind }) => kind !== Cage.name)
 			.map(({ one: { machine, name } }): MachineNow => {
@@ -221,7 +225,7 @@ export class Keeper {
 					name,
 					on: row?.on ?? false,
 					accounts: row === undefined ? { github: true, agents: true } : this.#accountsOf(machine),
-					sessions: cages.filter((cage) => cage.cage !== "" && (cage.machine as string) === machine).length,
+					sessions: insideOf(machine, row?.on ?? false),
 					trouble: FINE,
 					closesPorts: row?.python ?? false,
 				};
@@ -231,7 +235,7 @@ export class Keeper {
 			if (row.on && !known.has(row.machine))
 				machines.push({
 					...{ machine: row.machine, name: row.name, on: true, accounts: this.#accountsOf(row.machine) },
-					...{ sessions: cages.filter((cage) => cage.cage !== "" && cage.machine === row.machine).length },
+					...{ sessions: insideOf(row.machine, true) },
 					...{ trouble: { why: "gone", detail: "" }, closesPorts: row.python },
 				});
 		return {

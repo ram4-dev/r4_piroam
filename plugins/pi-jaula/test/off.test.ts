@@ -206,11 +206,16 @@ it("says at once what can't be opened, and counts whose cage couldn't be made", 
 		[(await w.view()).log[0]?.name, (await w.view()).log[0]?.what.endsWith("(machine)")],
 		["taller", true],
 	);
+	const before = (await w.view()).machines.find(({ machine }) => (machine as string) === box)!.sessions;
+	assert.ok(before > 0);
 	const broken = await w.session("rota", box, [bash("touch ~/suelta-rota"), "ok"]);
 	const { rmSync } = await import("node:fs");
 	rmSync(madeUp(join(SCRATCH, "rota")), { recursive: true });
 	await w.turn(broken);
 	const view = await w.view();
+	// The one without a cage isn't counted as shut in.
+	const inside = view.machines.find(({ machine }) => (machine as string) === box)!.sessions;
+	assert.equal(inside, before);
 	assert.deepEqual(
 		view.troubled.map(({ name, trouble }) => [name, trouble.why]),
 		[["rota", "folder"]],
