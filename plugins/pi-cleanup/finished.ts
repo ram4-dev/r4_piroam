@@ -1,7 +1,7 @@
 // When a session is finished, and for how long it must stay so before its folder is looked at: whoever restores it, or
 // goes on with it, starts the wait over.
 
-import type { Look } from "./look.ts";
+import type { Pull } from "./github.ts";
 import type { Note } from "./store.ts";
 
 export const WAIT_MS = 24 * 60 * 60_000;
@@ -21,13 +21,12 @@ export type Finished = { readonly why: "archived" | "merged" | "closed" | "delet
 export function finishedOf(
 	{ archivedAt, deleted }: Pick<Note, "archivedAt" | "deleted">,
 	live: Live | undefined,
-	seen: Look | undefined,
+	pulls: readonly Pull[],
 ): Finished | undefined {
 	if (live === undefined) {
 		if (deleted) return { why: "deleted", since: archivedAt };
 		return archivedAt > 0 ? { why: "archived", since: archivedAt } : undefined;
 	}
-	const pulls = seen?.pulls ?? [];
 	if (live.busy || pulls.length === 0 || pulls.some(({ open }) => open)) return undefined;
 	const ended = Math.max(...pulls.map(({ endedAt }) => endedAt));
 	return { why: pulls.some(({ merged }) => merged) ? "merged" : "closed", since: Math.max(ended, live.touchedAt) };

@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, rmdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, it } from "node:test";
-import type { MachineKeep } from "@earendil-works/pi-roam/v1/server/environments";
+import type { SessionId } from "@earendil-works/pi-roam/v1";
+import type { MachineHost, MachineKeep } from "@earendil-works/pi-roam/v1/server/environments";
+import type { Keeper } from "../keeper.ts";
 import { type Note, Store } from "../store.ts";
 import { fakeGithub } from "./fake-github.ts";
 import { git, put, repo } from "./repos.ts";
@@ -59,7 +61,7 @@ it("cancels when it is restored, and starts over", async () => {
 		await w.archive(one, false);
 		await eventually("it is gone from the list", () => rowOf(keeper, one) === undefined);
 		const [note] = (await w.notes()).filter(({ session }) => session === one);
-		assert.deepEqual([note!.archivedAt, note!.lookedAt, note!.look], [0, 0, ""]);
+		assert.deepEqual([note!.archivedAt, note!.lookedAt, note!.facts], [0, 0, ""]);
 	});
 });
 
@@ -102,11 +104,13 @@ it("keeps all of it when the machine fails, or its answer is cut, halfway", asyn
 	await w.noted(one);
 	repo(join(await w.folderOf(one), "app"));
 	await w.archive(one);
-	const through =
-		(change: (output: string) => string, fails = false) =>
-		(real: MachineKeep): MachineKeep => ({
+	const through = (change: (output: string) => string, fails = false) => {
+		// As Pi's: one for as long as the connection lasts.
+		let same: MachineHost | undefined;
+		return (real: MachineKeep): MachineKeep => ({
 			status: (machine) => real.status(machine),
 			reach: async (...args) => {
+				if (same !== undefined) return same;
 				const host = (await real.reach(...args))!;
 				const env = {
 					exec: async (command: never, options: { onOutput: (...told: unknown[]) => void }, context: never) => {
@@ -119,9 +123,11 @@ it("keeps all of it when the machine fails, or its answer is cut, halfway", asyn
 						return fails ? { ok: false, error: new Error("the connection was lost") } : ran;
 					},
 				};
-				return { ...host, env: env as never };
+				same = { ...host, env: env as never };
+				return same;
 			},
 		});
+	};
 	const half = (output: string) => output.slice(0, output.length / 2);
 	for (const [machines, key] of [
 		[through(half, true), "failed"],
@@ -183,11 +189,117 @@ it("keeps no look at a session that was restored, or archived, while it went on"
 	const looked = (archivedAt: number) =>
 		w.asServer(async (ctx) => {
 			const store = await ctx.get(Store, {});
-			await store.looked({ session: one, machine, folder, archivedAt, at: 5, look: "{}" }, ctx);
+			await store.looked({ session: one, machine, folder, archivedAt, at: 5, facts: "{}" }, ctx);
 			return (await store.all({}, ctx)).notes.find(({ session }) => session === one)!.lookedAt;
 		});
 	assert.equal(await looked(1_000), 0, "it was archived as the look began, and isn't now");
 	assert.equal(await looked(0), 5);
+});
+
+/** One archived a day ago, with nothing that keeps it: a clean clone whose commit is on GitHub. */
+async function finished(name: string) {
+	const session = await w.session(name);
+	const folder = await w.folderOf(session);
+	await w.noted(session);
+	const sha = repo(join(folder, "app"));
+	await w.archive(session);
+	return { session, folder, sha };
+}
+/** What its row says: `free` when nothing keeps it. */
+const says = (keeper: Keeper, session: SessionId) => {
+	const row = keeper.view.rows.find((each) => each.session === session);
+	return row === undefined
+		? "nothing"
+		: row.lookedAt === 0 && row.reasons.length === 0
+			? "soon"
+			: own(row)!.join() || "free";
+};
+const on = (keeper: Keeper, session: SessionId, what: string) =>
+	eventually(`${what}, and not ${says(keeper, session)}`, () => says(keeper, session) === what);
+
+it("knows at once of another session that moves in, and looks again once it left", async () => {
+	const { session, folder, sha } = await finished("Vieja");
+	const guest = await w.session("Nueva");
+	await w.keeper({ ...LATER, ask: fakeGithub({ on: { main: [sha] } }) }, async (keeper) => {
+		await on(keeper, session, "free");
+		await pause(1_500);
+		assert.equal(says(keeper, session), "free", "it stays so while nothing changes");
+		const { lookedAt } = keeper.view.rows.find((row) => row.session === session)!;
+		await w.move(guest, join(folder, "app"));
+		git(join(folder, "app"), "commit", "-q", "--allow-empty", "-m", "never pushed");
+		put(join(folder, "loose"));
+		await on(keeper, session, "otherSession");
+		assert.deepEqual(keeper.view.rows.find((row) => row.session === session)!.reasons, [
+			{ key: "otherSession", names: ["Nueva"] },
+		]);
+		await w.move(guest, w.at);
+		await on(keeper, session, "loose,commits");
+		assert.ok(keeper.view.rows.find((row) => row.session === session)!.lookedAt > lookedAt);
+	});
+});
+
+it("knows at once of a subagent that works there, and of a project made there", async () => {
+	const { session, folder, sha } = await finished("Con subagente");
+	const boss = await w.session("Jefa");
+	await w.noted(boss);
+	await w.keeper({ ...LATER, ask: fakeGithub({ on: { main: [sha] } }) }, async (keeper) => {
+		await on(keeper, session, "free");
+		await w.subagent(boss, join(folder, "app"));
+		await on(keeper, session, "otherSession");
+		await w.archive(boss);
+		await on(keeper, session, "free");
+		await w.project("Adentro", join(folder, "app"));
+		await on(keeper, session, "project");
+	});
+});
+
+it("asks GitHub again by itself: commits that left it, and a pull request opened again", async () => {
+	const { session, sha } = await finished("Con push forzado");
+	const open = await w.session("PR reabierta");
+	await w.noted(open);
+	const app = join(await w.folderOf(open), "app");
+	const base = repo(app);
+	git(app, "checkout", "-qb", "fix");
+	const ended = new Date(Date.now() - DAY).toISOString();
+	const closed = { head: "fix", commits: [base], closed_at: ended };
+	let now = fakeGithub({ on: { main: [sha, base] }, pulls: [closed] });
+	await w.keeper({ ...LATER, ask: (path) => now(path), pace: { askMs: 200 } }, async (keeper) => {
+		await Promise.all([on(keeper, session, "free"), on(keeper, open, "free")]);
+		const { lookedAt } = (await w.notes()).find((note) => note.session === session)!;
+		now = fakeGithub({ on: { main: [base] }, pulls: [{ head: "fix", commits: [base] }] });
+		await Promise.all([on(keeper, session, "commits"), on(keeper, open, "nothing")]);
+		assert.equal(
+			(await w.notes()).find((note) => note.session === session)!.lookedAt,
+			lookedAt,
+			"its machine wasn't",
+		);
+	});
+});
+
+it("takes the word of a machine only while it is the one that gave it", async () => {
+	const { session, folder, sha } = await finished("Otra máquina");
+	let status = "ready";
+	let host: MachineHost | undefined;
+	const machines = (real: MachineKeep) =>
+		({
+			status: () => status,
+			reach: async (...args: Parameters<MachineKeep["reach"]>) => {
+				if (status !== "ready") throw new Error("no route");
+				host ??= { ...(await real.reach(...args))! };
+				return host;
+			},
+		}) as never as MachineKeep;
+	await w.keeper({ ...LATER, machines, ask: fakeGithub({ on: { main: [sha] } }) }, async (keeper) => {
+		await on(keeper, session, "free");
+		put(join(folder, "loose"));
+		// Another connection: it may be to another machine.
+		host = undefined;
+		await on(keeper, session, "loose");
+		status = "unavailable";
+		await on(keeper, session, "machine");
+		status = "ready";
+		await on(keeper, session, "loose");
+	});
 });
 
 it("says it couldn't go over them all, and that it could once it does", async () => {
@@ -212,6 +324,17 @@ it("tells owners alone: neither another admin nor an agent", async () => {
 	await assert.rejects(w.page(ana));
 	const agent = await w.session("Agente");
 	await assert.rejects(w.page({ kind: "worker", session: agent } as never));
+});
+
+it("notes one archived a moment after it was made", async () => {
+	const one = await w.session("Fugaz");
+	const folder = await w.folderOf(one);
+	await w.archive(one);
+	await w.keeper({}, async (keeper) => {
+		await eventually("it is there", () =>
+			keeper.view.rows.some((row) => row.session === one && row.folder === folder),
+		);
+	});
 });
 
 it("loses nothing when Pi starts again, and finds what went by meanwhile", async () => {

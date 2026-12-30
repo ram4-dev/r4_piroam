@@ -14,11 +14,31 @@ Abrí **Cleanup** entre las cosas de tu Pi. La lista la ven solo los dueños del
 | --- | --- |
 | **Se borrarían** | Nada de lo que hay ahí se perdería |
 | **Se conservarían** | Algo lo impide, y dice qué |
-| **En espera** | La sesión terminó hace menos de 24 horas |
+| **En espera** | La sesión terminó hace menos de 24 horas, o falta comprobar la carpeta |
 
-Lo que se vio de una carpeta vale solo si es posterior a lo último que hizo su sesión. Si no, dice que falta comprobarla.
+**Cada fila es una foto del momento en que se miró la carpeta.** Las de «Se borrarían» dicen cuándo fue. **Comprobar de nuevo** vuelve a mirar todas.
 
-**Comprobar de nuevo** vuelve a mirar todas. Si no, cada una se comprueba cada 6 horas, de a una, y cada hora si la máquina o GitHub no respondieron.
+## Qué pasa si algo cambia después
+
+El plugin guarda solo lo que vio, con su hora. Qué se haría con cada carpeta lo calcula cada vez, con lo que Pi sabe en ese momento.
+
+| Qué cambia | Qué dice la fila |
+| --- | --- |
+| Otra sesión, o un subagente, se muda ahí o adentro | Se conserva, enseguida |
+| Se va de ahí, o de adentro | Falta comprobarla, y se mira de nuevo |
+| Llega a una carpeta de más arriba, o se va | Falta comprobarla |
+| Hace algo en una de más arriba, por debajo de la personal | Falta comprobarla |
+| Hace algo en la carpeta personal o más arriba | No cambia: todas las carpetas están ahí adentro |
+| Se crea un proyecto ahí o adentro | Se conserva, enseguida |
+| La sesión se restaura | Sale de la lista. Si sus PRs ya terminaron, sigue las reglas de una sin archivar |
+| Le llega un mensaje | Sale de la lista mientras trabaja. Después espera otras 24 horas y se mira de nuevo |
+| Reabren su PR | Una sin archivar sale de la lista cuando GitHub lo dice, en alrededor de una hora |
+| Sus commits se van de GitHub, por un push forzado o una rama borrada | Se conserva cuando GitHub lo dice, en alrededor de una hora |
+| La máquina se desconecta, vuelve o es otra | Falta comprobarla |
+| Pi se reinicia, o el plugin se apaga y se enciende | Falta comprobarla |
+| **Alguien escribe ahí por fuera de Pi** | **No se entera** hasta que la vuelve a mirar |
+
+Aunque nada cambie, mira cada carpeta cada 6 horas, de a una, y le pregunta a GitHub cada hora. Si no puede, lo que vio vence a las 8 horas, y lo que dijo GitHub, a las 2. Si la máquina o GitHub no respondieron, prueba de nuevo en una hora.
 
 ## Cuándo entra una sesión
 

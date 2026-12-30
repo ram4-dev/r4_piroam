@@ -2,7 +2,7 @@
 // changes nothing. The macOS way of looking at programs runs with the real `lsof`, by a `uname` that says so.
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
+import { chmodSync, copyFileSync, lstatSync, mkdirSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { byContent } from "../rules.ts";
@@ -242,6 +242,11 @@ it("tells of a part it can't look at", { skip: process.getuid?.() === 0 }, () =>
 		chmodSync(join(at, "closed"), 0o755);
 	}
 });
+it("says so when it couldn't go over what is out of the repos to the end", () => {
+	const real = execFileSync("sh", ["-c", "command -v find"], { encoding: "utf8" }).trim();
+	const path = shim("find", `${real} "$@"\ncase " $* " in *" -print0 "*) exit 1 ;; esac`);
+	assert.deepEqual(byContent(at, told(at, { path })), [{ key: "unlooked", names: ["loose"] }]);
+});
 it("tells of something mounted there", () => {
 	assert.deepEqual(keys({ path: shim("mount", `echo "/dev/x on ${at}/disk type ext4"`) }), ["mounted"]);
 	assert.deepEqual(keys({ path: shim("mount", "exit 1") }), ["unlooked"]);
@@ -285,6 +290,20 @@ describe("programs", () => {
 				}
 			});
 		});
+	it("tells of one that has a file of there mapped, with nothing open nor its folder there", async () => {
+		const lib = execFileSync("sh", ["-c", "ldd /bin/sh | sed -n 's/.*=> \\(.*libc[^ ]*\\).*/\\1/p'"], {
+			encoding: "utf8",
+		}).trim();
+		assert.notEqual(lib, "");
+		copyFileSync(lib, join(at, "mapped.so"));
+		const stop = await started("/", `export LD_PRELOAD='${join(at, "mapped.so")}'`);
+		try {
+			assert.ok(keys().includes("programs"));
+		} finally {
+			await stop();
+		}
+		assert.ok(!keys().includes("programs"));
+	});
 	it("keeps it where they can't be told", () => {
 		mac();
 		assert.deepEqual(keys({ path: shim("lsof", "exit 1") }), ["unlooked"]);

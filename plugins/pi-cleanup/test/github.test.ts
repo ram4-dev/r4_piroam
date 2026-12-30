@@ -1,9 +1,12 @@
 // What GitHub is asked, and what is made of its answers, over a made-up one.
 import assert from "node:assert/strict";
+import { chmodSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it } from "node:test";
-import { type Ask, once, pullsOf, repoOf, unsaved } from "../github.ts";
+import { type Ask, askedOf, askGithub, once, pullsOf, repoOf, unsaved } from "../github.ts";
 import type { Repo } from "../script.ts";
 import { fakeGithub } from "./fake-github.ts";
+import { box, put } from "./repos.ts";
 
 const A = "a".repeat(40);
 const repo = (...tips: Repo["tips"]): Repo => ({
@@ -17,7 +20,7 @@ const repo = (...tips: Repo["tips"]): Repo => ({
 		remotes: [{ name: "origin", url: "git@github.com:acme/app.git" }],
 	},
 });
-const lost = async (ask: Ask, one = repo({ sha: A, branch: "fix/é" })) => (await unsaved(one, ask)).branches;
+const lost = async (ask: Ask, one = repo({ sha: A, branch: "fix/é" })) => unsaved(askedOf(one), ask);
 
 it("knows a repo of GitHub by its address, and no other", () => {
 	for (const url of [
@@ -64,7 +67,7 @@ describe("a branch's commits", () => {
 	});
 	it("have nowhere to be without a repo on GitHub", async () => {
 		const local = { ...repo({ sha: A, branch: "main" }), remotes: [{ name: "origin", url: "/srv/app.git" }] };
-		assert.deepEqual(await unsaved(local, fakeGithub({})), { remote: false, branches: ["main"] });
+		assert.deepEqual([askedOf(local).remotes, await lost(fakeGithub({}), local)], [[], ["main"]]);
 	});
 });
 
@@ -72,7 +75,7 @@ it("finds a branch's pull requests, but for the main one", async () => {
 	const ask = fakeGithub({
 		pulls: [{ head: "x", commits: [A], merged_at: "2026-01-02T00:00:00Z", closed_at: "2026-01-02T00:00:00Z" }],
 	});
-	const [pull, ...more] = await pullsOf(repo({ sha: A, branch: "x" }, { sha: A, branch: "main" }), ask);
+	const [pull, ...more] = await pullsOf(askedOf(repo({ sha: A, branch: "x" }, { sha: A, branch: "main" })), ask);
 	assert.deepEqual(more, []);
 	assert.deepEqual(pull, {
 		url: "https://github.com/acme/app/pull/1",
@@ -80,10 +83,57 @@ it("finds a branch's pull requests, but for the main one", async () => {
 		open: false,
 		endedAt: Date.UTC(2026, 0, 2),
 	});
-	assert.deepEqual(await pullsOf(repo({ sha: A, branch: "main" }), ask), []);
+	assert.deepEqual(await pullsOf(askedOf(repo({ sha: A, branch: "main" })), ask), []);
 });
 it("asks each thing once", async () => {
 	let asked = 0;
 	const ask = once(async () => ++asked);
 	assert.deepEqual([await ask("a"), await ask("a"), await ask("b")], [1, 1, 2]);
+});
+
+describe("gh, asked for real, over one that is made up", () => {
+	/** What `askGithub` makes of a `gh` that prints `out` and ends with `code`. */
+	const said = async (out: string | null, code = 0) => {
+		const b = await box();
+		const PATH = process.env.PATH;
+		try {
+			put(join(b.at, "out"), out ?? "");
+			if (out !== null) {
+				put(join(b.at, "gh"), `#!/bin/sh\necho "$@" > '${b.at}/asked'\n/bin/cat '${b.at}/out'\nexit ${code}\n`);
+				chmodSync(join(b.at, "gh"), 0o755);
+			}
+			process.env.PATH = b.at;
+			const answer = await askGithub("repos/acme/app").then(
+				(data) => ({ data }),
+				(error) => ({ key: error.key }),
+			);
+			if (out !== null)
+				assert.equal(
+					readFileSync(join(b.at, "asked"), "utf8"),
+					"api --hostname github.com --method GET --include -- repos/acme/app\n",
+				);
+			return answer;
+		} finally {
+			process.env.PATH = PATH;
+			await b.close();
+		}
+	};
+	const http = (status: number, body = '{"a":1}') => `HTTP/2.0 ${status} X\r\nContent-Type: json\r\n\r\n${body}`;
+	it("takes a yes, and that there is no such thing", async () => {
+		assert.deepEqual(await said(http(200)), { data: { a: 1 } });
+		for (const status of [404, 422]) assert.deepEqual(await said(http(status), 1), { data: undefined }, `${status}`);
+	});
+	it("takes nothing else for an answer", async () => {
+		// With the body of a good one, and `gh` content with it: the status alone tells.
+		for (const status of [201, 202, 204, 301, 304, 403, 429, 500, 502])
+			assert.deepEqual(await said(http(status)), { key: "github" }, `${status}`);
+		assert.deepEqual(await said(http(200), 1), { key: "github" }, "gh failed");
+		assert.deepEqual(await said(http(200, "{")), { key: "github" }, "cut");
+		assert.deepEqual(await said('{"a":1}'), { key: "github" }, "no status");
+		assert.deepEqual(await said(""), { key: "github" });
+	});
+	it("tells apart that there is no gh, and that it has no account", async () => {
+		assert.deepEqual(await said(null), { key: "ghMissing" });
+		assert.deepEqual(await said("", 4), { key: "ghAccount" });
+	});
 });

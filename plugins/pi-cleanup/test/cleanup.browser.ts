@@ -2,7 +2,7 @@
 // made-up sessions: npm run test:browser, with CHROMIUM_BIN; pictures go to PI_ROAM_SHOTS.
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
@@ -22,7 +22,8 @@ import {
 	TEST_MODEL_PROVIDER,
 } from "@earendil-works/pi-roam/v1/testing";
 import { DeskKind } from "../contract.ts";
-import type { Look } from "../look.ts";
+import type { Facts } from "../look.ts";
+import type { Reason } from "../rules.ts";
 import { Store } from "../store.ts";
 import { box } from "./repos.ts";
 import { copyPlugin, DAY, eventually, over, pause } from "./world.ts";
@@ -71,10 +72,10 @@ for (const [name, viewport, language, colorScheme] of [
 			// A note that can't be read stops the round: it is said in the reader's words, and goes by itself.
 			const odd = await w.session(es ? "Otra tarea" : "Another task");
 			await w.noted(odd);
-			const spoil = async (look: string) => {
+			const spoil = async (facts: string) => {
 				const { machine, folder } = (await w.notes()).find((note) => note.session === odd)!;
 				await w.asServer(async (ctx) =>
-					(await ctx.get(Store, {})).looked({ session: odd, machine, folder, archivedAt: 0, at: 1, look }, ctx),
+					(await ctx.get(Store, {})).looked({ session: odd, machine, folder, archivedAt: 0, at: 1, facts }, ctx),
 				);
 			};
 			const says = (words: string) => `${q("[data-cleanup]")}.innerText.includes(${JSON.stringify(words)})`;
@@ -90,12 +91,23 @@ for (const [name, viewport, language, colorScheme] of [
 
 			// What was seen of each is put in the store: the machine and GitHub have tests of their own.
 			const pull = { merged: true, open: false, endedAt: Date.now() - 3 * DAY };
-			const seen = (sizeKb: number, reasons: Look["reasons"] = [], ...prs: number[]): Look => ({
-				...{ folder: "", gone: false, reasons, sizeKb },
-				pulls: prs.map((n) => ({ ...pull, url: `https://github.com/acme/tienda/pull/${n}` })),
+			type Seen = { readonly sizeKb: number; readonly found: readonly Reason[]; readonly prs: readonly number[] };
+			const seen = (sizeKb: number, found: readonly Reason[] = [], ...prs: number[]): Seen => ({
+				sizeKb,
+				found,
+				prs,
 			});
-			const made: { session: SessionId; days: number; look: Look | undefined }[] = [];
-			const archive = async (title: string, days: number, look: Look | undefined) => {
+			const factsOf = ({ sizeKb, found, prs }: Seen, folder: string): Facts => ({
+				...{ folder, home: server.home, scratchRoot: dirname(folder), gone: false, real: folder, links: [] },
+				...{ found, sizeKb, repos: [] },
+				github: {
+					at: Date.now(),
+					found: [],
+					pulls: prs.map((n) => ({ ...pull, url: `https://github.com/acme/tienda/pull/${n}` })),
+				},
+			});
+			const made: { session: SessionId; days: number; look: Seen | undefined }[] = [];
+			const archive = async (title: string, days: number, look: Seen | undefined) => {
 				const session = await w.session(title);
 				await w.noted(session);
 				await w.archive(session);
@@ -134,7 +146,7 @@ for (const [name, viewport, language, colorScheme] of [
 				await w.asServer(async (ctx) => {
 					const store = await ctx.get(Store, {});
 					await store.archived({ session, at: archivedAt, deleted: false }, ctx);
-					const seen = { at: Date.now(), look: JSON.stringify({ ...look, folder }) };
+					const seen = { at: Date.now(), facts: JSON.stringify(factsOf(look, folder)) };
 					await store.looked({ session, machine, folder, archivedAt, ...seen }, ctx);
 				});
 			}

@@ -116,7 +116,7 @@ function Folder({ row, t }: { readonly row: FolderRow; readonly t: T }) {
 		t(why, since),
 		...(open ? [t("notArchived")] : []),
 		...(machine === "" ? [] : [machine]),
-		...(lookedAt === 0 ? [] : [t("lookedAt", lookedAt)]),
+		...(lookedAt === 0 || state === "go" ? [] : [t("lookedAt", lookedAt)]),
 	];
 	return (
 		<li className={styles.row} data-cleanup-folder={session} data-cleanup-state={state}>
@@ -141,7 +141,7 @@ function Folder({ row, t }: { readonly row: FolderRow; readonly t: T }) {
 					))}
 				</div>
 			)}
-			{state === "go" ? <span>{t("goText")}</span> : null}
+			{state === "go" ? <span>{t("goText", lookedAt)}</span> : null}
 			{state === "soon" ? <span>{t("soon")}</span> : null}
 			{state === "wait" ? <span>{t("due", due)}</span> : null}
 			{reasons.length === 0 ? null : (

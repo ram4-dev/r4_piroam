@@ -94,28 +94,36 @@ export function byPath(folder: string, session: string, { home, scratchRoot, pro
 	return found;
 }
 
-/** The same with every link followed, as its machine told; `around`: its folders in the order they were asked about. */
-export function byRealPath(folder: string, session: string, told: Told, around: Around): Reason[] {
-	const { real, places } = told;
-	const at = (n: number) => places[n] ?? "";
-	const projects = around.projects ?? [];
-	const others = around.others ?? [];
+/**
+ * The same with every link followed, as its machine told when it was looked at. A folder it wasn't asked about came
+ * after, and is real as it is: Pi has a machine say the real path of every one it is given.
+ */
+export function byRealPath(
+	folder: string,
+	session: string,
+	{ real, links }: { readonly real: string | null; readonly links: readonly (readonly [string, string])[] },
+	{ home, projects, others }: Around,
+): Reason[] {
+	if (real === null || real === "") return [say("moved")];
 	const found: Reason[] = [];
-	if (real !== folder || baseOf(real) !== session) found.push(say("moved", real === "" ? [] : [real]));
-	if (real === "") return found;
-	const home = at(0);
+	if (real !== folder || baseOf(real) !== session) found.push(say("moved", [real]));
+	const known = new Map(links);
+	const follow = (path: string) => known.get(path) ?? path;
+	const linked = home === undefined ? "" : follow(home);
+	if (linked === "") found.push(say("placesUnknown"));
 	// One that isn't there any more is in no way inside this one; the home always is somewhere.
-	if (home === "") found.push(say("placesUnknown"));
-	const linked = byPath(real, session, {
-		...(home === "" ? {} : { home }),
-		projects: projects.map((_project, n) => at(1 + n)).filter((path) => path !== ""),
-		others: others
-			.map(({ name }, n) => ({ name, folder: at(1 + projects.length + n) }))
-			.filter((one) => one.folder !== ""),
-	});
-	return [...found, ...linked];
+	return [
+		...found,
+		...byPath(real, session, {
+			...(linked === "" ? {} : { home: linked }),
+			projects: (projects ?? []).map(follow).filter((path) => path !== ""),
+			others: (others ?? []).flatMap(({ name, folder: at }) =>
+				follow(at) === "" ? [] : [{ name, folder: follow(at) }],
+			),
+		}),
+	];
 }
-/** The folders whose real path the machine is asked for, in the order `byRealPath` reads them. */
+/** The folders whose real path the machine is asked for. */
 export const placesOf = ({ home, projects, others }: Around): string[] => [
 	home ?? "/",
 	...(projects ?? []),

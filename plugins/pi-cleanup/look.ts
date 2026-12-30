@@ -1,38 +1,58 @@
-// One folder of a session, looked at whole: what keeps it, by its path, by its machine's word and by GitHub's.
+// What a machine and GitHub tell of one folder. Only facts, each with its time: nothing here says whether the folder
+// could go, which `row.ts` works out anew every time it is shown.
 
 import { type Context, reportError } from "@earendil-works/pi-roam/v1";
 import { type MachineHost, scratchRootOf } from "@earendil-works/pi-roam/v1/server/environments";
-import { type Ask, once, type Pull, pullsOf, Unasked, unsaved } from "./github.ts";
+import { type Ask, type Asked, askedOf, once, type Pull, pullsOf, Unasked, unsaved } from "./github.ts";
 import { over } from "./limits.ts";
-import { type Around, byContent, byPath, byRealPath, placesOf, type Reason } from "./rules.ts";
+import { type Around, byContent, byPath, placesOf, type Reason } from "./rules.ts";
 import { lookAt, readLook } from "./script.ts";
 
 /** How long the script has on its machine; Pi waits a little more. */
 export const LOOK_SECONDS = 180;
 
-export type Look = {
-	/** The folder it is of. */
-	readonly folder: string;
-	/** The folder isn't there any more: there is nothing to say of it. */
-	readonly gone: boolean;
-	/** None: it could go. */
-	readonly reasons: readonly Reason[];
-	readonly sizeKb: number;
-	/** The pull requests of its branches; `null`: that isn't known. */
+export type Answer = {
+	/** When GitHub began to be asked. */
+	readonly at: number;
+	/** The pull requests of the folder's branches; `null`: that isn't known. */
 	readonly pulls: readonly Pull[] | null;
+	/** Commits that aren't there, or why that isn't known. */
+	readonly found: readonly Reason[];
+};
+export type Facts = {
+	/** The folder they are of. */
+	readonly folder: string;
+	/** Its machine's; `""`: it didn't say. */
+	readonly home: string;
+	readonly scratchRoot: string;
+	/** The folder isn't there any more. */
+	readonly gone: boolean;
+	/** Its real path; `null`: it wasn't asked. */
+	readonly real: string | null;
+	/** The real paths of the folders that were asked about and are links, or on the way of one; `""`: not there. */
+	readonly links: readonly (readonly [folder: string, real: string])[];
+	/** What there is in it that would be lost, or why that couldn't be seen. */
+	readonly found: readonly Reason[];
+	/** -1: not known. */
+	readonly sizeKb: number;
+	/** What GitHub is asked about: its repos' branches, by commit. */
+	readonly repos: readonly Asked[];
+	readonly github: Answer | null;
 };
 
 export async function look(
 	{ folder, session, around }: { folder: string; session: string; around: Omit<Around, "home" | "scratchRoot"> },
 	reach: () => Promise<MachineHost | undefined>,
-	askGithub: Ask,
 	context: Context,
 	seconds = LOOK_SECONDS,
-): Promise<Look> {
-	const kept = (...reasons: Reason[]): Look => ({ folder, gone: false, reasons, sizeKb: -1, pulls: null });
+): Promise<Facts> {
+	const none: Facts = {
+		...{ folder, home: "", scratchRoot: "", gone: false, real: null, links: [], found: [], sizeKb: -1 },
+		...{ repos: [], github: null },
+	};
+	const unseen = (key: Reason["key"], facts = none): Facts => ({ ...facts, found: [{ key, names: [] }] });
 	// Nothing is asked of any machine about a folder that isn't surely the session's own.
-	const before = byPath(folder, session, around);
-	if (before.length > 0) return kept(...before);
+	if (byPath(folder, session, around).length > 0) return unseen("unlooked");
 	let host: MachineHost | undefined;
 	try {
 		host = await reach();
@@ -41,40 +61,48 @@ export async function look(
 		if (over(context)) throw error;
 		reportError("cleanup: a machine didn't answer", error, context);
 	}
-	if (host === undefined) return kept({ key: "machine", names: [] });
-	if (host.platform !== "posix") return kept({ key: "system", names: [] });
+	if (host === undefined) return unseen("machine");
+	if (host.platform !== "posix") return unseen("system");
 	const known: Around = { ...around, home: host.home, scratchRoot: scratchRootOf(host) };
-	const here = byPath(folder, session, known);
-	if (here.length > 0) return kept(...here);
-	const told = await ask(host, lookAt(folder, session, placesOf(known), seconds), folder, seconds, context).catch(
+	const there: Facts = { ...none, home: host.home, scratchRoot: scratchRootOf(host) };
+	// By these two alone `row.ts` tells why not.
+	if (byPath(folder, session, known).length > 0) return there;
+	const places = placesOf(known);
+	const told = await ask(host, lookAt(folder, session, places, seconds), folder, seconds, context).catch(
 		(error: unknown) => {
 			if (over(context)) throw error;
 			reportError("cleanup: a folder couldn't be looked at", error, context);
 			return "failed" as const;
 		},
 	);
-	if (typeof told === "string") return kept({ key: told, names: [] });
-	if (told.gone) return { ...kept(), gone: true };
-	const reasons = [...byRealPath(folder, session, told, known), ...byContent(folder, told)];
+	if (typeof told === "string") return unseen(told, there);
+	if (told.gone) return { ...there, gone: true };
+	return {
+		...{ ...there, real: told.real, found: byContent(folder, told), sizeKb: told.sizeKb },
+		links: places.flatMap((place, n) => (told.places[n] === place ? [] : [[place, told.places[n] ?? ""] as const])),
+		repos: told.repos.filter(({ kind }) => kind !== "unreadable").map(askedOf),
+	};
+}
+
+/** What GitHub says now of the repos of a folder. */
+export async function askOf(repos: readonly Asked[], askGithub: Ask, at: number, context: Context): Promise<Answer> {
 	const asked = once(askGithub);
 	let pulls: Pull[] | null = null;
+	const found: Reason[] = [];
 	try {
-		const found: Pull[] = [];
-		const repos = told.repos.filter(({ kind }) => kind !== "unreadable");
-		for (const repo of repos) found.push(...(await pullsOf(repo, asked)));
-		pulls = found;
+		const all: Pull[] = [];
+		for (const repo of repos) all.push(...(await pullsOf(repo, asked)));
+		pulls = all;
 		const [lost, alone]: [string[], string[]] = [[], []];
-		for (const repo of repos) {
-			const { remote, branches } = await unsaved(repo, asked);
-			(remote ? lost : alone).push(...branches);
-		}
-		if (lost.length > 0) reasons.push({ key: "commits", names: [...new Set(lost)].slice(0, 6) });
-		if (alone.length > 0) reasons.push({ key: "noRemote", names: [...new Set(alone)].slice(0, 6) });
+		for (const repo of repos) (repo.remotes.length > 0 ? lost : alone).push(...(await unsaved(repo, asked)));
+		if (lost.length > 0) found.push({ key: "commits", names: [...new Set(lost)].slice(0, 6) });
+		if (alone.length > 0) found.push({ key: "noRemote", names: [...new Set(alone)].slice(0, 6) });
 	} catch (error) {
+		if (over(context)) throw error;
 		if (!(error instanceof Unasked)) reportError("cleanup: GitHub couldn't be asked", error, context);
-		reasons.push(error instanceof Unasked ? { key: error.key, names: error.names } : { key: "github", names: [] });
+		found.push(error instanceof Unasked ? { key: error.key, names: error.names } : { key: "github", names: [] });
 	}
-	return { folder, gone: false, reasons, sizeKb: told.sizeKb, pulls };
+	return { at, pulls, found };
 }
 
 async function ask(host: MachineHost, command: string[], folder: string, seconds: number, context: Context) {

@@ -8,7 +8,8 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { NodeExecutionEnv } from "@earendil-works/pi-roam/v1/server";
 import type { MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
 import { type Ask, Unasked } from "../github.ts";
-import { type Look, look } from "../look.ts";
+import { askOf, type Facts, look } from "../look.ts";
+import { byPath, byRealPath, type Reason } from "../rules.ts";
 import { fakeGithub } from "./fake-github.ts";
 import { box, git, ID, put, repo } from "./repos.ts";
 
@@ -28,10 +29,23 @@ afterEach(async () => {
 	await b.close();
 });
 type How = { ask?: Ask; at?: string; seconds?: number; reach?: () => Promise<MachineHost | undefined> };
-const seen = ({ ask = fakeGithub({}), at = folder, seconds, reach = async () => host }: How = {}): Promise<Look> =>
-	look({ folder: at, session: ID, around: { projects: [], others: [] } }, reach, ask, context, seconds);
-/** Without the programs of the machine the tests run on. */
-const keys = async (how?: How) => (await seen(how)).reasons.map(({ key }) => key).filter((key) => key !== "unseen");
+const AROUND = { projects: [], others: [] };
+const seen = ({ at = folder, seconds, reach = async () => host }: How = {}): Promise<Facts> =>
+	look({ folder: at, session: ID, around: AROUND }, reach, context, seconds);
+/** All there is against it by its path, by what is in it and by GitHub, but for the programs of the machine the tests run on. */
+const reasonsOf = async (how: How = {}): Promise<Reason[]> => {
+	const facts = await seen(how);
+	const { home, scratchRoot, real, found, repos } = facts;
+	const around = { ...AROUND, ...(home === "" ? {} : { home, scratchRoot }) };
+	const answer = await askOf(repos, how.ask ?? fakeGithub({}), 1, context);
+	return [
+		...byPath(facts.folder, ID, around),
+		...(real === null ? [] : byRealPath(facts.folder, ID, facts, around)),
+		...found.filter(({ key }) => key !== "unseen"),
+		...answer.found,
+	];
+};
+const keys = async (how?: How) => (await reasonsOf(how)).map(({ key }) => key);
 
 it("finds nothing against a folder whose commits are on GitHub", async () => {
 	const sha = repo(join(folder, "app"));
@@ -57,7 +71,7 @@ it("keeps it when GitHub doesn't answer", async () => {
 	assert.deepEqual(await keys({ ask: () => Promise.reject(new Error("down")) }), ["github"]);
 	const missing = new Unasked("ghMissing", "gh is not installed");
 	assert.deepEqual(await keys({ ask: () => Promise.reject(missing) }), ["ghMissing"]);
-	const { reasons } = await seen({ ask: async () => undefined });
+	const reasons = await reasonsOf({ ask: async () => undefined });
 	assert.deepEqual(reasons.at(-1), { key: "ghRepo", names: ["acme/app"] });
 });
 it("keeps it when its machine isn't there, isn't one it can look at, or takes too long", async () => {
@@ -98,9 +112,8 @@ it("has nothing to say of one that is gone, and leaves all as it was", async () 
 	assert.equal((await seen({ at: join(b.at, "scratch", ID) })).gone, false);
 	const none = "01a2c27f-4b23-767c-bff9-000000000009";
 	const gone = await look(
-		{ folder: join(b.at, "scratch", none), session: none, around: { projects: [], others: [] } },
+		{ folder: join(b.at, "scratch", none), session: none, around: AROUND },
 		async () => host,
-		fakeGithub({}),
 		context,
 	);
 	assert.equal(gone.gone, true);

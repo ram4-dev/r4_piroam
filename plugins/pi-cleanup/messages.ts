@@ -112,7 +112,7 @@ export const messages = cleanupPlugin.messages({
 		loading: "Asking Pi for its sessions…",
 		notYours: "Only an owner of this Pi sees this.",
 		mode: "Preview only: nothing is deleted.",
-		intro: "Folders of sessions that finished over 24 hours ago, and what Pi would do with each.",
+		intro: "Folders of finished sessions, and what Pi would do with each. It waits 24 hours, in case you go back to one.",
 		sum: (count: number, kb: number) =>
 			count === 0
 				? "Nothing would be deleted now."
@@ -123,8 +123,8 @@ export const messages = cleanupPlugin.messages({
 		go: (count: number) => `Would delete (${count})`,
 		keep: (count: number) => `Would keep (${count})`,
 		wait: (count: number) => `Waiting (${count})`,
-		goText: "Nothing in it would be lost.",
-		soon: "Not checked yet.",
+		goText: (at: number) => `Nothing in it would have been lost when it was checked, ${when(at)}.`,
+		soon: "It still has to be checked.",
 		due: (at: number) => `Waits until ${when(at)}, in case you go back to it.`,
 		archived: (at: number) => `Archived ${when(at)}`,
 		merged: (at: number) => `Its PR was merged, idle since ${when(at)}`,
@@ -145,7 +145,7 @@ export const messages = cleanupPlugin.messages({
 		loading: "Pidiéndole a Pi sus sesiones…",
 		notYours: "Esto lo ve solo un dueño de este Pi.",
 		mode: "Modo muestra: no se borra nada.",
-		intro: "Carpetas de sesiones que terminaron hace más de 24 horas, y qué haría Pi con cada una.",
+		intro: "Carpetas de sesiones terminadas, y qué haría Pi con cada una. Espera 24 horas, por si volvés a usar alguna.",
 		sum: (count: number, kb: number) =>
 			count === 0
 				? "Ahora no se borraría ninguna."
@@ -156,8 +156,8 @@ export const messages = cleanupPlugin.messages({
 		go: (count: number) => `Se borrarían (${count})`,
 		keep: (count: number) => `Se conservarían (${count})`,
 		wait: (count: number) => `En espera (${count})`,
-		goText: "No se perdería nada de lo que tiene.",
-		soon: "Todavía no se comprobó.",
+		goText: (at: number) => `No se perdía nada cuando se comprobó, el ${when(at)}.`,
+		soon: "Falta comprobarla.",
 		due: (at: number) => `Espera hasta el ${when(at)}, por si volvés a usarla.`,
 		archived: (at: number) => `Archivada el ${when(at)}`,
 		merged: (at: number) => `Su PR se mergeó, quieta desde el ${when(at)}`,

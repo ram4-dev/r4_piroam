@@ -26,10 +26,10 @@ const NOTE = {
 	archivedAt: int(),
 	/** Its session is no longer in Pi at all. */
 	deleted: bool(),
-	/** When its last look began; 0: none. Whether that look still holds is for `row.ts` to say. */
+	/** When its machine last began to look at it; 0: never. */
 	lookedAt: int(),
-	/** What was seen then (`Look`), as JSON; `""`: nothing. */
-	look: str(),
+	/** What was seen then (`Facts`), as JSON; `""`: nothing. Never what follows from it: `row.ts` works that out. */
+	facts: str(),
 };
 export const Note = obj({ ...NOTE, made: oneOf("scratch", "other") });
 export type Note = Static<typeof Note>;
@@ -53,7 +53,7 @@ export const Store = cleanupPlugin.local("store", {
 		projects: method(obj({ folders: arr(str()) })),
 		archived: method(obj({ session: SessionId, at: int(), deleted: bool() })),
 		/** What was seen of it while it was archived at `archivedAt`, and not since. */
-		looked: method(obj({ ...PLACE, archivedAt: int(), at: int(), look: str() })),
+		looked: method(obj({ ...PLACE, archivedAt: int(), at: int(), facts: str() })),
 	},
 });
 
@@ -76,14 +76,14 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					for (const row of had) {
 						const back = row.archivedAt > 0 || row.deleted;
 						if (!back && row.name === name) continue;
-						const fresh = back ? { archivedAt: 0, deleted: false, lookedAt: 0, look: "" } : {};
+						const fresh = back ? { archivedAt: 0, deleted: false, lookedAt: 0, facts: "" } : {};
 						tx.put(notes, { ...row, name, ...fresh });
 					}
 					for (const place of places)
 						if (!had.some(({ machine, folder }) => machine === place.machine && folder === place.folder))
 							tx.put(notes, {
 								...{ ...place, name, since: at },
-								...{ archivedAt: 0, deleted: false, lookedAt: 0, look: "" },
+								...{ archivedAt: 0, deleted: false, lookedAt: 0, facts: "" },
 							});
 					return null;
 				}, ctx),
@@ -97,13 +97,13 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const had: Note[] = [];
 					for await (const row of tx.rows(notes, query(Notes))) if (row.session === session) had.push(row);
 					// What was seen of it while it lived is looked at anew.
-					for (const row of had) tx.put(notes, { ...row, archivedAt: at, deleted, lookedAt: 0, look: "" });
+					for (const row of had) tx.put(notes, { ...row, archivedAt: at, deleted, lookedAt: 0, facts: "" });
 					return null;
 				}, ctx),
-			looked: ({ session, machine, folder, archivedAt, at, look }, ctx) =>
+			looked: ({ session, machine, folder, archivedAt, at, facts }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await tx.get(notes, { session, machine, folder });
-					if (row?.archivedAt === archivedAt) tx.put(notes, { ...row, lookedAt: at, look });
+					if (row?.archivedAt === archivedAt) tx.put(notes, { ...row, lookedAt: at, facts });
 					return null;
 				}, ctx),
 		};

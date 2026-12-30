@@ -22,6 +22,20 @@ export type Ask = (path: string) => Promise<unknown>;
 
 const ASK_MS = 15_000;
 
+/** What `gh --include` printed, read; `undefined`: there is no such thing. Anything but a plain yes is no answer. */
+export function readAnswer(stdout: string, failed: boolean): unknown {
+	const status = Number(/^HTTP\/[\d.]+ (\d{3})/.exec(stdout)?.[1]);
+	if (status === 404 || status === 422) return undefined;
+	const body = /\r?\n\r?\n([\s\S]*)$/.exec(stdout)?.[1];
+	if (failed || status !== 200 || body === undefined)
+		throw new Unasked("github", status > 0 ? `GitHub answered ${status}` : "GitHub didn't answer");
+	try {
+		return JSON.parse(body);
+	} catch {
+		throw new Unasked("github", "GitHub's answer can't be read");
+	}
+}
+
 export const askGithub: Ask = (path) => {
 	const paths = [process.env.PATH, ...(process.platform === "darwin" ? ["/opt/homebrew/bin", "/usr/local/bin"] : [])];
 	const { XDG_CONFIG_HOME, GH_CONFIG_DIR } = process.env;
@@ -35,15 +49,10 @@ export const askGithub: Ask = (path) => {
 			// Never gh's own words: they may carry the address asked for.
 			if (error?.code === "ENOENT") return reject(new Unasked("ghMissing", "gh is not installed"));
 			if (error?.code === 4) return reject(new Unasked("ghAccount", "gh has no account"));
-			const status = Number(/^HTTP\/[\d.]+ (\d{3})/.exec(stdout)?.[1]);
-			if (status === 404 || status === 422) return resolve(undefined);
-			const body = /\r?\n\r?\n([\s\S]*)$/.exec(stdout)?.[1];
-			if (error || status !== 200 || body === undefined)
-				return reject(new Unasked("github", status > 0 ? `GitHub answered ${status}` : "GitHub didn't answer"));
 			try {
-				resolve(JSON.parse(body));
-			} catch {
-				reject(new Unasked("github", "GitHub's answer can't be read"));
+				resolve(readAnswer(stdout, error !== null));
+			} catch (why) {
+				reject(why);
 			}
 		});
 	});
@@ -65,11 +74,18 @@ export function repoOf(url: string): string | undefined {
 		);
 	return found?.[1];
 }
-const reposOf = ({ remotes }: Repo): { name: string; repo: string }[] =>
-	remotes.flatMap(({ name, url }) => {
-		const repo = repoOf(url);
-		return repo === undefined ? [] : [{ name, repo }];
-	});
+/** What is asked of GitHub about a repo: its commits by branch, and the repos there it has as remotes. */
+export type Asked = {
+	/** Of a worktree, its branch; its commits are its repo's. */
+	readonly branch: string;
+	readonly tips: Repo["tips"];
+	readonly remotes: readonly string[];
+};
+/** Without the remotes' addresses, which may carry a password. */
+export const askedOf = ({ branch, tips, remotes }: Repo): Asked => ({
+	...{ branch, tips },
+	remotes: [...new Set(remotes.flatMap(({ url }) => repoOf(url) ?? []))],
+});
 
 /** Asks each thing once. */
 export function once(ask: Ask): Ask {
@@ -95,14 +111,10 @@ async function isThere(sha: string, branch: string, repo: string, ask: Ask): Pro
 	return rowsOf(await ask(`repos/${repo}/commits/${sha}/pulls`)).some((pull) => typeof pull.merged_at === "string");
 }
 
-/** The branches (`HEAD`: a loose one) with commits that aren't on GitHub nor in a merged pull request, and whether it has a repo there. */
-export async function unsaved(
-	repo: Repo,
-	ask: Ask,
-): Promise<{ readonly remote: boolean; readonly branches: string[] }> {
-	const remotes = [...new Set(reposOf(repo).map((each) => each.repo))];
+/** The branches (`HEAD`: a loose one) with commits that aren't on GitHub nor in a merged pull request. */
+export async function unsaved({ tips, remotes }: Asked, ask: Ask): Promise<string[]> {
 	const branches: string[] = [];
-	for (const { sha, branch } of repo.tips) {
+	for (const { sha, branch } of tips) {
 		let there = false;
 		let failed: unknown;
 		for (const remote of remotes) {
@@ -117,16 +129,15 @@ export async function unsaved(
 		if (failed !== undefined) throw failed;
 		branches.push(branch || "HEAD");
 	}
-	return { remote: remotes.length > 0, branches };
+	return branches;
 }
 
 export type Pull = { readonly url: string; readonly merged: boolean; readonly open: boolean; readonly endedAt: number };
 
 /** The pull requests of the branches of `repo`, from whichever of its remotes to whichever. */
-export async function pullsOf(repo: Repo, ask: Ask): Promise<Pull[]> {
-	const remotes = [...new Set(reposOf(repo).map((each) => each.repo))];
+export async function pullsOf({ branch: own, tips, remotes }: Asked, ask: Ask): Promise<Pull[]> {
 	const owners = [...new Set(remotes.map((remote) => remote.split("/")[0]!))];
-	const branches = new Set([repo.branch, ...repo.tips.map(({ branch }) => branch)].filter((branch) => branch !== ""));
+	const branches = new Set([own, ...tips.map(({ branch }) => branch)].filter((branch) => branch !== ""));
 	const found = new Map<string, Pull>();
 	for (const remote of remotes) {
 		const about = await ask(`repos/${remote}`);

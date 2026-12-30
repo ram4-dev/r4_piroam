@@ -92,6 +92,18 @@ export async function over(server: TestServer, owner: PagePerson) {
 				const machine = agent.location.value!.machine;
 				await withTicks(agent, "configure")!.moveLocation({ location: { machine, folder: folder as never } }, ctx);
 			}),
+		/** Gives `session` a subagent that works in `folder`, as its own agents do. */
+		subagent: (session: SessionId, folder: string) =>
+			as({ kind: "worker", session } as never, async (ctx) => {
+				const agent = await agentOf(session, ctx);
+				const { machine } = agent.location.value!;
+				const input = {
+					conversation: "77" as never,
+					name: "Ayudante",
+					location: { machine, folder: folder as never },
+				};
+				await withTicks(agent, "spawn")!.addAgent(input, ctx);
+			}),
 		archive: async (session: SessionId, archived = true, from: WorkspaceId = pi) => {
 			// Pi refuses while a session just made is still being set up.
 			for (let tries = 0; ; tries++) {
@@ -127,7 +139,7 @@ export async function over(server: TestServer, owner: PagePerson) {
 		person: (name: string) => person(t, { name, in: [pi], role: "admin" }, context),
 		/** A keeper `ahead` of the clock, until `done`. */
 		keeper: async <A>(
-			{ ahead = 0, ask = fakeGithub({}), machines, now = Date.now }: KeeperHow,
+			{ ahead = 0, ask = fakeGithub({}), machines, now = Date.now, pace = {} }: KeeperHow,
 			done: (keeper: Keeper) => Promise<A>,
 		): Promise<A> => {
 			const runtime = (await t.host.registry(ServerRuntime, context)).value;
@@ -138,7 +150,7 @@ export async function over(server: TestServer, owner: PagePerson) {
 				machines: () => machines?.(real.value!) ?? real.value!,
 				ask,
 				now: () => now() + ahead,
-				pace: { roundMs: 300, togetherMs: 20 },
+				pace: { roundMs: 300, togetherMs: 20, ...pace },
 			});
 			const { context: own, cancel } = withCancel(context);
 			const running = t.host.root((root) => keeper.run(root as Root), own).catch(() => undefined);
@@ -153,7 +165,13 @@ export async function over(server: TestServer, owner: PagePerson) {
 	};
 	return w;
 }
-type KeeperHow = { now?: () => number; ahead?: number; ask?: Ask; machines?: (real: MachineKeep) => MachineKeep };
+type KeeperHow = {
+	pace?: { askMs?: number };
+	now?: () => number;
+	ahead?: number;
+	ask?: Ask;
+	machines?: (real: MachineKeep) => MachineKeep;
+};
 
 export async function world() {
 	const { at, close } = await box();

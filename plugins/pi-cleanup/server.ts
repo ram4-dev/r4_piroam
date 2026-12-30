@@ -22,6 +22,7 @@ export default defineFacet((host) => {
 		const machines = self.registry(MachineConnections);
 		const mine = new Keeper({ runtime: () => runtime.value, machines: () => machines.value, ask: askGithub });
 		ours = mine;
+		self.on(machines, () => mine.poke());
 		self.onLive((ctx) => {
 			// Its own: Pi's start waits for nobody's folder.
 			void runtime.value.host
@@ -47,6 +48,8 @@ export default defineFacet((host) => {
 			self.onLive((ctx) => {
 				const stop = keeper().listen(() => view.set(keeper().view));
 				view.set(keeper().view);
+				// Whoever opens it sees it worked out by what Pi knows then.
+				keeper().poke();
 				ctx.abortSignal?.addEventListener("abort", stop, { once: true });
 				return Promise.resolve();
 			});
