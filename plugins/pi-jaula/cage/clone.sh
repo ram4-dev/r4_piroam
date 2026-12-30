@@ -77,6 +77,6 @@ unset IFS
 mv -T -- "$new" "$clone"
 new=$clone
 is=$(state "$clone")
-[ "$is" = "$was" ] || { printf '%s\n' "$was" >/tmp/clon-was; printf '%s\n' "$is" >/tmp/clon-is; no "it didn't come out the same: compare /tmp/clon-was and /tmp/clon-is. Ask a person to open the repository."; }
+[ "$is" = "$was" ] || { printf '%s\n' "$was" >/tmp/clon-was; printf '%s\n' "$is" >/tmp/clon-is; no "it didn't come out the same: compare /tmp/clon-was and /tmp/clon-is. If somebody was at work in the repository, run this again; else ask a person to open it."; }
 trap - EXIT
 echo "Made: go on in $clone, and commit and push from there. This folder stays as it was, and is not looked at any more."
