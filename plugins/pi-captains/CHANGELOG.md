@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.27.0]
+
+- **`start` answers as soon as the session exists.** It used to wait until Pi took the session's brief, which took minutes with Pi's backup on. The brief is kept and goes to it by itself, once, also after a restart. If the session hasn't it in 10 minutes the collie is told, and again as it arrives; also when it never does: the session was archived, or two hours went by.
+- Until then `list_crew` shows it as working, what the collie tells it waits its turn behind the brief, and `stop_crew` or `release` withdraws it.
+- One that waited in the queue gets its worktree at once: it was begun only after its brief had arrived.
+- A call to `start` that is cut off leaves nothing if its session was not being made yet. From there on it is opened whole, and the collie, who got no answer, is told which it is. It used to be archived with its folder and its worktree left behind.
+- What waits to be sent is kept apart: nothing kept before changes.
+
 ## [0.26.0]
 
 - With Balancer 0.4.0, a session started with a `repo` begins in a git worktree of its own: `start` passes on its name and its issue, for the branch, and takes `commit`, `pr` and `worktree: false`. The skill to hand out issues says so.

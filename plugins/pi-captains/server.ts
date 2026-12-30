@@ -13,6 +13,7 @@ import { serveLobby } from "./lobby.ts";
 import { serveLogbook } from "./logbook.ts";
 import { serveOwedClock } from "./owed-clock.ts";
 import { serveOwedDesk } from "./owed-desk.ts";
+import { serveParcels } from "./parcels.ts";
 import { servePosts } from "./posts.ts";
 import { serveSkills } from "./skills-desk.ts";
 import { serveWaiting } from "./waiting.ts";
@@ -22,6 +23,7 @@ export default defineFacet((host) => {
 	serveCaptain(host);
 	serveLogbook(host);
 	servePosts(host);
+	serveParcels(host);
 	serveSkills(host);
 	serveFlock(host);
 	serveLobby(host);

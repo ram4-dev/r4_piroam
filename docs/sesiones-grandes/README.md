@@ -100,8 +100,19 @@ del mismo rato. SQLite corre en ese hilo, así que cualquier espera del disco fr
 
 ## Si abrir una sesión tarda minutos
 
-`sh mirar-apertura.sh > apertura.txt`, corrido con el usuario de Pi mientras se abre, anota cada segundo en qué esperan
-el servidor y la sesión nueva: CPU, disco u otra cosa. Dura 10 minutos. Solo lee.
+Con el respaldo de Pi encendido, cada sesión nueva se copia entera al empezar, y hasta que esa copia termina no puede
+guardar nada: ni sus ajustes ni su primer mensaje. La copia espera a que suban los datos del servidor, que con un
+destino lento o un servidor que escribe mucho tarda minutos. Es de Pi: [la cadena, con sus líneas](upstream/respaldo.md).
+
+Se reconoce porque el registro dice `the settings not ready` y el proceso de la sesión no usa CPU ni escribe. Para verlo,
+con el usuario de Pi y mientras se abre una:
+
+```sh
+sh mirar-apertura.sh > apertura.txt
+```
+
+Anota cada segundo en qué esperan el servidor y las sesiones nuevas. Dura 10 minutos y solo lee. En un contenedor que
+muestra otra hora de arranque, la edad sale mal y aparecen todas las sesiones.
 
 ## Los arreglos
 

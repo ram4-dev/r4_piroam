@@ -96,7 +96,16 @@ export async function startFlock(page: Awaited<ReturnType<typeof captainPage>>):
 		const asked = { name, brief: "Work.", call: `sheep-${at}`, model, role, issue };
 		const { session } = await page.lead((book, ctx) => book.start(asked, ctx));
 		sessions.set(name, session);
-		if (stop) await page.lead((book, ctx) => book.stopCrew({ session }, ctx));
+		if (!stop) continue;
+		// One stopped before it has its brief never gets it: it is stopped at work.
+		const has = async () => (await page.lead((book, ctx) => book.readCrew({ session, entries: 1 }, ctx))).state;
+		const works = async () =>
+			(await page.lead((book, ctx) => book.listCrew({}, ctx))).find((each) => each.session === session)?.lastEntryAt;
+		for (let tries = 0; (await works()) == null || (await has()) !== "working"; tries++) {
+			if (tries > 300) throw new Error(`${name}: it never began`);
+			await new Promise((resolve) => setTimeout(resolve, 100));
+		}
+		await page.lead((book, ctx) => book.stopCrew({ session }, ctx));
 	}
 	// The collie says what became of each report, once it has it.
 	const ended = FLOCK.filter(({ sheep }) => ["esquilada", "dormida", "pastando", "lupa", "reloj"].includes(sheep));

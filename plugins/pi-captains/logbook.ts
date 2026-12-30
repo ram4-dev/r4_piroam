@@ -25,6 +25,7 @@ import {
 	until,
 	Workspace,
 	type WorkspaceId,
+	withCancel,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { callerOf, makeWorkspace, ServerRuntime, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
@@ -52,6 +53,7 @@ import { lines } from "./lines.ts";
 import { FROM_US, unlikeUs } from "./owed.ts";
 import { Oweds, orderCarrier, owedOf, Reviews, shownOwed } from "./owed-desk.ts";
 import { ownerFor } from "./owner.ts";
+import { Parcels, parcelsOf } from "./parcels.ts";
 import { type Desk, inTime, locationFor, machineOf, machinesHere, treeOf, usualPlace } from "./places.ts";
 import { captainsPlugin } from "./plugin.ts";
 import { pendingOf } from "./reviews.ts";
@@ -177,7 +179,21 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 	// last place.
 	const crewLine = lines<WorkspaceId>();
 	thingServer(host, LogbookKind, {
-		values: [SkillsOff, Books, Looks, Links, Copies, Wikis, Boards, Pendings, Standings, Oweds, Signs, Reviews],
+		values: [
+			SkillsOff,
+			Books,
+			Looks,
+			Links,
+			Copies,
+			Wikis,
+			Boards,
+			Pendings,
+			Standings,
+			Oweds,
+			Signs,
+			Reviews,
+			Parcels,
+		],
 		// Sessions still on an older version's code while an update is applied go on leading and reporting.
 		accepts: {
 			1: BEFORE_PLACES,
@@ -248,12 +264,19 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 			const board = boardOf(self, thing);
 			const owed = owedOf(self, thing);
 			const signs = signsOf(self, thing);
+			const parcels = parcelsOf(self, thing);
 			/** It has work from here on: signs of it are looked for. */
 			const gave = async (session: SessionId, call: string, ctx: Root) => {
 				const { captain } = now();
 				if (captain !== null) await owed.ordered(session, orderCarrier(captain, call), ctx);
 				await signs.gave(session, ctx);
 				owed.poke();
+			};
+			/** What `session`, called `name`, is to work on: it goes by itself, and the collie hears if it doesn't arrive. */
+			const giveBrief = async (session: SessionId, name: string, text: string, call: string, ctx: Root) => {
+				const id = briefId(call);
+				await parcels.post({ id, to: session, name, text, by: "collie", whenBusy: "followUp" }, ctx);
+				await gave(session, call, ctx);
 			};
 			/** Adds or changes an issue of the logbook's own. */
 			const localIssue = async (
@@ -353,17 +376,13 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 				await asServer((root) => owed.reviewCame(id, null, root), ctx);
 				return pendings.update((all) => all.filter((each) => each.id !== id), ctx);
 			};
-			/** Told once whatever is repeated; a collie that takes no message any more holds up nothing. */
-			const tellCollie = (id: string, what: string, text: string, ctx: Root) =>
-				asServer(async (root) => {
-					const { home, captain } = now();
-					if (captain === null || home === null) return;
-					if (await isStopped(home, captain, root)) return owed.holdNote(`waiting:${id}:${what}`, text, root);
-					const author = { kind: "plugin", plugin: captainsPlugin.name, name: "Collies" } as const;
-					await (await root.get(SessionControl, { session: captain }))
-						.send({ text, author, requestId: `waiting:${id}:${what}`, whenBusy: "followUp" }, root)
-						.catch((error: unknown) => reportError("collies: a collie was not told of its session", error, root));
-				}, ctx);
+			/** Told once whatever is repeated, by itself: a collie slow to take a message holds up nothing. */
+			const tellCollie = async (id: string, what: string, text: string, ctx: Root) => {
+				const { captain } = now();
+				if (captain === null) return;
+				const note = { id: `waiting:${id}:${what}`, to: captain, name: "", text } as const;
+				await parcels.post({ ...note, by: "plugin", whenBusy: "followUp" }, ctx);
+			};
 			/**
 			 * Opens one whose turn came, as `begin` would have. All is done before the balancer forgets it, and each step may
 			 * be repeated: cut off anywhere, it is told again and goes on with the session it finds.
@@ -417,8 +436,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 								.catch((error: unknown) => {
 									note = ` Its issue was not put on it: ${error instanceof Error ? error.message : String(error)}`;
 								});
-						await send(captain, home, session, brief, call, "followUp", root);
-						await gave(session, call, root);
+						await giveBrief(session, name, brief, call, root);
 						await owed.reviewCame(id, session, root);
 						const machine = await machineOf(session, root);
 						const machines = await machinesHere(at, root);
@@ -444,10 +462,45 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 				}, ctx);
 				return null;
 			};
-			/** Starts one as the captain asks; `waits`: where there is no machine for it now, it waits for one. */
-			const begin = async (
+			/**
+			 * Starts one as the captain asks; `waits`: where there is no machine for it now, it waits for one. All or nothing
+			 * of a call that is cut off: before its session is being made, nothing is; from there on it is done whole, in a
+			 * context of the server's own, and the collie, who got no answer, is told of it.
+			 */
+			const begin = async (asked: StartAsked, waits: boolean, ctx: Root): Promise<StartedOrWaits> => {
+				const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
+				let isMaking = false;
+				const signal = ctx.abortSignal;
+				const cut = () => {
+					if (!isMaking) cancel(new Error("collies: whoever asked for it is gone"));
+				};
+				if (signal?.aborted === true) cut();
+				else signal?.addEventListener("abort", cut, { once: true });
+				const isDoor = askedHere.has(asked.call);
+				const caller = {
+					making: () => {
+						context.abortSignal?.throwIfAborted();
+						isMaking = true;
+					},
+					isGone: () => signal?.aborted === true,
+				};
+				try {
+					return await runtime.value.host.root(async (root) => {
+						const started = await beginWhole(asked, waits, caller, root);
+						const { session } = started;
+						if (session !== undefined && caller.isGone() && !isDoor)
+							await tellCollie(asked.call, "cut", cutText(asked.name, session), root);
+						return started;
+					}, context);
+				} finally {
+					signal?.removeEventListener("abort", cut);
+					cancel();
+				}
+			};
+			const beginWhole = async (
 				{ name, brief, model, issue, call, ramGb, priority, reviews, ...asked }: StartAsked,
 				waits: boolean,
+				{ making, isGone }: { readonly making: () => void; readonly isGone: () => boolean },
 				ctx: Root,
 			): Promise<StartedOrWaits> => {
 				const { home, captain } = lead();
@@ -465,14 +518,18 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 				const work = issue === undefined ? undefined : workOn(issue);
 				// Checked before anything is made.
 				if (reviews !== undefined) await asServer((root) => crewMember(home, captain, reviews, root), ctx);
-				const make = (location: LocationChoiceInput | undefined) => makeOne(at, { name, model }, location);
-				/** Undoes a start that failed, each step whatever becomes of the others, also when the caller is gone. */
+				const make = (location: LocationChoiceInput | undefined) => {
+					making();
+					return makeOne(at, { name, model }, location);
+				};
+				/** Undoes a start that failed, each step whatever becomes of the others. */
 				const undo = (session: SessionId) =>
 					runtime.value.host.root(async (root) => {
 						const undone = await Promise.allSettled([
 							archive(home, session, root),
 							root.get(CrewPosts, {}).then((posts) => posts.drop({ session }, root)),
 							work?.giveBack(session, root),
+							parcels.drop(session, root),
 						]);
 						for (const step of undone)
 							if (step.status === "rejected")
@@ -558,16 +615,13 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 				}
 				const { session, placed } = started;
 				try {
-					ctx.abortSignal?.throwIfAborted();
 					const { role } = asked;
 					if (role !== undefined)
 						await asServer(async (root) => (await root.get(CrewPosts, {})).put({ session, role }, root), ctx);
 					await work?.take(session, ctx);
-					if (door === undefined)
-						await asServer(async (root) => {
-							await send(captain, home, session, brief, call, "followUp", root);
-							await gave(session, call, root);
-						}, ctx);
+					if (door === undefined) await giveBrief(session, name, brief, call, ctx);
+					// Whoever was to write to it is gone: nobody would.
+					else if (isGone()) throw new Error("collies: whoever asked for it is gone");
 				} catch (error) {
 					await undo(session);
 					throw error;
@@ -729,7 +783,9 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 							const pending = pendingOf(session, owed.value.value.value.rows, owed.turns.value.value.reviews);
 							const named = (other: SessionId | null) =>
 								crew.find((each) => sessionOf(each.workspace) === other)?.name ?? null;
-							const attention = row.presence.kind === "present" ? row.presence.attention : "none";
+							const shown = row.presence.kind === "present" ? row.presence.attention : "none";
+							// Its work is on its way to it: it isn't free.
+							const attention = shown === "none" && parcels.waits(session) ? ("working" as const) : shown;
 							return {
 								session,
 								name: row.name,
@@ -760,7 +816,13 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 							reportError("collies: it is not known whether a report was received", error, root);
 							return undefined;
 						});
-						await send(captain, home, session, message, call, steer === "now" ? "steer" : "followUp", root);
+						const whenBusy = steer === "now" ? "steer" : "followUp";
+						// After what is on its way to it still.
+						if (parcels.waits(session)) {
+							const { name } = await crewMember(home, captain, session, root);
+							const parcel = { id: briefId(call), to: session, name, text: message } as const;
+							await parcels.post({ ...parcel, by: "collie", whenBusy }, root);
+						} else await send(captain, home, session, message, call, whenBusy, root);
 						if (run !== undefined) await owed.told(run, root);
 						await owed.wentOn(session, root);
 						await gave(session, call, root);
@@ -773,6 +835,8 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					const { home, captain } = lead();
 					return asServer(async (root) => {
 						await crewMember(home, captain, session, root);
+						// It hasn't begun: asked now, it would answer only once it has.
+						if (parcels.waits(session)) return { state: "working" as const, answers: [] };
 						const read = await (await root.get(SessionControl, { session })).answer(
 							{ entries: entries ?? 20 },
 							root,
@@ -784,6 +848,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					const { home, captain } = lead();
 					await asServer(async (root) => {
 						await crewMember(home, captain, session, root);
+						await parcels.drop(session, root);
 						await (await root.get(SessionControl, { session })).stop({}, root);
 					}, ctx);
 					return null;
@@ -792,6 +857,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					const { home, captain } = lead();
 					await asServer(async (root) => {
 						await crewMember(home, captain, session, root);
+						await parcels.drop(session, root);
 						await archive(home, session, root);
 						await owed.released(session, root);
 					}, ctx);
@@ -907,6 +973,13 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 	});
 }
 
+/** What Pi knows a message of the collie's to its flock by. */
+const briefId = (call: string) => `captain:${call}`;
+
+const cutText = (name: string, session: SessionId) =>
+	`Your call to start "${name}" was cut off before its answer, but the session was being made by then and is open: ` +
+	`session ${session}. Its brief goes to it by itself. Don't start it again; release it if you don't want it.`;
+
 async function archive(home: WorkspaceId, session: SessionId, root: Root): Promise<void> {
 	const place = await root.get(Workspace, { workspace: home });
 	await withTicks(place, "move")!.archiveWorkspace({ workspace: session, archived: true }, root);
@@ -939,7 +1012,7 @@ async function send(
 		{
 			text,
 			author: { kind: "agent", session: captain, name: await nameOf(home, root) },
-			requestId: `captain:${call}`,
+			requestId: briefId(call),
 			whenBusy,
 		},
 		root,
@@ -955,7 +1028,7 @@ export async function sessionsIn(home: WorkspaceId, root: Root): Promise<readonl
 }
 
 /** Whether collie `captain` was stopped, and nobody wrote to it since. */
-async function isStopped(home: WorkspaceId, captain: SessionId, root: Root): Promise<boolean> {
+export async function isStopped(home: WorkspaceId, captain: SessionId, root: Root): Promise<boolean> {
 	const own = (await sessionsIn(home, root)).find(({ workspace }) => sessionOf(workspace) === captain);
 	return own?.presence.kind === "present" && stoppedNow(own.presence);
 }
