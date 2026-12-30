@@ -49,12 +49,6 @@ export function CageSettings({ held, readOnly }: ThingSettingsProps<typeof Cage>
 					</Notice.Detail>
 				</Notice.Root>
 			)}
-			{again && trouble === "" ? (
-				<Notice.Root data-jaula-again="" semantic="information">
-					<Notice.Icon />
-					<Notice.Title>{t("againDone")}</Notice.Title>
-				</Notice.Root>
-			) : null}
 			{repo === undefined ? null : (
 				<Notice.Root data-jaula-no-commit="" live={false} open semantic="warning">
 					<Notice.Icon />
@@ -97,6 +91,13 @@ export function CageSettings({ held, readOnly }: ThingSettingsProps<typeof Cage>
 					</>
 				)}
 			</Opened>
+			{/* Beside what was pressed: on a phone, the top is out of sight. */}
+			{again && trouble === "" ? (
+				<Notice.Root data-jaula-again="" semantic="information">
+					<Notice.Icon />
+					<Notice.Title>{t("againDone")}</Notice.Title>
+				</Notice.Root>
+			) : null}
 			{sheet !== "add" || open === undefined ? null : (
 				<AddSheet allow={open.allow} on={now.on} onClose={() => setSheet(undefined)} />
 			)}

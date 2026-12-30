@@ -292,6 +292,9 @@ it(
 			w.folder("perdida");
 			await remake();
 			await has("[data-jaula-again]");
+			await browser.wait(
+				'(() => { const { top, bottom } = document.querySelector("[data-jaula-again]").getBoundingClientRect(); return top >= 0 && bottom <= innerHeight; })()',
+			);
 			await gone("[data-jaula-trouble]");
 			await shot("again");
 			// One in a worktree: that it can't commit, and what to open to it.
