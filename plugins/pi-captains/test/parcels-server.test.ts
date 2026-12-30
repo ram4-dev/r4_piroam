@@ -10,11 +10,17 @@ import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	type SessionId,
+	type Static,
 	Workspace,
 	withCancel,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
+import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import { Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, ROOT_MAIN } from "@earendil-works/pi-roam/v1/sessions";
+
+import { ids, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
+import { LogbookKind } from "../contract.ts";
 
 // Before anything of the plugin is read: its minutes are short here, so late is after 3 s.
 process.env.RAM4_COLLIES_MINUTE_MS = "300";
@@ -52,7 +58,8 @@ const when = async (ready: () => Promise<boolean> | boolean, what: string) => {
 /** From now on what starts is held; not the collie, at work since before. */
 const hold = async () => {
 	await said(world.one.captain);
-	await writeFile(file, "");
+	// Its process may sleep and start again meanwhile.
+	await writeFile(file, world.one.captain);
 };
 const free = () => rm(file);
 /** All that is in the conversation of `session`, oldest first. */
@@ -68,9 +75,10 @@ const said = async (session: SessionId): Promise<string[]> => {
 	return items.map((item) => JSON.stringify(item));
 };
 const has = async (session: SessionId, text: string) => (await said(session)).filter((each) => each.includes(text));
-const start = async (name: string, brief = `Brief of ${name}.`) => {
+const start = async (name: string, more: { reviews?: SessionId; model?: Static<typeof ModelChoice> } = {}) => {
 	const began = Date.now();
-	const { session } = await as(world.one, (book, ctx) => book.start({ name, brief, call: `call-${name}` }, ctx));
+	const asked = { name, brief: `Brief of ${name}.`, call: `call-${name}`, ...more };
+	const { session } = await as(world.one, (book, ctx) => book.start(asked, ctx));
 	return { session, ms: Date.now() - began };
 };
 const archive = (session: SessionId) =>
@@ -129,13 +137,81 @@ it("tells of one that never arrives, and keeps quiet of one its collie let go", 
 	assert.equal(more.length, 0);
 });
 
+const pendingOf = async (session: SessionId) =>
+	(await crew(world.one)).find((each) => each.session === session)?.pending?.kind;
+/** One whose report the collie has. */
+const reported = async (name: string) => {
+	const { session } = await start(name);
+	await when(async () => (await has(world.one.captain, `"session":"${session}"`)).length > 0, "it reported");
+	await when(async () => (await pendingOf(session)) === "open", "the collie has it to see to");
+	return session;
+};
+
+it("keeps in review the work of one whose reviewer is late, and gives it back as that one ends", async () => {
+	const worker = await reported("Worker");
+	await hold();
+	const { session } = await start("Reviewer", { reviews: worker });
+	// Twice as long as a review nobody is at lasts.
+	for (const from = Date.now(); Date.now() - from < 7_000; await pause(500))
+		assert.equal(await pendingOf(worker), "review");
+	assert.equal((await has(world.one.captain, "waits for you to see to it")).length, 0);
+	await free();
+	await when(
+		async () => (await has(world.one.captain, "See to its report now")).length > 0,
+		"it comes with the other",
+	);
+	const [text] = await has(world.one.captain, "See to its report now");
+	assert.ok(text!.includes(session) && text!.includes(worker));
+	assert.equal(await pendingOf(worker), "open");
+});
+
+it("gives back the work to review as its reviewer is stopped before it began", async () => {
+	const worker = await reported("Worker");
+	await hold();
+	const { session } = await start("Reviewer", { reviews: worker });
+	assert.equal(await pendingOf(worker), "review");
+	await as(world.one, (book, ctx) => book.stopCrew({ session }, ctx));
+	assert.equal(await pendingOf(worker), "open");
+	await free();
+});
+
+it("looks for signs of a session from when it has its work, not before", async () => {
+	const pi = await asServer(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx));
+	const by = world.owner;
+	const provider = await testModelProvider(world.t, { workspace: pi, by, script: [" "], name: "Mute" }, context);
+	const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+	await world.t.host.root(
+		async (ctx) => {
+			const held = await ctx.get(LogbookKind.contract, { workspace: world.one.home, thing: world.one.logbook });
+			await withTicks(held, "edit")!.setOwed({ silent: 15 }, ctx);
+		},
+		context,
+		{ principal: by },
+	);
+	await hold();
+	const { session } = await start("Mute", { model });
+	await pause(10_000);
+	assert.equal((await has(world.one.captain, "No signs from")).length, 0, "it has nothing to give signs of");
+	const freed = Date.now();
+	await free();
+	await when(async () => (await has(world.one.captain, "No signs from")).length > 0, "told of it, once it had it");
+	assert.ok(Date.now() - freed > 4_000, "a whole wait after it had it");
+	assert.ok((await has(world.one.captain, "No signs from"))[0]!.includes(session));
+});
+
 it("withdraws what a session it stops didn't have yet", async () => {
 	await hold();
 	const { session } = await start("Stopped");
+	const began = Date.now();
 	await as(world.one, (book, ctx) => book.stopCrew({ session }, ctx));
-	await free();
+	assert.ok(Date.now() - began < 5_000, "nobody waits for it to answer");
 	const [row] = await crew(world.one);
 	assert.deepEqual([row?.state, row?.report?.outcome], ["idle", "stopped"]);
+	await as(world.one, (book, ctx) => book.tell({ session, message: "Do this instead.", call: "instead" }, ctx));
+	assert.ok(Date.now() - began < 5_000, "nor for what it is told next");
+	await free();
+	await when(async () => (await crew(world.one))[0]?.report?.outcome === "answered", "it does what it was told next");
+	assert.equal((await has(session, "Do this instead.")).length, 1);
 	assert.equal((await has(session, "Brief of Stopped.")).length, 0);
 });
 

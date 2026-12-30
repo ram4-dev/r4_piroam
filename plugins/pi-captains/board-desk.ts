@@ -30,6 +30,7 @@ import { GithubFailed, openPulls } from "./github-cli.ts";
 import { parseRef, refOf, sameRepo } from "./github-contract.ts";
 import { lines } from "./lines.ts";
 import { Books, sessionsIn } from "./logbook.ts";
+import { onItsWay } from "./on-its-way.ts";
 import { FROM_US } from "./owed.ts";
 import { captainsPlugin } from "./plugin.ts";
 import { stoppedNow } from "./signs-desk.ts";
@@ -77,6 +78,7 @@ export function boardOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 	const value = Boards.at(self, thing);
 	const book = Books.at(self, thing);
 	const tracking = trackerOf(self, thing);
+	const isOnItsWay = onItsWay(self, thing);
 
 	const change = (fn: (kept: BoardKept) => void, ctx: Root) =>
 		value.update((kept) => {
@@ -124,7 +126,7 @@ export function boardOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 				{
 					session,
 					name: row.name,
-					working: attention !== "none" && attention !== "failed" && session !== resting,
+					working: isOnItsWay(session) || (attention !== "none" && attention !== "failed" && session !== resting),
 					on: issuesOf(session).filter((issue) => !ended(issue, notes)),
 				},
 			];

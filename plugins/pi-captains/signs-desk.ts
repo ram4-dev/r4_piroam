@@ -169,9 +169,9 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 	return {
 		value,
 		/** `session` was given work: signs of it are looked for until it reported on it and rests. */
-		gave: (session: SessionId, ctx: Root) =>
+		gave: (session: SessionId, ctx: Root, at: EpochMs = epochNow()) =>
 			change((kept) => {
-				kept.given = [...kept.given.filter((each) => each.session !== session), { session, at: epochNow() }];
+				kept.given = [...kept.given.filter((each) => each.session !== session), { session, at }];
 			}, ctx),
 		set: (to: { readonly silent?: number | undefined; readonly lift?: boolean | undefined }, ctx: Root) =>
 			change((kept) => {

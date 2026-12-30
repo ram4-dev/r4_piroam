@@ -50,10 +50,11 @@ import {
 import { sameRepo } from "./github-contract.ts";
 import { iconNamed, library } from "./library.ts";
 import { lines } from "./lines.ts";
+import { Parcels } from "./on-its-way.ts";
 import { FROM_US, unlikeUs } from "./owed.ts";
 import { Oweds, orderCarrier, owedOf, Reviews, shownOwed } from "./owed-desk.ts";
 import { ownerFor } from "./owner.ts";
-import { Parcels, parcelsOf } from "./parcels.ts";
+import { parcelsOf } from "./parcels.ts";
 import { type Desk, inTime, locationFor, machineOf, machinesHere, treeOf, usualPlace } from "./places.ts";
 import { captainsPlugin } from "./plugin.ts";
 import { pendingOf } from "./reviews.ts";
@@ -178,6 +179,8 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 	// A captain's starts one at a time, from the count of its crew to the session made: two at once never both take the
 	// last place.
 	const crewLine = lines<WorkspaceId>();
+	/** Those being stopped with nobody waiting for it: calls it off. */
+	const halting = new Map<SessionId, () => void>();
 	thingServer(host, LogbookKind, {
 		values: [
 			SkillsOff,
@@ -265,18 +268,17 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 			const owed = owedOf(self, thing);
 			const signs = signsOf(self, thing);
 			const parcels = parcelsOf(self, thing);
-			/** It has work from here on: signs of it are looked for. */
-			const gave = async (session: SessionId, call: string, ctx: Root) => {
+			/** The message of `call` is the last one it was given. */
+			const ordered = async (session: SessionId, call: string, ctx: Root) => {
 				const { captain } = now();
 				if (captain !== null) await owed.ordered(session, orderCarrier(captain, call), ctx);
-				await signs.gave(session, ctx);
 				owed.poke();
 			};
 			/** What `session`, called `name`, is to work on: it goes by itself, and the collie hears if it doesn't arrive. */
 			const giveBrief = async (session: SessionId, name: string, text: string, call: string, ctx: Root) => {
 				const id = briefId(call);
 				await parcels.post({ id, to: session, name, text, by: "collie", whenBusy: "followUp" }, ctx);
-				await gave(session, call, ctx);
+				await ordered(session, call, ctx);
 			};
 			/** Adds or changes an issue of the logbook's own. */
 			const localIssue = async (
@@ -817,15 +819,20 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 							return undefined;
 						});
 						const whenBusy = steer === "now" ? "steer" : "followUp";
-						// After what is on its way to it still.
-						if (parcels.waits(session)) {
+						halting.get(session)?.();
+						// After what is on its way to it still; and one that never had a message may be slow to take it.
+						const isNew = (await conversationsOf(session, root)).lastEntryAt === null;
+						if (parcels.waits(session) || isNew) {
 							const { name } = await crewMember(home, captain, session, root);
 							const parcel = { id: briefId(call), to: session, name, text: message } as const;
 							await parcels.post({ ...parcel, by: "collie", whenBusy }, root);
-						} else await send(captain, home, session, message, call, whenBusy, root);
+						} else {
+							await send(captain, home, session, message, call, whenBusy, root);
+							await signs.gave(session, root);
+						}
 						if (run !== undefined) await owed.told(run, root);
 						await owed.wentOn(session, root);
-						await gave(session, call, root);
+						await ordered(session, call, root);
 						if (reviews !== undefined)
 							await owed.reviewed(reviews, { by: session, name: "", ticket: null }, root);
 					}, ctx);
@@ -851,15 +858,24 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 						const stop = async (own: Root) =>
 							(await own.get(SessionControl, { session })).stop({}, own).then(() => undefined);
 						if (!(await parcels.drop(session, root))) return stop(root);
-						// It didn't have it yet, so it has nothing to report on. It may be slow to answer that it isn't at work.
+						// It didn't have it yet, so it has nothing to report on.
 						const stopped = { session, outcome: "stopped", text: STOPPED, at: epochNow() } as const;
 						await value.update((book) => {
 							book.reports = [...book.reports.filter((each) => each.session !== session), stopped];
 							return book;
 						}, root);
-						await inTime((context) => runtime.value.host.root(stop, context), root).catch(() =>
-							root.abortSignal?.throwIfAborted(),
-						);
+						await owed.neverBegan(session, root);
+						// Taken in that very moment, it is stopped all the same. It may be long in answering: nobody waits for that,
+						// and it is called off by what the session is told next.
+						const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
+						const off = () => cancel(new Error("collies: it was told something else"));
+						halting.set(session, off);
+						void inTime((most) => runtime.value.host.root(stop, most), context)
+							.catch(() => undefined)
+							.finally(() => {
+								cancel();
+								if (halting.get(session) === off) halting.delete(session);
+							});
 					}, ctx);
 					return null;
 				},

@@ -3,7 +3,8 @@
 ## [0.27.0]
 
 - **`start` answers as soon as the session exists.** It used to wait until Pi took the session's brief, which took minutes with Pi's backup on. The brief is kept and goes to it by itself, once, also after a restart. If the session hasn't it in 10 minutes the collie is told, and again as it arrives; also when it never does: the session was archived, or two hours went by.
-- Until then `list_crew` shows it as working, what the collie tells it waits its turn behind the brief, and `stop_crew` or `release` withdraws it.
+- Until then `list_crew` shows it as working, what the collie tells it waits its turn behind the brief, and `stop_crew` or `release` withdraws it at once.
+- Nothing takes it for a session at rest meanwhile: the work it is to review stays in review, no message says that it gives no signs, and none that it may be released. Those clocks begin as it has its brief.
 - One that waited in the queue gets its worktree at once: it was begun only after its brief had arrived.
 - A call to `start` that is cut off leaves nothing if its session was not being made yet. From there on it is opened whole, and the collie, who got no answer, is told which it is. It used to be archived with its folder and its worktree left behind.
 - One whose start fails right after it was made is archived: Pi refused, as it was still making it, and it stayed there, empty.

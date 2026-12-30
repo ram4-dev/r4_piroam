@@ -5,7 +5,6 @@
 
 import {
 	arr,
-	bool,
 	type Context,
 	type Ctx,
 	contribute,
@@ -16,7 +15,6 @@ import {
 	method,
 	nul,
 	obj,
-	oneOf,
 	type PiRoamPrincipal,
 	reportError,
 	type Self,
@@ -31,37 +29,17 @@ import {
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { homes, logbookOf, pause } from "./board-clock.ts";
-import { LogbookKind } from "./contract.ts";
+import type { LogbookKind } from "./contract.ts";
 import { Books, isStopped, nameOf, sessionsIn } from "./logbook.ts";
 import { MINUTE } from "./minute.ts";
+import { onItsWay, Parcel, Parcels } from "./on-its-way.ts";
 import { owedOf } from "./owed-desk.ts";
 import { inTime } from "./places.ts";
 import { captainsPlugin } from "./plugin.ts";
+import { signsOf } from "./signs-desk.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 type AsServer = <T>(work: (root: Root) => Promise<T>, context: Context) => Promise<T>;
-
-const Parcel = obj({
-	/** The request's: sent twice, Pi places it once. */
-	id: str(),
-	to: SessionId,
-	/** The name of the session it goes to. */
-	name: str(),
-	text: str(),
-	by: oneOf("collie", "plugin"),
-	whenBusy: oneOf("steer", "followUp"),
-	at: EpochMs,
-	/** Its collie was told that it is late. */
-	late: bool(),
-});
-export type Parcel = Static<typeof Parcel>;
-
-/** Apart from the book: an older version of the plugin leaves it be. */
-export const Parcels = captainsPlugin.thingValue(LogbookKind, "parcels", {
-	version: 1,
-	schema: arr(Parcel),
-	empty: [],
-});
 
 const Due = obj({ parcel: Parcel, home: WorkspaceId, captain: SessionId });
 /** The parcels of one collie, for the clock. */
@@ -73,8 +51,8 @@ const ParcelDesk = captainsPlugin.local("parcel-desk", {
 		to: method(obj({}), arr(SessionId)),
 		/** The next one to `to`; `null`: none. */
 		next: method(obj({ to: SessionId }), union([Due, nul()])),
-		/** Pi has it. */
-		arrived: method(obj({ id: str() })),
+		/** Pi has it, `began` being when it was first sent. */
+		arrived: method(obj({ id: str(), began: EpochMs })),
 		late: method(obj({ id: str() })),
 		/** It won't arrive: neither do those after it to the same session. */
 		lost: method(obj({ id: str(), why: str() })),
@@ -112,7 +90,7 @@ export function parcelsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof Logboo
 		/** Keeps it: from here on it goes by itself. */
 		post,
 		/** Whether something is still on its way to `session`. */
-		waits: (session: SessionId) => value.value.value.some(({ to }) => to === session),
+		waits: onItsWay(self, thing),
 		/** What is on its way to `session` goes no further; whether there was anything. */
 		drop: async (session: SessionId, ctx: Root): Promise<boolean> => {
 			if (!value.value.value.some(({ to }) => to === session)) return false;
@@ -129,31 +107,48 @@ export function serveParcels(host: FacetHost<PiRoamPrincipal>): void {
 		const parcels = parcelsOf(self, thing);
 		const book = Books.at(self, thing);
 		const owed = owedOf(self, thing);
+		const signs = signsOf(self, thing);
 		const { value } = parcels;
+		const reportedSince = (session: SessionId, since: number) =>
+			book.value.value.reports.find((each) => each.session === session && each.at >= since)?.at;
 		const find = (id: string) => value.value.value.find((each) => each.id === id);
 		const remove = (id: string, ctx: Root) => value.update((all) => all.filter((each) => each.id !== id), ctx);
 		/** To the collie; what goes to itself is not told of. */
-		const tell = async (about: Parcel, what: string, text: string, ctx: Root) => {
+		const tell = async (about: Parcel, what: string, text: string, ctx: Root, since?: EpochMs) => {
 			const { captain } = book.value.value;
 			if (captain === null || about.to === captain) return;
 			const id = `parcel:${what}:${about.id}`;
-			await parcels.post({ id, to: captain, name: "", text, by: "plugin", whenBusy: "followUp" }, ctx);
+			const news = since === undefined ? {} : { news: { session: about.to, since } };
+			await parcels.post({ id, to: captain, name: "", text, by: "plugin", whenBusy: "followUp", ...news }, ctx);
 		};
 		return {
 			to: async () => [...new Set(value.value.value.map(({ to }) => to))],
-			next: async ({ to }) => {
+			next: async ({ to }, ctx) => {
 				const { home, captain } = book.value.value;
+				// Its report says more: news from before it would come out of order.
+				const isOld = ({ to: whom, news }: Parcel) =>
+					whom === to && news !== undefined && reportedSince(news.session, news.since) !== undefined;
+				if (value.value.value.some(isOld)) await value.update((all) => all.filter((each) => !isOld(each)), ctx);
 				const parcel = value.value.value.find((each) => each.to === to);
 				return parcel === undefined || home === null || captain === null ? null : { parcel, home, captain };
 			},
-			arrived: async ({ id }, ctx) => {
+			arrived: async ({ id, began }, ctx) => {
 				const one = find(id);
-				if (one?.late === true)
+				const { captain } = book.value.value;
+				if (one === undefined) return null;
+				// It has work from here on, and every clock counts from here; before it is no more on its way, so that none
+				// sees it at rest in between. One quick to answer reported by now, on this.
+				if (one.to !== captain) {
+					await signs.gave(one.to, ctx, reportedSince(one.to, began) === undefined ? undefined : began);
+					await owed.began(one.to, ctx);
+				}
+				if (one.late && reportedSince(one.to, began) === undefined)
 					await tell(
 						one,
 						"arrived",
 						`"${one.name}" (session ${one.to}) has now the message that was late, ${start(one.text)}, and goes on with it.`,
 						ctx,
+						began,
 					);
 				return remove(id, ctx);
 			},
@@ -182,6 +177,7 @@ export function serveParcels(host: FacetHost<PiRoamPrincipal>): void {
 						"the message is no longer kept: release the session and start another if it is still needed.",
 					ctx,
 				);
+				await owed.neverBegan(one.to, ctx);
 				return value.update((all) => all.filter(({ to }) => to !== one.to), ctx);
 			},
 			hold: async ({ id }, ctx) => {
@@ -260,6 +256,8 @@ export function serveParcels(host: FacetHost<PiRoamPrincipal>): void {
 /** Gives `to` all that is on its way to it, in order. */
 async function carryAll(thing: string, to: SessionId, asServer: AsServer, root: Root): Promise<void> {
 	const desk = await root.get(ParcelDesk, { thing });
+	/** When the one that goes now was first sent. */
+	let first: { readonly id: string; readonly began: EpochMs } | undefined;
 	for (let fails = 0; ; ) {
 		root.abortSignal?.throwIfAborted();
 		const due = await desk.next({ to }, root);
@@ -278,6 +276,7 @@ async function carryAll(thing: string, to: SessionId, asServer: AsServer, root: 
 			await desk.hold({ id }, root);
 			continue;
 		}
+		if (first?.id !== id) first = { id, began: epochNow() };
 		// Beside the try, which may be what takes long.
 		const late = setTimeout(
 			() =>
@@ -303,7 +302,7 @@ async function carryAll(thing: string, to: SessionId, asServer: AsServer, root: 
 			clearTimeout(late);
 		}
 		fails = 0;
-		await desk.arrived({ id }, root);
+		await desk.arrived(first, root);
 	}
 }
 
