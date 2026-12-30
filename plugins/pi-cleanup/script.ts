@@ -4,19 +4,36 @@
 // A line is a key, a tab and a value. Names may have any byte: a line break in one is sent as \001. `@end` is the last
 // line of one that got to the end: without it nothing of the rest counts.
 
-/** A repo at a time: `$@`, the `.git` of each. `ROOT`: the folder looked at. */
+/**
+ * A repo at a time: `$@`, the `.git` of each. `ROOT`: the folder looked at. `GIT`: git's full path, or nothing.
+ *
+ * Git runs what a repo's configuration, its attributes or the environment say, so all of it goes through `g`: with no
+ * environment, no configuration of the machine or of its person, and what a repo's own could start turned off. What
+ * can't be turned off, a filter, keeps the repo and is asked of before the command that would run it.
+ */
 const REPOS = `
 real() { (cd -P -- "$1" 2>/dev/null && pwd -P && printf x); }
 line() { printf '%s\\t' "$1"; printf '%s' "$2" | tr '\\n' '\\001'; echo; }
 lines() { tr '\\n\\000' '\\001\\n' | awk -v key="$1" -v most="$2" '{ if (++n <= most || /^@rc /) print key "\\t" $0 } END { if (n > most + 1) print key "\\t@more" }'; }
+g() {
+	env -i PATH="\${GIT%/*}:/usr/bin:/bin" LC_ALL=C HOME=/dev/null XDG_CONFIG_HOME=/dev/null \\
+		GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ATTR_NOSYSTEM=1 \\
+		GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0 GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL=none \\
+		"$GIT" --no-pager -c core.fsmonitor= -c core.hooksPath=/dev/null -c core.untrackedCache=false \\
+		-c core.attributesFile=/dev/null -c log.showSignature=false -C "$at" "$@" 2>/dev/null
+}
+inside() { (cd -P -- "$at" 2>/dev/null && cd -P -- "$(g rev-parse "$1" || echo /dev/null)" 2>/dev/null && pwd -P); }
 for dot; do
 	at=\${dot%/.git}
 	line repo "$at"
 	here=$(real "$at")
-	top=$(git -C "$at" rev-parse --show-toplevel 2>/dev/null && printf x)
-	own=$(cd -P -- "$at" 2>/dev/null && cd -P -- "$(git rev-parse --git-dir 2>/dev/null || echo /dev/null)" 2>/dev/null && pwd -P)
-	all=$(cd -P -- "$at" 2>/dev/null && cd -P -- "$(git rev-parse --git-common-dir 2>/dev/null || echo /dev/null)" 2>/dev/null && pwd -P)
-	if [ -z "$here" ] || [ "$here" != "$top" ] || [ -z "$own" ] || [ -z "$all" ]; then
+	top=$(g rev-parse --show-toplevel && printf x)
+	own=$(inside --git-dir)
+	all=$(inside --git-common-dir)
+	filters=$(g config --name-only --get-regexp '^filter[.].*[.](clean|process)$')
+	asked=$?
+	# An index in two parts: reading it is enough for git to write when it was read.
+	if [ -z "$here" ] || [ "$here" != "$top" ] || [ -z "$own" ] || [ -z "$all" ] || [ "$asked" -gt 1 ] || ls "$own"/sharedindex.* >/dev/null 2>&1; then
 		line bad ''
 		line done ''
 		continue
@@ -27,31 +44,47 @@ for dot; do
 		case "$all/" in "$ROOT"/*) kind=inner ;; esac
 	fi
 	line kind "$kind"
-	{
-		git -c core.fsmonitor=false -c core.untrackedCache=false -C "$at" status --porcelain -z --untracked-files=all --ignored=matching --ignore-submodules=none 2>/dev/null
-		printf '@rc %s\\000' "$?"
-	} | lines status 2000
-	line hidden "$(git -C "$at" ls-files -v 2>/dev/null | grep -c '^[a-zS]')"
+	index=$({
+		g ls-files -v --stage
+		echo "@rc $?"
+	} | awk '/^@rc / { rc = $2 } /^[a-zS] / { hidden = 1 } $2 == "160000" { modules = 1 } END { print rc + 0, hidden + 0, modules + 0 }')
+	line index "$index"
+	modules=\${index##* }
+	if [ -n "$(ls -A "$own/modules" 2>/dev/null)" ]; then modules=1; fi
+	if [ -n "$filters" ]; then
+		line filters "$filters"
+	elif [ "$modules" = 1 ]; then
+		# Git would look into each with that one's own configuration.
+		line modules ''
+	else
+		{
+			g status --porcelain -z --untracked-files=all --ignored=matching --ignore-submodules=all
+			printf '@rc %s\\000' "$?"
+		} | lines status 2000
+	fi
 	if [ -d "$own/rebase-merge" ] || [ -d "$own/rebase-apply" ]; then line rebase ''; fi
-	if [ -n "$(ls -A "$own/modules" 2>/dev/null)" ]; then line modules ''; fi
-	git -C "$at" remote -v 2>/dev/null | sort -u | while IFS= read -r each; do line remote "$each"; done
-	branch=$(git -C "$at" symbolic-ref -q --short HEAD)
-	head=$(git -C "$at" rev-parse -q --verify HEAD)
+	g remote -v | sort -u | while IFS= read -r each; do line remote "$each"; done
+	branch=$(g symbolic-ref -q --short HEAD)
+	head=$(g rev-parse -q --verify HEAD)
 	if [ "$kind" = worktree ]; then
 		line branch "$branch"
-		if [ -z "$branch" ] && [ -z "$(git -C "$at" for-each-ref --contains "$head" refs/heads 2>/dev/null)" ]; then line tip "$head"; fi
+		if [ -z "$branch" ] && [ -z "$(g for-each-ref --contains "$head" refs/heads)" ]; then line tip "$head"; fi
 	fi
 	if [ "$kind" = clone ]; then
-		if git -C "$at" rev-parse -q --verify refs/stash >/dev/null; then line stash ''; fi
-		git -C "$at" for-each-ref --format='%(objectname) %(refname:short)' refs/heads 2>/dev/null | while IFS= read -r each; do line tip "$each"; done
+		if ls -A "$all/hooks" 2>/dev/null | grep -qv '[.]sample$'; then line hooks ''; fi
+		if [ -n "$(ls -A "$all/lfs/objects" 2>/dev/null)" ]; then line lfs ''; fi
 		{
-			git -C "$at" worktree list --porcelain -z 2>/dev/null
+			g for-each-ref --format='%(objectname) %(refname)' refs/heads refs/stash
+			echo "@rc $?"
+		} | while IFS= read -r each; do line ref "$each"; done
+		{
+			g worktree list --porcelain -z
 			printf '@rc %s\\000' "$?"
 		} | lines worktree 2000
-		heads=$(git -C "$at" worktree list --porcelain 2>/dev/null | sed -n 's/^HEAD \\([0-9a-f]*[1-9a-f][0-9a-f]*\\)$/\\1/p')
+		heads=$(g worktree list --porcelain | sed -n 's/^HEAD \\([0-9a-f]*[1-9a-f][0-9a-f]*\\)$/\\1/p')
 		# Split on purpose: a commit each.
 		# shellcheck disable=SC2086
-		other=$(git -C "$at" rev-list --max-count=1 --exclude=refs/stash --all --not --remotes --branches $heads 2>/dev/null || echo failed)
+		other=$(g rev-list --max-count=1 --exclude=refs/stash --all --not --remotes --branches $heads || echo failed)
 		if [ -n "$other" ]; then line other "$other"; fi
 	fi
 	line done ''
@@ -62,9 +95,11 @@ exit 0
 /** `$1` seconds, `$2` the folder, `$3` its session's id, `$4` the script for repos; the rest: folders to tell the real path of. */
 export const LOOK = `
 LC_ALL=C; export LC_ALL
-unset CDPATH ENV GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE
-GIT_OPTIONAL_LOCKS=0; GIT_TERMINAL_PROMPT=0; GIT_NO_LAZY_FETCH=1; PATH="$PATH:/usr/sbin:/sbin"
-export GIT_OPTIONAL_LOCKS GIT_TERMINAL_PROMPT GIT_NO_LAZY_FETCH PATH
+unset CDPATH ENV
+PATH="$PATH:/usr/sbin:/sbin"
+# Never one found from where it stands: that could be the repo's.
+GIT=$(command -v git); case "$GIT" in /*) ;; *) GIT=/dev/null/git ;; esac
+export PATH GIT
 limit=$1; ROOT=$2; id=$3; repos=$4; export ROOT
 shift 4
 real() { (cd -P -- "$1" 2>/dev/null && pwd -P && printf x); }
@@ -147,9 +182,15 @@ export type Repo = {
 	kind: "clone" | "worktree" | "inner" | "unreadable";
 	readonly changed: string[];
 	readonly ignored: string[];
-	hidden: number;
+	hidden: boolean;
 	rebase: boolean;
 	modules: boolean;
+	/** The filters its configuration has: git would run them to tell what changed, so it wasn't asked. */
+	readonly filters: string[];
+	/** Hooks of its own. */
+	hooks: boolean;
+	/** Files that git-lfs keeps apart: GitHub may have what names them, and not them. */
+	lfs: boolean;
 	stash: boolean;
 	/** Commits only a tag or another ref has. */
 	other: boolean;
@@ -214,8 +255,26 @@ export function readLook(output: string, folder: string): Told | "cut" | "slow" 
 		} else if (key === "repo") {
 			if (repo !== undefined) return "cut";
 			repo = {
-				...{ at: value, kind: "unreadable", changed: [], ignored: [], hidden: 0, rebase: false, modules: false },
-				...{ stash: false, other: false, branch: "", remotes: [], tips: [], outside: [] },
+				...{
+					at: value,
+					kind: "unreadable",
+					changed: [],
+					ignored: [],
+					hidden: false,
+					rebase: false,
+					modules: false,
+				},
+				...{
+					filters: [],
+					hooks: false,
+					lfs: false,
+					stash: false,
+					other: false,
+					branch: "",
+					remotes: [],
+					tips: [],
+					outside: [],
+				},
 			};
 			repos.push(repo);
 		} else if (repo === undefined) return "cut";
@@ -234,7 +293,10 @@ export function readLook(output: string, folder: string): Told | "cut" | "slow" 
 }
 
 /** What is read of a repo before it is known whether each part came whole. */
-const parts = new WeakMap<Repo, { status?: string; worktrees?: string; readonly blocks: string[][] }>();
+const parts = new WeakMap<
+	Repo,
+	{ index?: string; status?: string; refs?: string; worktrees?: string; readonly blocks: string[][] }
+>();
 const partsOf = (repo: Repo) => {
 	const has = parts.get(repo) ?? { blocks: [[]] };
 	parts.set(repo, has);
@@ -250,17 +312,27 @@ function readRepo(repo: Repo, key: string, value: string): void {
 		else if (value.startsWith("!! ")) repo.ignored.push(value.slice(3));
 		// After a file that was moved comes its old name, with nothing before it: one more change does no harm.
 		else repo.changed.push(value === "@more" ? "…" : value.slice(3));
-	} else if (key === "hidden") repo.hidden = Number(value) || 0;
+	} else if (key === "index") {
+		const [index, hidden] = value.split(" ");
+		rest.index = index!;
+		repo.hidden = hidden === "1";
+	} else if (key === "filters") repo.filters.push(...value.split("\n"));
+	else if (key === "hooks") repo.hooks = true;
+	else if (key === "lfs") repo.lfs = true;
 	else if (key === "rebase") repo.rebase = true;
 	else if (key === "modules") repo.modules = true;
-	else if (key === "stash") repo.stash = true;
 	else if (key === "other") repo.other = true;
 	else if (key === "branch") repo.branch = value;
 	else if (key === "remote") {
 		const [name = "", url = ""] = value.replace(/ \((fetch|push)\)$/, "").split("\t");
 		if (!repo.remotes.some((each) => each.name === name && each.url === url)) repo.remotes.push({ name, url });
-	} else if (key === "tip") repo.tips.push({ sha: value.split(" ")[0]!, branch: value.split(" ").slice(1).join(" ") });
-	else if (key === "worktree") {
+	} else if (key === "tip") repo.tips.push({ sha: value, branch: "" });
+	else if (key === "ref") {
+		const [, sha = "", ref = ""] = /^(\S*) (.*)$/.exec(value) ?? [];
+		if (rc !== undefined) rest.refs = rc;
+		else if (ref === "refs/stash") repo.stash = true;
+		else repo.tips.push({ sha, branch: ref.replace(/^refs\/heads\//, "") });
+	} else if (key === "worktree") {
 		if (rc !== undefined) rest.worktrees ??= rc;
 		else if (value === "@more") rest.worktrees = value;
 		else if (value === "") rest.blocks.push([]);
@@ -270,10 +342,12 @@ function readRepo(repo: Repo, key: string, value: string): void {
 
 /** Reads its worktrees; one of which a part is missing can't be told about. */
 function settle(repo: Repo, folder: string): void {
-	const { status, worktrees, blocks } = partsOf(repo);
+	const { index, status, refs, worktrees, blocks } = partsOf(repo);
 	const { kind, tips } = repo;
 	if (kind === "unreadable") return;
-	const known = status === "0" && (kind !== "clone" || worktrees === "0") && tips.every(({ sha }) => SHA.test(sha));
+	const asked = status === "0" || repo.filters.length > 0 || repo.modules;
+	const whole = kind !== "clone" || (refs === "0" && worktrees === "0");
+	const known = index === "0" && asked && whole && tips.every(({ sha }) => SHA.test(sha));
 	if (!known) repo.kind = "unreadable";
 	for (const lines of blocks) {
 		const head = lines.find((line) => line.startsWith("HEAD "))?.slice(5) ?? "";

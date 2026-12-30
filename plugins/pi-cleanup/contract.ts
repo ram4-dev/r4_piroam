@@ -59,8 +59,8 @@ export const View = obj({
 	live: int(),
 	/** The folder being looked at now; `""`: none. */
 	looking: str(),
-	/** What stands in the way of the whole; `""`: nothing. */
-	trouble: str(),
+	/** It couldn't go over all of it: it tries again by itself. */
+	failing: bool(),
 });
 export type View = Static<typeof View>;
 

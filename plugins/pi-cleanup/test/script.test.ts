@@ -118,6 +118,15 @@ it("tells of ignored files, but for what a command makes again", () => {
 	put(join(at, "app", "dist", "x.js"));
 	assert.deepEqual(names("ignored"), ["app/.env", "app/dist/"]);
 });
+it("tells of a file, or a link, with the name of a folder that is made again", () => {
+	const app = join(at, "app");
+	repo(app);
+	put(join(app, ".git", "info", "exclude"), "node_modules*\n.next\n");
+	put(join(app, "node_modules2"));
+	put(join(app, "node_modules"));
+	symlinkSync(b.at, join(app, ".next"));
+	assert.deepEqual(names("ignored")?.toSorted(), ["app/.next", "app/node_modules", "app/node_modules2"]);
+});
 it("tells of changes git was told to hide", () => {
 	repo(join(at, "app"));
 	git(join(at, "app"), "update-index", "--assume-unchanged", "a.txt");

@@ -1,11 +1,4 @@
-import {
-	type Ctx,
-	contribute,
-	defineFacet,
-	invalid,
-	type PiRoamPrincipal,
-	reportError,
-} from "@earendil-works/pi-roam/v1";
+import { contribute, defineFacet, invalid, reportError } from "@earendil-works/pi-roam/v1";
 import { admitOwner, ServerRuntime, serveSelections, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections } from "@earendil-works/pi-roam/v1/server/environments";
 import { DeskKind, Folders } from "./contract.ts";
@@ -14,8 +7,6 @@ import { AllDefaults, Keeper, LiveSessions } from "./keeper.ts";
 import { over } from "./limits.ts";
 import { cleanupPlugin } from "./plugin.ts";
 import { serveStore } from "./store.ts";
-
-type Root = Ctx<PiRoamPrincipal>;
 
 export default defineFacet((host) => {
 	serveStore(host);
@@ -52,7 +43,6 @@ export default defineFacet((host) => {
 	host.serve(
 		Folders,
 		(_params, _principal, _admitted, self) => {
-			const runtime = self.registry(ServerRuntime);
 			const view = self.writable(keeper().view);
 			self.onLive((ctx) => {
 				const stop = keeper().listen(() => view.set(keeper().view));
@@ -62,8 +52,8 @@ export default defineFacet((host) => {
 			});
 			return {
 				view: self.derive([view], ([value]) => value),
-				again: async (_args, ctx) => {
-					await runtime.value.host.root((root) => keeper().again(root as Root), ctx);
+				again: async () => {
+					keeper().again();
 					return null;
 				},
 			};

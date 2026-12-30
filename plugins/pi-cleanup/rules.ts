@@ -19,21 +19,29 @@ export const REASONS = [
 	"deleted",
 	// Whether its machine and GitHub answered.
 	"machine",
+	"system",
+	"failed",
 	"slow",
 	"cut",
 	"unlooked",
 	"github",
+	"ghMissing",
+	"ghAccount",
+	"ghRepo",
 	// What is in it.
 	"mounted",
 	"programs",
 	"unseen",
 	"unreadable",
+	"filters",
 	"changes",
 	"hidden",
 	"ignored",
 	"rebase",
 	"modules",
 	"stash",
+	"hooks",
+	"lfs",
 	"commits",
 	"noRemote",
 	"other",
@@ -135,12 +143,16 @@ export function byContent(folder: string, told: Told): Reason[] {
 		those(({ kind }) => kind === "unreadable"),
 	);
 	add(
+		"filters",
+		those(({ filters }) => filters.length > 0),
+	);
+	add(
 		"changes",
 		inRepos(({ changed }) => changed),
 	);
 	add(
 		"hidden",
-		those(({ hidden }) => hidden > 0),
+		those(({ hidden }) => hidden),
 	);
 	// Only a folder is made again: a file of that name, or a link, isn't what the command makes.
 	add(
@@ -160,6 +172,14 @@ export function byContent(folder: string, told: Told): Reason[] {
 	add(
 		"stash",
 		those(({ stash }) => stash),
+	);
+	add(
+		"hooks",
+		those(({ hooks }) => hooks),
+	);
+	add(
+		"lfs",
+		those(({ lfs }) => lfs),
 	);
 	add(
 		"other",

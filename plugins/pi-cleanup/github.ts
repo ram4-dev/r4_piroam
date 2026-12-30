@@ -6,6 +6,17 @@ import { homedir } from "node:os";
 import { delimiter } from "node:path";
 import type { Repo } from "./script.ts";
 
+/** Why it isn't known: a reason to keep the folder, never gh's own words. */
+export class Unasked extends Error {
+	readonly key: "github" | "ghMissing" | "ghAccount" | "ghRepo";
+	readonly names: readonly string[];
+	constructor(key: Unasked["key"], message: string, names: readonly string[] = []) {
+		super(message);
+		this.key = key;
+		this.names = names;
+	}
+}
+
 /** Asks for `path` of GitHub's API; `undefined`: GitHub says there is no such thing. Rejects when it doesn't answer. */
 export type Ask = (path: string) => Promise<unknown>;
 
@@ -22,17 +33,17 @@ export const askGithub: Ask = (path) => {
 	return new Promise((resolve, reject) => {
 		execFile("gh", args, { cwd: homedir(), env, timeout: ASK_MS, maxBuffer: 8 * 1024 * 1024 }, (error, stdout) => {
 			// Never gh's own words: they may carry the address asked for.
-			if (error?.code === "ENOENT") return reject(new Error("gh is not installed where Pi runs"));
-			if (error?.code === 4) return reject(new Error("gh has no account where Pi runs"));
+			if (error?.code === "ENOENT") return reject(new Unasked("ghMissing", "gh is not installed"));
+			if (error?.code === 4) return reject(new Unasked("ghAccount", "gh has no account"));
 			const status = Number(/^HTTP\/[\d.]+ (\d{3})/.exec(stdout)?.[1]);
 			if (status === 404 || status === 422) return resolve(undefined);
 			const body = /\r?\n\r?\n([\s\S]*)$/.exec(stdout)?.[1];
 			if (error || status !== 200 || body === undefined)
-				return reject(new Error(status > 0 ? `GitHub answered ${status}` : "GitHub didn't answer"));
+				return reject(new Unasked("github", status > 0 ? `GitHub answered ${status}` : "GitHub didn't answer"));
 			try {
 				resolve(JSON.parse(body));
 			} catch {
-				reject(new Error("GitHub's answer can't be read"));
+				reject(new Unasked("github", "GitHub's answer can't be read"));
 			}
 		});
 	});
@@ -42,7 +53,7 @@ type Json = Record<string, unknown>;
 const isJson = (value: unknown): value is Json => typeof value === "object" && value !== null;
 const rowsOf = (value: unknown): Json[] => {
 	if (value === undefined) return [];
-	if (!Array.isArray(value)) throw new Error("GitHub's answer can't be read");
+	if (!Array.isArray(value)) throw new Unasked("github", "GitHub's answer can't be read");
 	return value.filter(isJson);
 };
 
@@ -74,7 +85,7 @@ const inPath = (branch: string) => branch.split("/").map(encodeURIComponent).joi
 
 async function isThere(sha: string, branch: string, repo: string, ask: Ask): Promise<boolean> {
 	const about = await ask(`repos/${repo}`);
-	if (!isJson(about)) throw new Error(`gh's account can't see ${repo}`);
+	if (!isJson(about)) throw new Unasked("ghRepo", `the account can't see ${repo}`, [repo]);
 	const main = String(about.default_branch);
 	for (const base of branch === "" || branch === main ? [main] : [branch, main]) {
 		// The second page has no files, which may be many; `ahead_by` is of the whole.
@@ -119,7 +130,7 @@ export async function pullsOf(repo: Repo, ask: Ask): Promise<Pull[]> {
 	const found = new Map<string, Pull>();
 	for (const remote of remotes) {
 		const about = await ask(`repos/${remote}`);
-		if (!isJson(about)) throw new Error(`gh's account can't see ${remote}`);
+		if (!isJson(about)) throw new Unasked("ghRepo", `the account can't see ${remote}`, [remote]);
 		for (const branch of branches) {
 			if (branch === about.default_branch) continue;
 			for (const owner of owners) {

@@ -7,7 +7,8 @@ import { fakeGithub } from "./fake-github.ts";
 
 const A = "a".repeat(40);
 const repo = (...tips: Repo["tips"]): Repo => ({
-	...{ at: "/x", kind: "clone", changed: [], ignored: [], hidden: 0, rebase: false, modules: false, stash: false },
+	...{ at: "/x", kind: "clone", changed: [], ignored: [], hidden: false, rebase: false, modules: false },
+	...{ stash: false, filters: [], hooks: false, lfs: false },
 	...{
 		other: false,
 		branch: "",

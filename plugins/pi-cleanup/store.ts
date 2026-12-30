@@ -26,7 +26,7 @@ const NOTE = {
 	archivedAt: int(),
 	/** Its session is no longer in Pi at all. */
 	deleted: bool(),
-	/** When it was last looked at; 0: not yet, or its session worked again since. */
+	/** When its last look began; 0: none. Whether that look still holds is for `row.ts` to say. */
 	lookedAt: int(),
 	/** What was seen then (`Look`), as JSON; `""`: nothing. */
 	look: str(),
@@ -52,8 +52,6 @@ export const Store = cleanupPlugin.local("store", {
 		note: method(obj({ session: SessionId, name: str(), at: int(), places: arr(Place) })),
 		projects: method(obj({ folders: arr(str()) })),
 		archived: method(obj({ session: SessionId, at: int(), deleted: bool() })),
-		/** Every look is due again. */
-		again: method(obj({})),
 		/** What was seen of it while it was archived at `archivedAt`, and not since. */
 		looked: method(obj({ ...PLACE, archivedAt: int(), at: int(), look: str() })),
 	},
@@ -100,13 +98,6 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					for await (const row of tx.rows(notes, query(Notes))) if (row.session === session) had.push(row);
 					// What was seen of it while it lived is looked at anew.
 					for (const row of had) tx.put(notes, { ...row, archivedAt: at, deleted, lookedAt: 0, look: "" });
-					return null;
-				}, ctx),
-			again: (_args, ctx) =>
-				self.tx(async (tx) => {
-					const had: Note[] = [];
-					for await (const row of tx.rows(notes, query(Notes))) if (row.lookedAt > 0) had.push(row);
-					for (const row of had) tx.put(notes, { ...row, lookedAt: 0 });
 					return null;
 				}, ctx),
 			looked: ({ session, machine, folder, archivedAt, at, look }, ctx) =>

@@ -58,6 +58,7 @@ const READS = [
 	"cat",
 	"cut",
 	"du",
+	"env",
 	"find",
 	"grep",
 	"id",
@@ -72,7 +73,17 @@ const READS = [
 	"tr",
 	"uname",
 ];
-const VERBS = ["for-each-ref", "ls-files", "remote", "rev-list", "rev-parse", "status", "symbolic-ref", "worktree"];
+const VERBS = [
+	"config",
+	"for-each-ref",
+	"ls-files",
+	"remote",
+	"rev-list",
+	"rev-parse",
+	"status",
+	"symbolic-ref",
+	"worktree",
+];
 
 it("runs on the machine only commands that read", async () => {
 	const b = await box();
@@ -93,9 +104,13 @@ it("runs on the machine only commands that read", async () => {
 		assert.ok(typeof told !== "string");
 		assert.deepEqual([told.repos.map(({ kind }) => kind).sort(), told.failed], [["clone", "inner"], []]);
 		const asked = readFileSync(join(b.at, "asked"), "utf8").trim().split("\n");
-		const verbs = asked.map((line) => line.replace(/^(-c \S+ |-C \S+ )*/, "").split(" ")[0]!);
+		const verbs = asked.map((line) => line.replace(/^(--no-pager |-c \S+ |-C \S+ )*/, "").split(" ")[0]!);
 		assert.deepEqual([...new Set(verbs)].sort(), VERBS);
-		for (const line of asked) assert.doesNotMatch(line, /worktree (?!list)|remote (?!-v)|symbolic-ref (?!-q)/);
+		for (const line of asked)
+			assert.doesNotMatch(
+				line,
+				/worktree (?!list)|remote (?!-v)|symbolic-ref (?!-q)|config (?!--name-only --get-regexp)/,
+			);
 	} finally {
 		await b.close();
 	}
@@ -103,7 +118,7 @@ it("runs on the machine only commands that read", async () => {
 
 it("writes nowhere but where it is lost", () => {
 	const [, , look, , , , , repos] = lookAt("/x", "y", [], 1);
-	const plain = `${look}${repos}`.replace(/'[^']*'/g, "''");
+	const plain = `${look}${repos}`.replace(/^\s*#.*$/gm, "").replace(/'[^']*'/g, "''");
 	for (const [, to] of plain.matchAll(/>>?\s*([^\s;)|]+)/g)) assert.match(to!, /^(\/dev\/null|&1)$/);
 });
 

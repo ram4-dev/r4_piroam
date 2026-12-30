@@ -65,12 +65,34 @@ for (const [name, viewport, language, colorScheme] of [
 			};
 			await open("[data-cleanup-empty]");
 			await shot("empty");
+			const has = (selector: string) => browser.evaluate<boolean>(`${q(selector)} !== null`);
+			assert.ok(await has("[data-cleanup-again]"), "with nothing to show, it can still be asked to look");
+
+			// A note that can't be read stops the round: it is said in the reader's words, and goes by itself.
+			const odd = await w.session(es ? "Otra tarea" : "Another task");
+			await w.noted(odd);
+			const spoil = async (look: string) => {
+				const { machine, folder } = (await w.notes()).find((note) => note.session === odd)!;
+				await w.asServer(async (ctx) =>
+					(await ctx.get(Store, {})).looked({ session: odd, machine, folder, archivedAt: 0, at: 1, look }, ctx),
+				);
+			};
+			const says = (words: string) => `${q("[data-cleanup]")}.innerText.includes(${JSON.stringify(words)})`;
+			const failing = es ? "Se reintenta sola en unos minutos." : "It tries again by itself in a few minutes.";
+			await spoil("{");
+			await browser.evaluate(`${q("[data-cleanup-again]")}.click()`);
+			await browser.wait(says(failing));
+			assert.doesNotMatch(await browser.evaluate<string>(`${q("[data-cleanup]")}.innerText`), /JSON|Unexpected/);
+			await shot("failing");
+			await spoil("");
+			await browser.evaluate(`${q("[data-cleanup-again]")}.click()`);
+			await browser.wait(`!${says(failing)}`);
 
 			// What was seen of each is put in the store: the machine and GitHub have tests of their own.
 			const pull = { merged: true, open: false, endedAt: Date.now() - 3 * DAY };
-			const seen = (sizeKb: number, reasons: Look["reasons"] = [], n?: number): Look => ({
-				...{ gone: false, reasons, sizeKb },
-				pulls: n === undefined ? [] : [{ ...pull, url: `https://github.com/acme/tienda/pull/${n}` }],
+			const seen = (sizeKb: number, reasons: Look["reasons"] = [], ...prs: number[]): Look => ({
+				...{ folder: "", gone: false, reasons, sizeKb },
+				pulls: prs.map((n) => ({ ...pull, url: `https://github.com/acme/tienda/pull/${n}` })),
 			});
 			const made: { session: SessionId; days: number; look: Look | undefined }[] = [];
 			const archive = async (title: string, days: number, look: Look | undefined) => {
@@ -79,7 +101,7 @@ for (const [name, viewport, language, colorScheme] of [
 				await w.archive(session);
 				made.push({ session, days, look });
 			};
-			await archive(es ? "Arreglar el buscador" : "Fix the search", 4, seen(2.3 * GB, [], 41));
+			await archive(es ? "Arreglar el buscador" : "Fix the search", 4, seen(2.3 * GB, [], 41, 44, 47));
 			await archive(es ? "Subir fotos del producto" : "Upload product photos", 2, seen(0.9 * GB, [], 38));
 			await archive(
 				es ? "Probar otro carrito" : "Try another cart",
@@ -101,7 +123,7 @@ for (const [name, viewport, language, colorScheme] of [
 			);
 			await archive(es ? "Cambiar los colores" : "Change the colors", 0, undefined);
 			await eventually("all are known to be archived", async () =>
-				(await w.notes()).every(({ archivedAt }) => archivedAt > 0),
+				(await w.notes()).every(({ session, archivedAt }) => session === odd || archivedAt > 0),
 			);
 			// The plugin's own round ends first: it would set the dates right.
 			await pause(4_000);
@@ -112,7 +134,7 @@ for (const [name, viewport, language, colorScheme] of [
 				await w.asServer(async (ctx) => {
 					const store = await ctx.get(Store, {});
 					await store.archived({ session, at: archivedAt, deleted: false }, ctx);
-					const seen = { at: Date.now(), look: JSON.stringify(look) };
+					const seen = { at: Date.now(), look: JSON.stringify({ ...look, folder }) };
 					await store.looked({ session, machine, folder, archivedAt, ...seen }, ctx);
 				});
 			}
@@ -120,13 +142,21 @@ for (const [name, viewport, language, colorScheme] of [
 			await browser.wait(`document.querySelectorAll("[data-cleanup-folder]").length === 6`);
 			const words = await browser.evaluate<string>(`${q("[data-cleanup]")}.innerText`);
 			assert.match(words, es ? /Modo muestra: no se borra nada\./ : /Preview only: nothing is deleted\./);
-			assert.match(words, es ? /podrían borrar 2 carpetas/ : /2 folders could go/);
+			assert.match(words, es ? /Se borrarían 2 carpetas/ : /2 folders would be deleted/);
 			assert.match(
 				words,
 				es ? /Commits que no están en GitHub: carrito-nuevo\./ : /Commits that aren't on GitHub: carrito-nuevo\./,
 			);
 			assert.match(words, /acme\/tienda#41/);
 			await shot("list");
+			const heights = (selector: string) =>
+				browser.evaluate<number[]>(
+					`[...document.querySelectorAll(${JSON.stringify(selector)})].map((each) => each.getBoundingClientRect().height)`,
+				);
+			const links = await heights("[data-cleanup-folder] a[target=_blank]");
+			assert.ok(links.length === 4 && links.every((height) => height >= 24), `links of ${links} px`);
+			// What it is looking at has its line while there is nothing to say in it.
+			assert.deepEqual(await heights("[data-cleanup-line]"), [24]);
 			// The only thing to press is to look again.
 			const buttons = await browser.evaluate<number>(`document.querySelectorAll("[data-cleanup] button").length`);
 			assert.equal(buttons, 1);
@@ -135,7 +165,10 @@ for (const [name, viewport, language, colorScheme] of [
 			const pressed = Date.now();
 			await browser.evaluate(`${q("[data-cleanup-again]")}.click()`);
 			await eventually("each is looked at again", async () =>
-				(await w.notes()).every(({ archivedAt, lookedAt }) => archivedAt > Date.now() - DAY || lookedAt > pressed),
+				(await w.notes()).every(
+					({ session, archivedAt, lookedAt }) =>
+						session === odd || archivedAt > Date.now() - DAY || lookedAt > pressed,
+				),
 			);
 			assert.deepEqual(browser.errors, []);
 		} finally {

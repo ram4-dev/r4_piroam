@@ -38,14 +38,26 @@ export function repo(at: string, remote: string | null = URL_AT): string {
 	return git(at, "rev-parse", "HEAD");
 }
 /** `path`: a folder whose commands go first; `only`: the only one there is. */
-export type Run = { sh?: string[]; seconds?: number; places?: string[]; id?: string; path?: string; only?: string };
+export type Run = {
+	sh?: string[];
+	seconds?: number;
+	places?: string[];
+	id?: string;
+	path?: string;
+	only?: string;
+	cwd?: string;
+	env?: Record<string, string>;
+};
 /** Runs the machine's script here, as a machine would. */
-export function run(folder: string, { sh = ["sh"], seconds = 60, places = ["/"], id = ID, path = "", only }: Run = {}) {
+export function run(
+	folder: string,
+	{ sh = ["sh"], seconds = 60, places = ["/"], id = ID, path = "", only, cwd = "/", env = {} }: Run = {},
+) {
 	const [, ...args] = lookAt(folder, id, places, seconds);
 	return spawnSync(sh[0]!, [...sh.slice(1), ...args], {
-		cwd: "/",
+		cwd,
 		encoding: "utf8",
-		env: { ...process.env, PATH: only ?? `${path === "" ? "" : `${path}:`}${process.env.PATH}` },
+		env: { ...process.env, ...env, PATH: only ?? `${path === "" ? "" : `${path}:`}${process.env.PATH}` },
 	});
 }
 export function told(folder: string, how: Run = {}): Told {

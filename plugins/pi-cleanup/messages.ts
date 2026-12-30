@@ -20,20 +20,28 @@ const REASONS_EN: Record<ReasonKey, string> = {
 	placesUnknown: "Couldn't check where projects and other sessions work",
 	deleted: "The session was deleted from Pi",
 	machine: "The machine didn't answer",
+	system: "Machines with Windows can't be checked",
+	failed: "The check didn't finish on that machine",
 	slow: "The machine took too long",
 	cut: "The machine's answer came incomplete",
 	unlooked: "Part of it couldn't be checked",
-	github: "GitHub couldn't be asked",
+	github: "GitHub didn't answer",
+	ghMissing: "GitHub can't be asked: gh isn't installed on the machine Pi runs on",
+	ghAccount: "GitHub can't be asked: gh isn't signed in on the machine Pi runs on",
+	ghRepo: "gh's account can't see this repo",
 	mounted: "Another disk or folder is mounted there",
 	programs: "Programs are using it",
 	unseen: "Programs that can't be checked are running",
 	unreadable: "Git can't read this repo",
+	filters: "Git would run filters of this repo, so its changes weren't checked",
 	changes: "Unsaved changes or new files",
 	hidden: "Git was told to ignore changes in some files",
 	ignored: "Ignored files that may be the only copy",
 	rebase: "A rebase is half done",
 	modules: "It has submodules, which aren't checked",
 	stash: "It has stashes",
+	hooks: "It has git hooks of its own",
+	lfs: "It has Git LFS files, which may not be uploaded",
 	commits: "Commits that aren't on GitHub",
 	noRemote: "Commits in a repo that isn't on GitHub",
 	other: "Commits only in a tag or another ref",
@@ -51,26 +59,51 @@ const REASONS_ES: Record<ReasonKey, string> = {
 	placesUnknown: "No se pudo comprobar dónde trabajan los proyectos y las otras sesiones",
 	deleted: "La sesión se borró de Pi",
 	machine: "La máquina no respondió",
+	system: "En las máquinas con Windows no se puede comprobar",
+	failed: "La comprobación falló en esa máquina",
 	slow: "La máquina tardó demasiado",
 	cut: "La respuesta de la máquina llegó incompleta",
 	unlooked: "Una parte no se pudo comprobar",
-	github: "No se pudo consultar a GitHub",
+	github: "GitHub no respondió",
+	ghMissing: "No se puede consultar a GitHub: falta gh en la máquina donde corre Pi",
+	ghAccount: "No se puede consultar a GitHub: gh no tiene una cuenta en la máquina donde corre Pi",
+	ghRepo: "La cuenta de gh no ve este repo",
 	mounted: "Hay otro disco o carpeta montado ahí",
 	programs: "La están usando estos programas",
 	unseen: "Hay programas en marcha que no se pueden comprobar",
 	unreadable: "Git no puede leer este repo",
+	filters: "Git ejecutaría filtros de este repo, así que no se miraron sus cambios",
 	changes: "Cambios sin guardar o archivos nuevos",
 	hidden: "Git tiene orden de no mostrar cambios en algunos archivos",
 	ignored: "Archivos ignorados que pueden ser la única copia",
 	rebase: "Hay un rebase a medias",
 	modules: "Tiene submódulos, que no se comprueban",
 	stash: "Tiene stashes",
+	hooks: "Tiene hooks de git propios",
+	lfs: "Tiene archivos de Git LFS, que pueden no estar subidos",
 	commits: "Commits que no están en GitHub",
 	noRemote: "Commits en un repo que no está en GitHub",
 	other: "Commits que solo están en un tag u otra referencia",
 	worktrees: "Hay worktrees en otro lado que dependen de ella",
 	loose: "Archivos fuera de los repos",
 };
+
+/** The parts of a look that can fail by themselves, as the script names them. */
+const PARTS_EN: Record<string, string> = {
+	...{
+		programs: "programs in use",
+		mounts: "what is mounted",
+		size: "its size",
+		repos: "repos",
+		loose: "loose files",
+	},
+};
+const PARTS_ES: Record<string, string> = {
+	...{ programs: "programas en uso", mounts: "qué hay montado", size: "cuánto ocupa", repos: "repos" },
+	loose: "archivos sueltos",
+};
+const inWords = (key: ReasonKey, names: Names, parts: Record<string, string>) =>
+	key === "unlooked" ? names.map((name) => parts[name] ?? name) : names;
 
 export const messages = cleanupPlugin.messages({
 	en: {
@@ -82,8 +115,9 @@ export const messages = cleanupPlugin.messages({
 		intro: "Folders of sessions that finished over 24 hours ago, and what Pi would do with each.",
 		sum: (count: number, kb: number) =>
 			count === 0
-				? "No folder could go now."
-				: `${count === 1 ? "1 folder" : `${count} folders`} could go: ${formatBytes(kb * 1024)}.`,
+				? "Nothing would be deleted now."
+				: `${count === 1 ? "1 folder" : `${count} folders`} would be deleted: ${formatBytes(kb * 1024)}.`,
+		failing: "Not everything could be checked. It tries again by itself in a few minutes.",
 		again: "Check again",
 		looking: (folder: string) => `Checking ${folder}`,
 		go: (count: number) => `Would delete (${count})`,
@@ -99,7 +133,7 @@ export const messages = cleanupPlugin.messages({
 		notArchived: "Not archived",
 		size: (kb: number) => formatBytes(kb * 1024),
 		lookedAt: (at: number) => `Checked ${when(at)}`,
-		reason: (key: ReasonKey, names: Names) => about(REASONS_EN[key], names),
+		reason: (key: ReasonKey, names: Names) => about(REASONS_EN[key], inWords(key, names, PARTS_EN)),
 		empty: (live: number) =>
 			`No finished sessions yet. ${live === 1 ? "1 open session is" : `${live} open sessions are`} being tracked. Those archived before this was turned on don't show.`,
 		limits: "Programs of other users of the machine can't be seen from here.",
@@ -114,8 +148,9 @@ export const messages = cleanupPlugin.messages({
 		intro: "Carpetas de sesiones que terminaron hace más de 24 horas, y qué haría Pi con cada una.",
 		sum: (count: number, kb: number) =>
 			count === 0
-				? "Ahora no se podría borrar ninguna."
-				: `Se ${count === 1 ? "podría borrar 1 carpeta" : `podrían borrar ${count} carpetas`}: ${formatBytes(kb * 1024)}.`,
+				? "Ahora no se borraría ninguna."
+				: `Se ${count === 1 ? "borraría 1 carpeta" : `borrarían ${count} carpetas`}: ${formatBytes(kb * 1024)}.`,
+		failing: "No se pudo terminar la revisión. Se reintenta sola en unos minutos.",
 		again: "Comprobar de nuevo",
 		looking: (folder: string) => `Comprobando ${folder}`,
 		go: (count: number) => `Se borrarían (${count})`,
@@ -131,7 +166,7 @@ export const messages = cleanupPlugin.messages({
 		notArchived: "Sin archivar",
 		size: (kb: number) => formatBytes(kb * 1024),
 		lookedAt: (at: number) => `Comprobada el ${when(at)}`,
-		reason: (key: ReasonKey, names: Names) => about(REASONS_ES[key], names),
+		reason: (key: ReasonKey, names: Names) => about(REASONS_ES[key], inWords(key, names, PARTS_ES)),
 		empty: (live: number) =>
 			`Todavía no hay sesiones terminadas. Se ${live === 1 ? "sigue 1 sesión abierta" : `siguen ${live} sesiones abiertas`}. Las archivadas antes de encender esto no aparecen.`,
 		limits: "Desde acá no se ven los programas de otros usuarios de la máquina.",

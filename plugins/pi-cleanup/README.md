@@ -16,6 +16,8 @@ Abrí **Cleanup** entre las cosas de tu Pi. La lista la ven solo los dueños del
 | **Se conservarían** | Algo lo impide, y dice qué |
 | **En espera** | La sesión terminó hace menos de 24 horas |
 
+Lo que se vio de una carpeta vale solo si es posterior a lo último que hizo su sesión. Si no, dice que falta comprobarla.
+
 **Comprobar de nuevo** vuelve a mirar todas. Si no, cada una se comprueba cada 6 horas, de a una, y cada hora si la máquina o GitHub no respondieron.
 
 ## Cuándo entra una sesión
@@ -43,10 +45,13 @@ En cualquier otra no entra ni a mirar.
 Un script de solo lectura corre en la máquina, en Linux o macOS, con un límite de 3 minutos. **Lo que no se puede comprobar, se conserva.**
 
 - **Programas:** ninguno trabaja ahí ni tiene un archivo de ahí abierto.
+- **Hooks y Git LFS:** un repo con hooks propios o con archivos de LFS se conserva.
 - **Repos,** a cualquier profundidad: sin cambios, archivos nuevos, stashes, submódulos ni un rebase a medias.
 - **Archivos ignorados:** solo pasan `node_modules`, `.next`, `.turbo`, `.vite`, `.parcel-cache`, `__pycache__`, `.pytest_cache`, `.mypy_cache` y `.ruff_cache`. Un `.env` o un `dist` la conservan.
 - **Commits:** el de cada rama y el de un HEAD suelto están en GitHub, en su rama, en la principal o en una PR mergeada. En un worktree alcanza con que estén en una rama de su repo.
 - **Fuera de los repos:** ningún archivo.
+
+**Mirar un repo no ejecuta nada de lo que diga su configuración.** Git corre sin la del usuario ni la de la máquina, y sin red. Si el repo configura filtros propios, o tiene submódulos, se conserva y no se le pregunta qué cambió.
 
 A GitHub le pregunta Pi, con el `gh` de la máquina donde corre. Si esa cuenta no ve el repo, o el repo está en otro lado, la carpeta se conserva.
 
@@ -54,5 +59,8 @@ A GitHub le pregunta Pi, con el `gh` de la máquina donde corre. Si esa cuenta n
 
 - **Los programas de otros usuarios** de la máquina, `root` incluido: el sistema no los muestra.
 - **Los de tu usuario que no se dejan mirar** la conservan. No cuentan `sshd`, `ssh-agent`, `gpg-agent` y `(sd-pam)`, que nunca trabajan en una carpeta, ni `timeout`, porque sí se ve lo que ejecuta.
+- **Commits que solo tiene el reflog,** de una rama borrada o reescrita.
+- **La configuración propia de un repo,** en `.git/config`, y lo demás que se escriba a mano ahí adentro, salvo los hooks.
+- **Otro repo que usa los objetos de esta carpeta,** hecho con `git clone --shared` o `--reference`.
 - **Los worktrees que crea Pi:** se suman cuando exista su registro.
 - **Una sesión sin archivar en la carpeta de un proyecto:** no se comprueba, porque esa carpeta nunca se borraría.

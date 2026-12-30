@@ -4,6 +4,7 @@ import { mkdirSync, readdirSync, rmdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, it } from "node:test";
 import type { MachineKeep } from "@earendil-works/pi-roam/v1/server/environments";
+import { type Note, Store } from "../store.ts";
 import { fakeGithub } from "./fake-github.ts";
 import { git, put, repo } from "./repos.ts";
 import { DAY, eventually, pause, rowOf, type World, world } from "./world.ts";
@@ -123,13 +124,13 @@ it("keeps all of it when the machine fails, or its answer is cut, halfway", asyn
 		});
 	const half = (output: string) => output.slice(0, output.length / 2);
 	for (const [machines, key] of [
-		[through(half, true), "machine"],
+		[through(half, true), "failed"],
 		[through(half), "cut"],
 		[through(() => ""), "cut"],
 		[() => ({ status: () => "unavailable", reach: () => Promise.reject(new Error("no route")) }) as never, "machine"],
 	] as const)
 		await w.keeper({ ...LATER, machines }, async (keeper) => {
-			await w.asServer((root) => keeper.again(root));
+			keeper.again();
 			await eventually(`it says ${key}`, () => rowOf(keeper, one)?.reasons[0]?.key === key);
 			assert.equal(rowOf(keeper, one)!.state, "keep");
 		});
@@ -148,7 +149,7 @@ it("says a session's pull request ended, though nobody archived it", async () =>
 	const pull = { head: "fix", commits: [fix], closed_at: ended };
 	const again = (ask: ReturnType<typeof fakeGithub>, key: string | undefined, why?: string) =>
 		w.keeper({ ...LATER, ask }, async (keeper) => {
-			await w.asServer((root) => keeper.again(root));
+			keeper.again();
 			await eventually(`${key}`, () => rowOf(keeper, one)?.why === why && own(rowOf(keeper, one))?.[0] === key);
 		});
 	await again(fakeGithub({ on: { main: [main] }, pulls: [{ ...pull, merged_at: ended }] }), undefined, "merged");
@@ -172,6 +173,36 @@ it("keeps the folder of a session deleted from Pi for good", async () => {
 	await w.keeper(LATER, async (keeper) => {
 		await eventually("it is looked at", () => rowOf(keeper, one)?.state === "keep");
 		assert.deepEqual([rowOf(keeper, one)!.why, own(rowOf(keeper, one))], ["deleted", ["deleted"]]);
+	});
+});
+
+it("keeps no look at a session that was restored, or archived, while it went on", async () => {
+	const one = await w.session("Mientras");
+	await w.noted(one);
+	const [{ machine, folder }] = (await w.notes()).filter(({ session }) => session === one) as [Note];
+	const looked = (archivedAt: number) =>
+		w.asServer(async (ctx) => {
+			const store = await ctx.get(Store, {});
+			await store.looked({ session: one, machine, folder, archivedAt, at: 5, look: "{}" }, ctx);
+			return (await store.all({}, ctx)).notes.find(({ session }) => session === one)!.lookedAt;
+		});
+	assert.equal(await looked(1_000), 0, "it was archived as the look began, and isn't now");
+	assert.equal(await looked(0), 5);
+});
+
+it("says it couldn't go over them all, and that it could once it does", async () => {
+	let down = false;
+	const now = () => {
+		if (down) throw new Error("words of the code");
+		return Date.now();
+	};
+	await w.keeper({ now }, async (keeper) => {
+		assert.equal(keeper.view.failing, false);
+		down = true;
+		await eventually("it says so", () => keeper.view.failing);
+		assert.doesNotMatch(JSON.stringify(keeper.view), /words of the code/);
+		down = false;
+		await eventually("it goes on", () => !keeper.view.failing);
 	});
 });
 

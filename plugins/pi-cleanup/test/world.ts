@@ -127,7 +127,7 @@ export async function over(server: TestServer, owner: PagePerson) {
 		person: (name: string) => person(t, { name, in: [pi], role: "admin" }, context),
 		/** A keeper `ahead` of the clock, until `done`. */
 		keeper: async <A>(
-			{ ahead = 0, ask = fakeGithub({}), machines }: KeeperHow,
+			{ ahead = 0, ask = fakeGithub({}), machines, now = Date.now }: KeeperHow,
 			done: (keeper: Keeper) => Promise<A>,
 		): Promise<A> => {
 			const runtime = (await t.host.registry(ServerRuntime, context)).value;
@@ -137,7 +137,7 @@ export async function over(server: TestServer, owner: PagePerson) {
 				runtime: () => runtime,
 				machines: () => machines?.(real.value!) ?? real.value!,
 				ask,
-				now: () => Date.now() + ahead,
+				now: () => now() + ahead,
 				pace: { roundMs: 300, togetherMs: 20 },
 			});
 			const { context: own, cancel } = withCancel(context);
@@ -153,7 +153,7 @@ export async function over(server: TestServer, owner: PagePerson) {
 	};
 	return w;
 }
-type KeeperHow = { ahead?: number; ask?: Ask; machines?: (real: MachineKeep) => MachineKeep };
+type KeeperHow = { now?: () => number; ahead?: number; ask?: Ask; machines?: (real: MachineKeep) => MachineKeep };
 
 export async function world() {
 	const { at, close } = await box();

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { NodeExecutionEnv } from "@earendil-works/pi-roam/v1/server";
 import type { MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
-import type { Ask } from "../github.ts";
+import { type Ask, Unasked } from "../github.ts";
 import { type Look, look } from "../look.ts";
 import { fakeGithub } from "./fake-github.ts";
 import { box, git, ID, put, repo } from "./repos.ts";
@@ -55,10 +55,18 @@ it("keeps a worktree's loose commit, and not that of its branch", async () => {
 it("keeps it when GitHub doesn't answer", async () => {
 	repo(join(folder, "app"));
 	assert.deepEqual(await keys({ ask: () => Promise.reject(new Error("down")) }), ["github"]);
+	const missing = new Unasked("ghMissing", "gh is not installed");
+	assert.deepEqual(await keys({ ask: () => Promise.reject(missing) }), ["ghMissing"]);
+	const { reasons } = await seen({ ask: async () => undefined });
+	assert.deepEqual(reasons.at(-1), { key: "ghRepo", names: ["acme/app"] });
 });
 it("keeps it when its machine isn't there, isn't one it can look at, or takes too long", async () => {
 	assert.deepEqual(await keys({ reach: async () => undefined }), ["machine"]);
-	assert.deepEqual(await keys({ reach: async () => ({ ...host, platform: "windows" }) }), ["machine"]);
+	assert.deepEqual(await keys({ reach: async () => ({ ...host, platform: "windows" }) }), ["system"]);
+	const lost = { exec: async () => ({ ok: false, error: new Error("the connection was lost") }) };
+	assert.deepEqual(await keys({ reach: async () => ({ ...host, env: lost as never }) }), ["failed"]);
+	const ended = { exec: async () => ({ ok: true, value: { exitCode: 1 } }) };
+	assert.deepEqual(await keys({ reach: async () => ({ ...host, env: ended as never }) }), ["failed"]);
 	assert.deepEqual(await keys({ reach: () => Promise.reject(new Error("no route")) }), ["machine"]);
 	repo(join(folder, "app"));
 	put(join(b.at, "bin", "git"), "#!/bin/sh\nexec sleep 100\n");

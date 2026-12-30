@@ -32,48 +32,46 @@ export function Board(_props: ThingViewProps<typeof DeskKind, readonly []>) {
 			</Page>
 		);
 	const { plain, data } = hold.held;
-	const { ready, rows, live, looking, trouble } = data.view;
+	const { ready, rows, live, looking, failing } = data.view;
 	const those = (...states: FolderRow["state"][]) => rows.filter(({ state }) => states.includes(state));
 	const [go, keep, wait] = [those("go"), those("keep"), those("wait", "soon")];
+	const sizeKb = go.reduce((sum, row) => sum + Math.max(0, row.sizeKb), 0);
 	return (
 		<Page t={t}>
 			<p className={styles.mode} data-cleanup-mode="">
 				{t("mode")}
 			</p>
 			<p className={styles.words}>{t("intro")}</p>
-			<ErrorLine text={action.error ?? (trouble === "" ? undefined : trouble)} />
-			{!ready ? (
-				<p className={styles.words}>{t("loading")}</p>
-			) : rows.length === 0 ? (
-				<p className={styles.words} data-cleanup-empty="">
-					{t("empty", live)}
-				</p>
-			) : (
-				<>
-					<div className={styles.top}>
+			<ErrorLine text={action.error ?? (failing ? t("failing") : undefined)} />
+			<div>
+				<div className={styles.top}>
+					{ready && rows.length > 0 ? (
 						<output className={styles.sum} data-cleanup-sum="">
-							{t(
-								"sum",
-								go.length,
-								go.reduce((sum, { sizeKb }) => sum + Math.max(0, sizeKb), 0),
-							)}
+							{t("sum", go.length, sizeKb)}
 						</output>
-						<Button
-							data-cleanup-again=""
-							hierarchy="secondary"
-							onClick={() => void action.run((ctx) => plain.again({}, ctx))}
-							pending={action.pending || looking !== ""}
-						>
-							{t("again")}
-						</Button>
-					</div>
-					{looking === "" ? null : <p className={styles.words}>{t("looking", looking)}</p>}
-					<Group kind="go" rows={go} t={t} />
-					<Group kind="keep" rows={keep} t={t} />
-					<Group kind="wait" rows={wait} t={t} />
-					<p className={styles.words}>{t("limits")}</p>
-				</>
-			)}
+					) : (
+						<span className={styles.faint} data-cleanup-empty={ready ? "" : undefined}>
+							{ready ? t("empty", live) : t("loading")}
+						</span>
+					)}
+					<Button
+						data-cleanup-again=""
+						hierarchy="secondary"
+						onClick={() => void action.run((ctx) => plain.again({}, ctx))}
+						pending={action.pending || looking !== ""}
+					>
+						{t("again")}
+					</Button>
+				</div>
+				{/* Its line is there all the time: what is below doesn't move as it comes and goes. */}
+				<p className={styles.looking} data-cleanup-line="" title={looking}>
+					{looking === "" ? null : t("looking", looking)}
+				</p>
+			</div>
+			<Group kind="go" rows={go} t={t} />
+			<Group kind="keep" rows={keep} t={t} />
+			<Group kind="wait" rows={wait} t={t} />
+			{rows.length === 0 ? null : <p className={styles.words}>{t("limits")}</p>}
 		</Page>
 	);
 }
@@ -134,11 +132,15 @@ function Folder({ row, t }: { readonly row: FolderRow; readonly t: T }) {
 			</div>
 			<span className={styles.faint}>{facts.join(" · ")}</span>
 			<span className={styles.path}>{folder}</span>
-			{pulls.map((url) => (
-				<a className={styles.link} href={url} key={url} rel="noreferrer" target="_blank">
-					{url.replace("https://github.com/", "").replace("/pull/", "#")}
-				</a>
-			))}
+			{pulls.length === 0 ? null : (
+				<div className={styles.links}>
+					{pulls.map((url) => (
+						<a className={styles.link} href={url} key={url} rel="noreferrer" target="_blank">
+							{url.replace("https://github.com/", "").replace("/pull/", "#")}
+						</a>
+					))}
+				</div>
+			)}
 			{state === "go" ? <span>{t("goText")}</span> : null}
 			{state === "soon" ? <span>{t("soon")}</span> : null}
 			{state === "wait" ? <span>{t("due", due)}</span> : null}
