@@ -217,7 +217,8 @@ describe("what the whole repo shares", () => {
 		git(app, "tag", "said", "-m", "said");
 		assert.deepEqual(found(), []);
 		git(app, "tag", "file", git(app, "rev-parse", "HEAD:a.txt"));
-		assert.deepEqual(strange(), ["refs/tags/file"]);
+		git(app, "tag", "file-said", "-m", "said", git(app, "rev-parse", "HEAD:a.txt"));
+		assert.deepEqual(strange(), ["refs/tags/file", "refs/tags/file-said"]);
 	});
 	it("is kept by a branch that git can't read", () => {
 		const app = join(at, "app");
