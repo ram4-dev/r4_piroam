@@ -63,7 +63,7 @@ export const textForCli = (now: CageNow): string =>
 		.split("\n")
 		.slice(0, -1)
 		.concat(
-			"Don't look for a way around it. When the work needs something else, stop and say in your answer which file, folder or port and why: a person opens it in this session's Settings, under Cage (Jaula).",
+			`Don't look for a way around it. When the work needs something else, stop and say in your answer which file, folder or port and why: a person opens it in this session's Settings, under Machines, in “Jaula (${now.on})”.`,
 		)
 		.join("\n");
 

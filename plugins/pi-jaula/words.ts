@@ -13,6 +13,7 @@ const TROUBLES = {
 	folder: "troubleFolder",
 	wide: "troubleWide",
 	disk: "troubleDisk",
+	busy: "troubleBusy",
 	offline: "troubleOffline",
 } as const;
 
@@ -44,9 +45,7 @@ export function grantNote(grant: Grant, machine: string, t: T): string {
 	return [what, `${whose}, ${until}`, by, grant.why].filter(Boolean).join(" · ");
 }
 
-export function lastsOf(lasts: Lasts, machine: string, t: T): string {
-	return lasts === "machine" ? t("machine", machine) : t(lasts);
-}
+export const lastsOf = (lasts: Lasts, t: T): string => t(lasts);
 
 /** `name` is a session's, or the machine's when it was opened to all of its sessions. */
 export function logLine({ act, who, name, what }: LogRow, t: T): string {

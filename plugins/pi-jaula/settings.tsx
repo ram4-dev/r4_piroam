@@ -2,7 +2,7 @@
 // cage doesn't stop, said there and not only in the README.
 
 import { Button, Notice, Stack } from "@earendil-works/elanor-react";
-import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	ConfirmSheet,
 	ErrorLine,
@@ -37,7 +37,7 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 	const [chosen, setChosen] = useState<string>();
 	const links = useLinks();
 	if (view === undefined) return null;
-	const { machines, grants, loose, troubled, unknown, log } = view;
+	const { machines, grants, loose, troubled, unknown, log, logged } = view;
 	const nameOf = (id: string) => machines.find(({ machine }) => machine === id)?.name ?? id;
 	const open = machines.filter(({ on, closesPorts }) => on && !closesPorts).map(({ name }) => name);
 	const accountsOf = ({ github, agents }: MachineNow["accounts"]) =>
@@ -83,7 +83,7 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 				<>
 					<RowHeading>{t("troubled")}</RowHeading>
 					<RowList>
-						{troubled.map(({ session, name, trouble }) => (
+						{troubled.map(({ session, name, cage, trouble }) => (
 							<ValueRow
 								data={{ "data-jaula-troubled": session }}
 								description={
@@ -91,7 +91,10 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 										{t(trouble.why === "admin" ? "canGetOut" : "notMade")}. {troubleOf(trouble, t)}
 									</Wrapped>
 								}
-								href={links.href({ kind: "workspace", workspace: session as string as WorkspaceId })}
+								href={links.href(
+									{ kind: "thing", workspace: session as string as WorkspaceId, thing: cage as ThingId },
+									{ kind: "settings" },
+								)}
 								key={session}
 								label={<Whole>{name}</Whole>}
 							/>
@@ -159,6 +162,7 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 			</RowList>
 			<RowHeading>{t("log")}</RowHeading>
 			{log.length === 0 ? <RowNote>{t("logNone")}</RowNote> : null}
+			{logged > log.length ? <RowNote>{t("logMore", String(log.length), String(logged))}</RowNote> : null}
 			<RowList>
 				{log.map((row) => (
 					<ValueRow description={<Wrapped>{logLine(row, t)}</Wrapped>} key={row.id} label={t("moment", row.at)} />

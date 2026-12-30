@@ -3,6 +3,7 @@
 import { Button, Notice, Stack } from "@earendil-works/elanor-react";
 import { idOf } from "@earendil-works/pi-roam/v1";
 import {
+	ConfirmSheet,
 	ErrorLine,
 	type RequestFormProps,
 	RowNote,
@@ -10,6 +11,7 @@ import {
 	useThing,
 	useThings,
 } from "@earendil-works/pi-roam/v1/web";
+import { useState } from "react";
 import { Cage, LASTS, type Lasts, type Mode } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { isRepo, isSecret, lastsOf } from "./words.ts";
@@ -67,6 +69,7 @@ export function OpeningForm({
 }: RequestFormProps<Input, { lasts: Lasts }>) {
 	const { t } = useMessages(messages);
 	const { what, mode, on } = input;
+	const [wide, setWide] = useState(false);
 	return (
 		<Stack align="stretch" data-jaula-ask="" gap="small">
 			<RowNote>{t("askOn", on)}</RowNote>
@@ -75,24 +78,34 @@ export function OpeningForm({
 			{canAnswer ? <RowNote>{t("askWarning")}</RowNote> : null}
 			{failed ? <ErrorLine text={t("notSaved")} /> : null}
 			{!canAnswer && mine ? (
-				<Outcome line={t("answered", lastsOf(mine.lasts, on, t))} request={request} workspace={workspace} />
+				<Outcome line={t("answered", lastsOf(mine.lasts, t))} request={request} workspace={workspace} />
 			) : null}
 			{canAnswer ? (
-				<Stack align="stretch" gap="xSmall">
+				<Stack align="stretch" gap="small">
 					{LASTS.map((lasts) => (
 						<Button
 							data-jaula-lasts={lasts}
 							disabled={pending}
-							hierarchy="secondary"
+							hierarchy={lasts === "machine" ? "tertiary" : "secondary"}
 							key={lasts}
-							onClick={() => void answer({ lasts })}
+							onClick={() => (lasts === "machine" ? setWide(true) : void answer({ lasts }))}
 						>
-							{lastsOf(lasts, on, t)}
+							{lastsOf(lasts, t)}
 						</Button>
 					))}
-					<Button data-jaula-no="" disabled={pending} hierarchy="tertiary" onClick={() => void decline("")}>
+					<Button data-jaula-no="" disabled={pending} hierarchy="secondary" onClick={() => void decline("")}>
 						{t("no")}
 					</Button>
+					{wide ? (
+						<ConfirmSheet
+							act={t("open")}
+							data={{ "data-jaula-confirm-wide": "" }}
+							onClose={() => setWide(false)}
+							onConfirm={(ctx) => answer({ lasts: "machine" }, ctx)}
+							text={t("addWarningAll")}
+							title={t("machineSure", on)}
+						/>
+					) : null}
 				</Stack>
 			) : null}
 		</Stack>

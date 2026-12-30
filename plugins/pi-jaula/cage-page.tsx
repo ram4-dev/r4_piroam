@@ -148,10 +148,15 @@ function AddSheet({
 							data={{ "data-jaula-for": "" }}
 							label={t("addFor")}
 							onPick={(next) => setLasts(next)}
-							options={LASTS.map((each) => ({ value: each, label: lastsOf(each, on, t) }))}
+							options={LASTS.map((each) => ({ value: each, label: lastsOf(each, t) }))}
 							value={lasts}
 						/>
 					</RowList>
+					{what.length > 18 ? (
+						<RowNote>
+							<Wrapped>{what}</Wrapped>
+						</RowNote>
+					) : null}
 					{isPort ? <RowNote>{t("isPort", what.trim())}</RowNote> : null}
 					{mode !== "port" && isSecret(what) ? <WarnNotice says="askSecret" /> : null}
 					{mode === "write" && isRepo(what) ? <WarnNotice says="askRepo" /> : null}

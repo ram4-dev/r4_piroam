@@ -85,6 +85,14 @@ it("tells of an agent that administers Pi: no role shuts it in", options, async 
 	assert.equal(read(join(SCRATCH, "jefa/a")), "1\n");
 });
 
+it("tells of it too when the role comes while nobody writes to the session", options, async () => {
+	const s = await w.session("ascendida", box, [bash("true"), "ok"]);
+	await w.turn(s);
+	assert.equal((await w.now(s)).trouble.why, "");
+	await w.role(s, "admin");
+	await eventually("it is told", async () => (await w.view()).troubled.some(({ session }) => session === s), 100_000);
+});
+
 it("gets another cage when its own is deleted, by its agents too", options, async () => {
 	const s = await w.session("borra", box, [
 		"ok",

@@ -131,6 +131,13 @@ it(
 				/dejó corriendo ahí se corta|left running in it ends/,
 			);
 			await shot("ask");
+			// For the whole machine it asks again, and may be left.
+			await browser.click('[data-jaula-lasts="machine"]');
+			await has("[data-jaula-confirm-wide]");
+			await browser.settled("[data-jaula-confirm-wide]");
+			await browser.click("[data-jaula-confirm-wide] [data-things-confirm-cancel]");
+			await gone("[data-jaula-confirm-wide]");
+			await browser.settled('[data-jaula-lasts="session"]');
 			await browser.click('[data-jaula-lasts="session"]');
 			await eventually("the agent goes on", () => existsSync(join(HOME, "proyecto/listo.txt")));
 			await w.idle(s);

@@ -28,7 +28,7 @@ Necesita Linux con `bubblewrap`. En Ubuntu 24.04 un administrador tiene que carg
 - **Apagar** las suelta en la misma carpeta, con su trabajo. Se corta lo que habían dejado corriendo adentro. Si alguna no se puede soltar, las demás salen igual y el plugin lo vuelve a intentar.
 - **Apagar o quitar el plugin** en Plugins también las suelta. Si vuelve, quedan encerradas otra vez las de las máquinas que estaban encendidas.
 - **Quitarlo con Pi detenido** las deja trabadas, porque nadie las puede soltar. Antes, apagá sus máquinas en **Ajustes → Jaula**. Si ya pasó, instalalo de nuevo: vuelven a andar.
-- **Soltar una sola:** en los ajustes de la sesión, **Jaula → Soltar esta sesión**.
+- **Soltar una sola:** en los ajustes de la sesión abrí **Equipos**, entrá a **Jaula (tu-máquina)** y elegí **Soltar esta sesión**. Ahí también se abren carpetas y puertos a mano.
 - **Si la jaula no se puede armar**, no corre nada y la sesión dice por qué. Nunca sigue suelta por su cuenta.
 - **Reiniciar o actualizar Pi** no la abre. Lo que quedó en segundo plano y las terminales siguen; el comando que estaba en marcha se corta, igual que sin jaula.
 

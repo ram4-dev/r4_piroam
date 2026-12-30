@@ -86,7 +86,7 @@ export const messages = jaulaPlugin.messages({
 		write: (a: string) => `write in ${a}`,
 		hour: "For an hour",
 		session: "For this session",
-		machine: (a: string) => `For every session of ${a}`,
+		machine: "For the whole machine",
 		where: "Works in",
 		fine: "Shut in",
 		canGetOut: "Can get out",
@@ -94,7 +94,10 @@ export const messages = jaulaPlugin.messages({
 		troubleAdmin: (a: string) =>
 			`Its agents administer a place above, so they may still work outside, on ${a}. Take that role from them in Share.`,
 		troubleSystem: (a: string) => `Cages need Linux, and this machine runs ${a}.`,
-		troubleProgram: (a: string) => `The machine lacks ${a}. On Ubuntu: sudo apt install bubblewrap`,
+		troubleProgram: (a: string) =>
+			a === "bwrap"
+				? "The machine lacks bubblewrap. On Ubuntu: sudo apt install bubblewrap"
+				: `The machine lacks the program ${a}. Install it and try again.`,
 		troubleBwrap: (a: string) =>
 			`bubblewrap can't make a cage there. On Ubuntu 24.04 an administrator has to load its AppArmor profile first. It said: ${a}`,
 		troubleFolder: (a: string) =>
@@ -104,10 +107,11 @@ export const messages = jaulaPlugin.messages({
 		troubleTerminals: "Pi reaches that machine without pi-env, so there is nothing to shut in.",
 		troubleOffline: (a: string) => `The machine doesn't answer: ${a}`,
 		troubleGone: "This machine isn't in Pi any more.",
-		troubleOther: (a: string, b: string) => `The cage couldn't be made: ${a} ${b}`,
+		troubleOther: (a: string, b: string) =>
+			`The cage couldn't be made. Send the session another message, or make the cage again. If it goes on, let the session out and report this: ${a} ${b}`,
 		stopped: "Nothing runs until this is solved: the session never goes on without its cage by itself.",
 		add: "Open something",
-		addWhat: "Full path, or port",
+		addWhat: "Path or port",
 		addHow: "To",
 		addFor: "For how long",
 		addHint: "/home/you/project",
@@ -136,7 +140,8 @@ export const messages = jaulaPlugin.messages({
 		moment: (at: number) => clock("en", at),
 		stillIn: (a: string) => `Off. Sessions still in their cage: ${a}. It keeps trying to let them out.`,
 		troubled: "Need attention",
-		failed: (a: string, b: string) => `${a} was allowed to ${b}, but it isn't there any more: nothing was opened`,
+		failed: (a: string, b: string) =>
+			`${a} was allowed to ${b}, but nothing was opened: it isn't there any more, or the machine didn't answer`,
 		troubleDisk: (_a: string) => "There is no room left on the machine's disk. Free some and try again.",
 		takeBackSure: (a: string) => `Take back ${a}?`,
 		takeBackNote: "The cage is made again without it. What the session left running in it ends.",
@@ -152,8 +157,7 @@ export const messages = jaulaPlugin.messages({
 		takeBackThis: (a: string) => `Take back: ${a}`,
 		addWarningAll:
 			"The cages of every session of the machine are made again: what any of them left running in it ends.",
-		askWarning:
-			"If you open it, the cage is made again: what the session left running in it ends. For every session, that goes for all of them.",
+		askWarning: "If you open it, the cage is made again: what the session left running in it ends.",
 		notSaved: "Your answer wasn't saved. Try again.",
 		closedUnknown: "Not known yet: it is seen once the session works.",
 		removing: "Before removing the plugin",
@@ -164,8 +168,8 @@ export const messages = jaulaPlugin.messages({
 			"The cages of all its sessions are made again: what they left running in them ends. From then on they have only the accounts you leave on.",
 		accountsAct: "Change",
 		shutThis: (a: string) => `Shut in ${a}`,
-		accountsAre: (a: string) => `They will be: ${a}.`,
-		answered: (a: string) => `Allowed: ${a}`,
+		accountsAre: (a: string) => `They will be: ${a}`,
+		answered: (a: string) => `Answer: ${a}`,
 		notOpened: "Nothing was opened: it isn't there any more, or the machine didn't answer.",
 		askRepo: "It is a repository's .git. A mistake of the session could delete its branches and commits.",
 		outsideLooking: "Looking at whether any works in a worktree…",
@@ -174,6 +178,10 @@ export const messages = jaulaPlugin.messages({
 			"1 session works in a worktree or inside another repository. It will be able to edit, but not to commit: it is told how to go on.",
 		outsideMany: (a: string) =>
 			`${a} sessions work in a worktree or inside another repository. They will be able to edit, but not to commit: they are told how to go on.`,
+		troubleBusy: (_a: string) =>
+			"Another order is still making this cage. Wait a minute and send the session another message. If it goes on, make the cage again.",
+		machineSure: (a: string) => `Open it to every session of ${a}?`,
+		logMore: (a: string, b: string) => `The last ${a} of ${b}.`,
 		someone: "Someone",
 		noPort: (a: string) => `“${a}” is no port: it is a number from 1 to 65535.`,
 		noPath: (a: string) =>
@@ -257,7 +265,7 @@ export const messages = jaulaPlugin.messages({
 		write: (a: string) => `escribir en ${a}`,
 		hour: "Por una hora",
 		session: "Para esta sesión",
-		machine: (a: string) => `Para todas las sesiones de ${a}`,
+		machine: "Para toda la máquina",
 		where: "Trabaja en",
 		fine: "Encerrada",
 		canGetOut: "Puede salir",
@@ -265,7 +273,10 @@ export const messages = jaulaPlugin.messages({
 		troubleAdmin: (a: string) =>
 			`Sus agentes administran un lugar de más arriba, así que todavía pueden trabajar afuera, en ${a}. Quitales ese permiso en Compartir.`,
 		troubleSystem: (a: string) => `La jaula necesita Linux, y esta máquina tiene ${a}.`,
-		troubleProgram: (a: string) => `A la máquina le falta ${a}. En Ubuntu: sudo apt install bubblewrap`,
+		troubleProgram: (a: string) =>
+			a === "bwrap"
+				? "A la máquina le falta bubblewrap. En Ubuntu: sudo apt install bubblewrap"
+				: `A la máquina le falta el programa ${a}. Instalalo y probá de nuevo.`,
 		troubleBwrap: (a: string) =>
 			`bubblewrap no puede armar una jaula ahí. En Ubuntu 24.04 un administrador tiene que cargar antes su perfil de AppArmor. Dijo: ${a}`,
 		troubleFolder: (a: string) =>
@@ -275,10 +286,11 @@ export const messages = jaulaPlugin.messages({
 		troubleTerminals: "Pi llega a esa máquina sin pi-env, así que no hay qué encerrar.",
 		troubleOffline: (a: string) => `La máquina no responde: ${a}`,
 		troubleGone: "Esta máquina ya no está en Pi.",
-		troubleOther: (a: string, b: string) => `No se pudo armar la jaula: ${a} ${b}`,
+		troubleOther: (a: string, b: string) =>
+			`No se pudo armar la jaula. Mandale otro mensaje a la sesión, o volvé a armarla. Si sigue, soltá la sesión y reportá esto: ${a} ${b}`,
 		stopped: "Hasta que se resuelva no corre nada: la sesión nunca sigue sin jaula por su cuenta.",
 		add: "Abrir algo",
-		addWhat: "Ruta completa, o puerto",
+		addWhat: "Ruta o puerto",
 		addHow: "Para",
 		addFor: "Por cuánto",
 		addHint: "/home/vos/proyecto",
@@ -307,7 +319,8 @@ export const messages = jaulaPlugin.messages({
 		moment: (at: number) => clock("es", at),
 		stillIn: (a: string) => `Apagada. Sesiones que siguen encerradas: ${a}. Se sigue intentando soltarlas.`,
 		troubled: "Necesitan atención",
-		failed: (a: string, b: string) => `Se le permitió a ${a} ${b}, pero ya no está: no se abrió nada`,
+		failed: (a: string, b: string) =>
+			`Se le permitió a ${a} ${b}, pero no se abrió nada: ya no está, o la máquina no respondió`,
 		troubleDisk: (_a: string) => "No queda lugar en el disco de la máquina. Liberá espacio y probá de nuevo.",
 		takeBackSure: (a: string) => `¿Quitar ${a}?`,
 		takeBackNote: "Se vuelve a armar la jaula sin eso. Lo que la sesión dejó corriendo ahí se corta.",
@@ -323,8 +336,7 @@ export const messages = jaulaPlugin.messages({
 		takeBackThis: (a: string) => `Quitar: ${a}`,
 		addWarningAll:
 			"Se vuelven a armar las jaulas de todas las sesiones de la máquina: lo que cualquiera dejó corriendo ahí se corta.",
-		askWarning:
-			"Si lo abrís, se vuelve a armar la jaula: lo que la sesión dejó corriendo ahí se corta. Si es para todas las sesiones, a todas les pasa.",
+		askWarning: "Si lo abrís, se vuelve a armar la jaula: lo que la sesión dejó corriendo ahí se corta.",
 		notSaved: "No se guardó tu respuesta. Probá de nuevo.",
 		closedUnknown: "Todavía no se sabe: se ve cuando la sesión trabaje.",
 		removing: "Antes de quitar el plugin",
@@ -335,8 +347,8 @@ export const messages = jaulaPlugin.messages({
 			"Se vuelven a armar las jaulas de todas sus sesiones: lo que dejaron corriendo ahí se corta. Desde ahí tienen solo las cuentas que dejes prendidas.",
 		accountsAct: "Cambiar",
 		shutThis: (a: string) => `Encerrar ${a}`,
-		accountsAre: (a: string) => `Van a ser: ${a}.`,
-		answered: (a: string) => `Permitido: ${a}`,
+		accountsAre: (a: string) => `Van a ser: ${a}`,
+		answered: (a: string) => `Respuesta: ${a}`,
 		notOpened: "No se abrió nada: ya no está, o la máquina no respondió.",
 		askRepo: "Es el .git de un repo. Un error de la sesión podría borrar sus ramas y commits.",
 		outsideLooking: "Mirando si alguna trabaja en un worktree…",
@@ -345,6 +357,10 @@ export const messages = jaulaPlugin.messages({
 			"1 sesión trabaja en un worktree o dentro de otro repo. Va a poder editar, pero no commitear: se le dice cómo seguir.",
 		outsideMany: (a: string) =>
 			`${a} sesiones trabajan en un worktree o dentro de otro repo. Van a poder editar, pero no commitear: se les dice cómo seguir.`,
+		troubleBusy: (_a: string) =>
+			"Otra orden todavía está armando esta jaula. Esperá un minuto y mandale otro mensaje a la sesión. Si sigue, volvé a armar la jaula.",
+		machineSure: (a: string) => `¿Abrirlo a todas las sesiones de ${a}?`,
+		logMore: (a: string, b: string) => `Las últimas ${a} de ${b}.`,
 		someone: "Alguien",
 		noPort: (a: string) => `«${a}» no es un puerto: es un número del 1 al 65535.`,
 		noPath: (a: string) =>

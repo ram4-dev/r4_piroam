@@ -92,7 +92,7 @@ export const MachineNow = obj({
 export type MachineNow = Static<typeof MachineNow>;
 
 /** One whose cage couldn't be made, or that can get out of it. */
-export const Troubled = obj({ session: SessionId, name: str(), trouble: Trouble });
+export const Troubled = obj({ session: SessionId, name: str(), cage: str(), trouble: Trouble });
 /** One that a person let out. */
 export const Loose = obj({ session: SessionId, name: str(), who: str(), at: EpochMs });
 
@@ -103,10 +103,12 @@ export const View = obj({
 	troubled: arr(Troubled),
 	/** The plugins of this Pi that nobody looked at: any may reach a machine without going through a cage. */
 	unknown: arr(str()),
+	/** The newest of it, and how many there are. */
 	log: arr(LogRow),
+	logged: int(),
 });
 export type View = Static<typeof View>;
-export const EMPTY: View = { machines: [], grants: [], loose: [], troubled: [], unknown: [], log: [] };
+export const EMPTY: View = { machines: [], grants: [], loose: [], troubled: [], unknown: [], log: [], logged: 0 };
 
 export const Jaula = jaulaPlugin.thing("jaula", {
 	version: 1,

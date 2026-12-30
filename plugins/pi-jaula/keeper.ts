@@ -50,7 +50,7 @@ import {
 	Opening,
 	type View,
 } from "./contract.ts";
-import { act, enter, NoCage, nameOf, type Plan, reposIn } from "./door.ts";
+import { act, cageName, enter, NoCage, nameOf, type Plan, reposIn } from "./door.ts";
 import { HOUR_MS, Lines, soon } from "./limits.ts";
 import { liveSessions } from "./live.ts";
 import { messages } from "./messages.ts";
@@ -252,9 +252,10 @@ export class Keeper {
 				.map(({ session, name, who, at }) => ({ session: session as SessionId, name, who, at: at as EpochMs })),
 			troubled: cages
 				.filter(({ cage, why }) => cage !== "" && why !== "")
-				.map(({ session, name, why, detail }) => ({
+				.map(({ session, name, cage, why, detail }) => ({
 					session: session as SessionId,
 					name,
+					cage,
 					trouble: { why, detail },
 				})),
 			unknown: unknownPlugins(
@@ -265,6 +266,7 @@ export class Keeper {
 					),
 			),
 			log: this.#log.slice(0, 50),
+			logged: this.#log.length,
 		};
 	}
 
@@ -362,7 +364,9 @@ export class Keeper {
 		await this.#move(session, machine.machine, thing as string, ctx);
 	}
 
-	async #makeCage(session: SessionId, name: string, ctx: Root): Promise<CageId> {
+	/** Named apart from its machine, which is listed beside it. */
+	async #makeCage(session: SessionId, machine: string, ctx: Root): Promise<CageId> {
+		const name = cageName(machine);
 		const by = { kind: "plugin", plugin: jaulaPlugin.name } as const;
 		const workspace = session as string as WorkspaceId;
 		const input = { workspace, name, input: {}, by, key: `cage/${uuidv7()}` };
@@ -886,7 +890,9 @@ export class Keeper {
 						reportError("jaula: what was opened isn't closed", error, root),
 					);
 			await this.#shutAccounts();
-			for (const session of new Set([...this.#owed.keys(), ...left()]))
+			// Each minute all of them: a role given meanwhile may let one out, and nobody else would tell.
+			const all = turn % 12 === 0 ? [...this.#cages.keys()].filter((session) => this.cageOf(session)) : [];
+			for (const session of new Set([...this.#owed.keys(), ...left(), ...all]))
 				if (turn % 4 === 0 && (this.#owed.get(session)?.at ?? 0) <= Date.now()) this.#sure(session);
 			await soon(5_000, root);
 		}

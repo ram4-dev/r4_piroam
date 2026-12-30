@@ -35,11 +35,15 @@ export function wordsOf(why: string, detail: string): string {
 		folder: `the session's folder isn't there: ${detail}`,
 		wide: `the session's folder holds the whole home folder: ${detail}. Move the session to a folder of its own`,
 		terminals: "the machine's connection has no pi-env to go through",
+		busy: "another order is still making it",
 		disk: `there is no room left on the machine's disk, for ${detail}`,
 		offline: `the machine doesn't answer: ${detail}`,
 	};
-	return `The session's cage couldn't be made, so nothing runs: ${said[why] ?? `${why} ${detail}`}. A person can let the session out in its Settings.`;
+	return `The session's cage couldn't be made, so nothing runs: ${said[why] ?? `${why} ${detail}`}. The next message tries again. A person can make the cage again or let the session out in its Settings, under Machines, in "Jaula (<machine>)".`;
 }
+
+/** What the cage of a machine is called among a session's machines. */
+export const cageName = (machine: string): string => `Jaula (${machine})`;
 
 /** What a cage is asked to be. */
 export type Plan = {
