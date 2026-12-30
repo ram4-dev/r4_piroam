@@ -1,9 +1,10 @@
-// What runs on a machine to make a session's worktree (`trees.ts`): scripts of POSIX sh, for macOS and Linux. They
+// What runs on a machine to leave a session its repository (`trees.ts`): scripts of POSIX sh, for macOS and Linux. They
 // can be run again after a cut anywhere in them. They answer lines of `@name`, a tab and a value; `@no`: why not.
 //
-// The clone behind the worktrees is theirs alone, at `<root>/<owner>/<name>.git`. Nothing else is written but the
-// session's folder: no clone of a person's, nor their git's settings, whose credentials are used as they are. A
-// worktree is made beside and moved in whole, so what an agent finds in its folder is all of it or nothing.
+// One clone of each repository, at `<root>/<owner>/<name>.git`, is theirs alone, and only grows: the sessions read its
+// objects (`objects/info/alternates`), each from a git of its own in its folder, where all that it writes is. Nothing
+// else is written: no clone of a person's, nor their git's settings, whose credentials are used as they are. A session's
+// is made beside and moved in whole, so what an agent finds in its folder is all of it or nothing.
 
 /** The text as written, but for the backslash that keeps the shell's braces from being the template's. */
 const sh = (text: TemplateStringsArray, ...values: readonly string[]) =>
@@ -23,24 +24,13 @@ git() {
 }
 # In the clone behind, named: git never looks for another in the folders above.
 b() { git --git-dir="$base" "$@"; }
-# A worktree still beside, that nobody was told of, and the branch its try made for it. The branch stays if anybody is on
-# it or it moved. What git won't remove was cut before it was a worktree.
+# One still beside, that nobody was told of.
 drop() {
 	case "$1" in */.ram4.balancer/*.[0-9]*) ;; *) return 0 ;; esac
-	own="$base/worktrees/\${1##*/}"
-	was=$(sed -n 's#^ref: refs/heads/##p' "$own/HEAD" 2>/dev/null)
-	from=$(cat "$own/pi-start" 2>/dev/null)
-	b worktree remove --force --force "$1" >/dev/null 2>&1
-	if [ -d "$1" ] && [ ! -L "$1" ]; then
-		rm -r -- "$1" 2>/dev/null
-		[ -e "$1" ] || [ ! -d "$own" ] || rm -r -- "$own" 2>/dev/null
-	fi
-	[ ! -e "$1" ] && [ ! -e "$own" ] && [ -n "$was" ] && [ -n "$from" ] || return 0
-	b worktree list --porcelain | grep -qxF "branch refs/heads/$was" ||
-		b update-ref -d "refs/heads/$was" "$from" 2>/dev/null
+	[ ! -d "$1" ] || [ -L "$1" ] || rm -r -- "$1" 2>/dev/null
 }
 # What the tries of the session $1 left beside.
-clean() { for old in "$1".[0-9]*; do [ ! -d "$old" ] || drop "$old"; done; }
+clean() { for old in "$1".[0-9]*; do drop "$old"; done; }
 `;
 
 const COMMON = sh`${BASICS}
@@ -79,7 +69,7 @@ LEAVES=1024
  * a try goes by it, so nothing is said of a folder nobody looked at.
  */
 const REPORT = sh`
-# A worktree of the clone; or one that the Jaula gave a git of its own, that reads the clone's objects.
+# A git of its own that reads the clone's objects; or a worktree of the clone, as they were made before.
 mine() {
 	[ "$(cd "$folder" && cd "$(git rev-parse --git-common-dir 2>/dev/null)" && pwd -P)" != "$behind" ] || return 0
 	[ -d "$folder/.git" ] && [ ! -L "$folder/.git" ] && [ -f "$folder/.git/objects/info/alternates" ] || return 1
@@ -89,15 +79,15 @@ mine() {
 	done <"$folder/.git/objects/info/alternates"
 	return 1
 }
-# A try is putting its worktree in place, or was cut as it did: that takes a moment.
+# A try is putting it in place, or was cut as it did: that takes a moment.
 settle() {
 	left=5
 	while [ -e "$sign.end" ] && [ ! -e "$folder/.git" ] && [ "$left" -gt 0 ]; do sleep 1; left=$((left - 1)); done
 }
 report() {
-	head=$(git -C "$folder" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null) || no "the worktree in its folder can't be read"
+	head=$(git -C "$folder" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null) || no "the git in its folder can't be read"
 	real=$(cd "$folder" && pwd -P) || no "its folder can't be read"
-	# One cut as it was moved is still noted by its place before.
+	# One of before that was cut as it was moved is still noted by its place then.
 	[ -d "$folder/.git" ] || b worktree repair "$folder" >/dev/null 2>&1
 	main=$(b symbolic-ref -q --short refs/remotes/origin/HEAD)
 	tell is worktree
@@ -105,6 +95,7 @@ report() {
 	tell base "$behind"
 	tell commit "$head"
 	tell branch "$(git -C "$folder" symbolic-ref -q --short HEAD)"
+	[ ! -d "$folder/.git" ] || tell own yes
 	tell main "\${main#origin/}"
 }
 `;
@@ -136,6 +127,17 @@ has=$(room "$base")
 [ ! -e "$base/HEAD" ] || [ -s "$base/HEAD" ] || echo 'ref: refs/heads/main' >"$base/HEAD"
 [ "$(b rev-parse --is-bare-repository 2>/dev/null)" = true ] ||
 	said=$(git init -q --bare --template= "$base" 2>&1) || no "$(because "$said")"
+# Sessions read its objects without its knowing: git is to delete none, whoever runs gc or maintenance there.
+if [ "$(b config --local --get extensions.preciousObjects)" != true ]; then
+	b config --local gc.auto 0 && b config --local maintenance.auto false && b config --local gc.pruneExpire never &&
+		b config --local extensions.preciousObjects true && b config --local core.repositoryFormatVersion 1 ||
+		no "its clone there can't be written"
+	if ! b rev-parse --git-dir >/dev/null 2>&1; then
+		git config -f "$base/config" core.repositoryFormatVersion 0
+		git config -f "$base/config" --unset extensions.preciousObjects
+		no "its git ($(git --version | cut -c1-40)) is too old to keep a clone safe: 2.7 or later is needed"
+	fi
+fi
 
 https="https://github.com/$repo.git" ssh="git@github.com:$repo.git"
 known=$(b config --local --get remote.origin.url)
@@ -160,7 +162,11 @@ fi
 main=$(printf '%s\n' "$said" | sed -n "s#^ref: refs/heads/\(.*\)$tab"'HEAD$#\1#p' | head -1)
 start=$(printf '%s\n' "$said" | sed -n "s#^\([0-9a-f]*\)$tab"'HEAD$#\1#p' | head -1)
 [ -n "$main" ] && [ -n "$start" ] || no "$repo has no commits yet"
-[ -z "$branch" ] || printf '%s\n' "$said" | sed -n "s#^[0-9a-f]*$tab"'refs/heads/#@taken'"$tab#p"
+if [ -n "$branch" ]; then
+	printf '%s\n' "$said" | sed -n "s#^[0-9a-f]*$tab"'refs/heads/#@taken'"$tab#p"
+	# And those of the worktrees made here before each session had a git of its own.
+	b for-each-ref --format="@taken$tab%(refname)" refs/heads | sed "s#^@taken$tab"'refs/heads/#@taken'"$tab#"
+fi
 
 # An agent's own fetch in a worktree may hold the same reference for a moment.
 bring() {
@@ -189,16 +195,14 @@ tell main "$main"
 `;
 
 /**
- * Makes the worktree beside, on its branch, and moves it into the session's empty folder: that is the last it does, so
- * one going on late changes nothing in a folder that has something. `root repo folder making start branch`, then the
- * branches taken on GitHub; `making` is `sign`, `.` and the number of the try, on the
- * disk of the folder: moving is then one step; `branch` empty: none. Answers as `LOOK` does
- * of a worktree. When this very try put it there, also `@made`, and a `@note` for each thing that isn't in it: `lfs`,
- * `submodules`, `branch`.
+ * Makes the session's repository beside and moves it into its empty folder: that is the last it does, so one going on
+ * late changes nothing in a folder that has something. `root repo folder making start branch`; `making` is `sign`, `.`
+ * and the number of the try, on the disk of the folder: moving is then one step; `branch` empty: none. Answers as `LOOK`
+ * does of one that is there. When this very try put it there, also `@made`, and a `@note` for what isn't in it: `lfs`,
+ * `submodules`.
  */
 export const ADD = sh`${COMMON}${REPORT}
 root=$1 repo=$2 folder=$3 making=$4 start=$5 branch=$6
-shift 6
 base="$root/$repo.git"
 behind=$(cd "$base" && pwd -P) || no "its clone is gone"
 sign="\${making%.*}"
@@ -218,61 +222,55 @@ else
 	# What the tries before this one left, and those of sessions given up on, whose mark goes after a day.
 	clean "$sign"
 	for over in "\${sign%/*}"/*.over; do
-		for old in "\${over%.over}".[0-9]*; do [ ! -d "$base/worktrees/\${old##*/}" ] || drop "$old"; done
+		[ -d "$over" ] || continue
+		clean "\${over%.over}"
 		rmdir "\${over%.over}.end" 2>/dev/null
 		[ -z "$(find "$over" -prune -type d -mmin +1440 2>/dev/null)" ] || rmdir "$over" 2>/dev/null
 	done
-	# LFS files come after, on their own: one that can't be brought leaves no worktree half made.
-	if ! said=$(b -c filter.lfs.smudge= -c filter.lfs.process= -c filter.lfs.required=false \
-		worktree add --detach "$making" "$start" 2>&1); then
+	m() { git -C "$making" "$@"; }
+	main=$(b symbolic-ref -q refs/remotes/origin/HEAD)
+	# All that the clone knows of GitHub: its branches as they were last brought, and its tags. In files, whatever a
+	# person's settings say of new repositories.
+	put() {
+		GIT_DEFAULT_HASH=sha1 GIT_DEFAULT_REF_FORMAT=files git init -q --template= "$making" &&
+			echo "$base/objects" >"$making/.git/objects/info/alternates" &&
+			refs=$(b for-each-ref --format='%(objectname) %(refname)' refs/remotes/origin refs/tags) &&
+			printf '%s\n' "$refs" | grep -v ' refs/remotes/origin/HEAD$' >"$making/.git/packed-refs" &&
+			m config remote.origin.url "$(b config --local --get remote.origin.url)" &&
+			m config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*' &&
+			m symbolic-ref refs/remotes/origin/HEAD "$main" &&
+			if [ -n "$branch" ]; then
+				m update-ref "refs/heads/$branch" "$start" && m symbolic-ref HEAD "refs/heads/$branch"
+			else m update-ref --no-deref HEAD "$start"; fi &&
+			# LFS files come after, on their own: one that can't be brought leaves nothing half made.
+			m -c filter.lfs.smudge= -c filter.lfs.process= -c filter.lfs.required=false reset -q --hard
+	}
+	if ! said=$(put 2>&1); then
 		drop "$making"
 		no "$(because "$said")"
 	fi
 	if b grep -q filter=lfs "$start" -- '*.gitattributes'; then
+		# Into the clone, that the next ones have them at no cost.
 		git config --get filter.lfs.process >/dev/null && command -v git-lfs >/dev/null &&
-			git -C "$making" lfs pull >/dev/null 2>&1 || notes=lfs
+			{ b lfs fetch origin "$start" >/dev/null 2>&1; m lfs pull >/dev/null 2>&1; } || notes=lfs
 	fi
 	[ ! -e "$making/.gitmodules" ] || notes="$notes submodules"
-	# On its branch before there is one: whoever finds it cut knows whose it was, and nobody takes it for one left.
-	own="$base/worktrees/\${making##*/}"
-	echo "$start" >"$own/pi-start"
-	on='' number=1 try=$branch
-	while [ -n "$branch" ] && [ -z "$on" ] && [ "$number" -le 100 ]; do
-		taken=''
-		for each in "$@"; do [ "$each" != "$try" ] || taken=yes; done
-		if [ -z "$taken" ] && ! b show-ref -q --verify "refs/heads/$try"; then
-			git -C "$making" symbolic-ref HEAD "refs/heads/$try" 2>/dev/null || break
-			# Only if it isn't there: of two at once, one makes it.
-			if b update-ref "refs/heads/$try" "$start" '' 2>/dev/null; then
-				on=$try
-				break
-			fi
-			b show-ref -q --verify "refs/heads/$try" || break
-		fi
-		number=$((number + 1))
-		try=$branch-$number
-	done
-	[ -n "$on" ] || git -C "$making" update-ref --no-deref HEAD "$start"
-	[ -z "$branch" ] || [ -n "$on" ] || notes="$notes branch"
 	# It says it is about to, and then looks whether it was given up; who gives it up says so, and then looks for this.
 	if ! mkdir "$sign.end" 2>/dev/null; then settle; [ -d "$sign.end" ] || mkdir "$sign.end" 2>/dev/null; fi
-	if [ -e "$sign.over" ]; then
-		drop "$making"
-		rmdir "$sign.end" 2>/dev/null
-		no "it was given up"
-	elif ! rmdir "$folder" 2>/dev/null; then
-		drop "$making"
-		rmdir "$sign.end" 2>/dev/null
-		[ -e "$folder/.git" ] && mine || no "something else was put in its folder first"
-	elif ! said=$(b worktree move "$making" "$folder" 2>&1); then
+	why=''
+	if [ -e "$sign.over" ]; then why="it was given up"
+	elif ! rmdir "$folder" 2>/dev/null; then why="something else was put in its folder first"
+	elif ! mv -- "$making" "$folder" 2>/dev/null; then
 		mkdir "$folder" 2>/dev/null
-		drop "$making"
-		rmdir "$sign.end" 2>/dev/null
-		no "$(because "$said")"
-	else
-		made=yes
-		rmdir "$sign.end" 2>/dev/null
-	fi
+		why="it could not be put in its folder"
+	elif [ ! -e "$folder/.git" ]; then
+		# Its folder was made anew that very moment, and it went into it.
+		[ ! -d "$folder/\${making##*/}/.git" ] || rm -r -- "$folder/\${making##*/}"
+		why="something else was put in its folder first"
+	else made=yes; fi
+	drop "$making"
+	rmdir "$sign.end" 2>/dev/null
+	[ -z "$why" ] || { [ -e "$folder/.git" ] && mine; } || no "$why"
 fi
 report
 if [ -n "$made" ]; then
@@ -283,9 +281,9 @@ fi
 
 /**
  * Looks at a session's folder once no more is tried. `root repo folder sign`, and `close` where a try may still be
- * running there, its link cut: it is kept from putting its worktree there after this. Answers `@is`: `empty`, `other`
- * (something, but no worktree of the clone) or `worktree`, and of that what it is: `@folder`, `@base`, `@commit`,
- * `@branch` (empty for none) and `@main`.
+ * running there, its link cut: it is kept from putting anything there after this. Answers `@is`: `empty`, `other`
+ * (something, but nothing that reads the clone) or `worktree`, and of that what it is: `@folder`, `@base`, `@commit`,
+ * `@branch` (empty for none), `@main`, and `@own` when it has a git of its own.
  */
 export const LOOK = sh`${BASICS}
 root=$1 repo=$2 folder=$3 sign=$4 close=$5
@@ -295,13 +293,11 @@ if [ -n "$close" ] && [ -d "$base" ]; then
 	mkdir -p "$sign.over" 2>/dev/null || no "the folder of its folder can't be written there"
 	left=5
 	while [ -e "$sign.end" ] && [ ! -e "$folder/.git" ] && [ "$left" -gt 0 ]; do sleep 1; left=$((left - 1)); done
-	[ -z "$at" ] || clean "$sign"
+	clean "$sign"
 	rmdir "$sign.end" 2>/dev/null
 fi
 inside=$(ls -A "$folder" 2>/dev/null) || no "its folder can't be read"
 if [ -z "$inside" ]; then tell is empty; exit 0; fi
-# The Jaula is giving it a git of its own.
-[ -e "$folder/.git" ] || [ ! -e "$folder/.git.jaula" ] || no "its git is being changed"
 if [ ! -e "$folder/.git" ] || [ ! -d "$base" ]; then tell is other; exit 0; fi
 ${COMMON}${REPORT}
 behind=$(cd "$base" && pwd -P) || no "its clone can't be read"

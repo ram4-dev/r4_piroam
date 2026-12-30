@@ -12,7 +12,7 @@ import {
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { callerKey, SessionAccess } from "@earendil-works/pi-roam/v1/server";
 import { AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { machineUnder } from "./cage.ts";
+import type { Cage } from "./contract.server.ts";
 import { usagePlugin } from "./plugin.ts";
 
 export const Working = usagePlugin.selection("working", {
@@ -28,6 +28,7 @@ export async function workingOn(
 	machine: MachineId,
 	ctx: Ctx<PiRoamPrincipal>,
 	principal: PiRoamPrincipal,
+	cages: readonly Cage[] = [],
 ): Promise<number> {
 	const list = await ctx.get(SelectionList, {
 		screen: usagePlugin.id("count"),
@@ -39,13 +40,19 @@ export async function workingOn(
 	await watch.stop();
 	list.release();
 	const there = await Promise.all(
-		rows.map(({ row }) => worksOn(sessionOf(row as WorkspaceId), machine, ctx, principal).catch(() => false)),
+		rows.map(({ row }) => worksOn(sessionOf(row as WorkspaceId), machine, ctx, principal, cages).catch(() => false)),
 	);
 	ctx.abortSignal?.throwIfAborted();
 	return there.filter(Boolean).length;
 }
 
-async function worksOn(session: SessionId, machine: MachineId, ctx: Ctx<PiRoamPrincipal>, principal: PiRoamPrincipal) {
+async function worksOn(
+	session: SessionId,
+	machine: MachineId,
+	ctx: Ctx<PiRoamPrincipal>,
+	principal: PiRoamPrincipal,
+	cages: readonly Cage[],
+) {
 	const access = await ctx.get(SessionAccess, { session, callerKey: callerKey(principal) });
 	try {
 		const answer = await until(access.answer, (value) => value !== undefined, ctx);
@@ -53,9 +60,7 @@ async function worksOn(session: SessionId, machine: MachineId, ctx: Ctx<PiRoamPr
 		const agent = await ctx.get(AgentKind.contract, { workspace: session, thing: answer.agentThing });
 		try {
 			const at = agent.location.value?.machine;
-			if (at === undefined || at === machine) return at === machine;
-			// Shut in by the Jaula, it works on a machine of its own, that is on one of these.
-			return (await machineUnder(session, at, ctx)) === machine;
+			return at === machine || (at !== undefined && cages.some((cage) => cage.on(session, at) === machine));
 		} finally {
 			agent.release();
 		}

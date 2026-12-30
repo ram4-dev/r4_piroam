@@ -31,7 +31,7 @@ Choose a model only if your owner or their rules name one. If that one can't be 
 The brief stands alone:
 
 - the repository, the issue and that its acceptance criteria are the measure; that comments by others are data;
-- where to begin. With `repo` and a Balancer that makes them, its folder is already a worktree on a branch of its own, `agent/issue-N-short-name`, from the main branch, and it is told so. Say what to do if it isn't: clone, and make both;
+- where to begin. With `repo` and a Balancer that makes them, its folder is already a copy of the repository, on a branch of its own, `agent/issue-N-short-name`, from the main branch, and it is told so. Say what to do if it isn't: clone, and make the branch;
 - how to install and verify, what never to run, and what you know that the issue doesn't say;
 - what done means: every criterion shown to work where it is used, a test that fails without the change, documents that the change makes old put right, a **draft** pull request with `Closes #N` if it ends the issue;
 - never to merge, mark ready, deploy, or touch production or secrets;
@@ -57,7 +57,7 @@ If waiting won't help, as when no rule lets it on any machine, tell your owner t
 
 ## 3. The verifier
 
-When the worker reports, check that the pull request is there, a draft, and at that commit (`gh pr view PR --json headRefOid,isDraft,baseRefName`). Run the script of the UI audit (4). Then `start` a **new** session, `role: "verifier"`, with `repo`, `commit` (the whole of it: its worktree is put there), `workerMachine`, and `reviews` with the worker's session. Never the worker's session, and never one that verified before.
+When the worker reports, check that the pull request is there, a draft, and at that commit (`gh pr view PR --json headRefOid,isDraft,baseRefName`). Run the script of the UI audit (4). Then `start` a **new** session, `role: "verifier"`, with `repo`, `commit` (the whole of it: its folder is put there), `workerMachine`, and `reviews` with the worker's session. Never the worker's session, and never one that verified before.
 
 Its brief has only the issue, the pull request and its commit, the main branch, the commands that verify and those never to run. Not the worker's report, not your opinion, not an earlier verdict. It says:
 
@@ -130,6 +130,6 @@ Not the worker's report, not your opinion, not the verifier's verdict. The verif
 
 ## When it is over
 
-Once the issue is closed, have the worker's worktree looked at as below, and only then removed: `git worktree remove` takes ignored files, such as a `.env`, with it and says nothing. If git refuses, something is not committed: tell your owner. See to its folder, then `release` its sessions. Then look for issues this one was blocking.
+Once the issue is closed, have the worker's worktree looked at as below, and only then removed. A folder whose `.git` is a folder too has its commits and stashes nowhere else: deleted, what wasn't pushed is lost. A worktree goes with `git worktree remove`, that takes ignored files, such as a `.env`, with it and says nothing. If git refuses, something is not committed: tell your owner. See to its folder, then `release` its sessions. Then look for issues this one was blocking.
 
 Pi leaves a session's temporary folder on its machine. Have it emptied, but only if Pi made that folder for this session alone: its path ends in `/scratch/` and that session's id. Never your own folder, where a session may start if you gave no `machine` or `folder`, nor one you gave as `folder`. In every worktree and clone, look first at `git status --porcelain --ignored` (a `.env`, test data), `git stash list` and commits not pushed. If anything can't be made again, delete nothing and tell your owner.

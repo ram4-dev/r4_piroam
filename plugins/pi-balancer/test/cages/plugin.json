@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ram4.test-cages",
+	"version": "0.0.1",
+	"title": "Test cages",
+	"description": "Stands in for a plugin that shuts sessions in: a machine of its own for each, that is on one of Pi's.",
+	"requires": ["pi.environments"]
+}

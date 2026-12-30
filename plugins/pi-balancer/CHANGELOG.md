@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0]
+
+- **Each session opened with a `repo` has a git of its own in its folder,** no longer a worktree of the machine's clone: as fast, and as little disk. What a session does can't break another's. **What it didn't push is only in its folder,** and lost if that is deleted. Sessions that have a worktree keep it as it is.
+- The clone behind them only grows: git refuses to delete objects in it. The README says how to make it small by hand. It needs git 2.7, and says so. Deleted, it is made again at the next opening.
+- A branch's name is one that is neither on GitHub nor another session's, on any machine. An agent whose push is refused is told to rename its branch, never to force.
+- What a try that was cut left is cleared, and so is what a killed download left in the clone. No hook of yours runs. The sessions' folders and the clones may be on two disks. A new try begins once the one before can't be alive.
+- A session that another plugin shuts in counts on its machine, when that plugin tells which it is (`Cages`, `contract.server.ts`).
+
 ## [0.4.0]
 
 - **A worktree for each session opened with a `repo`.** It starts in one of its own, from the main branch as it is on GitHub now, on a new branch `agent/issue-N-…`; a verifier, or whoever asks for a `commit` or a `pr`, at that commit and on no branch. A branch that is there already is never taken.

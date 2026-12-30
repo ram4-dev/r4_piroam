@@ -97,7 +97,7 @@ export const messages = balancerPlugin.messages({
 		spread: "Balance those you open too",
 		spreadNote:
 			"With no machine chosen, a session starts on the one with the most room, whatever its roles. It is chosen again every minute. A project with a folder of its own stays there.",
-		worktrees: "A worktree for each session with a repo",
+		worktrees: "The repo ready in each session",
 		worktreesNote:
 			"For those collies and agents open naming the repo. Each starts with its code, in a new folder and branch; a verifier, at the commit it checks. Off, they start in the collie's usual folder, or in an empty one.",
 		verifiers: "Verifiers",
@@ -209,7 +209,7 @@ export const messages = balancerPlugin.messages({
 		spread: "Repartir también las que abrís vos",
 		spreadNote:
 			"Si no elegís máquina, la sesión abre en la que tenga más lugar, sin mirar los roles. Se vuelve a elegir cada minuto. Un proyecto con carpeta propia sigue en la suya.",
-		worktrees: "Un worktree para cada sesión con repo",
+		worktrees: "El repo listo en cada sesión",
 		worktreesNote:
 			"Para las que abren los collies y los agentes diciendo el repo. Cada una empieza con su código, en una carpeta y una rama nuevas; un verifier, en el commit que revisa. Apagado, empiezan en la carpeta habitual del collie, o en una vacía.",
 		verifiers: "Verifiers",

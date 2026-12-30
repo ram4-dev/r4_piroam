@@ -139,6 +139,22 @@ describe("a session opened with a repo", () => {
 		assert.equal(second.clone, tree.clone);
 	});
 
+	it("gets a branch that is neither on GitHub nor another session's, on any machine, nor two at once", async () => {
+		await allow(await machine("galpon"));
+		world.git(world.bare("acme/tienda"), "branch", "agent/issue-7-uno", "main");
+		const asked = { name: "Uno", repo: "acme/tienda", issue: 7 };
+		const made = await Promise.all(["taller", "galpon", "taller"].map((on) => opened({ ...asked, machine: on })));
+		const trees = await Promise.all(made.map(({ session }) => settled(session)));
+		assert.deepEqual(
+			trees.map(({ branch }) => branch).sort(),
+			[2, 3, 4].map((n) => `agent/issue-7-uno-${n}`),
+		);
+		for (const [at, { folder: where }] of made.entries()) {
+			world.git(where!, "push", "-q", "-u", "origin", "HEAD");
+			assert.equal(world.git(where!, "branch", "--show-current"), trees[at]!.branch);
+		}
+	});
+
 	it("is at the commit a verifier is to look at, on no branch", async () => {
 		const old = world.git(world.bare("acme/tienda"), "rev-parse", "main");
 		world.commit("acme/tienda", { "README.md": "two\n" });
@@ -155,7 +171,7 @@ describe("a session opened with a repo", () => {
 		assert.equal(tree.state, "none");
 		assert.deepEqual(readdirSync(at!), []);
 		await eventually("its agents were told", async () => (await toldIn(session, "worktree")).length > 0);
-		assert.match((await toldIn(session, "worktree"))[0]!, /No worktree of acme\/nada .* may not read acme\/nada/);
+		assert.match((await toldIn(session, "worktree"))[0]!, /No copy of acme\/nada .* may not read acme\/nada/);
 		const strange = await opened({ repo: "../tienda" });
 		assert.match((await settled(strange.session)).why, /no repository of GitHub/);
 		assert.ok(!existsSync(join(folder, "ram4.balancer/tienda.git")));
@@ -173,7 +189,7 @@ describe("a session opened with a repo", () => {
 		assert.equal((await settled(session)).state, "ready");
 		await eventually("it heard", async () => (await heard(session)) === 1);
 		assert.ok(existsSync(join(at!, "README.md")));
-		assert.match((await toldIn(session, "worktree")).at(-1)!, /is a git worktree/);
+		assert.match((await toldIn(session, "worktree")).at(-1)!, /is a git clone/);
 	});
 
 	/** Another disk than the tests', where there is one. */
@@ -202,10 +218,13 @@ describe("a session opened with a repo", () => {
 		assert.ok(existsSync(join(folder, "cut")) && existsSync(join(at!, "README.md")));
 	});
 
-	/** Git whose first move of a worktree is done, waits for `go`, and kills the script before it answers. */
+	/** The first copy is put in its folder, waits for `go`, and the script is killed before it answers. */
 	const cutAfterMove = () => {
-		stubGit(
-			`*"worktree move"*) if [ ! -e "${folder}/moved" ]; then PATH="${PATH}" git "$@"; touch "${folder}/moved"; while [ ! -e "${folder}/go" ]; do sleep 0.05; done; kill -9 $(ps -o ppid= -p $PPID) $PPID; exit 1; fi ;;`,
+		stubGit("");
+		writeFileSync(
+			join(folder, "bin/mv"),
+			`#!/bin/sh\nPATH="${PATH}" mv "$@" || exit 1\nif mkdir "${folder}/moved" 2>/dev/null; then while [ ! -e "${folder}/go" ]; do sleep 0.05; done; kill -9 $PPID; fi\n`,
+			{ mode: 0o755 },
 		);
 		return {
 			moved: () => eventually("it is in place", async () => existsSync(join(folder, "moved"))),
@@ -253,7 +272,7 @@ describe("a session opened with a repo", () => {
 		assert.deepEqual([row!.state, row!.clone, row!.branch, row!.commit], ["unknown", null, null, null]);
 		await tell(session);
 		const said = await lastTold(session);
-		assert.match(said, /It is not known whether there is a worktree/);
+		assert.match(said, /It is not known whether there is a copy/);
 		says(far, {}, "works");
 		await eventually("it was seen", async () => (await listed())[0]!.state === "ready");
 		const [found] = await listed();
@@ -310,7 +329,7 @@ describe("a session opened with a repo", () => {
 		await tell(session);
 		const said = await lastTold(session);
 		assert.ok(said.includes(`It was on no branch, at the commit ${mine}, when it was looked at.`), said);
-		assert.doesNotMatch(said, /from|made|asked|main|newest/);
+		assert.doesNotMatch(said.split(" Work there;")[0]!, /from|made|asked|main|newest/);
 	});
 
 	it("never changes the branch of a folder its agents work in, however late a try goes on", async () => {

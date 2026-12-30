@@ -147,7 +147,7 @@ const TREE = {
 	wants: str(),
 	wantsPr: int(),
 	tip: str(),
-	/** What isn't in one just made: `lfs`, `submodules`, `branch`. */
+	/** What isn't in one just made: `lfs`, `submodules`, `branch`. And `own`: it has a git of its own, no worktree. */
 	notes: json(arr(str()), { version: 1 }),
 	at: EpochMs,
 	tries: int(),
@@ -247,6 +247,11 @@ export const BalancerStore = balancerPlugin.local("store", {
 		tree: method(obj({ session: SessionId }), MaybeTree),
 		/** The oldest first; `open`: only those `making` or `unknown`. */
 		trees: method(obj({ open: opt(bool()) }), arr(Tree)),
+		/**
+		 * Gives the session of a repository a branch no other has, the one wanted or it with a number: not on GitHub
+		 * (`taken`), nor given to another session, on any machine. Asked again it is the same one. `""`: it wants none.
+		 */
+		nameTree: method(obj({ session: SessionId, taken: arr(str()) }), str()),
 		/** One more try begins; `null`: it is over. */
 		tryTree: method(obj({ session: SessionId }), MaybeTree),
 		/** Nothing came of a try, or of a look, and there will be another. */
@@ -538,6 +543,19 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						if (!open || row.state === "making" || row.state === "unknown")
 							all.push({ ...row, notes: [...row.notes] });
 					return all.sort((a, b) => a.at - b.at);
+				}, ctx),
+			nameTree: ({ session, taken }, ctx) =>
+				self.tx(async (tx) => {
+					const row = await tx.get(trees, { session });
+					if (row === undefined || row.asked === "") return "";
+					const used = new Set(taken);
+					if (row.branch !== "" && !used.has(row.branch)) return row.branch;
+					for await (const each of tx.rows(trees, query(TreeTable)))
+						if (each.repo === row.repo && each.session !== session && each.branch !== "") used.add(each.branch);
+					let branch = row.asked;
+					for (let number = 2; used.has(branch); number++) branch = `${row.asked}-${number}`;
+					tx.update(trees, { session }, { branch });
+					return branch;
 				}, ctx),
 			tryTree: ({ session }, ctx) =>
 				self.tx(

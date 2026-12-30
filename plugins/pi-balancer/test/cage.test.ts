@@ -1,7 +1,6 @@
-// A session shut in by the Jaula works on a machine of its own, its cage: it counts on the machine the cage is on, by a
-// stand-in for that plugin (`jaula/`).
+// A session shut in works on a machine of its own, its cage: it counts on the machine the cage is on, as the plugin that
+// shut it in tells (`cages/` stands in for one).
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
 import { cp, rm } from "node:fs/promises";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -16,8 +15,7 @@ import {
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
-import { workingNow } from "../taken.ts";
-import { cages, TestCage } from "./jaula/contract.ts";
+import { cages, TestCage } from "./cages/contract.ts";
 import {
 	allow,
 	asServer,
@@ -29,17 +27,17 @@ import {
 	open,
 	opened,
 	owner,
+	sessions,
 	sessionsOn,
 	start,
 	t,
 	tell,
 } from "./world.ts";
 
-const OTHER = fileURLToPath(new URL("../../pi-machine-usage/cage.ts", import.meta.url));
-const COPY = fileURLToPath(new URL("./jaula-copy/", import.meta.url));
+const COPY = fileURLToPath(new URL("./cages-copy/", import.meta.url));
 
 beforeEach(async () => {
-	await cp(fileURLToPath(new URL("./jaula/", import.meta.url)), COPY, { recursive: true });
+	await cp(fileURLToPath(new URL("./cages/", import.meta.url)), COPY, { recursive: true });
 	await start([COPY]);
 	cages.testCages = { home: folder, on: new Map() };
 });
@@ -72,16 +70,21 @@ async function shutIn(session: SessionId, machine: MachineId): Promise<MachineId
 	return cage;
 }
 
+const working = async (session: SessionId) =>
+	(await sessions()).some(
+		(row) => row.workspace === session && row.presence.kind === "present" && row.presence.attention === "working",
+	);
+
 it("counts a session that is shut in on the machine its cage is on", async () => {
 	const taller = await machine("taller");
 	await allow(taller, { maxSessions: 1 });
-	const { session, folder: at } = await opened();
+	const { session } = await opened();
 	await shutIn(session, taller);
 	await tell(session);
-	const working = () => asServer((root) => workingNow(root));
-	await eventually("it works", async () => (await working()).length === 1);
-	assert.deepEqual(await working(), [{ session, machine: taller, folder: at }]);
-	assert.equal(await sessionsOn("taller"), 1);
+	await eventually(
+		"it works and counts there",
+		async () => (await sessionsOn("taller")) === 1 && (await working(session)),
+	);
 	const answer = await open();
 	assert.equal(answer.opened, "no");
 	assert.match(answer.discarded.find((each) => each.machine === "taller")!.why, /full: 1 of 1/);
@@ -89,18 +92,13 @@ it("counts a session that is shut in on the machine its cage is on", async () =>
 	await eventually("its turn ended", async () => (await sessionsOn("taller")) === 0);
 });
 
-it("reads the Jaula as Machine usage does", { skip: !existsSync(OTHER) && "no Machine usage beside this one" }, () => {
-	assert.equal(readFileSync(OTHER, "utf8"), readFileSync(new URL("../cage.ts", import.meta.url), "utf8"));
-});
-
-it("counts one whose cage doesn't tell on no machine of Pi's, and goes on", async () => {
+it("counts one whose cage nobody tells of on no machine of Pi's, and goes on", async () => {
 	const taller = await machine("taller");
 	await allow(taller, { maxSessions: 1 });
 	const { session } = await opened();
-	const cage = await shutIn(session, "?" as MachineId);
+	cages.testCages!.on.delete(await shutIn(session, taller));
 	await tell(session);
-	const working = () => asServer((root) => workingNow(root));
-	await eventually("it works", async () => (await working()).length === 1);
-	assert.equal((await working())[0]!.machine, cage);
+	await eventually("it works", () => working(session));
+	assert.equal(await sessionsOn("taller"), 0);
 	assert.equal((await open()).opened, "yes");
 });

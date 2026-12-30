@@ -1,4 +1,4 @@
-// A worktree of its own for each session opened with a repo: made in the session's empty folder once it is open, beside
+// A copy of its repository for each session opened with one (a worktree, as they were first): made in the session's empty folder once it is open, beside
 // everything else, so that nobody waits for a clone. The first request of its agents waits for it a moment, and says
 // where it is or why there is none (`tree-prompt.ts`). What each is stays noted for whoever cleans up (`Worktrees`,
 // `contract.server.ts`): nothing is deleted here, but what a try that failed left beside.
@@ -17,6 +17,7 @@ import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { type MachineHost, reachMachine, scratchRootOf } from "@earendil-works/pi-roam/v1/server/environments";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
+import { CLONES } from "./contract.server.ts";
 import type { MyTree, TreeAsked } from "./contract.ts";
 import { inTime, type Server, why } from "./gauge.ts";
 import { lines } from "./lines.ts";
@@ -205,8 +206,8 @@ export class Trees {
 			);
 			const is = one("is");
 			if (is === "worktree") return seen(every);
-			if (is === "empty") return { state: "none", why: reason };
-			if (is === "other") return { state: "other", why: reason };
+			if (is === "empty") return { state: "none", why: reason, branch: "" };
+			if (is === "other") return { state: "other", why: reason, branch: "" };
 			throw new Error(one("no") ?? "it was cut as it was looked at");
 		} catch (error) {
 			root.abortSignal?.throwIfAborted();
@@ -242,7 +243,9 @@ export class Trees {
 		);
 		const making = `${signOf(row)}.${tries}`;
 		const start = fetched.one("start") ?? stopped("start");
-		const { every } = await run(ADD, [...[clones, repo, folder, making, start, branch], ...fetched.every("taken")]);
+		const store = await root.get(BalancerStore, {});
+		const given = await store.nameTree({ session, taken: fetched.every("taken") }, root);
+		const { every } = await run(ADD, [clones, repo, folder, making, start, given]);
 		return { ...seen(every), tip: fetched.one("tip") ?? "" };
 	}
 
@@ -250,7 +253,7 @@ export class Trees {
 	async #tell(row: Tree, root: Root): Promise<void> {
 		await (await root.get(SessionControl, { session: row.session })).send(
 			{
-				text: `You were told that a worktree was still being made. ${treeText(shown(row))}`,
+				text: `You were told that a copy of the repository was still being made. ${treeText(shown(row))}`,
 				author: { kind: "plugin", plugin: balancerPlugin.name, name: "Balancer" },
 				requestId: `balancer:tree:${row.session}`,
 				whenBusy: "steer",
@@ -273,7 +276,8 @@ function seen(every: (name: string) => string[]): TreeEnd {
 	return {
 		...{ state: "ready", why: "", folder: need("folder"), clone: need("base"), main },
 		...{ commit: need("commit"), branch: need("branch") },
-		...{ how: every("made").length > 0 ? "made" : "found", notes: every("note") },
+		...{ how: every("made").length > 0 ? "made" : "found" },
+		notes: [...every("note"), ...(every("own").length > 0 ? ["own"] : [])],
 	};
 }
 
@@ -287,7 +291,7 @@ const signOf = ({ folder, session }: Pick<Tree, "folder" | "session">) =>
 
 /** Where a machine's clones are: in Pi's data folder there, beside the sessions' own. */
 export const cloneRootOf = (host: Pick<MachineHost, "uploads">) =>
-	`${scratchRootOf(host).replace(/\/[^/]+\/*$/, "")}/ram4.balancer/repos`;
+	`${scratchRootOf(host).replace(/\/[^/]+\/*$/, "")}/${CLONES}`;
 
 const shown = ({
 	state,

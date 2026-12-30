@@ -1,19 +1,22 @@
-import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
+import { contribute, defineFacet, plugin } from "@earendil-works/pi-roam/v1";
 import { NodeExecutionEnv, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { MachineHosts, machineGone, machineStatus } from "@earendil-works/pi-roam/v1/server/environments";
-import { type CageNow, cages, HOSTS, TestCage } from "./contract.ts";
+import { cages, HOSTS, TestCage } from "./contract.ts";
+
+type Cage = { on(session: string, machine: string): string | undefined };
+/** The registries of Balancer and Machine usage, as whoever plugs into them copies them. */
+const [Balancer, Usage] = ["ram4.balancer", "ram4.machine-usage"].map((name) =>
+	plugin(name).registry<Cage, readonly Cage[]>("cages", { version: 1 }),
+);
 
 export default defineFacet((host) => {
 	thingServer(host, TestCage, {
-		implement: ({ thing, self }) => {
-			const now = self.writable<CageNow>({
-				...{ on: "", machine: cages.testCages!.on.get(thing) as CageNow["machine"], folder: "", closed: [] },
-			});
-			return { status: machineStatus(self, thing), now: () => self.derive([now], ([value]) => value) };
-		},
+		implement: ({ thing, self }) => ({ status: machineStatus(self, thing) }),
 		deleted: (cage, ctx) => machineGone(cage, ctx),
 	});
 	contribute(host, HOSTS, (self) => {
+		for (const registry of [Balancer!, Usage!])
+			self.contribute(registry, { on: (_session, machine) => cages.testCages?.on.get(machine) });
 		self.contribute(MachineHosts, {
 			kind: TestCage.name,
 			connect: async () => {

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.26.1]
+
+- With Balancer 0.5.0 a session's folder is a git clone of its own, no longer a worktree: `start` and the skill to hand out issues say so, and that what wasn't pushed is only there.
+
 ## [0.26.0]
 
 - With Balancer 0.4.0, a session started with a `repo` begins in a git worktree of its own: `start` passes on its name and its issue, for the branch, and takes `commit`, `pr` and `worktree: false`. The skill to hand out issues says so.

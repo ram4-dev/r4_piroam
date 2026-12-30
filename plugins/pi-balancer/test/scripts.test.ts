@@ -10,7 +10,6 @@ import {
 	readdirSync,
 	readFileSync,
 	realpathSync,
-	renameSync,
 	rmSync,
 	statSync,
 	symlinkSync,
@@ -64,21 +63,14 @@ const beside = () => readdirSync(join(signOf("x"), ".."));
 const fetchIt = ({ repo = "acme/tienda", branch = "", commit = "", pr = "", env }: Asked = {}) =>
 	run(FETCH, [root, repo, branch, commit, pr], env);
 const add = (session: string, fetched: Told, { repo = "acme/tienda", branch = "", tries = 1, env }: Asked = {}) =>
-	run(
-		ADD,
-		[
-			...[root, repo, folderOf(session), `${signOf(session)}.${tries}`, fetched.start![0]!, branch],
-			...(fetched.taken ?? []),
-		],
-		env,
-	);
+	run(ADD, [root, repo, folderOf(session), `${signOf(session)}.${tries}`, fetched.start![0]!, branch], env);
 const make = async (session: string, asked: Asked = {}) => add(session, await fetchIt(asked), asked);
 const look = (session: string, close = false, repo = "acme/tienda") =>
 	run(LOOK, [root, repo, folderOf(session), signOf(session), close ? "close" : ""]);
 const git = (cwd: string, ...args: string[]) => world.git(cwd, ...args);
 const empty = (session: string) => assert.deepEqual(readdirSync(folderOf(session)), []);
 
-it("makes a worktree on its own branch from the newest main, of one clone behind all of them", async () => {
+it("makes a copy on its own branch from the newest main, of one clone behind all of them", async () => {
 	const one = await make("one", { branch: "agent/issue-1-login" });
 	const folder = folderOf("one");
 	assert.deepEqual(one.folder, [folder]);
@@ -108,25 +100,6 @@ it("follows a main branch that changes its name", async () => {
 	git(bare, "symbolic-ref", "HEAD", "refs/heads/trunk");
 	assert.deepEqual((await fetchIt()).main, ["trunk"]);
 	assert.deepEqual((await make("two")).branch, [""]);
-});
-
-it("never takes a branch that is there, here or on GitHub, and two of an issue at once get one each", async () => {
-	const branch = "agent/issue-1-login";
-	git(world.bare("acme/tienda"), "branch", branch, "main");
-	const fetched = await fetchIt({ branch });
-	assert.deepEqual(fetched.taken, [branch]);
-	const both = await Promise.all(["one", "two", "three"].map((session) => add(session, fetched, { branch })));
-	assert.deepEqual(both.flatMap((each) => each.branch).sort(), [`${branch}-2`, `${branch}-3`, `${branch}-4`]);
-	assert.deepEqual((await make("four", { branch })).branch, [`${branch}-5`]);
-});
-
-it("leaves it at its commit, and says so, where no branch can have the name", async () => {
-	await make("one");
-	git(join(root, "acme/tienda.git"), "branch", "agent", "refs/remotes/origin/main");
-	const two = await make("two", { branch: "agent/x" });
-	assert.deepEqual(two.branch, [""]);
-	assert.deepEqual(two.note, ["branch"]);
-	assert.ok(existsSync(join(folderOf("two"), "README.md")));
 });
 
 it("puts a verifier at the commit asked for, or a pull request's newest, on no branch", async () => {
@@ -188,7 +161,7 @@ it("leaves an empty folder when the files can't be written", async () => {
 	const bin = join(top, "bin");
 	mkdirSync(bin);
 	const real = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
-	const stub = `#!/bin/sh\ncase "$*" in *"worktree add"*) "${real}" "$@"; echo "fatal: cannot write: No space left on device" >&2; exit 128 ;; esac\nexec "${real}" "$@"\n`;
+	const stub = `#!/bin/sh\ncase "$*" in *"reset -q --hard"*) "${real}" "$@"; echo "fatal: cannot write: No space left on device" >&2; exit 128 ;; esac\nexec "${real}" "$@"\n`;
 	writeFileSync(join(bin, "git"), stub, { mode: 0o755 });
 	const { no } = await make("one", { branch: "agent/x", env: { PATH: `${bin}:${process.env.PATH}` } });
 	assert.deepEqual(no, ["there is no disk space left there"]);
@@ -200,11 +173,10 @@ it("leaves an empty folder when the files can't be written", async () => {
 it("goes on after a cut anywhere, and never touches what is in the folder", async () => {
 	const branch = "agent/issue-1-login";
 	const fetched = await fetchIt({ branch });
-	const base = join(root, "acme/tienda.git");
-	// Cut while its files were written: git keeps such a one locked.
+	// Cut while its files were written.
 	const left = `${signOf("one")}.1`;
-	git(base, "worktree", "add", "-q", "--lock", "--detach", left, fetched.start![0]!);
-	rmSync(join(left, "README.md"));
+	mkdirSync(join(left, ".git"), { recursive: true });
+	writeFileSync(join(left, ".git/index.lock"), "");
 	assert.deepEqual((await add("one", fetched, { branch, tries: 2 })).branch, [branch]);
 	assert.ok(!existsSync(left) && existsSync(join(folderOf("one"), "README.md")));
 	// Cut in the middle of the move, its folder gone.
@@ -251,18 +223,22 @@ it("looks at a folder and tells empty, something else and what it can't see apar
 	assert.deepEqual((await look("one", true)).is, ["empty"]);
 	await fetchIt();
 	assert.deepEqual((await look("one")).is, ["empty"]);
+	// One that reads another repository.
+	git(top, "clone", "-q", "--shared", world.bare("acme/tienda"), folderOf("six"));
+	assert.deepEqual((await look("six", true)).is, ["other"]);
 	writeFileSync(join(folderOf("two"), "notes.txt"), "mine\n");
 	assert.deepEqual((await look("two", true)).is, ["other"]);
 	git(folderOf("three"), "init", "-q");
 	assert.deepEqual((await look("three", true)).is, ["other"]);
 	await make("four");
+	rmSync(join(folderOf("four"), ".git"), { recursive: true });
 	writeFileSync(join(folderOf("four"), ".git"), "gitdir: /nowhere\n");
 	assert.deepEqual((await look("four")).is, ["other"]);
 	await make("five");
 	const own = git(folderOf("five"), "rev-parse", "--absolute-git-dir");
 	writeFileSync(join(own, "HEAD"), `${"0".repeat(39)}1\n`);
 	const five = await look("five");
-	assert.deepEqual([five.is, five.no], [undefined, ["the worktree in its folder can't be read"]]);
+	assert.deepEqual([five.is, five.no], [undefined, ["the git in its folder can't be read"]]);
 });
 
 it("once given up puts nothing there, however late a try goes on", async () => {
@@ -271,7 +247,7 @@ it("once given up puts nothing there, however late a try goes on", async () => {
 	mkdirSync(bin);
 	const real = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
 	// It stops once its files are ready, before it puts them in the folder.
-	const stub = `#!/bin/sh\n"${real}" "$@"; was=$?\ncase "$*" in *"worktree add"*) touch "${top}/made"; while [ ! -e "${top}/go" ]; do sleep 0.05; done ;; esac\nexit $was\n`;
+	const stub = `#!/bin/sh\n"${real}" "$@"; was=$?\ncase "$*" in *"reset -q --hard"*) touch "${top}/made"; while [ ! -e "${top}/go" ]; do sleep 0.05; done ;; esac\nexit $was\n`;
 	writeFileSync(join(bin, "git"), stub, { mode: 0o755 });
 	const late = add("one", fetched, { branch: "agent/x", env: { PATH: `${bin}:${process.env.PATH}` } });
 	while (!existsSync(join(top, "made"))) await new Promise((resolve) => setTimeout(resolve, 20));
@@ -280,26 +256,6 @@ it("once given up puts nothing there, however late a try goes on", async () => {
 	assert.ok((await late).no);
 	empty("one");
 	assert.deepEqual(beside(), ["one.over"]);
-});
-
-it("leaves no branch of a try that was cut, and none of another's goes with it", async () => {
-	const branch = "agent/x";
-	const base = join(root, "acme/tienda.git");
-	const fetched = await fetchIt({ branch });
-	await add("one", fetched, { branch });
-	const bin = join(top, "bin");
-	mkdirSync(bin);
-	const real = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
-	// Killed as it was to move its worktree, that is on its branch.
-	const stub = `#!/bin/sh\ncase "$*" in *"worktree move"*) kill -9 $(ps -o ppid= -p $PPID) $PPID; exit 1 ;; esac\nexec "${real}" "$@"\n`;
-	writeFileSync(join(bin, "git"), stub, { mode: 0o755 });
-	await assert.rejects(add("two", fetched, { branch, env: { PATH: `${bin}:${process.env.PATH}` } }));
-	const branches = () => git(base, "branch", "--format=%(refname:short)").split("\n");
-	assert.deepEqual(branches(), [branch, `${branch}-2`]);
-	assert.deepEqual((await add("two", fetched, { branch, tries: 2 })).branch, [`${branch}-2`]);
-	await assert.rejects(add("three", fetched, { branch, env: { PATH: `${bin}:${process.env.PATH}` } }));
-	assert.deepEqual((await look("three", true)).is, ["empty"]);
-	assert.deepEqual(branches(), [branch, `${branch}-2`]);
 });
 
 /** Git that kills the script that runs it as it is to do `what`, or once it did it. */
@@ -315,62 +271,148 @@ const killing = (what: string, when: "before" | "after") => {
 	});
 	return { PATH: `${bin}:${process.env.PATH}` };
 };
+const base = () => join(root, "acme/tienda.git");
 const CUTS = [
-	["worktree add", "after"],
-	["symbolic-ref HEAD refs", "after"],
+	["init -q", "after"],
+	["config remote.origin.url", "after"],
 	["update-ref refs/heads", "before"],
-	["update-ref refs/heads", "after"],
-	["worktree move", "before"],
+	["symbolic-ref HEAD", "after"],
+	["reset -q --hard", "after"],
 ] as const;
 
-it("leaves neither a worktree nor a branch of a cut try that nobody has noted, wherever it was cut", async () => {
-	const base = join(root, "acme/tienda.git");
+it("leaves nothing of a cut try, in its folder, beside it nor in the clone, wherever it was cut", async () => {
 	const fetched = await fetchIt();
-	await add("mine", fetched, { branch: "agent/x" });
-	// Somebody's, that nobody is on.
-	git(base, "branch", "agent/y", fetched.start![0]!);
-	const left = () => [
-		beside().filter((name) => !name.endsWith(".over")),
-		git(base, "branch", "--format=%(refname:short)").split("\n"),
-		git(base, "worktree", "list").split("\n").length,
-	];
-	const clean = [[], ["agent/x", "agent/y"], 2];
+	const refs = git(base(), "for-each-ref");
+	const left = () => beside().filter((name) => !name.endsWith(".over"));
 	for (const [at, [what, when]] of CUTS.entries()) {
 		const env = killing(what, when);
 		// Somebody writes in its folder before the next try, that then makes nothing.
 		await add(`a${at}`, fetched, { branch: "agent/x", env }).catch(() => undefined);
+		assert.deepEqual(left(), [`a${at}.1`], `${what} ${when}`);
 		writeFileSync(join(folderOf(`a${at}`), "notes.txt"), "mine\n");
 		assert.match((await add(`a${at}`, fetched, { branch: "agent/x", tries: 2 })).no![0]!, /something else/);
 		assert.deepEqual((await look(`a${at}`, true)).is, ["other"]);
-		assert.deepEqual(left(), clean, `${what} ${when}, looked at`);
+		assert.deepEqual(left(), [], `${what} ${when}, looked at`);
+		assert.deepEqual(readdirSync(folderOf(`a${at}`)), ["notes.txt"]);
 		// Nobody looks at it any more: another session's does it.
 		await add(`b${at}`, fetched, { branch: "agent/y", env }).catch(() => undefined);
 		mkdirSync(`${signOf(`b${at}`)}.over`);
-		await add(`c${at}`, fetched, { branch: `agent/c${at}` });
-		assert.deepEqual(left()[0], [], `${what} ${when}, swept`);
-		git(base, "worktree", "remove", "--force", folderOf(`c${at}`));
-		git(base, "branch", "-D", `agent/c${at}`);
-		assert.deepEqual(left(), clean);
+		assert.deepEqual((await add(`c${at}`, fetched, { branch: "agent/z" })).branch, ["agent/z"]);
+		assert.deepEqual(left(), [], `${what} ${when}, swept`);
 	}
-	assert.equal(git(folderOf("mine"), "status", "--porcelain"), "");
+	assert.equal(git(base(), "for-each-ref"), refs);
+	assert.equal(git(base(), "worktree", "list").split("\n").length, 1);
 });
 
-it("clears what git had not made a worktree yet, and keeps a branch with work or that somebody is on", async () => {
-	const base = join(root, "acme/tienda.git");
+it("gives each session a git of its own: nothing it does is written in the clone, that it only reads", async () => {
+	world.commit("acme/tienda", { "README.md": "two\n" });
+	git(world.bare("acme/tienda"), "tag", "v1", "main");
+	const made = await make("one", { branch: "agent/x" });
+	assert.deepEqual([made.own, made.made], [["yes"], ["yes"]]);
+	const folder = folderOf("one");
+	assert.ok(statSync(join(folder, ".git")).isDirectory());
+	assert.equal(git(folder, "config", "remote.origin.url"), git(base(), "config", "remote.origin.url"));
+	assert.match(git(folder, "config", "remote.origin.url"), /github\.com.acme\/tienda\.git$/);
+	assert.equal(git(folder, "rev-parse", "origin/HEAD"), git(folder, "rev-parse", "origin/main"));
+	// Not even let: as whoever shuts a session in leaves it.
+	execFileSync("chmod", ["-R", "a-w", join(top, "Application Support", "repos")]);
+	try {
+		writeFileSync(join(folder, "new.ts"), "new\n");
+		git(folder, "add", ".");
+		git(folder, "commit", "-qm", "new");
+		writeFileSync(join(folder, "new.ts"), "newer\n");
+		git(folder, "stash");
+		git(folder, "gc", "-q", "--prune=now");
+		git(folder, "push", "-q", "-u", "origin", "HEAD");
+		git(folder, "push", "-q");
+		const newest = world.commit("acme/tienda", { "README.md": "three\n" });
+		git(folder, "fetch", "-q");
+		assert.equal(git(folder, "rev-parse", "origin/main"), newest);
+		assert.equal(git(folder, "log", "--format=%s", "-1"), "new");
+		git(folder, "fsck");
+	} finally {
+		execFileSync("chmod", ["-R", "u+w", join(top, "Application Support", "repos")]);
+	}
+	assert.match(git(world.bare("acme/tienda"), "branch", "--list", "agent/*"), /agent\/x/);
+	assert.equal(git(base(), "for-each-ref", "refs/heads"), "");
+});
+
+it("keeps in the clone all that a session reads, whatever is deleted on GitHub and run in the clone", async () => {
+	const old = world.commit("acme/tienda", { "README.md": "old\n" });
+	await make("one", { branch: "agent/x" });
+	const work = join(top, "git-forced");
+	git(top, "clone", "-q", world.bare("acme/tienda"), work);
+	git(work, "reset", "-q", "--hard", "HEAD~1");
+	git(work, "commit", "-q", "--allow-empty", "-m", "forced");
+	git(work, "push", "-q", "-f", "origin", "HEAD:main");
+	assert.notDeepEqual((await fetchIt()).start, [old]);
+	const all = (...args: string[]) => {
+		try {
+			git(base(), ...args);
+		} catch {}
+	};
+	all("reflog", "expire", "--expire=now", "--all");
+	all("gc", "--prune=now");
+	all("prune", "--expire=now");
+	all("repack", "-a", "-d");
+	all("repack", "-A", "-d", "--unpack-unreachable=now");
+	for (const task of ["gc", "loose-objects", "incremental-repack", "pack-refs"])
+		all("maintenance", "run", `--task=${task}`);
+	git(folderOf("one"), "fsck");
+	assert.equal(git(folderOf("one"), "show", "HEAD:README.md"), "old");
+	assert.equal(git(folderOf("one"), "rev-parse", "HEAD"), old);
+});
+
+it("makes a clone that was deleted again at its place, and those who read it work again", async () => {
+	await make("one", { branch: "agent/x" });
+	git(folderOf("one"), "commit", "-q", "--allow-empty", "-m", "mine");
+	rmSync(base(), { recursive: true });
+	assert.throws(() => git(folderOf("one"), "log"), /alternate|bad object/);
+	assert.deepEqual((await look("one")).is, ["other"]);
+	assert.deepEqual((await make("two", { branch: "agent/y" })).branch, ["agent/y"]);
+	assert.equal(git(folderOf("one"), "log", "--format=%s", "-1"), "mine");
+	git(folderOf("one"), "fsck");
+	assert.deepEqual((await look("one")).is, ["worktree"]);
+});
+
+it("says so where git is too old for a clone it can't keep safe, and leaves the clone as it was", async () => {
+	const bin = join(top, "old");
+	mkdirSync(bin);
+	const real = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+	// It refuses a repository with an extension it doesn't know.
+	const stub = `#!/bin/sh\ncase "$*" in *"rev-parse --git-dir"*) if [ "$("${real}" config -f "${base()}/config" extensions.preciousObjects)" = true ]; then echo "fatal: unknown repository extension" >&2; exit 128; fi ;; *--version*) echo "git version 2.6.0"; exit 0 ;; esac\nexec "${real}" "$@"\n`;
+	writeFileSync(join(bin, "git"), stub, { mode: 0o755 });
+	const { no } = await fetchIt({ env: { PATH: `${bin}:${process.env.PATH}` } });
+	assert.deepEqual(no, ["its git (git version 2.6.0) is too old to keep a clone safe: 2.7 or later is needed"]);
+	assert.doesNotMatch(world.settingsOf(base()), /precious/i);
+	assert.ok((await fetchIt()).start);
+	assert.match(world.settingsOf(base()), /preciousObjects = true/i);
+});
+
+it("leaves a worktree of the clone, as they were made before, as it is", async () => {
 	const fetched = await fetchIt();
-	// Killed in the middle of `worktree add`: files, and nothing that says whose they are.
-	mkdirSync(`${signOf("one")}.1/src`, { recursive: true });
-	writeFileSync(`${signOf("one")}.1/src/a.ts`, "half");
-	mkdirSync(join(base, "worktrees/one.1"), { recursive: true });
-	writeFileSync(join(base, "worktrees/one.1/locked"), "initializing");
-	assert.deepEqual((await look("one", true)).is, ["empty"]);
-	assert.deepEqual(beside(), ["one.over"]);
-	assert.ok(!existsSync(join(base, "worktrees/one.1")));
-	await add("two", fetched, { branch: "agent/x", env: killing("worktree move", "before") }).catch(() => undefined);
-	const made = `${signOf("two")}.1`;
-	git(made, "commit", "-q", "--allow-empty", "-m", "work");
-	await look("two", true);
-	assert.match(git(base, "log", "--oneline", "agent/x"), /work/);
+	const folder = folderOf("one");
+	rmSync(folder, { recursive: true });
+	git(base(), "config", "--unset", "extensions.preciousObjects");
+	git(base(), "worktree", "add", "-q", "-b", "agent/x", folder, fetched.start![0]!);
+	writeFileSync(join(folder, "new.ts"), "new\n");
+	const before = [git(folder, "status", "--porcelain", "--branch"), readFileSync(join(folder, ".git"), "utf8")];
+	// A new session's comes beside it, and its own is looked at and tried again.
+	assert.deepEqual((await fetchIt({ branch: "agent/x" })).taken, ["agent/x"]);
+	await make("two", { branch: "agent/y" });
+	const again = await make("one", { branch: "agent/x", tries: 2 });
+	assert.deepEqual([again.is, again.branch, again.own, again.made], [["worktree"], ["agent/x"], undefined, undefined]);
+	assert.deepEqual((await look("one", true)).own, undefined);
+	assert.deepEqual(
+		[git(folder, "status", "--porcelain", "--branch"), readFileSync(join(folder, ".git"), "utf8")],
+		before,
+	);
+	git(folder, "add", ".");
+	git(folder, "commit", "-qm", "new");
+	git(folder, "push", "-q", "-u", "origin", "HEAD");
+	git(folder, "fetch", "-q");
+	git(base(), "worktree", "remove", folder);
+	assert.match(git(base(), "log", "--oneline", "agent/x"), /new/);
 });
 
 it("deletes what a killed fetch left in the clone, and nothing new or that a program has open", async () => {
@@ -398,38 +440,6 @@ it("deletes what a killed fetch left in the clone, and nothing new or that a pro
 		[false, false, true, true],
 	);
 	assert.ok(git(join(root, "acme/tienda.git"), "fsck") !== undefined);
-});
-
-it("knows as its worktree one that the Jaula gave a git of its own", async () => {
-	await make("one", { branch: "agent/x" });
-	const folder = folderOf("one");
-	const base = join(root, "acme/tienda.git");
-	/** As the Jaula leaves it: a git of its own that reads the clone's objects, by a path with a link in it. */
-	const own = (session: string, objects: string) => {
-		const at = folderOf(session);
-		const [head, branch] = [git(at, "rev-parse", "HEAD"), git(at, "branch", "--show-current")];
-		renameSync(join(at, ".git"), join(at, "was"));
-		git(at, "init", "-q");
-		writeFileSync(join(at, ".git/objects/info/alternates"), `/nowhere/objects\n${objects}\n`);
-		git(at, "update-ref", `refs/heads/${branch}`, head);
-		git(at, "symbolic-ref", "HEAD", `refs/heads/${branch}`);
-		rmSync(join(at, "was"));
-	};
-	symlinkSync(root, join(top, "link"));
-	own("one", join(top, "link/acme/tienda.git/objects"));
-	git(folder, "commit", "-q", "--allow-empty", "-m", "mine");
-	const seen = await look("one", true);
-	assert.deepEqual([seen.is, seen.branch, seen.base], [["worktree"], ["agent/x"], [base]]);
-	assert.deepEqual(seen.commit, [git(folder, "rev-parse", "HEAD")]);
-	assert.deepEqual((await make("one", { branch: "agent/x", tries: 2 })).branch, ["agent/x"]);
-	// One that reads another repository's.
-	await make("two", { branch: "agent/y" });
-	own("two", join(world.bare("acme/tienda"), "objects"));
-	assert.deepEqual((await look("two")).is, ["other"]);
-	// Cut as it was given it.
-	await make("three");
-	renameSync(join(folderOf("three"), ".git"), join(folderOf("three"), ".git.jaula"));
-	assert.deepEqual((await look("three")).no, ["its git is being changed"]);
 });
 
 /** A folder on another disk than the tests', where there is one. */

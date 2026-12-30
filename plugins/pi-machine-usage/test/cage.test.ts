@@ -1,5 +1,5 @@
-// A session shut in by the Jaula counts on the machine its cage is on. By the stand-in for that plugin that the balancer's
-// tests have beside this one.
+// A session shut in counts on the machine its cage is on, as the plugin that shut it in tells: the stand-in for one that
+// the balancer's tests have beside this one.
 import assert from "node:assert/strict";
 import { cpSync } from "node:fs";
 import { join } from "node:path";
@@ -25,13 +25,13 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import { cages, TestCage } from "../../pi-balancer/test/jaula/contract.ts";
+import { cages, TestCage } from "../../pi-balancer/test/cages/contract.ts";
 import { asPerson, asServer, MACHINES, machine, piOf, ROOT } from "./world.ts";
 
 it("counts a session that is shut in on the machine its cage is on, and on no other", async () => {
-	const jaula = join(MACHINES, "../test-jaula");
-	cpSync(fileURLToPath(new URL("../../pi-balancer/test/jaula/", import.meta.url)), jaula, { recursive: true });
-	const t = await testServer({ plugins: [ROOT, MACHINES, jaula, TEST_MODEL_PROVIDER] }, context);
+	const standIn = join(MACHINES, "../test-cages");
+	cpSync(fileURLToPath(new URL("../../pi-balancer/test/cages/", import.meta.url)), standIn, { recursive: true });
+	const t = await testServer({ plugins: [ROOT, MACHINES, standIn, TEST_MODEL_PROVIDER] }, context);
 	try {
 		const who = await owner(t, context);
 		const pi = await piOf(t);

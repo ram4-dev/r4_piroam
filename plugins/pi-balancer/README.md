@@ -89,19 +89,43 @@ La medición vale 30 segundos. Se mide a todas a la vez, con un tope de 8 segund
 
 Una medición imposible, como más RAM disponible que la que tiene, vale como no contestar. Si una sesión no se pudo abrir en una máquina, esa no recibe otras por 5 minutos.
 
-## Un worktree para cada sesión
+## El repo listo en cada sesión
 
-Si el pedido nombra un `repo`, la sesión empieza parada en un worktree suyo, desde la rama principal al día. No hace falta pedirlo ni clonar.
+Si el pedido nombra un `repo`, la sesión empieza con su código en su carpeta, desde la rama principal al día. No hace falta pedirlo ni clonar.
 
-- **Su rama:** `agent/issue-12-carrito-vacio`, con el issue y unas palabras del nombre de la sesión. Si esa ya existe, `…-2`. Un verifier, o quien pide un `commit` o una `pr`, queda en ese commit y sin rama.
-- **La sesión abre enseguida.** El worktree llega antes del primer turno: tarda alrededor de un segundo, o lo que tarde en bajar el repo la primera vez en esa máquina. Si pasa el minuto, el agente lo sabe y recibe un mensaje cuando está.
+- **Tiene un git propio.** Commits, ramas y stash quedan en su carpeta: una sesión no puede romper a otra. **Lo que no se subió está solo ahí,** y se pierde si borrás la carpeta.
+- **Su rama:** `agent/issue-12-carrito-vacio`, con el issue y unas palabras del nombre de la sesión. Si ya está en GitHub o la tiene otra sesión, `…-2`. Un verifier, o quien pide un `commit` o una `pr`, queda en ese commit y sin rama.
+- **Si al subir la rama ya es de otro,** el agente sabe que tiene que cambiarle el nombre a la suya, nunca forzar.
+- **La sesión abre enseguida.** El código llega antes del primer turno: tarda alrededor de un segundo, o lo que tarde en bajar el repo la primera vez en esa máquina. Si pasa el minuto, el agente lo sabe y recibe un mensaje cuando está.
 - **Si no se puede** (sin red, sin permiso para ese repo, sin git, sin disco), la sesión queda en su carpeta vacía y el agente sabe por qué.
 - **Lo que se dice es lo que hay.** El commit, la rama y si la carpeta quedó vacía se leen en la carpeta, también después de un corte. Si la máquina no deja mirar, el agente lee que no se sabe, y el balanceador vuelve a mirar durante un día.
-- **Usa las credenciales de git de esa máquina.** Las sesiones de un mismo repo comparten un solo clon, aparte de los tuyos: tus clones y tu configuración de git no se tocan.
+- **Usa las credenciales de git de esa máquina.** Tus clones, tu configuración y tus hooks de git no se tocan ni corren.
 - **Git LFS** se baja si la máquina lo tiene. Los submódulos no: el agente recibe el comando para traerlos.
-- **Se apaga** en Ajustes, en **Un worktree para cada sesión con repo**, o en un pedido con `worktree: false`. Con `folder`, la sesión abre en esa carpeta. La carpeta donde abren siempre las sesiones de un collie no cuenta: con un `repo`, cada una va a una nueva.
+- **Se apaga** en Ajustes, en **El repo listo en cada sesión**, o en un pedido con `worktree: false`. Con `folder`, la sesión abre en esa carpeta. La carpeta donde abren siempre las sesiones de un collie no cuenta: con un `repo`, cada una va a una nueva.
+- **Las sesiones de Balancer 0.4.0** siguen con su worktree, tal como estaban.
 
-Los clones quedan en la carpeta de datos de Pi de cada máquina, en `ram4.balancer/repos`: en Linux, `~/.local/share/pi/ram4.balancer/repos`. **El balanceador no borra worktrees ni clones.** Un clon dañado, por ejemplo por un corte de luz, no se arregla solo: las sesiones nuevas de ese repo dicen el error de git hasta que alguien lo revise con `git fsck`. No lo borres mientras alguna sesión lo use: ahí están sus ramas sin subir. Anota cuál es de qué sesión, para que otro plugin los limpie: `Worktrees`, en `contract.server.ts`. Cómo está hecho y por qué: [DESIGN.md](DESIGN.md).
+### Los clones
+
+Cada máquina tiene un clon por repo, siempre en `ram4.balancer/repos` dentro de la carpeta de datos de Pi. En Linux es `~/.local/share/pi/ram4.balancer/repos`. Las sesiones leen de ahí los commits que ya estaban, así no los bajan ni los guardan otra vez. **No escriben ahí, y de afuera de su carpeta no necesitan nada más.**
+
+**El clon solo crece.** Git se niega a borrar objetos ahí (`extensions.preciousObjects`), aunque alguien corra `git gc`, porque no sabe quién los lee. Pide git 2.7 o posterior; con uno más viejo, el agente lee por qué no hubo repo.
+
+**Para achicarlo,** borrá el clon entero cuando nadie lo use. Se rehace en la próxima apertura. En Linux:
+
+```sh
+cd ~/.local/share/pi
+# 1. Sesiones que lo leen: no tiene que salir ninguna.
+grep -lF ram4.balancer/repos/acme/tienda.git scratch/*/.git/objects/info/alternates
+# 2. Worktrees de Balancer 0.4.0: solo tiene que salir la línea «(bare)».
+git --git-dir=ram4.balancer/repos/acme/tienda.git worktree list
+# 3. Ramas de esos worktrees sin subir: no tiene que salir ninguna.
+git --git-dir=ram4.balancer/repos/acme/tienda.git log --oneline --branches --not --remotes
+rm -r ram4.balancer/repos/acme/tienda.git
+```
+
+**Si se borró con sesiones usándolo,** git deja de andar en ellas, pero sus archivos y sus commits siguen en su carpeta. Vuelve a andar cuando se abre otra sesión de ese repo en esa máquina. Podría faltar un commit ajeno que ya no esté en GitHub.
+
+**El balanceador no borra carpetas de sesiones ni clones.** Anota qué carpeta es de qué sesión, para que otro plugin las limpie: `Worktrees`, en `contract.server.ts`. Cómo está hecho y por qué: [DESIGN.md](DESIGN.md).
 
 ## La cola
 
@@ -137,6 +161,7 @@ Si no elegís máquina, una sesión nueva abre en la que tenga más lugar. Cada 
 ## Qué ocupa lugar
 
 - **Ocupa:** una sesión trabajando o esperando una respuesta, la haya abierto quien la haya abierto, en la máquina donde trabaja ahora.
+- **También ocupa** una sesión encerrada por otro plugin, si ese plugin dice en qué máquina está: `Cages`, en `contract.server.ts`.
 - **No ocupa:** la que terminó su turno, aunque nadie la haya liberado; los collies que ya abrieron algo con el balanceador, y las abiertas como `architect`.
 - **Si una terminada se retoma,** vuelve a contar aunque pase el cupo. No se frena, pero no entra otra hasta que baje.
 
@@ -146,7 +171,7 @@ El lugar se reserva antes de abrir, de a una elección por vez, así que dos ped
 
 En code mode, bajo `ram4__balancer__sessions`:
 
-- `open({ workspace, name, role?, repo?, complexity?, workerMachine?, machine?, folder?, model?, shared?, ramGb?, priority?, queue?, issue?, commit?, pr?, worktree? })` crea la sesión como la herramienta normal `pi__sessions__session__make`, con los permisos, el modelo y la privacidad de quien la pide. Responde `{ opened: "yes", session, machine, folder, why, discarded }`, `{ opened: "queued", id, place, why, discarded }` si [espera](#la-cola), o `{ opened: "no", why, discarded }` si ninguna máquina puede tomarla. `ramGb` es lo que va a necesitar su trabajo; con `queue: false` no espera. `issue` (su número), `commit`, `pr` y `worktree: false` son para [su worktree](#un-worktree-para-cada-sesión). Pedir una `machine` vale solo si las reglas la permiten.
+- `open({ workspace, name, role?, repo?, complexity?, workerMachine?, machine?, folder?, model?, shared?, ramGb?, priority?, queue?, issue?, commit?, pr?, worktree? })` crea la sesión como la herramienta normal `pi__sessions__session__make`, con los permisos, el modelo y la privacidad de quien la pide. Responde `{ opened: "yes", session, machine, folder, why, discarded }`, `{ opened: "queued", id, place, why, discarded }` si [espera](#la-cola), o `{ opened: "no", why, discarded }` si ninguna máquina puede tomarla. `ramGb` es lo que va a necesitar su trabajo; con `queue: false` no espera. `issue` (su número), `commit`, `pr` y `worktree: false` son para [su repo](#el-repo-listo-en-cada-sesión). Pedir una `machine` vale solo si las reglas la permiten.
 - `waiting()` lista las que pidió ese agente y esperan, y `cancel_waiting({ id })` saca una.
 - `set_busy({ machine, cpuPercent, ramGb })` cambia cuándo no se usa una máquina por estar ocupada. Es para cuando una persona lo pidió. `machine` es un id o un nombre de las que ve ese agente; `null` no cuenta, y las dos en `null` quitan la regla. Vale para todos y responde la regla escrita.
 - `machines({ workspace?, role?, repo?, complexity?, workerMachine? })` responde `{ file, machines }`: el estado de `dispatch.json` y las máquinas que puede usar, con su regla, cuándo está ocupada (`busy`), cupo, sesiones, medición y por qué no recibiría una ahora.
@@ -155,7 +180,7 @@ La sesión creada espera un mensaje, igual que con la herramienta normal.
 
 ## Con Collies
 
-Desde Collies 0.6.0, si este plugin está instalado y configurado, `start` le pide la máquina y responde `placed`: dónde, por qué y qué descartó. Desde 0.16.0, si no hay lugar la sesión espera en la cola; con uno anterior, falla con el motivo. Desde 0.26.0 pasa también lo del worktree (el nombre, el issue, el commit) y avisa qué PR abrió cada sesión. Los contratos son registros de Collies, `ram4.captains.crew-placer` y `crew-queue`, copiados acá en `captains.ts` y `crew-queue.ts`. El aviso de que llegó su turno es de este plugin: `contract.server.ts`. Con un Collies anterior, o sin él, el balanceador funciona igual para los demás agentes; el log de Pi anota una vez `registry_undeclared`, sin consecuencias.
+Desde Collies 0.6.0, si este plugin está instalado y configurado, `start` le pide la máquina y responde `placed`: dónde, por qué y qué descartó. Desde 0.16.0, si no hay lugar la sesión espera en la cola; con uno anterior, falla con el motivo. Desde 0.26.0 pasa también lo del repo (el nombre, el issue, el commit) y avisa qué PR abrió cada sesión. Los contratos son registros de Collies, `ram4.captains.crew-placer` y `crew-queue`, copiados acá en `captains.ts` y `crew-queue.ts`. El aviso de que llegó su turno es de este plugin: `contract.server.ts`. Con un Collies anterior, o sin él, el balanceador funciona igual para los demás agentes; el log de Pi anota una vez `registry_undeclared`, sin consecuencias.
 
 ## Con Automatizaciones
 
