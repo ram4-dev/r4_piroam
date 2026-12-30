@@ -133,7 +133,7 @@
 			"node:fs": 2
 		},
 		"pi-balancer": {
-			"reachMachine": 3,
+			"reachMachine": 6,
 			"MachineConnections": 2,
 			"placedLocation": 2,
 			"node:fs": 2
