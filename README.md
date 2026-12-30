@@ -1,11 +1,11 @@
 # rstack-pi-roam-plugins
 
-Los 26 plugins de [Pi Roam](https://pi.dev/roam) que usamos para desarrollar con [rstack](https://github.com/ram4-dev/rstack):
+Los 27 plugins de [Pi Roam](https://pi.dev/roam) que usamos para desarrollar con [rstack](https://github.com/ram4-dev/rstack):
 
 - **Dirigir agentes:** [Collies](plugins/pi-captains/README.md), [Balancer](plugins/pi-balancer/README.md), [Automations](plugins/pi-automations/README.md), [Recordatorios](plugins/pi-recordatorios/README.md) y [Harnesses](plugins/pi-antigravity/README.md).
 - **Revisar código:** [GitHub PRs](plugins/pi-github-prs/README.md) y [Verdicts](plugins/pi-verdicts/README.md).
 - **Mensajes y novedades:** [Inbox](plugins/pi-inbox/README.md), [Mail](plugins/pi-mail/README.md), [WhatsApp](plugins/pi-whatsapp/README.md) y [Feed](plugins/pi-feed/README.md).
-- **Permisos y consumo:** [Agent access](plugins/pi-agent-access/README.md), [Server access](plugins/pi-server-access/README.md), [Limits](plugins/pi-limits/README.md) y [Machine usage](plugins/pi-machine-usage/README.md).
+- **Permisos, consumo y espacio:** [Agent access](plugins/pi-agent-access/README.md), [Server access](plugins/pi-server-access/README.md), [Limits](plugins/pi-limits/README.md), [Machine usage](plugins/pi-machine-usage/README.md) y [Cleanup](plugins/pi-cleanup/README.md).
 - **La pantalla y el chat:** [Workspaces](plugins/pi-workspaces/README.md), [Working sessions](plugins/pi-working-sessions/README.md), [Side full screen](plugins/pi-side-fullscreen/README.md), [Web](plugins/pi-web/README.md), [Visuals](plugins/pi-visuals/README.md), [Dictado](plugins/pi-dictado/README.md), [Modelos por fecha](plugins/pi-model-order/README.md), [RAM4 look](plugins/pi-ram4-look/README.md) y [Glass look](plugins/pi-glass-look/README.md).
 - **Jugar:** [Dino](plugins/pi-dino/README.md) y [Batalla](plugins/pi-battle/README.md).
 
@@ -38,6 +38,7 @@ Necesitan Pi Roam 1.10.0 o posterior.
 | [Modelos por fecha](plugins/pi-model-order/README.md) | Ordena los modelos del más nuevo al más viejo |
 | [Visuals](plugins/pi-visuals/README.md) | Los agentes contestan con gráficos, flujos y comparaciones dentro del chat, y con menos texto |
 | [Dino](plugins/pi-dino/README.md) | El juego del dinosaurio, con ranking público |
+| [Cleanup](plugins/pi-cleanup/README.md) | Qué carpetas de sesiones terminadas se podrían borrar, y qué conserva a las demás. Solo muestra: no borra nada. **Viene apagado** |
 | [Web](plugins/pi-web/README.md) | Abrir un sitio en un panel de Pi, aunque no se deje mostrar adentro de otros. Para la computadora. **Viene apagado** |
 | [Batalla](plugins/pi-battle/README.md) | Batallas cortas por turnos contra otra persona de tu Pi, gente de otros Pis o la máquina; el nivel sale de tus tokens. **Viene apagado** |
 | [Recordatorios](plugins/pi-recordatorios/README.md) | Mensajes programados desde la terminal. Automations lo reemplaza |
