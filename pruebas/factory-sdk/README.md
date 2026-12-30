@@ -7,7 +7,7 @@ Pruebas de ram4-dev/r4_piroam#183 contra el servidor de prueba de Pi Roam 1.11.0
 | Pregunta | Respuesta | Números |
 |---|---|---|
 | ¿Se ve que el servidor cambió de arranque, sin leer texto? | **Sí** | 586 de 586 envíos, en 100 muertes. Ningún «cambió» falso en 150 consultas al mismo servidor |
-| ¿Alcanza con eso para decir «falló por la caída»? | **No.** Hace falta la nota del worker | Con la nota, 179 de 179 caídas y 0 de 300 falsos positivos. La regla del diseño, 200 de 300 |
+| ¿Alcanza con eso para decir «falló por la caída»? | **No.** Hace falta la nota del worker | Con ella, 214 de 214 caídas acertadas. Se confunde solo si lo propio falla en los últimos 50 ms. La regla del diseño toma por caída 200 de 300 fallas propias |
 | Una sesión perdida al crear, ¿recibió algo? | **Nada** | 116 de 116 vacías y archivadas. A 20 les escribió alguien antes: ninguna se marcó. Nunca quedó más de una por pedido |
 | Un mensaje ajeno en nuestra corrida, ¿se ve y se respeta? | **Sí** | 39 de 39 pedidos de cancelar contestaron `shared`, y la corrida siguió |
 | ¿Se ve también si el turno termina bien? | **Sí, y cuántos** | 100 de 100 corridas bien contadas: 80 terminadas bien y 20 fallidas |
@@ -24,16 +24,18 @@ Chord le da a cada proceso del servidor un id nuevo, y toda llamada lo lleva: `c
 
 **La que sirve** cambia «hace poco» por una nota. Al terminar cada corrida, un `onRunEnd` le pregunta al servidor si está y anota que sí. En una caída esa nota no existe: el worker pierde su host y sale antes de poder escribir.
 
-| Regla | Caídas acertadas | Fallas propias tomadas por caída |
-|---|---|---|
-| Cambió el arranque | 179 de 179 | 200 de 300 |
-| La del diseño: además, sin tokens y hace menos de 10 s | 179 de 179 | 200 de 300 |
-| Sin tokens, y entre la última señal (cada 250 ms) y el arranque nuevo | 179 de 179 | 0 de 300 |
-| **Sin tokens y sin nota del worker** | 179 de 179 | 0 de 300 |
+Dos tandas de 100 muertes. En la segunda, «al filo», las fallas propias caen a propósito en los últimos 300 ms del servidor.
 
-- **Nota al revés, no.** Anotar «mi servidor no está» falló siempre: 0 de 179. El worker se entera, pero ya no llega a guardarlo.
+| Regla | Caídas acertadas | Fallas propias tomadas por caída | Al filo |
+|---|---|---|---|
+| Cambió el arranque | 214 de 214 | 200 de 300 | 357 de 357 |
+| La del diseño: además, sin tokens y hace menos de 10 s | 214 de 214 | 200 de 300 | 357 de 357 |
+| Sin tokens, y entre la última señal (cada 250 ms) y el arranque nuevo | 214 de 214 | 0 de 300 | 284 de 357 |
+| **Sin tokens y sin nota del worker** | 214 de 214 | 0 de 300 | **18 de 357** |
+
+- **Nota al revés, no.** Anotar «mi servidor no está» falló siempre: 0 de 214. El worker se entera, pero ya no llega a guardarlo.
 - **El reloj, tampoco solo.** «Falló después de la última señal del servidor viejo y antes de que arrancara el nuevo» acierta siempre, pero también se lleva toda falla propia que caiga entre la última señal y la muerte.
-- **Lo que queda sin cubrir:** una falla propia en el instante entre que se escribe y que se anota. La tanda que lo mide, con fallas propias en los últimos 250 ms, está pendiente.
+- **Lo que queda sin cubrir:** una falla propia sin tiempo de anotarse. Las 18 fueron en los últimos 42 ms; de las 306 anteriores a los 50 ms, ninguna. El costo es un reintento que se cobra a infraestructura y no al agente.
 - **La caída no siempre rompe la corrida.** Las 200 que estaban en un comando o esperando al modelo siguieron solas y terminaron bien. Fallaron las que estaban por pedir la credencial del modelo.
 
 ## Una sesión perdida al crear

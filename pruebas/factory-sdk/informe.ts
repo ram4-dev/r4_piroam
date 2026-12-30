@@ -114,7 +114,7 @@ function arranque() {
 			...[name, of(theirs.filter(test).length, theirs.length), of(mine.filter(test).length, mine.length)],
 		];
 		table(
-			"Lo mismo con fallas propias en los últimos 200 ms",
+			"Lo mismo con fallas propias en los últimos 300 ms",
 			["Regla", "Aciertos", "Falsos positivos"],
 			Object.entries(RULES).map(([name, test]) => line(name, (row) => test(facts(row)))),
 		);

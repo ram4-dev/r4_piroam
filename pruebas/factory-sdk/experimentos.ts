@@ -24,7 +24,7 @@ const between = (from: number, to: number) => from + Math.random() * (to - from)
 
 /** A server killed `times` times with six attempts at different points, and what the next one can tell of each. */
 export const arranque = (times: number, take: Take) => deaths("arranque", times, take);
-/** The same, with four attempts that fail by themselves in the server's last 200 ms: what a rule can take for its fall. */
+/** The same, with four attempts that fail by themselves in the server's last 300 ms: what a rule can take for its fall. */
 export const alFilo = (times: number, take: Take) => deaths("filo", times, take);
 
 async function deaths(part: "arranque" | "filo", times: number, take: Take) {

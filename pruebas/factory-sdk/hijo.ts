@@ -92,7 +92,7 @@ async function arranque() {
 	await pause(60_000);
 }
 
-/** Failures of their own as close to the death as they get: four at a time, each somewhere in its last 200 ms. */
+/** Failures of their own as close to the death as they get: four at a time, each somewhere in its last 300 ms. */
 async function filo() {
 	const round = Number(args[0]);
 	const aliveAt = await kept(ALIVE, 0);
