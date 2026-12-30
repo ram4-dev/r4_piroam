@@ -3,7 +3,7 @@
 
 import { type Context, reportError } from "@earendil-works/pi-roam/v1";
 import { type MachineHost, scratchRootOf } from "@earendil-works/pi-roam/v1/server/environments";
-import { type Ask, type Asked, askedOf, once, type Pull, pullsOf, Unasked, unsaved } from "./github.ts";
+import { type Asked, askedOf, type Dated, Later, type Proof, type Pull, pullsOf, Unasked, unsaved } from "./github.ts";
 import { over } from "./limits.ts";
 import { type Around, byContent, byPath, placesOf, type Reason } from "./rules.ts";
 import { lookAt, readLook } from "./script.ts";
@@ -11,15 +11,26 @@ import { lookAt, readLook } from "./script.ts";
 /** How long the script has on its machine; Pi waits a little more. */
 export const LOOK_SECONDS = 180;
 
-export type Answer = {
-	/** When GitHub began to be asked. */
+/** What GitHub said, and when; what it said before stays while it doesn't answer. */
+type Said = {
+	/** When the oldest of its answers is of; 0: it never answered. */
 	readonly at: number;
-	/** The pull requests of the folder's branches; `null`: that isn't known. */
-	readonly pulls: readonly Pull[] | null;
-	/** Commits that aren't there, or why that isn't known. */
-	readonly found: readonly Reason[];
+	/** When it was last asked. */
+	readonly triedAt: number;
+	/** Why it didn't answer that time; `null`: it did. */
+	readonly failed: Reason | null;
 };
+/** The pull requests of the folder's branches. */
+export type Pulls = Said & { readonly all: readonly Pull[] };
+/** The commits that aren't there, and where the others are. */
+export type Commits = Said & { readonly found: readonly Reason[]; readonly proofs: readonly Proof[] };
+export const NO_PULLS: Pulls = { at: 0, triedAt: 0, failed: null, all: [] };
+export const NO_COMMITS: Commits = { at: 0, triedAt: 0, failed: null, found: [], proofs: [] };
+
+/** Of this shape: what another version of this plugin kept is of no use, and is seen anew. */
+export const SHAPE = 1;
 export type Facts = {
+	readonly shape: typeof SHAPE;
 	/** The folder they are of. */
 	readonly folder: string;
 	/** Its machine's; `""`: it didn't say. */
@@ -37,7 +48,8 @@ export type Facts = {
 	readonly sizeKb: number;
 	/** What GitHub is asked about: its repos' branches, by commit. */
 	readonly repos: readonly Asked[];
-	readonly github: Answer | null;
+	readonly pulls: Pulls;
+	readonly commits: Commits;
 };
 
 export async function look(
@@ -47,8 +59,8 @@ export async function look(
 	seconds = LOOK_SECONDS,
 ): Promise<Facts> {
 	const none: Facts = {
-		...{ folder, home: "", scratchRoot: "", gone: false, real: null, links: [], found: [], sizeKb: -1 },
-		...{ repos: [], github: null },
+		...{ shape: SHAPE, folder, home: "", scratchRoot: "", gone: false, real: null, links: [], found: [], sizeKb: -1 },
+		...{ repos: [], pulls: NO_PULLS, commits: NO_COMMITS },
 	};
 	const unseen = (key: Reason["key"], facts = none): Facts => ({ ...facts, found: [{ key, names: [] }] });
 	// Nothing is asked of any machine about a folder that isn't surely the session's own.
@@ -84,29 +96,46 @@ export async function look(
 	};
 }
 
-/** What GitHub says now of the repos of a folder. */
-export async function askOf(repos: readonly Asked[], askGithub: Ask, at: number, context: Context): Promise<Answer> {
-	const asked = once(askGithub);
-	let pulls: Pull[] | null = null;
-	const found: Reason[] = [];
+const whyNot = (error: unknown, context: Context): Reason => {
+	// Later, or never: nothing is known by either.
+	if (over(context) || error instanceof Later) throw error;
+	if (error instanceof Unasked) return { key: error.key, names: error.names };
+	reportError("cleanup: GitHub couldn't be asked", error, context);
+	return { key: "github", names: [] };
+};
+
+/** Asks GitHub for the pull requests of a folder's branches. Rejects with `Later` when it may ask no more for now. */
+export async function askPulls({ repos, pulls }: Facts, hub: Dated, triedAt: number, context: Context): Promise<Pulls> {
 	try {
 		const all: Pull[] = [];
-		for (const repo of repos) all.push(...(await pullsOf(repo, asked)));
-		pulls = all;
-		const [lost, alone]: [string[], string[]] = [[], []];
+		for (const repo of repos) all.push(...(await pullsOf(repo, hub)));
+		return { at: hub.at, triedAt, failed: null, all };
+	} catch (error) {
+		return { ...pulls, triedAt, failed: whyNot(error, context) };
+	}
+}
+
+/** Asks GitHub whether it has a folder's commits. Rejects with `Later` when it may ask no more for now. */
+export async function askCommits(
+	{ repos, commits }: Facts,
+	hub: Dated,
+	triedAt: number,
+	context: Context,
+): Promise<Commits> {
+	try {
+		const [found, proofs, lost, alone]: [Reason[], Proof[], string[], string[]] = [[], [], [], []];
 		for (const repo of repos) {
-			const names = await unsaved(repo, asked);
+			const { names, proofs: some } = await unsaved(repo, hub, commits.proofs);
+			proofs.push(...some);
 			if (names === "many") found.push({ key: "many", names: [...repo.remotes] });
 			else (repo.remotes.length > 0 ? lost : alone).push(...names);
 		}
 		if (lost.length > 0) found.push({ key: "commits", names: [...new Set(lost)].slice(0, 6) });
 		if (alone.length > 0) found.push({ key: "noRemote", names: [...new Set(alone)].slice(0, 6) });
+		return { at: hub.at, triedAt, failed: null, found, proofs };
 	} catch (error) {
-		if (over(context)) throw error;
-		if (!(error instanceof Unasked)) reportError("cleanup: GitHub couldn't be asked", error, context);
-		found.push(error instanceof Unasked ? { key: error.key, names: error.names } : { key: "github", names: [] });
+		return { ...commits, triedAt, failed: whyNot(error, context) };
 	}
-	return { at, pulls, found };
 }
 
 async function ask(host: MachineHost, command: string[], folder: string, seconds: number, context: Context) {

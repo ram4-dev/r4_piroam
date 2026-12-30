@@ -19,16 +19,28 @@ import {
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { callerKey, type ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { type MachineHost, type MachineKeep, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
-import { AgentKind, SessionDefaultsKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { AgentKind, SessionDefaultsKind, SessionPresence, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import type { View } from "./contract.ts";
 import type { Live } from "./finished.ts";
 import { type Follow, type Place, Places } from "./follow.ts";
-import type { Ask } from "./github.ts";
+import { type Ask, Hub, Later, PER_HOUR, pullsOf } from "./github.ts";
 import { over, soon, within } from "./limits.ts";
-import { askOf, type Facts, look } from "./look.ts";
+import { askCommits, askPulls, type Facts, look, NO_COMMITS } from "./look.ts";
 import { madeOf } from "./made.ts";
 import { cleanupPlugin } from "./plugin.ts";
-import { dueOf, holding, indexOf, isUnchecked, type Known, othersOf, rowOf, SEEN_MS, unsure } from "./row.ts";
+import {
+	type Due,
+	dueOf,
+	holding,
+	indexOf,
+	isUnchecked,
+	type Known,
+	othersOf,
+	rowOf,
+	SEEN_MS,
+	storedOf,
+	unsure,
+} from "./row.ts";
 import { Rows } from "./rows.ts";
 import { isLate, LATE_MS, lateOf } from "./sources.ts";
 import { type Note, Store } from "./store.ts";
@@ -60,8 +72,11 @@ const PACE = {
 	placeMs: 5 * 60_000,
 	/** How long until a folder is looked at again, though nothing changed. */
 	againMs: 6 * 60 * 60_000,
-	/** The same of what GitHub says. */
+	/** The same of what GitHub says of one that could go, and of one that wouldn't. */
 	askMs: 60 * 60_000,
+	idleMs: 6 * 60 * 60_000,
+	/** How much may be asked of it in an hour. */
+	perHour: PER_HOUR,
 	/** The same, once either didn't answer. */
 	retryMs: 60 * 60_000,
 };
@@ -76,6 +91,7 @@ export type KeeperParts = {
 	readonly pace?: Partial<typeof PACE>;
 };
 
+type Sign = { readonly sign: string; readonly open: boolean };
 type MachineSeen = {
 	/** When it last came, left or was another. */
 	readonly at: number;
@@ -84,7 +100,7 @@ type MachineSeen = {
 	readonly status: string;
 	readonly host?: MachineHost;
 };
-const EMPTY: View = { ready: false, rows: [], live: 0, looking: "", failing: [] };
+const EMPTY: View = { ready: false, rows: [], live: 0, looking: "", failing: [], unchecked: [], stuck: false };
 
 export class Keeper {
 	readonly #parts: KeeperParts;
@@ -93,6 +109,9 @@ export class Keeper {
 	readonly #defaults: Rows;
 	/** Where each live session works, and the folder each place's sessions start in. */
 	readonly #works: Places<Row>;
+	/** What else is followed of each: what a person may change of it, and whether one has it open. */
+	#signs: ReadonlyMap<string, Sign> = new Map();
+	readonly #hub: Hub;
 	readonly #starts: Places<Row>;
 	#notes: readonly Note[] = [];
 	#projects: readonly string[] = [];
@@ -123,6 +142,7 @@ export class Keeper {
 	constructor(parts: KeeperParts) {
 		this.#parts = parts;
 		this.#pace = { ...PACE, ...parts.pace };
+		this.#hub = new Hub(parts.ask, () => this.#now(), this.#pace.perHour);
 		const broke = () => this.#broke();
 		const now = () => this.#now();
 		const list = { now, broke, heard: () => this.#followAll(), anewMs: this.#pace.listMs };
@@ -140,7 +160,8 @@ export class Keeper {
 			const session = sessionOf(row.row as WorkspaceId);
 			return followSession(
 				session,
-				(places) => {
+				(places, sign) => {
+					this.#signs = new Map([...this.#signs, [session, sign]]);
 					this.#unnoted = [...this.#unnoted, ...places.map((place) => ({ session, name: row.name, ...place }))];
 					tell(places);
 				},
@@ -211,7 +232,8 @@ export class Keeper {
 				this.#defaults.run(scope, root),
 				this.#always(
 					"round",
-					() => (this.#view.failing.length > 0 ? this.#pace.listMs : this.#pace.roundMs),
+					() =>
+						this.#view.failing.length + this.#view.unchecked.length > 0 ? this.#pace.listMs : this.#pace.roundMs,
 					this.#pace.togetherMs,
 					() => this.#round(root),
 					root,
@@ -267,7 +289,10 @@ export class Keeper {
 		return new Map(
 			this.#sessions.rows.map(({ row, name, attention, touchedAt }) => [
 				sessionOf(row as WorkspaceId),
-				{ name, busy: attention === "working" || attention === "needs-you", touchedAt },
+				{
+					...{ name, touchedAt, busy: attention === "working" || attention === "needs-you" },
+					open: this.#signs.get(row as string)?.open === true,
+				},
 			]),
 		);
 	}
@@ -326,7 +351,7 @@ export class Keeper {
 		await part("machines", async () => {
 			this.#hearMachines();
 			// One that can't be told to be the same keeps its folders from being told of: asked sooner than at its time.
-			const unsaid = this.#view.failing.includes("machines") && now - this.#reachedAt >= this.#pace.listMs;
+			const unsaid = this.#view.unchecked.length > 0 && now - this.#reachedAt >= this.#pace.listMs;
 			if (due || machines === 0 || unsaid) await this.#reachAgain(root);
 			await this.#nameMachines(root);
 		});
@@ -354,17 +379,19 @@ export class Keeper {
 				(note) => rowOf(note, known, this.#names.get(note.machine) ?? "", index) ?? [],
 			);
 			rows.sort((a, b) => b.sizeKb - a.sizeKb || b.since - a.since);
-			const late = new Set<View["failing"][number]>(lateOf(read, now));
-			if (this.#notes.some((note) => isUnchecked(note, known, index))) late.add("machines");
-			if (this.#stuck) late.add("checks");
-			const ready = this.#view.ready || late.size === 0;
+			const failing = lateOf(read, now);
+			const unchecked = this.#notes.filter((note) => isUnchecked(note, known, index)).map(({ machine }) => machine);
+			const ready = this.#view.ready || failing.length === 0;
 			// As it starts, all of it is still to be read.
 			const starting = !ready && now - this.#startedAt < PART_MS;
-			this.#show({ ready, rows, live: known.live.size, failing: starting ? [] : [...late] });
+			this.#show({
+				...{ ready, rows, live: known.live.size, stuck: this.#stuck, failing: starting ? [] : failing },
+				unchecked: [...new Set(unchecked)].map((machine) => this.#names.get(machine) || machine).sort(),
+			});
 		} catch (error) {
 			if (!this.#ended && this.#root !== undefined && !over(this.#root))
 				reportError("cleanup: what to say of the folders can't be told", error, this.#root);
-			this.#show({ rows: this.#view.rows.map(unsure), failing: ["checks"] });
+			this.#show({ rows: this.#view.rows.map(unsure), failing: ["checks"], unchecked: [] });
 		}
 	}
 
@@ -372,8 +399,8 @@ export class Keeper {
 		while (!over(root)) {
 			const known = this.#known();
 			const index = indexOf(known);
-			const again = { ...this.#pace, askedAt: this.#askedAt };
-			let first: { note: Note; due: "look" | "ask" } | undefined;
+			const again = { ...this.#pace, askedAt: this.#askedAt, freeAt: this.#hub.freeAt };
+			let first: { note: Note; due: Due } | undefined;
 			for (const note of this.#notes) {
 				const due = dueOf(note, known, again, index);
 				if (due !== undefined) {
@@ -386,6 +413,9 @@ export class Keeper {
 			try {
 				await this.#attend(first.note, first.due, root);
 				await this.#readNotes(root);
+			} catch (error) {
+				// What was asked until now is kept: it goes on from there once it may.
+				if (!(error instanceof Later)) throw error;
 			} finally {
 				this.#show({ looking: "" });
 			}
@@ -393,25 +423,48 @@ export class Keeper {
 		}
 	}
 
-	/** Has the folder of `note` looked at, or GitHub alone asked about it, and keeps what they say. */
-	async #attend(note: Note, due: "look" | "ask", root: Root): Promise<void> {
+	/** Has the folder of `note` looked at, or GitHub asked one thing about it, and keeps what they say. */
+	async #attend(note: Note, due: Due, root: Root): Promise<void> {
 		const store = await root.get(Store, {});
 		const { session, machine, folder, archivedAt } = note;
 		const keep = (at: number, facts: Facts) =>
 			// Restored, or archived, meanwhile: it is of before, and isn't kept.
 			store.looked({ session, machine, folder, archivedAt, at, facts: JSON.stringify(facts) }, root);
+		const before = storedOf(note);
 		// From before it began: what changed meanwhile may not be in it.
-		let at = note.lookedAt;
-		let facts: Facts;
-		if (due === "look") {
-			at = this.#now();
+		const now = this.#now();
+		if (due === "look" || before === undefined) {
 			const known = this.#known();
 			const around = { projects: known.projects, others: othersOf(session, known) };
-			facts = await look({ folder, session, around }, () => this.#reach(machine, root), root);
-			await keep(at, facts);
-			if (facts.gone || facts.real === null) return;
-		} else facts = JSON.parse(note.facts) as Facts;
-		await keep(at, { ...facts, github: await askOf(facts.repos, this.#parts.ask, this.#now(), root) });
+			const facts = await look({ folder, session, around }, () => this.#reach(machine, root), root);
+			const branches = ({ repos }: Facts) =>
+				JSON.stringify(repos.map(({ branch, tips, remotes }) => [branch, tips.map((tip) => tip.branch), remotes]));
+			const same = before !== undefined && branches(before) === branches(facts);
+			await keep(now, {
+				...facts,
+				...(same ? { pulls: before.pulls } : {}),
+				// Its commits may be others; where those that are the same were found is no less true.
+				commits: { ...NO_COMMITS, proofs: before?.commits.proofs ?? [] },
+			});
+			return;
+		}
+		// Only what is newer than when a person last asked, or than what is due.
+		const hub = this.#hub.from(Math.max(now - this.#pace.askMs, this.#askedAt));
+		if (due === "pulls")
+			return void (await keep(note.lookedAt, { ...before, pulls: await askPulls(before, hub, now, root) }));
+		const commits = await askCommits(before, hub, now, root);
+		let { pulls } = before;
+		// Shown beside one that is archived, by the lists all the folders of its repo share.
+		if (archivedAt > 0 && commits.failed === null) {
+			try {
+				const listed = await Promise.all(before.repos.map((repo) => pullsOf(repo, hub, true)));
+				pulls = { at: hub.at, triedAt: now, failed: null, all: listed.flat() };
+			} catch (error) {
+				if (over(root)) throw error;
+				// Only their links are missing.
+			}
+		}
+		await keep(note.lookedAt, { ...before, pulls, commits });
 	}
 
 	#known(): Known {
@@ -446,14 +499,27 @@ export class Keeper {
 				({ machine, folder }, n, all) => all.findIndex((o) => o.machine === machine && o.folder === folder) === n,
 			);
 			const had = notes.filter((note) => note.session === session);
+			const sign = this.#signOf(session);
 			const same =
-				had.every((note) => note.name === name && note.archivedAt === 0 && !note.deleted) &&
-				places.every((place) => had.some((o) => o.machine === place.machine && o.folder === place.folder));
+				had.every(
+					(note) =>
+						note.name === name && (sign === "" || note.sign === sign) && note.archivedAt === 0 && !note.deleted,
+				) && places.every((place) => had.some((o) => o.machine === place.machine && o.folder === place.folder));
 			if (same) continue;
 			const made = places.map((place) => ({ session, ...place, made: madeOf(place.folder, session) }));
-			await store.note({ session, name, at: this.#now(), places: made }, root);
+			await store.note({ session, name, sign, at: this.#now(), places: made }, root);
 		}
 		this.#unnoted = this.#unnoted.slice(seen.length);
+		const live = this.#live();
+		this.#signs = new Map([...this.#signs].filter(([session]) => live.has(session as SessionId)));
+	}
+
+	/** What a person may change of a session, all of it; `""`: it isn't known now. */
+	#signOf(session: SessionId): string {
+		const row = this.#sessions.rows.find((each) => (each.row as string) === session);
+		const sign = this.#signs.get(session)?.sign;
+		if (row === undefined || sign === undefined || this.#works.all.get(session) == null) return "";
+		return JSON.stringify([row.name, row.parent, sign]);
 	}
 
 	/** Pi knows that a machine came or left. */
@@ -601,21 +667,35 @@ const forever = (root: Root) =>
 		root.abortSignal?.addEventListener("abort", () => resolve(), { once: true });
 	});
 
-/** Where a session's agents work: its main conversation, and the subagents given a place of their own. */
-async function followSession(session: SessionId, tell: (places: readonly Place[]) => void, root: Root) {
+/**
+ * Where a session's agents work: its main conversation, and the subagents given a place of their own. With it, what a
+ * person may change of them, and whether one has the session open.
+ */
+async function followSession(session: SessionId, tell: (places: readonly Place[], sign: Sign) => void, root: Root) {
 	const { list } = await root.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "here" });
 	const { rows } = await within(
 		"a session's agents",
 		until(list, (all) => all.rows.length > 0, root),
 	);
 	const agent = await root.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, rows[0]!)! });
-	const [location, settings] = [await agent.location.watch(root), await agent.settings.watch(root)];
+	const here = await (await root.get(SessionPresence, { session })).count.watch(root);
+	const [location, settings, model] = [
+		await agent.location.watch(root),
+		await agent.settings.watch(root),
+		await agent.model.watch(root),
+	];
 	const say = () => {
+		const chosen = settings.value.rows.map((one) => [one.conversation, one.model ?? null, one.location ?? null]);
 		const all = [location.value, ...settings.value.rows.map((setting) => setting.location)];
-		tell(all.flatMap((at) => (at == null ? [] : [{ machine: at.machine, folder: at.folder }])));
+		tell(
+			all.flatMap((at) => (at == null ? [] : [{ machine: at.machine, folder: at.folder }])),
+			{ sign: JSON.stringify([location.value, model.value, chosen.sort()]), open: here.value > 0 },
+		);
 	};
 	location.start(async () => say());
 	settings.start(async () => say());
+	model.start(async () => say());
+	here.start(async () => say());
 	say();
 	await forever(root);
 }

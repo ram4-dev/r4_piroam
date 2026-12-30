@@ -160,8 +160,8 @@ it("says a session's pull request ended, though nobody archived it", async () =>
 			keeper.again();
 			await eventually(`${key}`, () => rowOf(keeper, one)?.why === why && own(rowOf(keeper, one))?.[0] === key);
 		});
-	await again(fakeGithub({ on: { main: [main] }, pulls: [{ ...pull, merged_at: ended }] }), undefined, "merged");
 	await again(fakeGithub({ on: { main: [main] }, pulls: [pull] }), "commits", "closed");
+	await again(fakeGithub({ on: { main: [main] }, pulls: [{ ...pull, merged_at: ended }] }), undefined, "merged");
 	put(join(folder, "notes.md"));
 	await again(fakeGithub({ on: { main: [main] }, pulls: [{ ...pull, merged_at: ended }] }), "loose", "merged");
 	// The rest, which goes on for minutes with a real clock, is in `rules.test.ts`.
@@ -225,13 +225,12 @@ it("knows at once of another session that moves in, and looks again once it left
 		const { lookedAt } = keeper.view.rows.find((row) => row.session === session)!;
 		await w.move(guest, join(folder, "app"));
 		git(join(folder, "app"), "commit", "-q", "--allow-empty", "-m", "never pushed");
-		put(join(folder, "loose"));
 		await on(keeper, session, "otherSession");
 		assert.deepEqual(keeper.view.rows.find((row) => row.session === session)!.reasons, [
 			{ key: "otherSession", names: ["Nueva"] },
 		]);
 		await w.move(guest, w.at);
-		await on(keeper, session, "loose,commits");
+		await on(keeper, session, "commits");
 		assert.ok(keeper.view.rows.find((row) => row.session === session)!.lookedAt > lookedAt);
 	});
 });
@@ -352,7 +351,10 @@ for (const { what, source, isCut } of cases)
 					assert.equal(says(keeper, session), "soon");
 					return;
 				}
-				await eventually("it is said", () => keeper.view.failing.includes(source));
+				// Of a machine, it is said by its name: the folders of the others stand.
+				const isSaid = () =>
+					source === "machines" ? keeper.view.unchecked.length > 0 : keeper.view.failing.includes(source);
+				await eventually("it is said", isSaid);
 				assert.equal(says(keeper, session), "soon");
 				put(join(folder, ".env"));
 				await pause(700);
@@ -360,7 +362,10 @@ for (const { what, source, isCut } of cases)
 				if (how === "hangs") return;
 				off = false;
 				await on(keeper, session, "loose");
-				await eventually("it reads all again", () => keeper.view.failing.length === 0);
+				await eventually(
+					"it reads all again",
+					() => keeper.view.failing.length + keeper.view.unchecked.length === 0,
+				);
 			});
 		});
 
@@ -405,8 +410,9 @@ it("says that no folder could go once it goes over them no more", async () => {
 		await on(keeper, session, "free");
 		gone = keeper;
 	});
-	await on(gone!, session, "soon");
-	assert.deepEqual(gone!.view.failing, ["checks"]);
+	await eventually("it is said", () => gone!.view.failing.includes("checks"));
+	assert.ok(gone!.view.rows.every(({ state }) => state !== "go"));
+	assert.ok(gone!.view.rows.some((row) => row.session === session));
 });
 
 it("says it couldn't go over them all, and that it could once it does", async () => {

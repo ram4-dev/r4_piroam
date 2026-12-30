@@ -94,33 +94,38 @@ describe("which folder", () => {
 
 describe("when it is finished", () => {
 	const NOW = 1_800_000_000_000;
-	const live = { name: "Una", busy: false, touchedAt: NOW - 2 * WAIT_MS };
+	const live = { name: "Una", busy: false, open: false, touchedAt: NOW - 2 * WAIT_MS };
 	const pull = { url: "u", merged: true, open: false, endedAt: NOW - WAIT_MS - 1 };
 	const seen = (...pulls: Pull[]) => pulls;
-	const none = { archivedAt: 0, deleted: false };
+	const none = { archivedAt: 0, deleted: false, wantedAt: 0 };
 	it("is once archived, and over a day later", () => {
-		const at = (archivedAt: number) => finishedOf({ archivedAt, deleted: false }, undefined, [])!;
+		const at = (archivedAt: number) => finishedOf({ archivedAt, deleted: false, wantedAt: 0 }, undefined, [])!;
 		assert.deepEqual(at(NOW), { why: "archived", since: NOW });
 		assert.equal(isOver(at(NOW - WAIT_MS), NOW), false);
 		assert.equal(isOver(at(NOW - WAIT_MS - 1), NOW), true);
 		assert.equal(isOver(at(NOW + WAIT_MS), NOW), false);
 	});
 	it("isn't once restored, nor before Pi says it was archived", () => {
-		assert.equal(finishedOf({ archivedAt: 5, deleted: false }, live, []), undefined);
+		assert.equal(finishedOf({ archivedAt: 5, deleted: false, wantedAt: 0 }, live, []), undefined);
 		assert.equal(finishedOf(none, undefined, []), undefined);
 	});
 	it("is once its pull requests ended, over a day later", () => {
 		assert.deepEqual(finishedOf(none, live, seen(pull)), { why: "merged", since: pull.endedAt });
 		assert.equal(finishedOf(none, live, seen({ ...pull, merged: false }))?.why, "closed");
+		assert.equal(finishedOf(none, live, seen(pull, { ...pull, merged: false }))?.why, "closed");
 		assert.equal(finishedOf(none, live, seen()), undefined);
 		assert.equal(finishedOf(none, live, seen(pull, { ...pull, open: true, merged: false })), undefined);
 	});
 	it("isn't while it works or waits for someone, and going on starts the wait over", () => {
 		assert.equal(finishedOf(none, { ...live, busy: true }, seen(pull)), undefined);
+		assert.equal(finishedOf(none, { ...live, open: true }, seen(pull)), undefined);
+		assert.equal(finishedOf({ ...none, wantedAt: NOW - 5 }, live, seen(pull))!.since, NOW - 5);
 		const again = finishedOf(none, { ...live, touchedAt: NOW - 5 }, seen(pull))!;
 		assert.equal(isOver(again, NOW), false);
-		assert.equal(isQuiet(live, NOW), true);
-		assert.equal(isQuiet({ ...live, busy: true }, NOW), false);
-		assert.equal(isQuiet({ ...live, touchedAt: NOW - 5 }, NOW), false);
+		assert.equal(isQuiet(live, none, NOW), true);
+		assert.equal(isQuiet({ ...live, busy: true }, none, NOW), false);
+		assert.equal(isQuiet({ ...live, open: true }, none, NOW), false);
+		assert.equal(isQuiet(live, { wantedAt: NOW - 5 }, NOW), false);
+		assert.equal(isQuiet({ ...live, touchedAt: NOW - 5 }, none, NOW), false);
 	});
 });

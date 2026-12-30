@@ -60,8 +60,12 @@ export const View = obj({
 	live: int(),
 	/** The folder being looked at now; `""`: none. */
 	looking: str(),
-	/** What of Pi it can't read, `checks`: the folders themselves. While there is any, no folder is said to go. */
+	/** What of Pi it can't read, `checks`: anything at all. While there is any, no folder is said to go. */
 	failing: arr(oneOf(...SOURCES, "checks")),
+	/** The machines that can't be told to be the ones that were looked at: none of their folders is said to go. */
+	unchecked: arr(str()),
+	/** The last folder couldn't be gone over, and those after it: what was said of the others stands. */
+	stuck: bool(),
 });
 export type View = Static<typeof View>;
 

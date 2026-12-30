@@ -82,7 +82,7 @@ for (const [name, viewport, language, colorScheme] of [
 			const failing = es
 				? "No se pudo leer: las carpetas. Mientras tanto, no se dice que ninguna carpeta se borraría."
 				: "Couldn't read the folders. Until it can, no folder is said to be deleted.";
-			await spoil("{");
+			await spoil(`{"shape":1}`);
 			await browser.evaluate(`${q("[data-cleanup-again]")}.click()`);
 			await browser.wait(says(failing));
 			assert.doesNotMatch(await browser.evaluate<string>(`${q("[data-cleanup]")}.innerText`), /JSON|Unexpected/);
@@ -100,12 +100,20 @@ for (const [name, viewport, language, colorScheme] of [
 				prs,
 			});
 			const factsOf = ({ sizeKb, found, prs }: Seen, folder: string): Facts => ({
-				...{ folder, home: server.home, scratchRoot: dirname(folder), gone: false, real: folder, links: [] },
+				...{
+					shape: 1,
+					folder,
+					home: server.home,
+					scratchRoot: dirname(folder),
+					gone: false,
+					real: folder,
+					links: [],
+				},
 				...{ found, sizeKb, repos: [] },
-				github: {
-					at: Date.now(),
-					found: [],
-					pulls: prs.map((n) => ({ ...pull, url: `https://github.com/acme/tienda/pull/${n}` })),
+				commits: { at: Date.now(), triedAt: Date.now(), failed: null, found: [], proofs: [] },
+				pulls: {
+					...{ at: Date.now(), triedAt: Date.now(), failed: null },
+					all: prs.map((n) => ({ ...pull, url: `https://github.com/acme/tienda/pull/${n}` })),
 				},
 			});
 			const made: { session: SessionId; days: number; look: Seen | undefined }[] = [];
@@ -152,14 +160,23 @@ for (const [name, viewport, language, colorScheme] of [
 					await store.looked({ session, machine, folder, archivedAt, ...seen }, ctx);
 				});
 			}
-			await open("[data-cleanup-group=go]");
+			// Until the machine they were seen on is asked, it is named, and its folders wait.
+			await open("[data-cleanup-group]");
+			const named = es
+				? "No se pudo comprobar esta máquina: This device. Mientras tanto, no se dice que ninguna de sus carpetas se borraría; las demás siguen igual."
+				: "Couldn't check this machine: This device. None of its folders is said to be deleted meanwhile; the others stand.";
+			await browser.wait(`${says(named)} || ${q("[data-cleanup-group=go]")} !== null`);
+			if (await browser.evaluate<boolean>(says(named))) await shot("machine");
+			await browser.wait(`${q("[data-cleanup-group=go]")} !== null`);
 			await browser.wait(`document.querySelectorAll("[data-cleanup-folder]").length === 6`);
 			const words = await browser.evaluate<string>(`${q("[data-cleanup]")}.innerText`);
 			assert.match(words, es ? /Modo muestra: no se borra nada\./ : /Preview only: nothing is deleted\./);
 			assert.match(words, es ? /Se borrarían 2 carpetas/ : /2 folders would be deleted/);
 			assert.match(
 				words,
-				es ? /Commits que no están en GitHub: carrito-nuevo\./ : /Commits that aren't on GitHub: carrito-nuevo\./,
+				es
+					? /Commits que no se encontraron en una rama de GitHub: carrito-nuevo\./
+					: /Commits that weren't found in a branch on GitHub: carrito-nuevo\./,
 			);
 			assert.match(words, /acme\/tienda#41/);
 			await shot("list");

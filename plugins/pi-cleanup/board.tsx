@@ -32,7 +32,7 @@ export function Board(_props: ThingViewProps<typeof DeskKind, readonly []>) {
 			</Page>
 		);
 	const { plain, data } = hold.held;
-	const { ready, rows, live, looking, failing } = data.view;
+	const { ready, rows, live, looking, failing, unchecked, stuck } = data.view;
 	const those = (...states: FolderRow["state"][]) => rows.filter(({ state }) => states.includes(state));
 	const [go, keep, wait] = [those("go"), those("keep"), those("wait", "soon")];
 	const sizeKb = go.reduce((sum, row) => sum + Math.max(0, row.sizeKb), 0);
@@ -42,7 +42,10 @@ export function Board(_props: ThingViewProps<typeof DeskKind, readonly []>) {
 				{t("mode")}
 			</p>
 			<p className={styles.words}>{t("intro")}</p>
-			<ErrorLine text={action.error ?? (failing.length > 0 ? t("failing", failing) : undefined)} />
+			<ErrorLine text={action.error} />
+			<ErrorLine text={failing.length > 0 ? t("failing", failing) : undefined} />
+			<ErrorLine text={failing.length === 0 && unchecked.length > 0 ? t("unchecked", unchecked) : undefined} />
+			<ErrorLine text={failing.length === 0 && stuck ? t("stuck") : undefined} />
 			<div>
 				<div className={styles.top}>
 					{ready && rows.length > 0 ? (

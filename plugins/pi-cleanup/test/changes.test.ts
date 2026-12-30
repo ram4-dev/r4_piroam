@@ -22,12 +22,31 @@ const ENDED = NOW - 3 * WAIT_MS;
 const PULL = { url: "u", merged: false, open: false, endedAt: ENDED };
 
 const FACTS: Facts = {
-	...{ folder: FOLDER, home: HOME, scratchRoot: ROOT, gone: false, real: FOLDER, links: [], found: [], sizeKb: 7 },
-	...{ repos: [], github: { at: SEEN, pulls: [PULL], found: [] } },
+	...{
+		shape: 1,
+		folder: FOLDER,
+		home: HOME,
+		scratchRoot: ROOT,
+		gone: false,
+		real: FOLDER,
+		links: [],
+		found: [],
+		sizeKb: 7,
+	},
+	...{ repos: [{ branch: "x", tips: [], far: [], remotes: ["acme/app"] }] },
+	pulls: { at: SEEN, triedAt: SEEN, failed: null, all: [PULL] },
+	commits: { at: SEEN, triedAt: SEEN, failed: null, found: [], proofs: [] },
 };
 const note = (change: Partial<Note> = {}, facts: Partial<Facts> = {}): Note => ({
 	...{ session: ID as never, machine: "m", folder: FOLDER, name: "Vieja", since: ENDED, made: "scratch" },
-	...{ archivedAt: ENDED, deleted: false, lookedAt: SEEN, facts: JSON.stringify({ ...FACTS, ...facts }) },
+	...{
+		archivedAt: ENDED,
+		deleted: false,
+		sign: "",
+		wantedAt: 0,
+		lookedAt: SEEN,
+		facts: JSON.stringify({ ...FACTS, ...facts }),
+	},
 	...change,
 });
 const READ: Read = { sessions: NOW, places: NOW, projects: NOW, archive: NOW, machines: NOW, notes: NOW };
@@ -35,8 +54,15 @@ const KNOWN: Known = {
 	...{ now: NOW, since: SEEN - MINUTE, live: new Map(), works: new Map(), projects: [] },
 	...{ stirs: new Map(), machines: new Map([["m", { at: 0, checked: NOW }]]), read: READ },
 };
-const AGAIN: Again = { againMs: 60 * MINUTE, askMs: 30 * MINUTE, retryMs: 5 * MINUTE, askedAt: 0 };
-const live = (touchedAt: number, busy = false, name = "Nueva"): Live => ({ name, busy, touchedAt });
+const AGAIN: Again = {
+	againMs: 60 * MINUTE,
+	askMs: 30 * MINUTE,
+	idleMs: 90 * MINUTE,
+	retryMs: 5 * MINUTE,
+	askedAt: 0,
+	freeAt: 0,
+};
+const live = (touchedAt: number, busy = false, name = "Nueva"): Live => ({ name, busy, open: false, touchedAt });
 /** What its row says, and what it is due. */
 const now = (known: Partial<Known> = {}, one = note()) => {
 	const all = { ...KNOWN, ...known };
@@ -114,9 +140,9 @@ describe("its own session", () => {
 	});
 	const open = (change: Partial<Note> = {}, facts: Partial<Facts> = {}) => note({ archivedAt: 0, ...change }, facts);
 	it("is restored: it leaves the list", () => {
-		const none = { pulls: [], at: SEEN, found: [] };
+		const pulls = { ...FACTS.pulls, all: [] };
 		assert.deepEqual(now(mine(ENDED), open({ facts: "", lookedAt: 0 })), [undefined, "", "look"]);
-		assert.deepEqual(now(mine(ENDED), open({}, { github: none })), [undefined, "", undefined]);
+		assert.deepEqual(now(mine(ENDED), open({}, { pulls })), [undefined, "", undefined]);
 	});
 	it("is archived after it was looked at", () => {
 		const then = ENDED + WAIT_MS + 1;
@@ -136,27 +162,94 @@ describe("its own session", () => {
 		assert.deepEqual(now({}, note({ deleted: true })), ["keep", "deleted", undefined]);
 	});
 	it("has its pull request opened again: it leaves the list once GitHub says so", () => {
-		const github = { at: SEEN, pulls: [{ ...PULL, open: true }], found: [] };
-		assert.deepEqual(now(mine(ENDED), open({}, { github })), [undefined, "", undefined]);
+		const pulls = { ...FACTS.pulls, all: [{ ...PULL, open: true }] };
+		assert.deepEqual(now(mine(ENDED), open({}, { pulls })), [undefined, "", undefined]);
+	});
+});
+
+describe("someone wants its session back, though Pi doesn't say it did anything", () => {
+	const mine = (open = false): Partial<Known> => ({
+		live: new Map([[ID, { ...live(ENDED), open }]]),
+		works: new Map([[ID, [{ folder: FOLDER }]]]),
+	});
+	it("was restored, renamed, moved, or its model or folder changed: it waits a day from then", () => {
+		const at = (wantedAt: number) => note({ archivedAt: 0, wantedAt });
+		assert.deepEqual(now(mine(), at(0)), ["go", "", undefined]);
+		assert.deepEqual(now(mine(), at(NOW - WAIT_MS)), ["wait", "", undefined]);
+		assert.equal(rowOf(at(NOW - 5), { ...KNOWN, ...mine() }, "")!.due, NOW - 5 + WAIT_MS);
+		// A day later what was seen before is of no use.
+		const later = note({ archivedAt: 0, wantedAt: NOW - WAIT_MS - 1, lookedAt: NOW - WAIT_MS - 2 });
+		assert.deepEqual(now({ ...mine(), since: 1 }, later), ["soon", "", "look"]);
+	});
+	it("has it open: it isn't in the list meanwhile, and nothing is asked", () => {
+		assert.deepEqual(now(mine(true), note({ archivedAt: 0 })), [undefined, "", undefined]);
 	});
 });
 
 describe("what GitHub said", () => {
-	const said = (ago: number, found: Reason[] = [], pulls: Facts["github"] = FACTS.github) =>
-		note({}, { github: { ...pulls!, at: NOW - ago, found } });
+	const mine = { live: new Map([[ID, live(ENDED)]]), works: new Map([[ID, [{ folder: FOLDER }]]]) };
+	/** That it said this of its commits, so long ago. */
+	const said = (
+		ago: number,
+		change: Partial<Facts["commits"]> = {},
+		facts: Partial<Facts> = {},
+		own: Partial<Note> = {},
+	) => note(own, { ...facts, commits: { ...FACTS.commits, at: NOW - ago, triedAt: NOW - ago, ...change } });
+	const pulls = (ago: number, all = [PULL], failed: Reason | null = null): Partial<Facts> => ({
+		pulls: { at: NOW - ago, triedAt: NOW - ago, failed, all },
+	});
+	const down: Reason = { key: "github", names: [] };
 	it("is asked again alone, before it is too old: commits may leave it, by a push or a branch deleted", () => {
 		assert.deepEqual(now({}, said(29 * MINUTE)), ["go", "", undefined]);
-		assert.deepEqual(now({}, said(31 * MINUTE)), ["go", "", "ask"]);
-		assert.deepEqual(now({}, said(MINUTE, [{ key: "commits", names: ["x"] }])), ["keep", "commits", undefined]);
+		assert.deepEqual(now({}, said(31 * MINUTE)), ["go", "", "commits"]);
 	});
 	it("says nothing once it is too old, though nobody could ask", () => {
-		assert.deepEqual(now({}, said(SAID_MS)), ["go", "", "ask"]);
-		assert.deepEqual(now({}, said(SAID_MS + 1)), ["soon", "", "ask"]);
-		assert.deepEqual(now({}, note({}, { github: null })), ["soon", "", "ask"]);
+		assert.deepEqual(now({}, said(SAID_MS)), ["go", "", "commits"]);
+		assert.deepEqual(now({}, said(SAID_MS + 1)), ["soon", "", "commits"]);
+		assert.deepEqual(now({}, note({}, { commits: { ...FACTS.commits, at: 0, triedAt: 0 } })), [
+			"soon",
+			"",
+			"commits",
+		]);
 	});
-	it("is tried again sooner when it didn't answer", () => {
-		const none = { at: 0, pulls: null, found: [] };
-		assert.deepEqual(now({}, said(6 * MINUTE, [{ key: "github", names: [] }], none)), ["keep", "github", "ask"]);
+	it("isn't asked of what wouldn't go anyway: kept by what is in it, or by commits, but now and then", () => {
+		const stash: Partial<Facts> = { found: [{ key: "stash", names: [] }] };
+		assert.deepEqual(now({}, said(SAID_MS + 1, {}, stash)), ["keep", "stash", undefined]);
+		const lost = { found: [{ key: "commits", names: ["x"] }] as const };
+		assert.deepEqual(now({}, said(89 * MINUTE, lost)), ["keep", "commits", undefined]);
+		assert.deepEqual(now({}, said(91 * MINUTE, lost)), ["keep", "commits", "commits"]);
+		assert.deepEqual(now({ since: 1 }, said(SAID_MS + 1, lost)), ["keep", "commits", "commits"]);
+	});
+	it("isn't asked of commits until the session is finished, nor of anything until it is left alone for a day", () => {
+		const open = pulls(31 * MINUTE, [{ ...PULL, open: true }]);
+		const none = { at: 0, triedAt: 0 };
+		assert.deepEqual(now(mine, said(0, none, open, { archivedAt: 0 })), [undefined, "", undefined]);
+		assert.deepEqual(now(mine, said(0, none, pulls(91 * MINUTE, []), { archivedAt: 0 })), [undefined, "", "pulls"]);
+		assert.deepEqual(now(mine, said(0, none, pulls(1), { archivedAt: 0 })), ["soon", "", "commits"]);
+		assert.deepEqual(now(mine, said(0, {}, pulls(31 * MINUTE), { archivedAt: 0 })), ["go", "", "pulls"]);
+		const today = { ...mine, live: new Map([[ID, live(NOW - WAIT_MS)]]) };
+		assert.deepEqual(now(today, note({ archivedAt: 0, facts: "", lookedAt: 0 })), [undefined, "", undefined]);
+	});
+	it("asks no machine again to know of a pull request that is open", () => {
+		const open = said(0, {}, pulls(1, [{ ...PULL, open: true }]), { archivedAt: 0, lookedAt: NOW - 2 * WAIT_MS });
+		assert.deepEqual(now({ ...mine, since: NOW - 1 }, open), [undefined, "", undefined]);
+	});
+	it("didn't answer: that is why it is kept, once what it said before is too old; and it is tried again", () => {
+		const failed = { at: 0, failed: down };
+		assert.deepEqual(now({}, said(4 * MINUTE, failed)), ["keep", "github", undefined]);
+		assert.deepEqual(now({}, said(6 * MINUTE, failed)), ["keep", "github", "commits"]);
+		assert.deepEqual(now({}, said(6 * MINUTE, { at: NOW - 40 * MINUTE, failed: down })), ["go", "", "commits"]);
+		assert.deepEqual(
+			now(mine, said(0, {}, { pulls: { at: 1, triedAt: NOW, failed: down, all: [PULL] } }, { archivedAt: 0 })),
+			["keep", "github", undefined],
+		);
+	});
+	it("was asked enough for an hour: it still has to be checked, and nothing is asked", () => {
+		const due = (one: Note, freeAt: number) => dueOf(one, KNOWN, { ...AGAIN, freeAt });
+		const old = said(SAID_MS + 1);
+		assert.equal(rowOf(old, KNOWN, "")!.state, "soon");
+		assert.deepEqual([due(old, NOW + 1), due(old, NOW)], [undefined, "commits"]);
+		assert.equal(due(note({ lookedAt: 0, facts: "" }), NOW + 1), "look", "its machine can be");
 	});
 });
 
@@ -171,14 +264,15 @@ describe("its machine", () => {
 	});
 	it("didn't answer: it is kept, and tried again sooner", () => {
 		const found: Reason[] = [{ key: "machine", names: [] }];
-		const none = { found, real: null, github: null, home: "", scratchRoot: "" };
+		const none = { found, real: null, home: "", scratchRoot: "" };
 		assert.deepEqual(now({}, note({ lookedAt: NOW - 4 * MINUTE }, none)), ["keep", "machine", undefined]);
 		assert.deepEqual(now({}, note({}, none)), ["keep", "machine", "look"]);
 	});
 });
 
 describe("something Pi doesn't know of", () => {
-	const seen = (ago: number) => note({ lookedAt: NOW - ago }, { github: { ...FACTS.github!, at: NOW } });
+	const seen = (ago: number) =>
+		note({ lookedAt: NOW - ago }, { commits: { ...FACTS.commits, at: NOW, triedAt: NOW } });
 	const since = 1;
 	it("written there from outside: it isn't told until it is looked at again, and what was seen gets too old", () => {
 		assert.deepEqual(now({ since }, seen(59 * MINUTE)), ["go", "", undefined]);
@@ -192,7 +286,11 @@ describe("something Pi doesn't know of", () => {
 	});
 	it("its clock went back", () => {
 		assert.deepEqual(now({}, note({ lookedAt: NOW + 1 })), ["soon", "", "look"]);
-		assert.deepEqual(now({}, note({}, { github: { ...FACTS.github!, at: NOW + 1 } })), ["soon", "", undefined]);
+		assert.deepEqual(now({}, note({}, { commits: { ...FACTS.commits, at: NOW + 1, triedAt: NOW + 1 } })), [
+			"soon",
+			"",
+			undefined,
+		]);
 	});
 	it("seen of another folder", () => {
 		assert.deepEqual(now({}, note({}, { folder: `${ROOT}/${OTHER}` })), ["soon", "", "look"]);
@@ -224,7 +322,11 @@ describe("what Pi tells", () => {
 });
 
 it("isn't in the list once the folder is gone", () => {
-	assert.deepEqual(now({}, note({}, { gone: true, real: null, github: null })), [undefined, "", undefined]);
+	assert.deepEqual(now({}, note({}, { gone: true, real: null })), [undefined, "", undefined]);
+});
+it("takes nothing that can't be read, or that another version kept", () => {
+	for (const facts of ["{", "{}", "null", JSON.stringify({ ...FACTS, shape: 0 })])
+		assert.deepEqual(now({}, note({ facts })), ["soon", "", "look"], facts);
 });
 it("tells when it was looked at only while that holds", () => {
 	assert.equal(rowOf(note(), KNOWN, "")!.lookedAt, SEEN);

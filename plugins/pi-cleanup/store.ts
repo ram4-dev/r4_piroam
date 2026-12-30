@@ -24,6 +24,10 @@ const NOTE = {
 	since: int(),
 	/** When its session was archived; 0: it isn't. */
 	archivedAt: int(),
+	/** What a person may change of its session without Pi saying that it did something: its name, its place, its model, where it works. */
+	sign: str(),
+	/** When any of that was last seen to change, or its session to be back from the archive; 0: never. */
+	wantedAt: int(),
 	/** Its session is no longer in Pi at all. */
 	deleted: bool(),
 	/** When its machine last began to look at it; 0: never. */
@@ -48,8 +52,8 @@ export const Store = cleanupPlugin.local("store", {
 	params: {},
 	members: {
 		all: method(obj({}), obj({ notes: arr(Note), projects: arr(str()) })),
-		/** `places`: where a live session works now. It is live: what was seen of it as an archived one no longer counts. */
-		note: method(obj({ session: SessionId, name: str(), at: int(), places: arr(Place) })),
+		/** `places`: where a live session works now; `sign`: `""`, not known. It is live: what was seen of it as an archived one no longer counts. */
+		note: method(obj({ session: SessionId, name: str(), sign: str(), at: int(), places: arr(Place) })),
 		projects: method(obj({ folders: arr(str()) })),
 		archived: method(obj({ session: SessionId, at: int(), deleted: bool() })),
 		/** What was seen of it while it was archived at `archivedAt`, and not since. */
@@ -69,20 +73,23 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					for await (const row of tx.rows(projects, query(Projects))) folders.push(row.folder);
 					return { notes: found, projects: folders };
 				}, ctx),
-			note: ({ session, name, at, places }, ctx) =>
+			note: ({ session, name, sign, at, places }, ctx) =>
 				self.tx(async (tx) => {
 					const had: Note[] = [];
 					for await (const row of tx.rows(notes, query(Notes))) if (row.session === session) had.push(row);
+					const back = had.some((row) => row.archivedAt > 0 || row.deleted);
+					const known = had.find((row) => row.sign !== "")?.sign ?? "";
+					const changed = sign !== "" && known !== "" && sign !== known;
+					const wantedAt = back || changed ? at : Math.max(0, ...had.map((row) => row.wantedAt));
+					const now = { name, sign: sign === "" ? known : sign, wantedAt };
 					for (const row of had) {
-						const back = row.archivedAt > 0 || row.deleted;
-						if (!back && row.name === name) continue;
 						const fresh = back ? { archivedAt: 0, deleted: false, lookedAt: 0, facts: "" } : {};
-						tx.put(notes, { ...row, name, ...fresh });
+						tx.put(notes, { ...row, ...now, ...fresh });
 					}
 					for (const place of places)
 						if (!had.some(({ machine, folder }) => machine === place.machine && folder === place.folder))
 							tx.put(notes, {
-								...{ ...place, name, since: at },
+								...{ ...place, ...now, since: at },
 								...{ archivedAt: 0, deleted: false, lookedAt: 0, facts: "" },
 							});
 					return null;

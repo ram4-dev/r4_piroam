@@ -1,5 +1,6 @@
 // A Pi of its own, in folders of its own, with sessions whose folders are made up; and a keeper of its folders whose
 // clock and GitHub the test sets. The plugin runs from a copy, as a plugin never lies beside Pi's own package.
+import { readFileSync, writeFileSync } from "node:fs";
 import { cp } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,14 +20,16 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { makeWorkspace, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
-import { MachineConnections, type MachineKeep } from "@earendil-works/pi-roam/v1/server/environments";
-import { AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { MachineConnections, type MachineHost, type MachineKeep } from "@earendil-works/pi-roam/v1/server/environments";
+import { AgentKind, SessionPresence, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
+	ids,
 	owner as machineOwner,
 	type PagePerson,
 	person,
 	TEST_MODEL_PROVIDER,
 	type TestServer,
+	testModelProvider,
 	testServer,
 } from "@earendil-works/pi-roam/v1/testing";
 import { Folders } from "../contract.ts";
@@ -86,6 +89,34 @@ export async function over(server: TestServer, owner: PagePerson) {
 			asServer(
 				async (ctx) => (await until((await agentOf(session, ctx)).location, (at) => at !== null, ctx))!.folder,
 			),
+		rename: (session: SessionId, name: string) =>
+			as(owner, async (ctx) =>
+				withTicks(await ctx.get(Workspace, { workspace: session }), "rename")!.setName({ name }, ctx),
+			),
+		moveTo: (session: SessionId, to: WorkspaceId, from: WorkspaceId = pi) =>
+			as(owner, async (ctx) =>
+				withTicks(await ctx.get(Workspace, { workspace: from }), "move")!.moveWorkspace(
+					{ workspace: session, to },
+					ctx,
+				),
+			),
+		/** Chooses another model for its agents. */
+		remodel: async (session: SessionId) => {
+			const provider = await testModelProvider(
+				t,
+				{ workspace: pi, by: owner, script: ["ok"], name: "Otro" },
+				context,
+			);
+			const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+			await as(owner, async (ctx) => withTicks(await agentOf(session, ctx), "configure")!.setModel({ model }, ctx));
+		},
+		/** The owner's page shows `session` while `fn` runs. */
+		opened: <A>(session: SessionId, fn: () => Promise<A>): Promise<A> =>
+			as(owner, async (ctx) => {
+				const here = await ctx.get(SessionPresence, { session });
+				await until(here.count, (count) => count > 0, ctx);
+				return fn();
+			}),
 		move: (session: SessionId, folder: string) =>
 			as(owner, async (ctx) => {
 				const agent = await agentOf(session, ctx);
@@ -145,6 +176,7 @@ export async function over(server: TestServer, owner: PagePerson) {
 			const runtime = (await t.host.registry(ServerRuntime, context)).value;
 			const real = await t.host.registry(MachineConnections, context);
 			await eventually("the machines", () => real.value !== undefined);
+			const quiet = quietly(() => real.value!);
 			const keeper = new Keeper({
 				runtime: () =>
 					({
@@ -153,7 +185,7 @@ export async function over(server: TestServer, owner: PagePerson) {
 								runtime.host.root((ctx) => fn(cutting(ctx, cut)) as never, ...rest),
 						},
 					}) as never,
-				machines: () => machines?.(real.value!) ?? real.value!,
+				machines: () => machines?.(quiet) ?? quiet,
 				ask,
 				now: () => now() + ahead,
 				pace: { roundMs: 300, togetherMs: 20, tickMs: 200, saidMs: 20, listMs: 200, placeMs: 300, ...pace },
@@ -171,6 +203,30 @@ export async function over(server: TestServer, owner: PagePerson) {
 	};
 	return w;
 }
+/** The machine as it is, but for the programs that let nobody look at them: which there are is no part of any case. */
+function quietly(real: () => MachineKeep): MachineKeep {
+	const hosts = new WeakMap<MachineHost, MachineHost>();
+	return {
+		status: (machine) => real().status(machine),
+		reach: async (...args) => {
+			const host = await real().reach(...args);
+			if (host === undefined) return undefined;
+			const exec: MachineHost["env"]["exec"] = async (command, options, own) => {
+				let output = "";
+				const onOutput = (text: string, _own: unknown, { stream }: { stream: string }) => {
+					if (stream === "stdout") output += text;
+				};
+				const ran = await host.env.exec(command, { ...options, onOutput }, own);
+				options?.onOutput?.(output.replace(/^unseen\t.*\n/gm, ""), own, { stream: "stdout" });
+				return ran;
+			};
+			const seen = hosts.get(host) ?? { ...host, env: { exec } as MachineHost["env"] };
+			hosts.set(host, seen);
+			return seen;
+		},
+	};
+}
+
 /** What of Pi can't be read now, by the contract's name and what it is asked for, and how it goes: it fails, or never answers. */
 export type Cut = (contract: string, params: Readonly<Record<string, unknown>>) => "fails" | "hangs" | undefined;
 function cutting<C extends { get: unknown }>(ctx: C, cut: Cut | undefined): C {
@@ -188,17 +244,24 @@ function cutting<C extends { get: unknown }>(ctx: C, cut: Cut | undefined): C {
 }
 type KeeperHow = {
 	cut?: Cut;
-	pace?: { askMs?: number };
+	pace?: { askMs?: number; idleMs?: number; perHour?: number };
 	now?: () => number;
 	ahead?: number;
 	ask?: Ask;
 	machines?: (real: MachineKeep) => MachineKeep;
 };
 
-export async function world() {
+/** `alone`: the plugin's own keeper does nothing, so that the only clock is the test's. */
+export async function world({ alone = false } = {}) {
 	const { at, close } = await box();
 	const own = join(at, "p", "pi-cleanup");
 	await copyPlugin(own);
+	if (alone) {
+		const text = readFileSync(join(own, "server.ts"), "utf8");
+		const without = text.replace("mine.run(root)", "Promise.resolve()");
+		if (without === text) throw new Error("the plugin's keeper still runs");
+		writeFileSync(join(own, "server.ts"), without);
+	}
 	const t = await testServer({ plugins: [own, TEST_MODEL_PROVIDER], idleMs: 300_000 }, context);
 	const w = await over(t, await machineOwner(t, context));
 	return {

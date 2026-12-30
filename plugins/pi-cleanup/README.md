@@ -12,44 +12,55 @@ Abrí **Cleanup** entre las cosas de tu Pi. La lista la ven solo los dueños del
 
 | Grupo | Qué tiene |
 | --- | --- |
-| **Se borrarían** | Nada de lo que hay ahí se perdería |
+| **Se borrarían** | No se encontró nada que se perdería |
 | **Se conservarían** | Algo lo impide, y dice qué |
-| **En espera** | La sesión terminó hace menos de 24 horas, o falta comprobar la carpeta |
+| **En espera** | Todavía no pasaron sus 24 horas, o falta comprobar la carpeta |
 
-**Cada fila es una foto del momento en que se miró la carpeta.** Las de «Se borrarían» dicen cuándo fue. **Comprobar de nuevo** vuelve a mirar todas.
+**Cada fila es una foto del momento en que se miró la carpeta.** Las de «Se borrarían» dicen cuándo fue. **Comprobar de nuevo** vuelve a mirar las que ya esperaron.
 
-## Qué pasa si algo cambia después
+## Cuándo entra una sesión
+
+- **Archivada** hace más de 24 horas.
+- **Sin archivar,** con todas sus PRs mergeadas o cerradas, si nadie la usó en 24 horas. Una que trabaja, espera una respuesta o alguien tiene abierta no figura.
+
+Una archivada hace menos de 24 horas aparece en «En espera». Una sin archivar aparece cuando el plugin ya sabe que sus PRs terminaron: le pregunta a GitHub recién después de 24 horas sin uso.
+
+El plugin anota dónde trabaja cada sesión mientras está abierta, porque Pi no lo dice de una archivada. **Las que archivaste antes de encenderlo no aparecen.** Lo anotado sobrevive a un reinicio, y al encenderlo busca las anotadas que se archivaron mientras estaba apagado.
+
+### Qué hace que espere 24 horas de nuevo
+
+| Señal de que alguien la quiere | Qué pasa |
+| --- | --- |
+| Restaurarla | Sale de la lista, y sus 24 horas empiezan de nuevo |
+| Mandarle un mensaje | No figura mientras trabaja. Después, 24 horas de nuevo |
+| Cambiarle el nombre, el lugar, el modelo o la carpeta | 24 horas de nuevo |
+| Abrirla | No figura mientras alguien la tiene abierta. Al cerrarla, vuelve como estaba |
+
+Lo que se hizo con el plugin apagado cuenta desde que se nota.
+
+**No se puede saber:** un mensaje escrito sin mandar, que queda en el navegador, aunque la sesión está abierta mientras tanto; y una que se archivó y se restauró con el plugin apagado. **No cuentan** fijarla ni compartirla.
+
+## Qué pasa si algo cambia después de mirar
 
 El plugin guarda solo lo que vio, con su hora. Qué se haría con cada carpeta lo calcula cada vez, con lo que Pi sabe en ese momento.
 
 | Qué cambia | Qué dice la fila |
 | --- | --- |
-| Otra sesión, o un subagente, se muda ahí o adentro | Se conserva, enseguida |
+| Otra sesión, o un subagente suyo, se muda ahí o adentro | Se conserva, enseguida |
 | Se va de ahí, o de adentro | Falta comprobarla, y se mira de nuevo |
 | Llega a una carpeta de más arriba, o se va | Falta comprobarla |
 | Hace algo en una de más arriba, por debajo de la personal | Falta comprobarla |
 | Hace algo en la carpeta personal o más arriba | No cambia: todas las carpetas están ahí adentro |
 | Se crea un proyecto ahí o adentro | Se conserva, enseguida |
-| La sesión se restaura | Sale de la lista. Si sus PRs ya terminaron, sigue las reglas de una sin archivar |
-| Le llega un mensaje | Sale de la lista mientras trabaja. Después espera otras 24 horas y se mira de nuevo |
-| Reabren su PR | Una sin archivar sale de la lista cuando GitHub lo dice, en alrededor de una hora |
+| Reabren su PR | Una sin archivar sale de la lista cuando GitHub lo dice: en alrededor de una hora si se borraría, y en hasta 6 si no |
 | Sus commits se van de GitHub, por un push forzado o una rama borrada | Se conserva cuando GitHub lo dice, en alrededor de una hora |
-| La máquina se desconecta, vuelve o es otra | Falta comprobarla |
+| La máquina se desconecta, vuelve o es otra | Falta comprobarla. Si no responde, se conserva |
 | Pi se reinicia, o el plugin se apaga y se enciende | Falta comprobarla |
 | **Alguien escribe ahí por fuera de Pi** | **No se entera** hasta que la vuelve a mirar |
 
-**Lo que cuenta Pi también vence.** Si el plugin no puede leer las sesiones, dónde trabaja cada una, los proyectos, el archivo, las máquinas o sus propias notas, ninguna carpeta queda en «Se borrarían»: dicen que falta comprobarlas, y arriba figura qué no se pudo leer. Lo mismo si lo último que leyó tiene más de 2 minutos, en la lista de sesiones, o de 12, en lo demás. Cuando vuelve a leer todo, mira de nuevo cada carpeta.
+**Lo que cuenta Pi también vence.** Si el plugin no puede leer las sesiones, dónde trabaja cada una, los proyectos, el archivo o sus propias notas, ninguna carpeta queda en «Se borrarían», y arriba figura qué no se pudo leer. Lo mismo si lo último que leyó tiene más de 2 minutos, en la lista de sesiones, o de 12, en lo demás. Si no puede comprobar una máquina, eso vale solo para las carpetas de esa, y la nombra. Cuando vuelve a leer, mira de nuevo las carpetas que quedaron en duda.
 
-Aunque nada cambie, mira cada carpeta cada 6 horas, de a una, y le pregunta a GitHub cada hora. Si no puede, lo que vio vence a las 8 horas, y lo que dijo GitHub, a las 2. Si la máquina o GitHub no respondieron, prueba de nuevo en una hora.
-
-## Cuándo entra una sesión
-
-- **Archivada** hace más de 24 horas.
-- **Sin archivar, con sus PRs terminadas:** todas mergeadas o cerradas, y la sesión quieta hace más de 24 horas. Una que trabaja o espera una respuesta no entra.
-
-Restaurarla o seguir trabajando la saca de la lista, y la espera empieza de nuevo.
-
-El plugin anota dónde trabaja cada sesión mientras está abierta, porque Pi no lo dice de una archivada. **Las que archivaste antes de encenderlo no aparecen.** Lo anotado sobrevive a un reinicio, y al arrancar busca lo que se archivó mientras Pi estaba apagado.
+**Aunque nada cambie,** vuelve a mirar cada 6 horas las carpetas que ya esperaron, de a una. Si no puede, lo que vio vence a las 8 horas. Si la máquina no respondió, prueba de nuevo en una hora.
 
 ## Qué carpeta se podría borrar
 
@@ -60,7 +71,7 @@ Solo la carpeta temporal que Pi creó para esa sesión. Tiene que cumplir todo e
 - no es la raíz, la carpeta personal ni la de un proyecto, ni contiene a ninguna;
 - ninguna otra sesión abierta trabaja ahí o adentro.
 
-En cualquier otra no entra ni a mirar.
+Si por su ruta no cumple, se conserva sin mirar qué tiene. Que otra sesión o un proyecto lleguen ahí por un enlace simbólico se sabe recién al mirarla, y también la conserva.
 
 ## Qué se comprueba
 
@@ -75,7 +86,16 @@ Un script de solo lectura corre en la máquina, en Linux o macOS, con un límite
 
 **Mirar un repo no ejecuta nada de lo que diga su configuración.** Git corre sin la del usuario ni la de la máquina, y sin red. Si el repo configura filtros propios, o tiene submódulos, se conserva y no se le pregunta qué cambió.
 
-A GitHub le pregunta Pi, con el `gh` de la máquina donde corre. Si esa cuenta no ve el repo, o el repo está en otro lado, la carpeta se conserva.
+## Qué se le pregunta a GitHub
+
+Pi pregunta con el `gh` de la máquina donde corre, y solo lo que puede cambiar una fila:
+
+- **Las PRs** de una sin archivar que nadie usó en 24 horas: cada 6 horas mientras no tenga ninguna o siga abierta, o si algo de la carpeta la conserva; si no, cada hora.
+- **Los commits,** solo de las que ya esperaron y no tienen otra cosa que las conserve: cada hora si están todos, y cada 6 si falta alguno. Con ellos pide las PRs recientes del repo, para mostrar el enlace.
+
+Lo que sirve para varias carpetas del mismo repo se pregunta una vez. **Como mucho son 500 preguntas por hora** para todo el plugin; al reiniciar Pi, la cuenta empieza de cero. Al llegar al tope, lo que falta dice «Falta comprobarla» y sigue más tarde.
+
+Lo que dijo GitHub de una carpeta que se borraría vence a las 2 horas. Si no responde, prueba de nuevo en una hora. Si la cuenta no ve el repo, o el repo no tiene un remoto en GitHub, la carpeta se conserva.
 
 ## Qué no ve
 

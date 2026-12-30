@@ -8,9 +8,9 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { NodeExecutionEnv } from "@earendil-works/pi-roam/v1/server";
 import type { MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
 import { type Ask, Unasked } from "../github.ts";
-import { askOf, type Facts, look } from "../look.ts";
+import { askCommits, type Facts, look } from "../look.ts";
 import { byPath, byRealPath, type Reason } from "../rules.ts";
-import { fakeGithub } from "./fake-github.ts";
+import { asking, fakeGithub } from "./fake-github.ts";
 import { box, git, ID, put, repo } from "./repos.ts";
 
 let b: Awaited<ReturnType<typeof box>>;
@@ -35,14 +35,15 @@ const seen = ({ at = folder, seconds, reach = async () => host }: How = {}): Pro
 /** All there is against it by its path, by what is in it and by GitHub, but for the programs of the machine the tests run on. */
 const reasonsOf = async (how: How = {}): Promise<Reason[]> => {
 	const facts = await seen(how);
-	const { home, scratchRoot, real, found, repos } = facts;
+	const { home, scratchRoot, real, found } = facts;
 	const around = { ...AROUND, ...(home === "" ? {} : { home, scratchRoot }) };
-	const answer = await askOf(repos, how.ask ?? fakeGithub({}), 1, context);
+	const answer = await askCommits(facts, asking(how.ask ?? fakeGithub({})), 1, context);
 	return [
 		...byPath(facts.folder, ID, around),
 		...(real === null ? [] : byRealPath(facts.folder, ID, facts, around)),
 		...found.filter(({ key }) => key !== "unseen"),
 		...answer.found,
+		...(answer.failed === null ? [] : [answer.failed]),
 	];
 };
 const keys = async (how?: How) => (await reasonsOf(how)).map(({ key }) => key);
