@@ -141,7 +141,13 @@ const TREE = {
 	clone: str(),
 	/** The pull request asked for, or the one its session opened; 0: none known. */
 	pr: int(),
-	/** What isn't in it: `lfs`, `submodules`, `branch`. */
+	/** How what is said of it is known: `made` by the try that told, `found` by another, `later`: after it was `unknown`. */
+	how: str<TreeHow>(),
+	/** What was asked for: a commit (`""`: none), a pull request (0: none), and the newest of it, if it was looked up. */
+	wants: str(),
+	wantsPr: int(),
+	tip: str(),
+	/** What isn't in one just made: `lfs`, `submodules`, `branch`. */
 	notes: json(arr(str()), { version: 1 }),
 	at: EpochMs,
 	tries: int(),
@@ -151,8 +157,13 @@ const TREE = {
 };
 const TREE_STATES = ["making", "ready", "none", "other", "unknown"] as const;
 type TreeState = (typeof TREE_STATES)[number];
+const TREE_HOWS = ["made", "found", "later"] as const;
+type TreeHow = (typeof TREE_HOWS)[number];
 const TreeTable = balancerPlugin.table("worktrees", { version: 1, columns: TREE, key: ["session"] });
-export const Tree = obj({ ...TREE, machine: MachineId, state: oneOf(...TREE_STATES), notes: arr(str()) });
+export const Tree = obj({
+	...{ ...TREE, machine: MachineId, notes: arr(str()) },
+	...{ state: oneOf(...TREE_STATES), how: oneOf(...TREE_HOWS) },
+});
 export type Tree = Static<typeof Tree>;
 const MaybeTree = union([Tree, nul()]);
 
@@ -250,6 +261,7 @@ export const BalancerStore = balancerPlugin.local("store", {
 					clone: opt(str()),
 				},
 				...{ commit: opt(str()), branch: opt(str()), main: opt(str()), notes: opt(arr(str())) },
+				...{ how: opt(oneOf(...TREE_HOWS)), tip: opt(str()) },
 			}),
 			MaybeTree,
 		),
@@ -514,7 +526,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					if ((await tx.get(trees, { session: row.session })) !== undefined) return false;
 					const since = { at: epochNow(), tries: 0, tried: epochNow(), awaited: false };
 					const empty = { state: "making" as const, why: "", branch: "", main: "", clone: "", notes: [] };
-					tx.put(trees, { ...row, ...empty, ...since, asked: branch });
+					const asked = { asked: branch, wants: row.commit, wantsPr: row.pr, tip: "", how: "found" as const };
+					tx.put(trees, { ...row, ...empty, ...since, ...asked });
 					return true;
 				}, ctx),
 			tree: ({ session }, ctx) => self.tx((tx) => changeTree(tx, session, () => ({})), ctx),

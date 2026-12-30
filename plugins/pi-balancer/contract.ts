@@ -482,19 +482,20 @@ export const MyTree = obj({
 	state: oneOf("making", "ready", "none", "other", "unknown"),
 	repo: str(),
 	folder: str(),
-	/** `""`: none, it is at `commit`. */
-	branch: str(),
-	/** The branch that was there already, so it has another; `""`: it has the one wanted. */
-	instead: str(),
-	/** Where it was as it was looked at, not what was asked for. */
+	/** As they were read in the folder. `branch`, `""`: on none. */
 	commit: str(),
+	branch: str(),
+	/** How that is known: `made`, by the try that made it; `found`, there already; `later`, after it was `unknown`. */
+	how: oneOf("made", "found", "later"),
+	/** What was asked for: a branch, or a commit, a pull request (0: none) or both; `tip`, its newest if looked up. */
+	wantsBranch: str(),
+	wants: str(),
+	wantsPr: int(),
+	tip: str(),
 	main: str(),
 	/** The clone behind it. */
 	clone: str(),
-	/**
-	 * What isn't in it: `lfs`, `submodules`, `branch`. And of what it is at: `main`, as nothing was asked for; `pr:<n>`;
-	 * `moved:<commit>`, what was asked for is at that one.
-	 */
+	/** What isn't in one just made: `lfs`, `submodules`, `branch`. */
 	notes: arr(str()),
 	/** Why there is none. */
 	why: str(),

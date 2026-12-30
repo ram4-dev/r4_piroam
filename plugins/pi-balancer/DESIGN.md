@@ -23,9 +23,11 @@ El parcial gana unos 14 segundos una sola vez. Después `git log -p -200` tarda 
 
 La sesión abre como siempre, en su carpeta vacía, y el worktree se hace aparte. El primer pedido al modelo lo espera hasta un minuto. Si no llegó, el agente lee que todavía se está haciendo y recibe un mensaje al terminar.
 
-**Aparece entero o no aparece.** Se arma al lado y se mueve a la carpeta de la sesión, que tiene que seguir vacía. Si algo falla, queda vacía. La rama se crea al final, así un corte no deja ramas a medias. Lo que se cortó se retoma, también después de reiniciar Pi.
+**Aparece entero o no aparece.** Se arma al lado y se mueve a la carpeta de la sesión, que tiene que seguir vacía. Si algo falla, queda vacía. La rama se crea al lado, antes de mover: **mover la carpeta es lo último que se hace**, y solo entra si está vacía. Un intento viejo que siga vivo no puede cambiarle la rama ni los archivos a una carpeta donde alguien ya trabajó. Lo que se cortó se retoma, también después de reiniciar Pi.
 
-**Todo final se lee de la carpeta.** El commit, la rama y el estado salen de mirarla, nunca de lo que se quiso poner. Vale también si un intento anterior la dejó puesta y se perdió su respuesta, y al agotarse los intentos. Sin poder mirar, el estado es `unknown`. Antes de decir que quedó vacía, se marca que no se intenta más, y un intento que siguiera corriendo allá lo ve y no pone nada.
+**Todo final se lee de la carpeta.** El commit, la rama y el estado salen de mirarla, nunca de lo que se quiso poner. Vale también si un intento anterior la dejó puesta y se perdió su respuesta, y al agotarse los intentos. Sin poder mirar, el estado es `unknown`. Antes de decir que quedó vacía, se marca que no se intenta más, y un intento que siguiera corriendo allá lo ve y no pone nada. Al agente se le dice en qué rama y commit estaba la carpeta y, aparte, qué se pidió. De dónde salió se dice solo si lo hizo ese mismo intento.
+
+**Lo que puede quedar suelto:** un corte justo entre crear la rama y ponerla en su worktree, dos comandos seguidos, deja en el clon base una rama sin uso, en el commit de partida. La próxima se llama `-2`.
 
 ## Git
 

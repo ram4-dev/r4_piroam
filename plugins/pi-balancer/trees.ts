@@ -158,7 +158,7 @@ export class Trees {
 		if (row === null) {
 			const unseen = await store.tree({ session }, root);
 			if (unseen?.state === "unknown")
-				await store.endTree({ session, ...(await this.#look(unseen, unseen.why, true, root)) }, root);
+				await store.endTree({ session, ...(await this.#look(unseen, "", true, root)), how: "later" }, root);
 			return;
 		}
 		let end: TreeEnd;
@@ -191,7 +191,7 @@ export class Trees {
 				root,
 			);
 			const is = one("is");
-			if (is === "worktree") return seen(row, every);
+			if (is === "worktree") return seen(every);
 			if (is === "empty") return { state: "none", why: reason };
 			if (is === "other") return { state: "other", why: reason };
 			throw new Error(one("no") ?? "it was cut as it was looked at");
@@ -202,7 +202,12 @@ export class Trees {
 	}
 
 	async #reach(session: SessionId, machine: MachineId, root: Root, context: Context) {
-		const host = await reachMachine(await root.get(Things, {}), this.#server().keep, session, machine, context);
+		const things = await root.get(Things, {});
+		const { keep } = this.#server();
+		const host =
+			(await reachMachine(things, keep, session, machine, context)) ??
+			// Its session was archived or deleted meanwhile; its folder is still there.
+			(await reachMachine(things, keep, await things.pi({}, root), machine, context));
 		if (host === undefined) throw new Error("its machine can't be reached");
 		if (host.platform !== "posix") throw new NoTree("only macOS and Linux machines have them");
 		return { host, clones: cloneRootOf(host) };
@@ -225,7 +230,7 @@ export class Trees {
 		const making = `${clones}/${repo}.making/${session}.${tries}`;
 		const start = fetched.one("start") ?? stopped("start");
 		const { every } = await run(ADD, [...[clones, repo, folder, making, start, branch], ...fetched.every("taken")]);
-		return seen(row, every);
+		return { ...seen(every), tip: fetched.one("tip") ?? "" };
 	}
 
 	/** To the agents that were told it was still being made. */
@@ -244,27 +249,18 @@ export class Trees {
 
 /** How one ended; what is left out stays as it was noted. */
 type TreeEnd = Pick<Tree, "state" | "why"> & { readonly state: Exclude<Tree["state"], "making"> } & Partial<
-		Pick<Tree, "folder" | "clone" | "commit" | "branch" | "main" | "notes">
+		Pick<Tree, "folder" | "clone" | "commit" | "branch" | "main" | "notes" | "how" | "tip">
 	>;
 
-/** A worktree as it was read in its folder, beside what was asked for in `row`. */
-function seen(row: Tree, every: (name: string) => string[]): TreeEnd {
+/** A worktree as it was read in its folder. */
+function seen(every: (name: string) => string[]): TreeEnd {
 	const need = (name: string) => every(name)[0] ?? stopped(name);
-	const commit = need("commit");
-	const branch = need("branch");
-	const notes = every("note");
 	// The last thing told: without it, the rest may be missing too.
-	need("main");
-	if (branch === "") {
-		if (row.asked !== "") notes.push("branch");
-		else if (row.pr !== 0) notes.unshift(`pr:${row.pr}`);
-		else if (row.commit === "") notes.push("main");
-	}
-	const wanted = row.commit !== "" && !commit.startsWith(row.commit);
-	if (wanted && !notes.some((note) => note.startsWith("moved:"))) notes.push(`moved:${row.commit}`);
+	const main = need("main");
 	return {
-		...{ state: "ready", why: "", folder: need("folder"), clone: need("base") },
-		...{ commit, branch, main: need("main"), notes },
+		...{ state: "ready", why: "", folder: need("folder"), clone: need("base"), main },
+		...{ commit: need("commit"), branch: need("branch") },
+		...{ how: every("made").length > 0 ? "made" : "found", notes: every("note") },
 	};
 }
 
@@ -276,8 +272,22 @@ const stopped = (name: string): never => {
 export const cloneRootOf = (host: Pick<MachineHost, "uploads">) =>
 	`${scratchRootOf(host).replace(/\/[^/]+\/*$/, "")}/ram4.balancer/repos`;
 
-const shown = ({ state, repo, folder, branch, asked, commit, main, clone, notes, why }: Tree): MyTree => ({
-	...{ state, repo, folder, branch, commit, main, clone, notes: [...notes], why },
-	/** Another had the name first. */
-	instead: state === "ready" && asked !== "" && /^-\d+$/.test(branch.replace(asked, "")) ? asked : "",
+const shown = ({
+	state,
+	repo,
+	folder,
+	branch,
+	asked,
+	wants,
+	wantsPr,
+	tip,
+	how,
+	commit,
+	main,
+	clone,
+	notes,
+	why,
+}: Tree) => ({
+	...{ state, repo, folder, commit, branch, how, wantsBranch: asked, wants, wantsPr, tip },
+	...{ main, clone, notes: [...notes], why },
 });

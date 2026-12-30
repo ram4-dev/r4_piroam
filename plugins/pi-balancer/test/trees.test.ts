@@ -1,6 +1,7 @@
 // A worktree for each session opened with a repo, on a real server with real git: github.com is a folder of the test's
 // own (`git-world.ts`), and every machine this device.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -10,6 +11,7 @@ import { Worktrees } from "../contract.server.ts";
 import { type BalancerKind, BalancerKindV7, type MyTree } from "../contract.ts";
 import { BalancerStore } from "../store.ts";
 import { treeTeller, treeText } from "../tree-prompt.ts";
+import { ADD } from "../tree-scripts.ts";
 import { branchOf } from "../trees.ts";
 import { gitWorld } from "./git-world.ts";
 import {
@@ -122,7 +124,7 @@ describe("a session opened with a repo", () => {
 		const other = await opened({ name: "Arreglar el #12: Carrito vacío", repo: "acme/tienda", issue: 12 });
 		const second = await settled(other.session);
 		assert.equal(second.branch, `${tree.branch}-2`);
-		assert.equal(second.instead, tree.branch);
+		assert.equal(second.wantsBranch, tree.branch);
 		assert.equal(second.clone, tree.clone);
 	});
 
@@ -207,10 +209,8 @@ describe("a session opened with a repo", () => {
 		assert.equal((await listed())[0]!.commit, first);
 		await tell(session);
 		const said = await lastTold(session);
-		assert.ok(
-			said.includes(`at the commit ${first.slice(0, 10)}`) &&
-				said.includes(`NOT at what was asked for, which is ${next}`),
-		);
+		assert.ok(said.includes(`at the commit ${first}`), said);
+		assert.ok(said.includes(`request 7 was ${next} when it was looked up. It is NOT at that one`), said);
 	});
 
 	it("doesn't say of a folder it can't see that it is empty, and finds what a cut try left there", async () => {
@@ -231,7 +231,10 @@ describe("a session opened with a repo", () => {
 		says(far, {}, "works");
 		await eventually("it was seen", async () => (await listed())[0]!.state === "ready");
 		const [found] = await listed();
-		assert.deepEqual([found!.commit, found!.branch, found!.folder], [world.git(at!, "rev-parse", "HEAD"), null, at]);
+		assert.deepEqual(
+			[found!.commit, found!.branch, found!.folder],
+			[world.git(at!, "rev-parse", "HEAD"), "agent/issue-3-uno", at],
+		);
 	});
 
 	it("finds the worktree of a try whose answer was lost when no other can be made", async () => {
@@ -243,7 +246,70 @@ describe("a session opened with a repo", () => {
 		go();
 		const tree = await settled(session);
 		assert.deepEqual([tree.state, tree.commit], ["ready", world.git(at!, "rev-parse", "HEAD")]);
-		assert.deepEqual(tree.notes, ["main"]);
+		assert.equal(tree.how, "found");
+	});
+
+	const pulls = (...texts: string[]) =>
+		texts.map((text) => {
+			const commit = world.commit("acme/tienda", { "README.md": text }, "theirs");
+			world.git(world.bare("acme/tienda"), "update-ref", "refs/pull/7/head", commit);
+			return commit;
+		});
+
+	it("tells a verifier given a commit and a pull request which is the newest of it", async () => {
+		const [old, newest] = pulls("p1\n", "p2\n");
+		const { session } = await opened({ role: "verifier", repo: "acme/tienda", pr: 7, commit: old! });
+		assert.equal((await settled(session)).commit, old);
+		await tell(session);
+		const said = await lastTold(session);
+		assert.ok(said.includes(`look at the commit ${old}. It is at that one.`), said);
+		assert.ok(said.includes(`The newest commit of the pull request 7 was ${newest} when it was looked up.`), said);
+	});
+
+	it("tells only what is there when it sees later a folder its agents worked in", async () => {
+		const { moved, go } = cutAfterMove();
+		const far = await machine("lejos");
+		await allow(far, { priority: "high" });
+		const { session, folder: at } = await opened({ name: "Uno", repo: "acme/tienda", issue: 3 });
+		await moved();
+		says(far, {}, "fails");
+		go();
+		assert.equal((await settled(session)).state, "unknown");
+		world.git(at!, "commit", "-q", "--allow-empty", "-m", "mine");
+		world.git(at!, "checkout", "-q", "--detach");
+		says(far, {}, "works");
+		await eventually("it was seen", async () => (await listed())[0]!.state === "ready");
+		const mine = world.git(at!, "rev-parse", "HEAD");
+		assert.deepEqual([(await listed())[0]!.commit, (await listed())[0]!.branch], [mine, null]);
+		await tell(session);
+		const said = await lastTold(session);
+		assert.ok(said.includes(`It was on no branch, at the commit ${mine}, when it was looked at.`), said);
+		assert.doesNotMatch(said, /from|made|asked|main|newest/);
+	});
+
+	it("never changes the branch of a folder its agents work in, however late a try goes on", async () => {
+		// The first try stops as it is to make its branch, its link cut, and goes on after another made the worktree.
+		stubGit(
+			`*"update-ref refs/heads"*) if mkdir "${folder}/once" 2>/dev/null; then while [ ! -e "${folder}/go" ]; do sleep 0.05; done; PATH="${PATH}" git "$@"; r=$?; touch "${folder}/gone"; exit $r; fi ;;`,
+		);
+		const far = await machine("lejos");
+		await allow(far, { priority: "high" });
+		const { session, folder: at } = await opened({ name: "Uno", repo: "acme/tienda", issue: 6 });
+		await eventually("it is stopped", async () => existsSync(join(folder, "once")));
+		// The rest of what Pi does when that link is cut: another try, beside the one that goes on there.
+		const clones = `${folder}/ram4.balancer/repos`;
+		const start = world.git(world.bare("acme/tienda"), "rev-parse", "main");
+		const making = `${clones}/acme/tienda.making/${session}.2`;
+		execFileSync("sh", ["-c", ADD, "sh", clones, "acme/tienda", at!, making, start, "agent/issue-6-uno"], {
+			env: process.env,
+		});
+		world.git(at!, "switch", "-q", "-c", "mine");
+		world.git(at!, "commit", "-q", "--allow-empty", "-m", "mine");
+		writeFileSync(join(folder, "go"), "");
+		const tree = await settled(session);
+		assert.equal(world.git(at!, "branch", "--show-current"), "mine");
+		assert.deepEqual([tree.state, tree.branch, tree.how], ["ready", "mine", "found"]);
+		assert.equal(world.git(at!, "status", "--porcelain"), "");
 	});
 
 	it("says there is something else in the folder where there is", async () => {
