@@ -40,15 +40,26 @@ export type Worktree = {
 	readonly folder: string;
 	/** Who made the folder: Pi, empty, for this session alone. The session's tools need it to stay there. */
 	readonly folderBy: "pi";
-	/** `making`: not over yet. `none`: it could not be made, and the balancer left the folder empty. */
-	readonly state: "making" | "ready" | "none";
+	/**
+	 * What was in the folder when the balancer last looked, never what it meant to put there:
+	 * - `making`: not over yet; nothing is known.
+	 * - `ready`: a worktree of `clone`; `branch` and `commit` were read there.
+	 * - `none`: it was empty, and the balancer puts nothing there any more.
+	 * - `other`: something that is no worktree of the clone. It isn't the balancer's.
+	 * - `unknown`: its machine didn't let it look, so there may be a worktree. It looks again for a day.
+	 * Only for `ready` and `none` is it known; an agent may have worked there since, in any of them.
+	 */
+	readonly state: "making" | "ready" | "none" | "other" | "unknown";
 	/** The clone behind it, its full real path; others' worktrees are of it too. `null` until `ready`. */
 	readonly clone: string | null;
 	/** `owner/name`, in lower case. */
 	readonly repo: string;
-	/** The branch made for it; `null`: it was put at `commit`, on none. The session may have changed to another since. */
+	/**
+	 * The branch it was on; `null`: on none, or not `ready`. The session may have changed to another since. A branch
+	 * wanted and not made is not here.
+	 */
 	readonly branch: string | null;
-	/** The commit it began at. `null` until `ready`. */
+	/** The commit it was at when it was looked at. `null` until `ready`. */
 	readonly commit: string | null;
 	/** The repo's main branch when it was made. `null` until `ready`. */
 	readonly main: string | null;

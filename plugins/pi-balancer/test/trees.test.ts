@@ -1,7 +1,7 @@
 // A worktree for each session opened with a repo, on a real server with real git: github.com is a folder of the test's
 // own (`git-world.ts`), and every machine this device.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type SessionId, uuidv7, withTicks } from "@earendil-works/pi-roam/v1";
@@ -9,7 +9,7 @@ import { AgentConversation, ROOT_MAIN, SessionControl } from "@earendil-works/pi
 import { Worktrees } from "../contract.server.ts";
 import { type BalancerKind, BalancerKindV7, type MyTree } from "../contract.ts";
 import { BalancerStore } from "../store.ts";
-import { treeTeller } from "../tree-prompt.ts";
+import { treeTeller, treeText } from "../tree-prompt.ts";
 import { branchOf } from "../trees.ts";
 import { gitWorld } from "./git-world.ts";
 import {
@@ -25,6 +25,7 @@ import {
 	machine,
 	opened,
 	restart,
+	says,
 	start,
 	t,
 	tell,
@@ -171,6 +172,90 @@ describe("a session opened with a repo", () => {
 		const tree = await settled(session);
 		assert.equal(tree.state, "ready", tree.why);
 		assert.ok(existsSync(join(folder, "cut")) && existsSync(join(at!, "README.md")));
+	});
+
+	/** Git whose first move of a worktree is done, waits for `go`, and kills the script before it answers. */
+	const cutAfterMove = () => {
+		stubGit(
+			`*"worktree move"*) if [ ! -e "${folder}/moved" ]; then PATH="${PATH}" git "$@"; touch "${folder}/moved"; while [ ! -e "${folder}/go" ]; do sleep 0.05; done; kill -9 $(ps -o ppid= -p $PPID) $PPID; exit 1; fi ;;`,
+		);
+		return {
+			moved: () => eventually("it is in place", async () => existsSync(join(folder, "moved"))),
+			go: () => writeFileSync(join(folder, "go"), ""),
+		};
+	};
+	const lastTold = async (session: SessionId) => {
+		await eventually("its agents were told", async () => (await toldIn(session, "worktree")).length > 0);
+		return (await toldIn(session, "worktree")).at(-1)!;
+	};
+
+	it("tells a verifier the commit it is at, though the pull request went on before a cut was mended", async () => {
+		const pull = (text: string) => {
+			const commit = world.commit("acme/tienda", { "README.md": text }, "theirs");
+			world.git(world.bare("acme/tienda"), "update-ref", "refs/pull/7/head", commit);
+			return commit;
+		};
+		const { moved, go } = cutAfterMove();
+		const first = pull("p1\n");
+		const { session, folder: at } = await opened({ role: "verifier", repo: "acme/tienda", pr: 7 });
+		await moved();
+		const next = pull("p2\n");
+		go();
+		const tree = await settled(session);
+		assert.equal(world.git(at!, "rev-parse", "HEAD"), first);
+		assert.deepEqual([tree.state, tree.commit], ["ready", first]);
+		assert.equal((await listed())[0]!.commit, first);
+		await tell(session);
+		const said = await lastTold(session);
+		assert.ok(
+			said.includes(`at the commit ${first.slice(0, 10)}`) &&
+				said.includes(`NOT at what was asked for, which is ${next}`),
+		);
+	});
+
+	it("doesn't say of a folder it can't see that it is empty, and finds what a cut try left there", async () => {
+		const { moved, go } = cutAfterMove();
+		const far = await machine("lejos");
+		await allow(far, { priority: "high" });
+		const { session, folder: at } = await opened({ name: "Uno", repo: "acme/tienda", issue: 3 });
+		await moved();
+		says(far, {}, "fails");
+		go();
+		const tree = await settled(session);
+		assert.equal(tree.state, "unknown");
+		const [row] = await listed();
+		assert.deepEqual([row!.state, row!.clone, row!.branch, row!.commit], ["unknown", null, null, null]);
+		await tell(session);
+		const said = await lastTold(session);
+		assert.match(said, /^It is not known whether there is a worktree/);
+		says(far, {}, "works");
+		await eventually("it was seen", async () => (await listed())[0]!.state === "ready");
+		const [found] = await listed();
+		assert.deepEqual([found!.commit, found!.branch, found!.folder], [world.git(at!, "rev-parse", "HEAD"), null, at]);
+	});
+
+	it("finds the worktree of a try whose answer was lost when no other can be made", async () => {
+		const { moved, go } = cutAfterMove();
+		const { session, folder: at } = await opened({ role: "verifier", repo: "acme/tienda" });
+		await moved();
+		// GitHub has it no more: the next try is refused.
+		renameSync(world.bare("acme/tienda"), `${world.bare("acme/tienda")}-gone`);
+		go();
+		const tree = await settled(session);
+		assert.deepEqual([tree.state, tree.commit], ["ready", world.git(at!, "rev-parse", "HEAD")]);
+		assert.deepEqual(tree.notes, ["main"]);
+	});
+
+	it("says there is something else in the folder where there is", async () => {
+		const go = slowGit();
+		const { session, folder: at } = await opened({ repo: "acme/tienda" });
+		writeFileSync(join(at!, "notes.txt"), "mine\n");
+		go();
+		const tree = await settled(session);
+		assert.equal(tree.state, "other");
+		assert.equal((await listed())[0]!.state, "other");
+		assert.doesNotMatch(treeText(tree), /empty/);
+		assert.deepEqual(readdirSync(at!), ["notes.txt"]);
 	});
 
 	it("gets it after the server stopped in the middle", async () => {

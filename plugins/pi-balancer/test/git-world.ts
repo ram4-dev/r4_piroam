@@ -31,7 +31,7 @@ export function gitWorld(top: string) {
 		}
 		git(work, "add", "-A");
 		git(work, "commit", "-qm", "change");
-		git(work, "push", "-q", "origin", branch);
+		git(work, "push", "-q", "-f", "origin", branch);
 		const made = git(work, "rev-parse", "HEAD");
 		git(work, "checkout", "-q", "main");
 		return made;

@@ -481,7 +481,7 @@ function worktreeOf({ session, machine, folder, state, repo, clone, branch, comm
 	const ready = <T>(value: T) => (state === "ready" ? value : null);
 	return {
 		...{ session, machine, folder, folderBy: "pi", state, repo, at },
-		...{ clone: ready(clone), branch: branch === "" ? null : branch, commit: ready(commit), main: ready(main) },
+		...{ clone: ready(clone), branch: ready(branch) || null, commit: ready(commit), main: ready(main) },
 		pr: pr === 0 ? null : pr,
 	};
 }

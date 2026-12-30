@@ -96,11 +96,12 @@ Si el pedido nombra un `repo`, la sesión empieza parada en un worktree suyo, de
 - **Su rama:** `agent/issue-12-carrito-vacio`, con el issue y unas palabras del nombre de la sesión. Si esa ya existe, `…-2`. Un verifier, o quien pide un `commit` o una `pr`, queda en ese commit y sin rama.
 - **La sesión abre enseguida.** El worktree llega antes del primer turno: tarda alrededor de un segundo, o lo que tarde en bajar el repo la primera vez en esa máquina. Si pasa el minuto, el agente lo sabe y recibe un mensaje cuando está.
 - **Si no se puede** (sin red, sin permiso para ese repo, sin git, sin disco), la sesión queda en su carpeta vacía y el agente sabe por qué.
+- **Lo que se dice es lo que hay.** El commit, la rama y si la carpeta quedó vacía se leen en la carpeta, también después de un corte. Si la máquina no deja mirar, el agente lee que no se sabe, y el balanceador vuelve a mirar durante un día.
 - **Usa las credenciales de git de esa máquina.** Las sesiones de un mismo repo comparten un solo clon, aparte de los tuyos: tus clones y tu configuración de git no se tocan.
 - **Git LFS** se baja si la máquina lo tiene. Los submódulos no: el agente recibe el comando para traerlos.
 - **Se apaga** en Ajustes, en **Un worktree para cada sesión con repo**, o en un pedido con `worktree: false`. Con `folder`, la sesión abre en esa carpeta. La carpeta donde abren siempre las sesiones de un collie no cuenta: con un `repo`, cada una va a una nueva.
 
-Los clones quedan en la carpeta de datos de Pi de cada máquina, en `ram4.balancer/repos`: en Linux, `~/.local/share/pi/ram4.balancer/repos`. **El balanceador no borra worktrees ni clones.** Anota cuál es de qué sesión, para que otro plugin los limpie: `Worktrees`, en `contract.server.ts`. Cómo está hecho y por qué: [DESIGN.md](DESIGN.md).
+Los clones quedan en la carpeta de datos de Pi de cada máquina, en `ram4.balancer/repos`: en Linux, `~/.local/share/pi/ram4.balancer/repos`. **El balanceador no borra worktrees ni clones.** Un clon dañado, por ejemplo por un corte de luz, no se arregla solo: las sesiones nuevas de ese repo dicen el error de git hasta que alguien lo revise con `git fsck`. No lo borres mientras alguna sesión lo use: ahí están sus ramas sin subir. Anota cuál es de qué sesión, para que otro plugin los limpie: `Worktrees`, en `contract.server.ts`. Cómo está hecho y por qué: [DESIGN.md](DESIGN.md).
 
 ## La cola
 

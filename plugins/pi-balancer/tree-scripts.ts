@@ -1,4 +1,4 @@
-// What runs on a machine to make a session's worktree (`trees.ts`): two scripts of POSIX sh, for macOS and Linux. Both
+// What runs on a machine to make a session's worktree (`trees.ts`): scripts of POSIX sh, for macOS and Linux. They
 // can be run again after a cut anywhere in them. They answer lines of `@name`, a tab and a value; `@no`: why not.
 //
 // The clone behind the worktrees is theirs alone, at `<root>/<owner>/<name>.git`. Nothing else is written but the
@@ -9,12 +9,15 @@
 const sh = (text: TemplateStringsArray, ...values: readonly string[]) =>
 	String.raw(text, ...values).replaceAll("\\${", "${");
 
-const COMMON = sh`LC_ALL=C; export LC_ALL
+const BASICS = sh`LC_ALL=C; export LC_ALL
 PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin"; export PATH
 unset CDPATH GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY SSH_ASKPASS
 tab=$(printf '\t')
 tell() { printf '@%s\t%s\n' "$1" "$2"; }
 no() { tell no "$1"; exit 0; }
+`;
+
+const COMMON = sh`${BASICS}
 # On a Mac without the developer tools, /usr/bin/git opens a window that offers them.
 at=$(command -v git) || no "git is not installed there"
 [ "$(uname -s)" != Darwin ] || [ "$at" != /usr/bin/git ] || xcode-select -p >/dev/null 2>&1 ||
@@ -49,6 +52,36 @@ because() {
 # Megabytes free where the folder $1 is, and how many are always left.
 room() { df -Pk "$1" | awk 'NR > 1 { at = int($4 / 1024) } END { print at }'; }
 LEAVES=1024
+`;
+
+/**
+ * In a script that has `folder`, `base` and `behind`: what the folder holds, read there and nowhere else. Every end of
+ * a try goes by it, so nothing is said of a folder nobody looked at.
+ */
+const REPORT = sh`
+mine() { [ "$(cd "$folder" && cd "$(git rev-parse --git-common-dir 2>/dev/null)" && pwd -P)" = "$behind" ]; }
+drop() { b worktree remove --force --force "$1" >/dev/null 2>&1; }
+# A try is putting its worktree in place, or was cut as it did: that takes a moment.
+settle() {
+	left=5
+	while [ -e "$sign.end" ] && [ ! -e "$folder/.git" ] && [ "$left" -gt 0 ]; do sleep 1; left=$((left - 1)); done
+}
+report() {
+	head=$(git -C "$folder" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null) || no "the worktree in its folder can't be read"
+	real=$(cd "$folder" && pwd -P) || no "its folder can't be read"
+	# One cut as it was moved is still noted by its place before.
+	b worktree repair "$folder" >/dev/null 2>&1
+	own=$(git -C "$folder" rev-parse --git-dir)
+	main=$(b symbolic-ref -q --short refs/remotes/origin/HEAD)
+	tell is worktree
+	tell folder "$real"
+	tell base "$behind"
+	tell commit "$head"
+	tell branch "$(git -C "$folder" symbolic-ref -q --short HEAD)"
+	tell main "\${main#origin/}"
+	[ ! -e "$own/pi-no-lfs" ] || tell note lfs
+	[ ! -e "$folder/.gitmodules" ] || tell note submodules
+}
 `;
 
 /**
@@ -119,28 +152,28 @@ tell main "$main"
 
 /**
  * Makes the worktree and moves it into the session's empty folder. `root repo folder making start branch`, then the
- * branches taken on GitHub; `making` ends in `.` and the number of the try; `branch` empty: none. Answers `@folder` and
- * `@base`, their real paths; `@commit`; `@branch`, empty for none; and a `@note` for each thing that isn't in it.
+ * branches taken on GitHub; `making` ends in `.` and the number of the try; `branch` empty: none. Answers as `LOOK`
+ * does of a worktree, and `@note moved:<commit>` when it is one of an earlier try and `start` is another commit now.
  */
-export const ADD = sh`${COMMON}
+export const ADD = sh`${COMMON}${REPORT}
 root=$1 repo=$2 folder=$3 making=$4 start=$5 branch=$6
 shift 6
 base="$root/$repo.git"
 behind=$(cd "$base" && pwd -P) || no "its clone is gone"
-mine() { [ "$(cd "$folder" && cd "$(git rev-parse --git-common-dir 2>/dev/null)" && pwd -P)" = "$behind" ]; }
-drop() { b worktree remove --force --force "$1" >/dev/null 2>&1; }
+sign="\${making%.*}"
 # Gone: it was cut in the middle of the move.
 [ -d "$folder" ] || mkdir "$folder" 2>/dev/null || no "its folder is gone"
 if [ -e "$folder/.git" ]; then
 	mine || no "its folder already holds another repository"
 else
-	[ -z "$(ls -A "$folder")" ] || no "its folder is no longer empty"
+	inside=$(ls -A "$folder" 2>/dev/null) || no "its folder can't be read"
+	[ -z "$inside" ] || no "something else was put in its folder first"
 	needs=$(b ls-tree -r -l "$start" | awk '{ sum += $4 } END { print int(sum / 1048576) + 1 }')
 	has=$(room "$folder")
 	[ "$has" -ge "$((needs + LEAVES))" ] || no "only $has MB of disk are free there, and its files take $needs"
 	mkdir -p "\${making%/*}" 2>/dev/null || no "its folder for clones, $root, can't be written there"
 	# What the tries before this one left.
-	for old in "\${making%.*}".*; do [ ! -e "$old" ] || drop "$old"; done
+	for old in "$sign".[0-9]*; do [ ! -e "$old" ] || drop "$old"; done
 	# LFS files come after, on their own: one that can't be brought leaves no worktree half made.
 	if ! said=$(b -c filter.lfs.smudge= -c filter.lfs.process= -c filter.lfs.required=false \
 		worktree add --detach "$making" "$start" 2>&1); then
@@ -151,35 +184,85 @@ else
 		git config --get filter.lfs.process >/dev/null && command -v git-lfs >/dev/null &&
 			g -C "$making" lfs pull >/dev/null 2>&1 || : >"$(git -C "$making" rev-parse --git-dir)/pi-no-lfs"
 	fi
-	if ! rmdir "$folder" 2>/dev/null; then
+	# It says it is about to, and then looks whether it was given up; who gives it up says so, and then looks for this.
+	if ! mkdir "$sign.end" 2>/dev/null; then settle; [ -d "$sign.end" ] || mkdir "$sign.end" 2>/dev/null; fi
+	if [ -e "$sign.over" ]; then
 		drop "$making"
-		[ -e "$folder/.git" ] && mine || no "its folder is no longer empty"
+		rmdir "$sign.end" 2>/dev/null
+		no "it was given up"
+	elif ! rmdir "$folder" 2>/dev/null; then
+		drop "$making"
+		rmdir "$sign.end" 2>/dev/null
+		[ -e "$folder/.git" ] && mine || no "something else was put in its folder first"
 	elif ! said=$(b worktree move "$making" "$folder" 2>&1); then
 		mkdir "$folder" 2>/dev/null
 		drop "$making"
+		rmdir "$sign.end" 2>/dev/null
 		no "$(because "$said")"
-	fi
+	else rmdir "$sign.end" 2>/dev/null; fi
 fi
 on=$(git -C "$folder" symbolic-ref -q --short HEAD)
 if [ -n "$branch" ] && [ -z "$on" ]; then
+	at=$(git -C "$folder" rev-parse -q --verify 'HEAD^{commit}') || no "the worktree in its folder can't be read"
+	# Without its index, that a cut may have left locked.
+	put() { git -C "$folder" symbolic-ref HEAD "refs/heads/$1" 2>/dev/null; }
+	# The one a try before this made, and was cut before it was on it.
+	note="$(git -C "$folder" rev-parse --git-dir)/pi-branch"
+	was=$(cat "$note" 2>/dev/null)
+	if [ -n "$was" ] && [ "$(b rev-parse -q --verify "refs/heads/$was")" = "$at" ] &&
+		! b worktree list --porcelain | grep -qxF "branch refs/heads/$was"; then
+		put "$was" && on=$was
+	fi
 	number=1 try=$branch
-	while [ "$number" -le 100 ]; do
+	while [ -z "$on" ] && [ "$number" -le 100 ]; do
 		taken=''
 		for each in "$@"; do [ "$each" != "$try" ] || taken=yes; done
 		if [ -z "$taken" ] && ! b show-ref -q --verify "refs/heads/$try"; then
-			if g -C "$folder" checkout -q -b "$try" 2>/dev/null; then on=$try; break; fi
-			# Unless another session made it this moment, no name will do.
+			echo "$try" >"$note"
+			# Only if it isn't there: of two at once, one makes it.
+			if b update-ref "refs/heads/$try" "$at" '' 2>/dev/null; then
+				put "$try" && on=$try
+				break
+			fi
+			: >"$note"
 			b show-ref -q --verify "refs/heads/$try" || break
 		fi
 		number=$((number + 1))
 		try=$branch-$number
 	done
-	[ -n "$on" ] || tell note branch
 fi
-tell folder "$(cd "$folder" && pwd -P)"
-tell base "$behind"
-tell commit "$start"
-tell branch "$on"
-[ ! -e "$(git -C "$folder" rev-parse --git-dir)/pi-no-lfs" ] || tell note lfs
-[ ! -e "$folder/.gitmodules" ] || tell note submodules
+report
+[ "$head" = "$start" ] || tell note "moved:$start"
+`;
+
+/**
+ * Looks at a session's folder once no more is tried. `root repo folder session`, and `close` where a try may still be
+ * running there, its link cut: it is kept from putting its worktree there after this. Answers `@is`: `empty`, `other`
+ * (something, but no worktree of the clone) or `worktree`, and of that what it is: `@folder`, `@base`, `@commit`,
+ * `@branch` (empty for none), `@main` and a `@note` for each thing that isn't in it.
+ */
+export const LOOK = sh`${BASICS}
+root=$1 repo=$2 folder=$3 session=$4 close=$5
+base="$root/$repo.git"
+sign="$root/$repo.making/$session"
+[ -d "$folder" ] || mkdir "$folder" 2>/dev/null || no "its folder is gone"
+if [ -n "$close" ] && [ -d "$base" ] && [ ! -e "$folder/.git" ]; then
+	mkdir -p "$sign.over" 2>/dev/null || no "its folder for clones, $root, can't be written there"
+	left=5
+	while [ -e "$sign.end" ] && [ ! -e "$folder/.git" ] && [ "$left" -gt 0 ]; do sleep 1; left=$((left - 1)); done
+fi
+inside=$(ls -A "$folder" 2>/dev/null) || no "its folder can't be read"
+if [ -z "$inside" ]; then
+	# What the tries that were cut left beside.
+	[ -z "$close" ] || for old in "$sign".[0-9]*; do
+		[ ! -e "$old" ] || git --git-dir="$base" worktree remove --force --force "$old" >/dev/null 2>&1
+	done
+	tell is empty
+	exit 0
+fi
+if [ ! -e "$folder/.git" ] || [ ! -d "$base" ]; then tell is other; exit 0; fi
+${COMMON}${REPORT}
+behind=$(cd "$base" && pwd -P) || no "its clone can't be read"
+mine || { tell is other; exit 0; }
+report
 `;

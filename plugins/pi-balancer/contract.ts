@@ -478,18 +478,23 @@ export const OPEN_V8 = { ...OPEN_NOW, ...TREE_ASKED };
 
 /** A session's worktree, as its agents read it. */
 export const MyTree = obj({
-	state: oneOf("making", "ready", "none"),
+	/** `none`: the folder is empty; `other`: it holds something else; `unknown`: it could not be looked at. */
+	state: oneOf("making", "ready", "none", "other", "unknown"),
 	repo: str(),
 	folder: str(),
 	/** `""`: none, it is at `commit`. */
 	branch: str(),
 	/** The branch that was there already, so it has another; `""`: it has the one wanted. */
 	instead: str(),
+	/** Where it was as it was looked at, not what was asked for. */
 	commit: str(),
 	main: str(),
 	/** The clone behind it. */
 	clone: str(),
-	/** What isn't in it: `lfs`, `submodules`, `branch`. */
+	/**
+	 * What isn't in it: `lfs`, `submodules`, `branch`. And of what it is at: `main`, as nothing was asked for; `pr:<n>`;
+	 * `moved:<commit>`, what was asked for is at that one.
+	 */
 	notes: arr(str()),
 	/** Why there is none. */
 	why: str(),

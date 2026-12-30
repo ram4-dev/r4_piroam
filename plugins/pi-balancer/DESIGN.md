@@ -25,6 +25,8 @@ La sesión abre como siempre, en su carpeta vacía, y el worktree se hace aparte
 
 **Aparece entero o no aparece.** Se arma al lado y se mueve a la carpeta de la sesión, que tiene que seguir vacía. Si algo falla, queda vacía. La rama se crea al final, así un corte no deja ramas a medias. Lo que se cortó se retoma, también después de reiniciar Pi.
 
+**Todo final se lee de la carpeta.** El commit, la rama y el estado salen de mirarla, nunca de lo que se quiso poner. Vale también si un intento anterior la dejó puesta y se perdió su respuesta, y al agotarse los intentos. Sin poder mirar, el estado es `unknown`. Antes de decir que quedó vacía, se marca que no se intenta más, y un intento que siguiera corriendo allá lo ve y no pone nada.
+
 ## Git
 
 - **Credenciales:** las que ya usa git en esa máquina. HTTPS si tiene con qué, si no SSH. Nunca pregunta, y no copia ni muestra nada.

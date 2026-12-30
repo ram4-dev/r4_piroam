@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
 import { promisify } from "node:util";
-import { ADD, FETCH } from "../tree-scripts.ts";
+import { ADD, FETCH, LOOK } from "../tree-scripts.ts";
 import { gitWorld } from "./git-world.ts";
 
 let top: string;
@@ -65,6 +65,8 @@ const add = (session: string, fetched: Told, { repo = "acme/tienda", branch = ""
 		env,
 	);
 const make = async (session: string, asked: Asked = {}) => add(session, await fetchIt(asked), asked);
+const look = (session: string, close = false, repo = "acme/tienda") =>
+	run(LOOK, [root, repo, folderOf(session), session, close ? "close" : ""]);
 const git = (cwd: string, ...args: string[]) => world.git(cwd, ...args);
 const empty = (session: string) => assert.deepEqual(readdirSync(folderOf(session)), []);
 
@@ -110,12 +112,12 @@ it("never takes a branch that is there, here or on GitHub, and two of an issue a
 	assert.deepEqual((await make("four", { branch })).branch, [`${branch}-5`]);
 });
 
-it("leaves it at its commit, with a note, where no branch can have the name", async () => {
+it("leaves it at its commit, and says so, where no branch can have the name", async () => {
 	await make("one");
 	git(join(root, "acme/tienda.git"), "branch", "agent", "refs/remotes/origin/main");
 	const two = await make("two", { branch: "agent/x" });
 	assert.deepEqual(two.branch, [""]);
-	assert.deepEqual(two.note, ["branch"]);
+	assert.equal(two.note, undefined);
 	assert.ok(existsSync(join(folderOf("two"), "README.md")));
 });
 
@@ -210,7 +212,7 @@ it("goes on after a cut anywhere, and never touches what is in the folder", asyn
 	assert.equal(readFileSync(join(two, "README.md"), "utf8"), "mine\n");
 	// Something else there.
 	writeFileSync(join(folderOf("three"), "notes.txt"), "mine\n");
-	assert.match((await add("three", fetched)).no![0]!, /no longer empty/);
+	assert.match((await add("three", fetched)).no![0]!, /something else was put in its folder first/);
 	assert.deepEqual(readdirSync(folderOf("three")), ["notes.txt"]);
 	git(folderOf("four"), "init", "-q");
 	assert.match((await add("four", fetched)).no![0]!, /another repository/);
@@ -220,6 +222,74 @@ it("goes on after a cut anywhere, and never touches what is in the folder", asyn
 	writeFileSync(join(half, "HEAD"), "");
 	world.repo("acme/otra", { a: "a" });
 	assert.ok((await fetchIt({ repo: "acme/otra" })).start);
+});
+
+it("says of a folder what is in it, not what was to be, when an earlier try put it there", async () => {
+	const bare = world.bare("acme/tienda");
+	const first = world.commit("acme/tienda", { "README.md": "p1\n" }, "theirs");
+	git(bare, "update-ref", "refs/pull/7/head", first);
+	await make("one", { pr: "7" });
+	const next = world.commit("acme/tienda", { "README.md": "p2\n" }, "theirs");
+	git(bare, "update-ref", "refs/pull/7/head", next);
+	const again = await make("one", { pr: "7", tries: 2 });
+	assert.deepEqual([again.commit, again.note], [[first], [`moved:${next}`]]);
+	assert.equal(git(folderOf("one"), "rev-parse", "HEAD"), first);
+	const seen = await look("one", true);
+	assert.deepEqual([seen.is, seen.commit, seen.branch, seen.main], [["worktree"], [first], [""], ["main"]]);
+});
+
+it("looks at a folder and tells empty, something else and what it can't see apart", async () => {
+	empty("one");
+	assert.deepEqual((await look("one", true)).is, ["empty"]);
+	await fetchIt();
+	assert.deepEqual((await look("one")).is, ["empty"]);
+	writeFileSync(join(folderOf("two"), "notes.txt"), "mine\n");
+	assert.deepEqual((await look("two", true)).is, ["other"]);
+	git(folderOf("three"), "init", "-q");
+	assert.deepEqual((await look("three", true)).is, ["other"]);
+	await make("four");
+	writeFileSync(join(folderOf("four"), ".git"), "gitdir: /nowhere\n");
+	assert.deepEqual((await look("four")).is, ["other"]);
+	await make("five");
+	const own = git(folderOf("five"), "rev-parse", "--absolute-git-dir");
+	writeFileSync(join(own, "HEAD"), `${"0".repeat(39)}1\n`);
+	const five = await look("five");
+	assert.deepEqual([five.is, five.no], [undefined, ["the worktree in its folder can't be read"]]);
+});
+
+it("once given up puts nothing there, however late a try goes on", async () => {
+	const fetched = await fetchIt();
+	const bin = join(top, "bin");
+	mkdirSync(bin);
+	const real = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+	// It stops once its files are ready, before it puts them in the folder.
+	const stub = `#!/bin/sh\n"${real}" "$@"; was=$?\ncase "$*" in *"worktree add"*) touch "${top}/made"; while [ ! -e "${top}/go" ]; do sleep 0.05; done ;; esac\nexit $was\n`;
+	writeFileSync(join(bin, "git"), stub, { mode: 0o755 });
+	const late = add("one", fetched, { branch: "agent/x", env: { PATH: `${bin}:${process.env.PATH}` } });
+	while (!existsSync(join(top, "made"))) await new Promise((resolve) => setTimeout(resolve, 20));
+	assert.deepEqual((await look("one", true)).is, ["empty"]);
+	writeFileSync(join(top, "go"), "");
+	assert.ok((await late).no);
+	empty("one");
+	assert.deepEqual(readdirSync(join(root, "acme/tienda.making")), ["one.over"]);
+});
+
+it("gets on its branch after a cut there, its index left locked, and never on another's", async () => {
+	const branch = "agent/x";
+	const fetched = await fetchIt({ branch });
+	await add("one", fetched);
+	const own = git(folderOf("one"), "rev-parse", "--absolute-git-dir");
+	writeFileSync(join(own, "index.lock"), "");
+	assert.deepEqual((await add("one", fetched, { branch, tries: 2 })).branch, [branch]);
+	// Its branch made, and cut before it was on it.
+	await add("two", fetched);
+	git(join(root, "acme/tienda.git"), "branch", `${branch}-2`, fetched.start![0]!);
+	writeFileSync(join(git(folderOf("two"), "rev-parse", "--absolute-git-dir"), "pi-branch"), `${branch}-2\n`);
+	assert.deepEqual((await add("two", fetched, { branch, tries: 2 })).branch, [`${branch}-2`]);
+	await add("three", fetched);
+	writeFileSync(join(git(folderOf("three"), "rev-parse", "--absolute-git-dir"), "pi-branch"), `${branch}\n`);
+	assert.deepEqual((await add("three", fetched, { branch, tries: 2 })).branch, [`${branch}-3`]);
+	assert.equal(git(folderOf("three"), "status", "--porcelain"), "");
 });
 
 it("touches no clone of the person's, nor their git's settings and hooks", async () => {

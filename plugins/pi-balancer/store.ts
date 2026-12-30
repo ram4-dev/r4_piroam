@@ -127,7 +127,7 @@ const TREE = {
 	folder: str(),
 	/** `owner/name`, in lower case. */
 	repo: str(),
-	/** `making`, tried again while its machine goes away; `none`: it could not be, `why`. */
+	/** As its folder was last seen (`contract.server.ts`); `making`: not over; `unknown`: it is looked at again. */
 	state: str<TreeState>(),
 	why: str(),
 	/** The branch wanted, and the one it was given; `""`: at a commit, on none. */
@@ -149,9 +149,10 @@ const TREE = {
 	/** Its agents were told it was still being made: they hear when it is over. */
 	awaited: bool(),
 };
-type TreeState = "making" | "ready" | "none";
+const TREE_STATES = ["making", "ready", "none", "other", "unknown"] as const;
+type TreeState = (typeof TREE_STATES)[number];
 const TreeTable = balancerPlugin.table("worktrees", { version: 1, columns: TREE, key: ["session"] });
-export const Tree = obj({ ...TREE, machine: MachineId, state: oneOf("making", "ready", "none"), notes: arr(str()) });
+export const Tree = obj({ ...TREE, machine: MachineId, state: oneOf(...TREE_STATES), notes: arr(str()) });
 export type Tree = Static<typeof Tree>;
 const MaybeTree = union([Tree, nul()]);
 
@@ -233,15 +234,21 @@ export const BalancerStore = balancerPlugin.local("store", {
 			bool(),
 		),
 		tree: method(obj({ session: SessionId }), MaybeTree),
-		/** The oldest first; `making`: only those not over. */
-		trees: method(obj({ making: opt(bool()) }), arr(Tree)),
+		/** The oldest first; `open`: only those `making` or `unknown`. */
+		trees: method(obj({ open: opt(bool()) }), arr(Tree)),
 		/** One more try begins; `null`: it is over. */
 		tryTree: method(obj({ session: SessionId }), MaybeTree),
-		/** The try failed, and there will be another. */
+		/** Nothing came of a try, or of a look, and there will be another. */
 		noteTree: method(obj({ session: SessionId, why: str() })),
 		endTree: method(
 			obj({
-				...{ session: SessionId, state: oneOf("ready", "none"), why: str(), folder: opt(str()), clone: opt(str()) },
+				...{
+					session: SessionId,
+					state: oneOf("ready", "none", "other", "unknown"),
+					why: str(),
+					folder: opt(str()),
+					clone: opt(str()),
+				},
 				...{ commit: opt(str()), branch: opt(str()), main: opt(str()), notes: opt(arr(str())) },
 			}),
 			MaybeTree,
@@ -511,11 +518,12 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					return true;
 				}, ctx),
 			tree: ({ session }, ctx) => self.tx((tx) => changeTree(tx, session, () => ({})), ctx),
-			trees: ({ making = false }, ctx) =>
+			trees: ({ open = false }, ctx) =>
 				self.tx(async (tx) => {
 					const all: Tree[] = [];
 					for await (const row of tx.rows(trees, query(TreeTable)))
-						if (!making || row.state === "making") all.push({ ...row, notes: [...row.notes] });
+						if (!open || row.state === "making" || row.state === "unknown")
+							all.push({ ...row, notes: [...row.notes] });
 					return all.sort((a, b) => a.at - b.at);
 				}, ctx),
 			tryTree: ({ session }, ctx) =>
@@ -531,7 +539,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					await changeTree(tx, session, () => ({ why, tried: epochNow() }));
 					return null;
 				}, ctx),
-			endTree: ({ session, ...end }, ctx) => self.tx((tx) => changeTree(tx, session, () => end), ctx),
+			endTree: ({ session, ...end }, ctx) =>
+				self.tx((tx) => changeTree(tx, session, () => ({ ...end, tried: epochNow() })), ctx),
 			awaitTree: ({ session }, ctx) =>
 				self.tx((tx) => changeTree(tx, session, ({ state }) => (state === "making" ? { awaited: true } : {})), ctx),
 			pullTree: ({ session, pr }, ctx) =>

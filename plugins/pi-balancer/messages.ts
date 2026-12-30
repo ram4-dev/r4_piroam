@@ -99,7 +99,7 @@ export const messages = balancerPlugin.messages({
 			"With no machine chosen, a session starts on the one with the most room, whatever its roles. It is chosen again every minute. A project with a folder of its own stays there.",
 		worktrees: "A worktree for each session with a repo",
 		worktreesNote:
-			"It starts with the repo's code there, on a branch of its own; a verifier, at the commit it checks. All of a machine's share one clone. Off, it starts in an empty folder.",
+			"For those collies and agents open naming the repo, not those you open. Each starts with its code, in a new folder and on a branch of its own; a verifier, at the commit it checks. On each machine they share one clone of each repo. Off, they start in the collie's usual folder, or in an empty one.",
 		verifiers: "Verifiers",
 		separate: "On another machine than the worker",
 		repos: "Exceptions by repo",
@@ -211,7 +211,7 @@ export const messages = balancerPlugin.messages({
 			"Si no elegís máquina, la sesión abre en la que tenga más lugar, sin mirar los roles. Se vuelve a elegir cada minuto. Un proyecto con carpeta propia sigue en la suya.",
 		worktrees: "Un worktree para cada sesión con repo",
 		worktreesNote:
-			"Empieza con el código del repo, en una rama suya; un verifier, en el commit que revisa. Las de una misma máquina comparten un solo clon. Apagado, empieza en una carpeta vacía.",
+			"Para las que abren los collies y los agentes diciendo el repo, no para las que abrís vos. Cada una empieza con el código, en una carpeta nueva y una rama suya; un verifier, en el commit que revisa. En cada máquina comparten un clon por repo. Apagado, empiezan en la carpeta habitual del collie, o en una vacía.",
 		verifiers: "Verifiers",
 		separate: "En otra máquina que el worker",
 		repos: "Excepciones por repo",
