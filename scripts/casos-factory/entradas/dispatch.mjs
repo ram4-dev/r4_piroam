@@ -46,6 +46,7 @@ export default [
 	parse("full", FULL),
 	parse("least", file()),
 	{ id: "dispatch.view.full", fn: "dispatch.view", input: { text: text(FULL) } },
+	{ id: "dispatch.view.wrong", fn: "dispatch.view", input: { text: "{}" } },
 	{ id: "dispatch.view.least", fn: "dispatch.view", input: { text: text(file()) } },
 	parse("all-wrong", ALL_WRONG),
 
@@ -148,6 +149,9 @@ export default [
 	...[
 		"acme/tienda",
 		"Acme/Tienda.js",
+		"acme.sa/tienda",
+		"ac-me/t_i.en-da",
+		"_acme/9",
 		"acme",
 		"acme/",
 		"/tienda",
@@ -173,6 +177,7 @@ export default [
 		"repo.a-captains-too",
 		file({ repos: { [TIENDA]: { "maquina-a": "low" } } }, { roles: ["captain", "worker"] }),
 	),
+	parse("repo.of-a-machine-with-no-roles", file({ repos: { [TIENDA]: { "maquina-a": "low" } } }, {})),
 	parse("repo.of-a-machine-with-wrong-roles", file({ repos: { [TIENDA]: { "maquina-a": "low" } } }, { roles: [] })),
 	...["medium", "high", "LOW", "", null, 1].map((most) =>
 		parse(

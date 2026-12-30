@@ -339,12 +339,17 @@ export default [
 		"receives-unknown": { rule: { receives: "yes" } },
 		"measure-as-text": { measured: { ramGb: "12" } },
 		"measure-missing": { measured: { cores: undefined } },
+		"no-id": { ids: [] },
 		"busy-cpu-0": { busy: [{ cpuPercent: 0, ramGb: null }] },
 	}).map(([name, one]) => only(`invalid.${name}`, one)),
 
 	// A person's session, never refused but by a rule.
 	...Object.entries({
 		"the-best": [machine("maquina-a", { measured: { cpuPercent: 50 } }), machine("maquina-b")],
+		"the-best-by-its-priority": [
+			machine("maquina-a", { rule: { priority: "high" }, measured: { cpuPercent: 90 } }),
+			machine("maquina-b"),
+		],
 		"a-full-one": [
 			machine("maquina-a", {
 				...{ rule: { maxSessions: 1, maxCpuPercent: 5 }, sessions: 1 },

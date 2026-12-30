@@ -26,7 +26,11 @@ const rows = (...names) => names.map((name, at) => ({ machine: `id-${at + 1}`, n
 export default [
 	of("no-file", { config: { machines: { "id-1": RULE }, repos: [{ repo: OTRO, machines: { "id-1": "low" } }] } }),
 	of("never-valid", {
-		config: { machines: { "id-1": RULE, "id-2": { ...RULE, receives: "never" } }, separateVerifier: true },
+		config: {
+			machines: { "id-1": { ...RULE, maxSessions: 2, paused: true }, "id-2": { ...RULE, receives: "never" } },
+			separateVerifier: true,
+			repos: [{ repo: OTRO, machines: { "id-1": "low" } }],
+		},
 		file: { path: "/dispatch.json", status: "invalid", problem: "  - not JSON", dispatch: null },
 	}),
 	// Broken or gone, what it said last holds.

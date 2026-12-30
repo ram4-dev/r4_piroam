@@ -2,11 +2,21 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	cpSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { closure, filesOf } from "../lib/fuente.mjs";
 
 const HERE = fileURLToPath(new URL("..", import.meta.url));
 const CLI = join(HERE, "casos.mjs");
@@ -103,6 +113,9 @@ describe("the set", () => {
 			"a",
 			"otra",
 			"acme-2",
+			"ac-me",
+			"acme.sa",
+			"_acme",
 			"-acme",
 			"0a9",
 			"90",
@@ -254,6 +267,91 @@ describe("the mode that answers", () => {
 	});
 });
 
+/** They name the second of two repositories alike, which is another one the other way round. */
+const INSIDE = ["dispatch.parse.all-wrong", "dispatch.parse.repo.twice"];
+
+/** JSON with the keys of every object the other way round: as written, since an object would put those like numbers first. */
+const turned = (value) => {
+	if (value === null || typeof value !== "object") return JSON.stringify(value);
+	if (Array.isArray(value)) return `[${value.map(turned).join(",")}]`;
+	const keys = Object.keys(value).reverse();
+	return `{${keys.map((key) => `${JSON.stringify(key)}:${turned(value[key])}`).join(",")}}`;
+};
+/** The same of the JSON inside a text: rstack's file. */
+const turnedInside = (value) => {
+	if (typeof value === "string" && value.startsWith("{")) {
+		try {
+			return turned(JSON.parse(value));
+		} catch {
+			return value;
+		}
+	}
+	if (value === null || typeof value !== "object") return value;
+	if (Array.isArray(value)) return value.map(turnedInside);
+	return Object.fromEntries(Object.entries(value).map(([key, each]) => [key, turnedInside(each)]));
+};
+
+describe("no answer goes by", () => {
+	const same = (lines, but = []) => {
+		const given = answers(lines);
+		const other = given.filter(({ output }, at) => JSON.stringify(output) !== JSON.stringify(cases[at].output));
+		assert.deepEqual(
+			other.map(({ id }) => id),
+			but,
+		);
+	};
+
+	test("the order of an object's keys", () => {
+		const lines = cases.map(
+			({ id, fn, input }) => `{"input":${turned(input)},"fn":"${fn}","id":${JSON.stringify(id)}}`,
+		);
+		assert.ok(lines.some((line, at) => !line.includes(JSON.stringify(cases[at].input))));
+		same(lines);
+	});
+
+	test("the order of the keys in rstack's file, but to say which of two alike is the second", () => {
+		same(
+			cases.map(({ id, fn, input }) => ({ id, fn, input: turnedInside(input) })),
+			INSIDE,
+		);
+	});
+
+	test("what the made-up Pi can't know: that is no input, found before anything runs", () => {
+		const base = cases.find(({ id }) => id === "queue.run.waits-and-opens").input;
+		const [machine] = base.machines;
+		const measured = (more) => ({ ...base, machines: [{ ...machine, measured: { ...machine.measured, ...more } }] });
+		const step = (one) => ({ ...base, steps: [...base.steps, { at: 0, ...one }] });
+		const last = `/steps/${base.steps.length}`;
+		const tries = [
+			[measured({ cpuPercent: 33.33 }), "/machines/0/measured"],
+			[measured({ ramGb: 1.05 }), "/machines/0/measured"],
+			[measured({ promisedGb: 0.01 }), "/machines/0/measured"],
+			[measured({ cpuWaitPercent: 100.1 }), "/machines/0/measured"],
+			[measured({ diskGb: 1e15 }), "/machines/0/measured"],
+			[step({ do: "say", machine: "nadie", says: { measured: null, problem: "x" } }), `${last}/machine`],
+			[step({ do: "say", machine: machine.id, says: { usedGb: 0.05 } }), `${last}/says/measured`],
+			[step({ do: "folders", machine: "nadie", noFolder: "x" }), `${last}/machine`],
+			[step({ do: "gone", machine: "nadie" }), `${last}/machine`],
+			[step({ do: "ask", id: "a", wanted: {}, machine: "" }), `${last}/machine`],
+			[step({ do: "ask", id: "a", wanted: {}, comes: "noFolder" }), `${last}/failure`],
+		];
+		const given = answers(tries.map(([input], id) => ({ id, fn: "queue.run", input })));
+		assert.deepEqual(
+			given.map(({ output }) => output),
+			tries.map(([, invalid]) => ({ invalid })),
+		);
+		const [half] = answers(['{"id":"m","fn":"verdict.verdictOf","input":{"text":"\\ud800"}}']);
+		assert.match(half.error, /half a character/);
+		// Words of V8's, or of `lib/mundo.mjs`: in no answer.
+		for (const { id, output } of cases)
+			assert.doesNotMatch(
+				JSON.stringify(output),
+				/Cannot |undefined|is not a|NaN|Unexpected|the cases have no|not heard/,
+				id,
+			);
+	});
+});
+
 describe("when the code changes", () => {
 	test("says which cases changed, and only those", (t) => {
 		const dir = mkdtempSync(join(tmpdir(), "casos-"));
@@ -267,7 +365,43 @@ describe("when the code changes", () => {
 		assert.match(ran.stdout, new RegExp(`cambió +${first.id}`));
 		assert.match(ran.stdout, new RegExp(`nuevo +${second.id}`));
 		assert.match(ran.stdout, /falta +zz\.no-longer/);
-		assert.match(ran.stdout, /1 cambiaron, 1 nuevos, 1 faltan/);
+		assert.match(ran.stdout, /1 cambiaron, 1 nuevos, 1 faltan, 0 fallan/);
 		assert.equal(run(["comparar", join(HERE, "casos.ndjson")]).status, 0);
+	});
+
+	test("names those it has no answer for, and goes on", (t) => {
+		const dir = mkdtempSync(join(tmpdir(), "casos-"));
+		t.after(() => rmSync(dir, { recursive: true, force: true }));
+		for (const name of ["pi-balancer", "pi-verdicts"]) {
+			const [from, to] = [join(HERE, "../../plugins", name), join(dir, "plugins", name)];
+			cpSync(from, to, { recursive: true, filter: (path) => !/[\\/](?:node_modules|test)$/.test(path) });
+			mkdirSync(join(to, "node_modules"));
+			symlinkSync(
+				realpathSync(join(from, "node_modules/@earendil-works")),
+				join(to, "node_modules/@earendil-works"),
+				"dir",
+			);
+		}
+		const file = join(dir, "plugins/pi-balancer/limits.ts");
+		const code = readFileSync(file, "utf8");
+		const [now, then] = [
+			"ramTotalGb !== undefined && ramTotalGb <= 8 ? 1 : 1.5;",
+			'ramTotalGb === undefined ? Number.POSITIVE_INFINITY : ramTotalGb === 0 ? (() => { throw new Error("se rompió"); })() : ramTotalGb <= 8 ? 1 : 1.5;',
+		];
+		assert.ok(code.includes(now));
+		writeFileSync(file, code.replace(now, then));
+		const ran = run(["comparar", "--fuente", dir]);
+		assert.equal(ran.status, 1, ran.stderr);
+		assert.match(ran.stdout, /falla +limits\.usualMinRam\.size-0\n +se rompió/);
+		assert.match(ran.stdout, /falla +limits\.usualMinRam\.size-unknown\n +a number with no plain form/);
+		assert.match(ran.stdout, new RegExp(`${cases.length} casos: .* 0 nuevos, 0 faltan, [1-9]\\d* fallan`));
+		const wrote = run(["generar", "--fuente", dir, "--salida", dir]);
+		assert.notEqual(wrote.status, 0);
+	});
+
+	test("the commit of a case is of a file that runs for it", () => {
+		const root = join(HERE, "../..");
+		for (const fn of ["queue.words", "queue.changed", "queue.run"])
+			assert.ok(closure(root, filesOf(fn)).includes("plugins/pi-balancer/placer.ts"), fn);
 	});
 });

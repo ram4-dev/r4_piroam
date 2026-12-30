@@ -1,7 +1,7 @@
 // The functions the cases are of, by name: each takes the JSON of a case and answers JSON, by calling the plugins' own
 // code. None decides anything here: they only turn what JSON has no form for (a Map, `undefined`, a class) into it.
 
-import { withClock, world } from "./mundo.mjs";
+import { ASKER, sayable, withClock, world } from "./mundo.mjs";
 
 /** The functions over the code `source` has (`fuente.mjs`): `{ [fn]: (input) => output }`. */
 export function functions(source) {
@@ -9,12 +9,13 @@ export function functions(source) {
 	const { arr, bool, checkValue, int, lit, map, num, nul, obj, oneOf, opt, str, union } = v1;
 	const maybe = (schema) => union([schema, nul()]);
 	const none = (value) => value ?? null;
+	const own = (all, key) => (Object.hasOwn(all, key) ? all[key] : undefined);
 
 	const { Busy, Config, FileView, MachineRule, Measured, Most, Role } = contract;
 	const Wanted = obj(contract.WANTED_NOW);
 	const Barred = oneOf("captain", "absent", "invalid");
 	const Candidate = obj({
-		...{ ids: arr(str()), name: str(), rule: MachineRule, busy: arr(Busy), barred: maybe(Barred) },
+		...{ ids: arr(str(), { min: 1 }), name: str(), rule: MachineRule, busy: arr(Busy), barred: maybe(Barred) },
 		...{ changed: bool(), access: bool(), measured: maybe(Measured), problem: maybe(str()) },
 		...{ sessions: int(), fresh: int(), promised: num() },
 		...{ most: opt(Most), held: opt(str()), lacks: opt(str()), ramTotalGb: opt(num()) },
@@ -76,7 +77,7 @@ export function functions(source) {
 				ramTotalGb: map(num()),
 			}),
 			({ config, file, rows, ramTotalGb }) =>
-				source.governed.governed(config, file, rows, (machine) => ramTotalGb[machine]),
+				source.governed.governed(config, file, rows, (machine) => own(ramTotalGb, machine)),
 		],
 
 		"dispatch.parse": [
@@ -103,8 +104,13 @@ export function functions(source) {
 		"dispatch.view": [
 			obj({ text: str() }),
 			({ text }) => {
-				const view = dispatch.viewOf(text);
-				return { ...view, machines: by("name", view.machines), repos: by("repo", view.repos) };
+				let view;
+				try {
+					view = dispatch.viewOf(text);
+				} catch (error) {
+					return { ok: false, problems: problemsOf(error.message) };
+				}
+				return viewShown(view);
 			},
 		],
 		"dispatch.path": [obj({ home: str(), env: map(str()) }), ({ home, env }) => dispatch.dispatchPath(home, env)],
@@ -132,10 +138,10 @@ export function functions(source) {
 		const puts = [];
 		return {
 			puts,
-			said: async (repo, sha) => said[repo]?.[sha],
+			said: async (repo, sha) => own(own(said, repo) ?? {}, sha),
 			say: async (repo, sha, conclusion, words) => {
 				puts.push({ repo, sha, conclusion, ...words });
-				said[repo][sha] = [...(said[repo][sha] ?? []), conclusion];
+				said[repo][sha] = [...(own(said[repo], sha) ?? []), conclusion];
 			},
 			queue: async () => queue,
 		};
@@ -143,8 +149,9 @@ export function functions(source) {
 	const Said = map(map(arr(Conclusion)));
 
 	const Row = obj({ id: str(), urgent: bool(), rank: num(), at: int() });
+	const { MachineId } = source.environments;
 	const Session = {
-		...{ busy: bool(), machine: maybe(str()), archived: opt(bool()), gone: opt(bool()) },
+		...{ busy: bool(), machine: maybe(MachineId), archived: opt(bool()), gone: opt(bool()) },
 		...{ run: opt(oneOf("idle", "running", "failed", "stopped")), answeredAt: opt(int()) },
 	};
 
@@ -188,15 +195,15 @@ export function functions(source) {
 					return states;
 				}),
 		],
-		"queue.store": [obj({ steps: arr(StoreStep(v1)) }), storeSteps],
-		"queue.run": [RunInput(), runSteps],
+		"queue.store": [obj({ steps: arr(StoreStep(v1, MachineId)) }), storeSteps],
+		"queue.run": [RunInput(), runSteps, runWrong],
 		"holds.count": [
 			obj({
 				...{ now: int(), page: opt(int({ min: 1 })), leads: arr(str()), sessions: map(obj(Session)) },
 				// `session`, `""`: none was made yet. `held: false`: its place was given back, what it needs is still kept.
 				places: arr(
 					obj({
-						...{ id: str(), machine: str(), at: int(), session: str() },
+						...{ id: str(), machine: MachineId, at: int(), session: str() },
 						...{ ramGb: opt(num()), held: opt(bool()) },
 					}),
 				),
@@ -225,44 +232,100 @@ export function functions(source) {
 						dropped: { holds: dropped("holds"), needs: dropped("needs") },
 					};
 				}),
+			({ sessions, places }) =>
+				first([
+					...Object.entries(sessions).map(([session, one]) => sessionWrong(one, `/sessions/${pointer(session)}`)),
+					...places.map(({ id, session, held }, at) => {
+						if (places.findIndex((each) => each.id === id) !== at) return `/places/${at}/id`;
+						// One that Pi says nothing of, or that needs memory for no session: no Pi has it.
+						if (session !== "" && !Object.hasOwn(sessions, session)) return `/places/${at}/session`;
+						return held === false && session === "" ? `/places/${at}/held` : undefined;
+					}),
+				]),
 		],
 	};
 
 	function RunInput() {
-		/** `identity`: who it says it is, its id where it isn't given; `usedGb`: what its heavy command uses already. */
-		const says = { measured: maybe(Measured), problem: opt(str()), identity: opt(maybe(str())), usedGb: opt(num()) };
+		/**
+		 * `identity` and `host`: who it says it is, its id where it isn't given, `null` for none, and its system's name.
+		 * `problem`: why it doesn't answer, where `measured` is `null`. `usedGb`: what its heavy command uses already.
+		 */
+		const Id = str({ min: 1, max: 200, pattern: WORD });
+		const says = {
+			...{ measured: maybe(Measured), problem: opt(str()), usedGb: opt(num()) },
+			...{ identity: opt(maybe(str({ pattern: WORD }))), host: opt(str({ pattern: WORD })) },
+		};
 		const Machine = obj({
-			...{ name: str(), ...says },
-			...{ access: opt(oneOf("use", "look")), agentsWork: opt(bool()), folders: opt(bool()) },
+			...{ id: Id, name: str(), ...says, access: opt(source.environments.MachineAccess), agentsWork: opt(bool()) },
+			/** Of a place below Pi, which Pi hasn't; and whether who asks sees it. */
+			...{ below: opt(bool()), seen: opt(bool()) },
+			/** How Pi says that a folder isn't there; left out, or `null`: it has them all. */
+			noFolder: opt(maybe(str())),
 		});
 		const at = int();
+		const Ticket = str({ min: 1, max: 200, pattern: "^[^#]+$" });
 		return obj({
-			...{ start: int(), config: Config, busy: map(Busy), file: maybe(str()), machines: map(Machine) },
+			// The machines as Pi lists them: what goes by an order goes by this one.
+			...{ start: int(), config: Config, busy: map(Busy), file: maybe(str()), machines: arr(Machine) },
 			steps: arr(
 				union([
-					obj({ at, do: lit("say"), machine: str(), says: obj(says) }),
-					obj({ at, do: lit("gone"), machine: str() }),
-					obj({ at, do: lit("folders"), machine: str(), has: bool() }),
+					// What isn't said again stays.
+					obj({ at, do: lit("say"), machine: Id, says: obj({ ...says, measured: opt(says.measured) }) }),
+					obj({ at, do: lit("gone"), machine: Id }),
+					obj({ at, do: lit("folders"), machine: Id, noFolder: maybe(str()) }),
 					obj({
-						...{ at, do: lit("ask"), id: str(), urgent: opt(bool()), waits: opt(bool()), wanted: Wanted },
-						...{ machine: opt(str()), folder: opt(str()) },
+						...{ at, do: lit("ask"), id: Ticket, urgent: opt(bool()), waits: opt(bool()), wanted: Wanted },
+						...{ machine: contract.OPEN.machine, folder: contract.OPEN.folder },
 						/**
 						 * What its asker does with its machine: opens it, never comes, fails to make the session, finds no folder
-						 * by then; `away`: its plugin isn't there.
+						 * by then, on any machine; `away`: its plugin isn't there.
 						 */
 						comes: opt(oneOf("opens", "never", "fails", "noFolder", "away")),
+						/** How it is said that it fails, or that there is no folder: only for those two. */
+						failure: opt(str()),
 						/** `false`: its asker can't be told its end. */
 						hears: opt(bool()),
 						/** Whether the session made has work at once. */
 						works: opt(bool()),
 					}),
 					obj({ at, do: lit("look") }),
-					obj({ at, do: lit("session"), session: str(), is: obj(Session) }),
-					obj({ at, do: lit("cancel"), id: str() }),
+					obj({ at, do: lit("session"), session: str({ min: 1 }), is: obj(Session) }),
+					obj({ at, do: lit("cancel"), id: Ticket }),
 					obj({ at, do: lit("file"), text: maybe(str()) }),
 				]),
 			),
 		});
+	}
+
+	/** What no Pi could be told, or do: found before anything runs, so that no answer is of the world made for it. */
+	function runWrong({ machines, steps }) {
+		const now = new Map();
+		const machineWrong = (one, path) => {
+			if (one.measured === null) return one.problem === undefined ? `${path}/problem` : undefined;
+			return sayable(source, one) ? undefined : `${path}/measured`;
+		};
+		for (const [at, one] of machines.entries()) {
+			if (now.has(one.id)) return `/machines/${at}/id`;
+			const wrong = machineWrong(one, `/machines/${at}`);
+			if (wrong !== undefined) return wrong;
+			now.set(one.id, one);
+		}
+		for (const [at, step] of steps.entries()) {
+			const path = `/steps/${at}`;
+			let wrong;
+			if (["say", "gone", "folders"].includes(step.do)) {
+				if (!now.has(step.machine)) return `${path}/machine`;
+				if (step.do === "gone") now.delete(step.machine);
+				if (step.do === "say") {
+					now.set(step.machine, { ...now.get(step.machine), ...step.says });
+					wrong = machineWrong(now.get(step.machine), `${path}/says`);
+				}
+			} else if (step.do === "session") wrong = sessionWrong(step.is, `${path}/is`);
+			else if (step.do === "ask" && ["fails", "noFolder"].includes(step.comes) !== (step.failure !== undefined))
+				wrong = `${path}/failure`;
+			if (wrong !== undefined) return wrong;
+		}
+		return undefined;
 	}
 
 	/** The queue, the choice and the places together, step by step: what each step answered and what was left. */
@@ -270,8 +333,7 @@ export function functions(source) {
 		return inWorld({ start }, async (at) => {
 			Object.assign(at.settings, { config, busy });
 			await at.write(file);
-			for (const [machine, one] of Object.entries(machines))
-				at.machines.set(machine, { access: "use", agentsWork: true, ...one });
+			for (const one of machines) at.machines.set(one.id, { ...one });
 			const asked = new Map();
 			/** What was told and made in a step, each kind in its order: between two kinds there is none, they run beside. */
 			let events = {};
@@ -284,36 +346,41 @@ export function functions(source) {
 				() => at.server,
 				(row) => asked.get(row.id)?.comes !== "away",
 			);
-			const asker = { principal: { kind: "person", person: "duenio", name: "" }, workspace: "pi" };
-			const make = (name, works) => async (location) => {
-				if (asked.get(name.slice(2)).comes === "fails") throw new Error("it broke");
+			const make = (id) => async (location) => {
+				const { comes, failure, works } = asked.get(id);
+				if (comes === "fails") throw new Error(failure);
 				const { machine } = location.kind === "folder" ? location.location : location;
+				// A second one of the same ticket is another session.
+				let name = `s-${id}`;
+				for (let number = 2; at.sessions.has(name); number++) name = `s-${id}#${number}`;
 				at.sessions.set(name, { busy: works, machine, run: "idle" });
 				note("opened", { session: name, machine });
 				return name;
 			};
-			const waiter = (origin) => ({
+			const origin = "acme.origen";
+			const waiter = {
 				origin,
 				granted: async (id, root) => {
-					const { comes, works, wanted } = asked.get(id);
+					const { comes, failure, wanted } = asked.get(id);
 					note("granted", id);
 					await looked;
 					if (comes === "never") return;
-					if (comes === "noFolder") for (const one of at.machines.values()) one.folders = false;
-					await place.place(asker, wanted, make(`s-${id}`, works), root, { ...ticket(id), origin });
+					if (comes === "noFolder") for (const one of at.machines.values()) one.noFolder = failure;
+					await place.place(ASKER, wanted, make(id), root, { ...ticket(id), origin });
 				},
 				ended: async (id, how, why) => {
 					note("ended", { id, how, why });
-					if (!asked.get(id).hears) throw new Error("nobody hears");
+					// What it says of it goes nowhere but to the console.
+					if (!asked.get(id).hears) throw new Error("not heard");
 				},
 				moved: async (id, { place, why }) => note("moved", { id, place, why }),
-			});
-			const ticket = (id) => ({ id, name: id, by: "quien pide", urgent: asked.get(id)?.urgent });
-			const queue = new source.queue.Queue(place, () => [waiter("acme.origen")]);
+			};
+			const ticket = (id) => ({ id, name: id, by: "quien pide", urgent: asked.get(id).urgent });
+			const queue = new source.queue.Queue(place, () => [waiter]);
 			const acts = {
 				say: async ({ machine, says }) => void Object.assign(at.machines.get(machine), says),
 				gone: async ({ machine }) => void at.machines.delete(machine),
-				folders: async ({ machine, has }) => void Object.assign(at.machines.get(machine), { folders: has }),
+				folders: async ({ machine, noFolder }) => void Object.assign(at.machines.get(machine), { noFolder }),
 				session: async ({ session, is }) => void at.sessions.set(session, is),
 				file: async ({ text }) => void (await at.write(text)),
 				cancel: ({ id }) => at.store.cancel({ id }),
@@ -322,26 +389,20 @@ export function functions(source) {
 					looked = look.catch(() => {});
 					await look;
 				},
-				ask: async ({
-					id,
-					waits = true,
-					comes = "opens",
-					hears = true,
-					works = true,
-					urgent,
-					wanted,
-					machine,
-					folder,
-				}) => {
-					const all = { ...wanted, ...(machine && { machine }), ...(folder && { folder }) };
-					asked.set(id, { comes, hears, works, urgent, wanted: all });
-					const origin = comes === "away" ? "acme.otro" : "acme.origen";
-					const by = waits ? { ...ticket(id), origin } : undefined;
+				ask: async ({ id, waits = true, wanted, machine, folder, ...more }) => {
+					const waiting = (await at.store.waiting({})).some((row) => row.id === id);
+					// Asked again while it waits, it is the one that was asked for first.
+					if (!waiting)
+						asked.set(id, {
+							...{ comes: "opens", hears: true, works: true, ...more },
+							wanted: { ...wanted, ...(machine && { machine }), ...(folder && { folder }) },
+						});
+					const by = { ...ticket(id), origin: asked.get(id).comes === "away" ? "acme.otro" : origin };
 					const {
 						session: _session,
 						folder: _folder,
 						...said
-					} = await place.place(...[asker, all, make(`s-${id}`, works), at.root, by]);
+					} = await place.place(ASKER, asked.get(id).wanted, make(id), at.root, waits ? by : undefined);
 					return said;
 				},
 			};
@@ -353,6 +414,8 @@ export function functions(source) {
 				try {
 					result = (await acts[what](args)) ?? null;
 				} catch (error) {
+					// A bug is no answer: only what the plugins say in words is.
+					if (BUGS.some((Bug) => error instanceof Bug)) throw error;
 					result = { error: error.message };
 				}
 				await at.settled();
@@ -405,17 +468,29 @@ export function functions(source) {
 	}
 
 	return Object.fromEntries(
-		Object.entries({ ...pure, ...slow }).map(([fn, [schema, run]]) => [
+		Object.entries({ ...pure, ...slow }).map(([fn, [schema, run, wrong = () => undefined]]) => [
 			fn,
-			// What isn't an input is refused as Pi refuses it, by the plugins' own schemas: where the first thing wrong is.
-			// How that is said is the schema library's.
+			// What isn't an input is refused before anything runs, first as Pi refuses it, by the plugins' own schemas:
+			// where the first thing wrong is. How that is said is the schema library's.
 			async (input) => {
-				const wrong = checkValue(schema, input);
-				return wrong === undefined ? run(input) : { invalid: wrong.slice(0, wrong.indexOf(": ")) };
+				const refused = checkValue(schema, input);
+				const at = refused === undefined ? wrong(input) : refused.slice(0, refused.indexOf(": "));
+				return at === undefined ? run(input) : { invalid: at };
 			},
 		]),
 	);
 }
+
+/** What is told by a machine in a line of its own: no spaces, nor what separates its parts. */
+const WORD = "^[\\w-]+$";
+const BUGS = [TypeError, RangeError, ReferenceError, SyntaxError];
+const first = (all) => all.find((each) => each !== undefined);
+const pointer = (key) => key.replaceAll("~", "~0").replaceAll("/", "~1");
+/** A session Pi couldn't tell of: gone and at work, or that answered with nothing known of it. */
+const sessionWrong = ({ busy, gone, run, answeredAt }, path) => {
+	if (gone && busy) return `${path}/gone`;
+	return answeredAt !== undefined && run === undefined ? `${path}/answeredAt` : undefined;
+};
 
 /** Without what is only of this Node: how its parser words it. */
 const problemsOf = (message) =>
@@ -424,21 +499,28 @@ const problemsOf = (message) =>
 		.map((line) => line.replace(/^ {2}- /, "").replace(/^not JSON: .*$/, "not JSON"))
 		.sort();
 const by = (key, all) => [...all].sort((a, b) => (a[key] < b[key] ? -1 : 1));
+const viewShown = (view) => ({ ...view, machines: by("name", view.machines), repos: by("repo", view.repos) });
 /** The file as the balancer has it, its problems as `dispatch.parse` gives them. */
 const fileShown = (file) =>
-	file === null ? null : { ...file, problem: file.problem === null ? null : problemsOf(file.problem) };
+	file === null
+		? null
+		: {
+				...file,
+				problem: file.problem === null ? null : problemsOf(file.problem),
+				dispatch: file.dispatch === null ? null : viewShown(file.dispatch),
+			};
 
-function StoreStep({ arr, bool, int, lit, num, obj, oneOf, str, union }) {
+function StoreStep({ arr, bool, int, lit, num, obj, oneOf, str, union }, MachineId) {
 	const [at, id] = [int(), str()];
 	return union([
-		obj({ at, do: lit("enqueue"), id, urgent: bool(), why: str(), fits: arr(str()) }),
-		obj({ at, do: lit("seen"), id, why: str(), fits: arr(str()) }),
-		obj({ at, do: lit("give"), id, machine: str(), reason: str(), ramGb: num() }),
+		obj({ at, do: lit("enqueue"), id, urgent: bool(), why: str(), fits: arr(MachineId) }),
+		obj({ at, do: lit("seen"), id, why: str(), fits: arr(MachineId) }),
+		obj({ at, do: lit("give"), id, machine: MachineId, reason: str(), ramGb: num() }),
 		obj({ at, do: lit("takeBack"), id, why: str(), counts: bool(), last: bool() }),
 		obj({ at, do: lit("cancel"), id }),
 		obj({ at, do: lit("unqueue"), id, held: bool() }),
 		obj({ at, do: lit("move"), id, to: oneOf("first", "up", "down") }),
-		obj({ at, do: lit("hold"), id, machine: str(), ramGb: num() }),
+		obj({ at, do: lit("hold"), id, machine: MachineId, ramGb: num() }),
 		obj({ at, do: lit("made"), id, session: str() }),
 		obj({ at, do: lit("drop"), ids: arr(str()) }),
 	]);

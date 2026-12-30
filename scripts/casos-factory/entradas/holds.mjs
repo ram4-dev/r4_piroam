@@ -61,5 +61,10 @@ export default [
 		],
 		{ "s-1": idle, "s-2": { ...busy, machine: "maquina-b" }, "s-3": { ...idle, answeredAt: 1 }, "s-4": busy },
 	),
-	count("invalid", 0, [{ id: "x" }]),
+	count("invalid.no-machine", 0, [{ id: "x" }]),
+	count("invalid.session-pi-says-nothing-of", 0, [place("x", { session: "s-1" })]),
+	count("invalid.needs-for-no-session", 0, [place("x", { ramGb: 6, held: false })]),
+	count("invalid.two-of-one-id", 0, [place("x"), place("x")]),
+	count("invalid.gone-at-work", 0, [], { "s-1": { ...busy, gone: true } }),
+	count("invalid.answered-but-not-known", 0, [], { "s/1": { busy: false, machine: null, answeredAt: 1 } }),
 ];

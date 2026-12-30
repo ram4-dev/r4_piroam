@@ -53,6 +53,8 @@ const FILES = {
 	dispatch: [`${BALANCER}/dispatch.ts`],
 	"dispatch.file": [`${BALANCER}/file.ts`],
 	queue: [`${BALANCER}/store.ts`],
+	"queue.words": [`${BALANCER}/placer.ts`],
+	"queue.changed": [`${BALANCER}/placer.ts`],
 	"queue.keep": [`${BALANCER}/queue.ts`],
 	"queue.run": [`${BALANCER}/queue.ts`],
 	holds: [`${BALANCER}/taken.ts`],

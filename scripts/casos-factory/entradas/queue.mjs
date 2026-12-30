@@ -130,9 +130,16 @@ const say = (at, measured, machine = "id-a") => ({ at, do: "say", machine, says:
 const silent = (at) => ({ at, do: "say", machine: "id-a", says: { measured: null, problem: "connection refused" } });
 const input = (
 	steps,
-	{ machines = { "id-a": a }, config = ON(...Object.keys(machines)), file = null, busy = {} } = {},
+	{
+		machines = { "id-a": a },
+		config = ON(...(Array.isArray(machines) ? machines.map(({ id }) => id) : Object.keys(machines))),
+		file = null,
+		busy = {},
+	} = {},
 ) => ({
-	...{ start: 0, config, busy, file, machines, steps },
+	...{ start: 0, config, busy, file, steps },
+	// As Pi lists them; here, most have only an id each.
+	machines: Array.isArray(machines) ? machines : Object.entries(machines).map(([id, one]) => ({ id, ...one })),
 });
 const run = (id, steps, more) => ({ id: `queue.run.${id}`, fn: "queue.run", input: input(steps, more) });
 const edge = (id, rule, at, steps, more) =>
@@ -142,6 +149,269 @@ const FILE = JSON.stringify({
 	machines: { "maquina-a": { roles: ["worker"] } },
 	queue: { hours: 1, pauseSeconds: 10 },
 });
+
+/** Two names of one machine, `id-a` first unless `turned`: which is the way in. */
+const twoNames = (id, one, other, { steps = [ask(0, "uno")], rules = [{}, {}], turned = false } = {}) => {
+	const names = [
+		{ id: "id-a", ...a, measured: FREE, identity: "la-misma", ...one },
+		{ id: "id-b", ...b, measured: FREE, identity: "la-misma", ...other },
+	];
+	const machines = { "id-a": { ...RULE, ...rules[0] }, "id-b": { ...RULE, ...rules[1] } };
+	const config = { ...CONFIG, machines };
+	return run(`two-names.${id}`, steps, { machines: turned ? names.toReversed() : names, config });
+};
+const nowhere = { measured: null, problem: "connection refused" };
+const sayIs = (at, says) => ({ at, do: "say", machine: "id-a", says });
+const listed = [
+	// Even in everything, the first as Pi lists them; ids that look like numbers too, that an object would put in order.
+	...[
+		["10", "9"],
+		["9", "10"],
+	].map((ids) =>
+		run(`listed.${ids.join("-")}`, [ask(0, "uno")], {
+			machines: ids.map((id) => ({
+				id,
+				name: id === "9" ? "maquina-n" : "maquina-d",
+				measured: FREE,
+				identity: "la-misma",
+			})),
+		}),
+	),
+	run("listed.discarded-in-that-order", [ask(0, "uno")], {
+		machines: ["c", "a", "b"].map((letter) => ({ id: `id-${letter}`, name: `maquina-${letter}`, measured: FULL })),
+	}),
+	// The way in: let in counts more than working for who asks, and that more than answering.
+	...[false, true].flatMap((turned) => [
+		twoNames(
+			`let-in-before-usable${turned ? ".turned" : ""}`,
+			{ access: "read" },
+			{},
+			{
+				...{ rules: [{}, { receives: "off" }], turned },
+			},
+		),
+		twoNames(`usable-before-not${turned ? ".turned" : ""}`, { agentsWork: false }, {}, { turned }),
+		twoNames(
+			`answers-before-silent${turned ? ".turned" : ""}`,
+			{},
+			{},
+			{
+				...{ steps: [ask(0, "uno"), sayIs(31 * SECOND, nowhere), ask(32 * SECOND, "dos")], turned },
+			},
+		),
+		twoNames(
+			`usable-silent-before-not-that-answers${turned ? ".turned" : ""}`,
+			{},
+			{ access: "none" },
+			{
+				...{ steps: [ask(0, "uno"), sayIs(31 * SECOND, nowhere), ask(32 * SECOND, "dos")], turned },
+			},
+		),
+		twoNames(
+			`let-in-silent-before-usable-that-answers${turned ? ".turned" : ""}`,
+			{ access: "read" },
+			{},
+			{
+				...{ rules: [{}, { receives: "off" }], turned },
+				steps: [ask(0, "uno"), sayIs(31 * SECOND, nowhere), ask(32 * SECOND, "dos")],
+			},
+		),
+	]),
+	// Machines made from one image have one id: with another name of its system it is another.
+	twoNames(
+		"one-id-two-systems",
+		{ host: "uno" },
+		{ host: "dos" },
+		{
+			...{ rules: [{ maxSessions: 1 }, { maxSessions: 1 }], steps: [ask(0, "uno"), ask(1, "dos"), ask(2, "tres")] },
+		},
+	),
+	// A place below may have machines that Pi hasn't: the file, by name, says nothing of them.
+	...Object.entries({ "with-the-file": FILE, "without-file": null }).map(([name, file]) =>
+		run(`below.${name}`, [ask(0, "uno")], {
+			machines: { "id-a": { ...a, measured: FREE, below: true }, "id-b": { ...b, measured: FULL } },
+			file,
+		}),
+	),
+	run("not-seen-is-not-told", [ask(0, "uno")], {
+		machines: { "id-a": { ...a, measured: FREE, seen: false }, "id-b": { ...b, measured: FULL } },
+	}),
+
+	// Who answers now, against who answered before. Asked who they are, those not let in are only every ten minutes.
+	...Object.entries({
+		"another-system-name": [{ identity: "una", host: "uno" }, { host: "dos" }],
+		"that-told-none": [{ identity: null }, { identity: "una" }],
+		"that-tells-none-any-more": [{ identity: "una" }, { identity: null }],
+	}).map(([name, [before, after]]) =>
+		run(`answers-now.${name}`, [ask(0, "uno"), sayIs(1, after), ask(31 * SECOND, "dos"), ask(32 * SECOND, "tres")], {
+			machines: { "id-a": { ...a, measured: FREE, ...before } },
+		}),
+	),
+	run("answers-now.another-nobody-set", [ask(0, "uno"), sayIs(1, { identity: "otra" }), ask(11 * MINUTE, "dos")], {
+		...{ machines: { "id-a": { ...a, measured: FREE, identity: "una" } }, config: CONFIG },
+	}),
+	run("answers-now.another-off", [ask(0, "uno"), sayIs(1, { identity: "otra" }), ask(11 * MINUTE, "dos")], {
+		machines: { "id-a": { ...a, measured: FREE, identity: "una" } },
+		config: { ...CONFIG, machines: { "id-a": { ...RULE, receives: "off" } } },
+	}),
+	// What a machine says that can't be isn't believed: the words are the balancer's.
+	...Object.entries({
+		"more-free-than-it-has": { ramGb: 99 },
+		"no-cores": { cores: 0 },
+		"no-memory": { ramTotalGb: 0, ramGb: 0 },
+	}).map(([name, more]) =>
+		run(`says-what-cannot-be.${name}`, [ask(0, "uno")], {
+			machines: { "id-a": { ...a, measured: { ...FREE, ...more } } },
+		}),
+	),
+];
+
+/** Rules that others hid: each case has only one of them to tell. */
+const never = { comes: "never" };
+const apart = [
+	// How long one waits is from when it was asked for.
+	...edge("expires-from-when-it-was-asked", "expires-24h", 25 * HOUR, (at) => [ask(HOUR, "uno"), look(at)]),
+	run("a-day-gone-by-but-not-for-it", [ask(HOUR, "uno"), say(24.5 * HOUR, FREE), look(24.5 * HOUR)]),
+	run("given-is-not-over-though-its-day-ends", [
+		...[ask(0, "uno", never), say(23 * HOUR, FREE), look(24 * HOUR - 30 * SECOND), look(24 * HOUR + 30 * SECOND)],
+	]),
+	run("given-is-not-looked-for-again", [
+		...[
+			ask(0, "uno", never),
+			ask(0, "dos"),
+			say(MINUTE, FREE),
+			look(MINUTE),
+			say(2 * MINUTE, FULL),
+			look(2 * MINUTE + 1),
+		],
+	]),
+	run("given-holds-up-nobody", [ask(0, "uno", never), say(MINUTE, FREE), look(MINUTE), ask(MINUTE + 1, "dos")]),
+	run("asked-again-once-given", [ask(0, "uno", never), say(MINUTE, FREE), look(MINUTE), ask(MINUTE + 1, "uno")]),
+	run("asked-again-once-its-machine-is-gone", [
+		...[ask(0, "uno", never), say(MINUTE, FREE), look(MINUTE)],
+		...[{ at: MINUTE + 1, do: "gone", machine: "id-a" }, ask(MINUTE + 2, "uno")],
+	]),
+	run("does-not-wait-behind-one", [ask(0, "uno"), ask(1, "dos", { waits: false })]),
+	// The same ticket for another session, with the queue looked at in between or not.
+	run("the-same-ticket-again.after-opening", [
+		...[ask(0, "uno"), ask(1, "dos"), say(MINUTE, FREE), look(MINUTE), look(MINUTE + 1), ask(MINUTE + 2, "uno")],
+		...[look(2 * MINUTE), look(3 * MINUTE), look(4 * MINUTE)],
+	]),
+	run("the-same-ticket-again.with-no-look", [
+		...[ask(0, "uno"), say(MINUTE, FREE), look(MINUTE), say(MINUTE + 1, FULL), ask(2 * MINUTE, "uno")],
+		...[say(3 * MINUTE, FREE), look(3 * MINUTE), look(4 * MINUTE), look(5 * MINUTE + 1)],
+	]),
+	run("the-same-ticket-again.after-cancelling", [
+		...[ask(0, "uno"), ask(1, "dos", { urgent: true }), look(2), { at: 3, do: "cancel", id: "uno" }, look(4)],
+		...[ask(5, "uno"), look(6)],
+	]),
+	run("says-only-what-it-may-use", [ask(0, "uno")], {
+		machines: { "id-a": a, "id-b": b, "id-c": { name: "maquina-c", measured: FREE } },
+		config: { ...CONFIG, machines: { "id-a": RULE, "id-b": RULE, "id-c": { ...RULE, paused: true } } },
+	}),
+	run(
+		"kept-is-one-it-may-use",
+		[
+			ask(0, "grande", { machine: "maquina-a", wanted: { ramGb: 14 } }),
+			ask(1, "chica", { wanted: { ramGb: 5 } }),
+			look(31 * MINUTE),
+		],
+		{ machines: { "id-a": a, "id-b": { ...b, measured: { ...FULL, ramGb: 5 } } } },
+	),
+	// A file names a machine whichever answers to it.
+	run("answers-now.another-with-the-file", [ask(0, "uno"), sayIs(1, { identity: "otra" }), ask(31 * SECOND, "dos")], {
+		machines: { "id-a": { ...a, measured: FREE, identity: "una" } },
+		file: FILE,
+	}),
+	...["id-b", "maquina-b"].map((machine) =>
+		twoNames(`asked-by-the-second.${machine}`, {}, {}, { steps: [ask(0, "uno", { machine })] }),
+	),
+	twoNames(
+		"rests-by-either",
+		{ measured: FULL },
+		{ measured: FULL },
+		{
+			steps: [
+				...[ask(0, "uno", { comes: "fails", failure: "it broke" }), say(MINUTE, FREE), say(MINUTE, FREE, "id-b")],
+				...[look(MINUTE), { at: 2 * MINUTE, do: "cancel", id: "uno" }, ask(2 * MINUTE, "dos")],
+			],
+		},
+	),
+	// The clock may go back: a Pi restored elsewhere.
+	run("clock-goes-back.pause", [ask(0, "uno"), ask(1, "dos"), say(HOUR, FREE), look(HOUR), look(HOUR - 2 * MINUTE)]),
+	run("clock-goes-back.given", [ask(HOUR, "uno", never), say(2 * HOUR, FREE), look(2 * HOUR), look(HOUR)]),
+	run(
+		"clock-goes-back.told",
+		[
+			...[ask(0, "uno"), look(HOUR)],
+			{ at: HOUR - 5 * MINUTE, do: "session", session: "s-1", is: { busy: true, machine: "id-a", run: "running" } },
+			look(HOUR - 5 * MINUTE),
+		],
+		{ config: { ...CONFIG, machines: { "id-a": { ...RULE, maxSessions: 1 } } } },
+	),
+	run(
+		"without-the-folder-is-no-try",
+		[
+			...[ask(0, "uno", { folder: "/trabajo", ...never }), ask(1, "dos", { machine: "maquina-b" })],
+			...[say(MINUTE, FREE), say(MINUTE, FREE, "id-b"), look(MINUTE), look(3 * MINUTE + 1)],
+		],
+		{ machines: { "id-a": { ...a, noFolder: "no such folder" }, "id-b": b } },
+	),
+	...edge("the-folder-comes-back", "without-2min", 3 * MINUTE, (at) => [
+		...[ask(0, "uno", { folder: "/trabajo", comes: "noFolder", failure: "it was deleted" }), say(MINUTE, FREE)],
+		...[look(MINUTE), { at: MINUTE + 1, do: "folders", machine: "id-a", noFolder: null }, look(at)],
+	]),
+	run("fails-though-it-has-the-folder", [
+		...[ask(0, "uno", { folder: "/trabajo", comes: "fails", failure: "it broke" }), say(MINUTE, FREE), look(MINUTE)],
+	]),
+	run("fails-five-times", [
+		...[ask(0, "uno", { comes: "fails", failure: "it broke" }), say(MINUTE, FREE)],
+		...Array.from({ length: 7 }, (_, at) => look((1 + at * 6) * MINUTE)),
+	]),
+	// Ruled out for ten minutes in a row, not in all.
+	run("refused-then-not-then-refused", [
+		...[ask(0, "uno", { wanted: { ramGb: 5 } }), say(MINUTE, { ...FULL, ramTotalGb: 4 }), look(MINUTE)],
+		...[say(8 * MINUTE, FULL), look(8 * MINUTE), say(9 * MINUTE, { ...FULL, ramTotalGb: 4 }), look(9 * MINUTE)],
+		look(12 * MINUTE),
+	]),
+];
+
+/** What no Pi could be told or do, each beside a step that would answer something. */
+const bad = Object.entries({
+	step: [{ at: 0, do: "nada" }],
+	"say-of-none": [ask(0, "uno"), say(1, FREE, "id-z")],
+	"gone-twice": [
+		{ at: 0, do: "gone", machine: "id-a" },
+		{ at: 1, do: "gone", machine: "id-a" },
+	],
+	"folders-of-none": [{ at: 0, do: "folders", machine: "id-z", noFolder: null }],
+	"says-hundredths": [ask(0, "uno"), say(1, { ...FREE, cpuPercent: 33.33 })],
+	"says-pressed-with-plenty": [say(1, { ...FREE, memoryPressure: true })],
+	"says-less-cpu-than-its-load": [say(1, { ...FREE, loadPerCore: 0.5 })],
+	"says-below-0": [say(1, { ...FREE, diskGb: -1 })],
+	"says-over-100": [say(1, { ...FREE, cpuPercent: 101 })],
+	"silent-with-no-why": [say(1, null)],
+	"identity-of-two-words": [sayIs(1, { identity: "dos palabras" })],
+	"identity-that-means-none": [sayIs(1, { identity: "uninitialized" })],
+	"fails-with-no-words": [ask(0, "uno", { comes: "fails" })],
+	"words-for-nothing": [ask(0, "uno", { failure: "it broke" })],
+	"folder-not-whole": [ask(0, "uno", { folder: "trabajo" })],
+	"session-gone-at-work": [{ at: 0, do: "session", session: "s-1", is: { busy: true, machine: "id-a", gone: true } }],
+}).map(([name, steps]) => run(`invalid.${name}`, steps));
+bad.push(
+	run("invalid.two-of-one-id", [], {
+		machines: [
+			{ id: "id-a", ...a },
+			{ id: "id-a", ...b },
+		],
+	}),
+	run("invalid.says-hundredths-from-the-start", [ask(0, "uno")], {
+		machines: { "id-a": { ...a, measured: { ...FREE, cpuPercent: 33.33 } } },
+	}),
+	run("invalid.silent-with-no-why-from-the-start", [ask(0, "uno")], {
+		machines: { "id-a": { ...a, measured: null } },
+	}),
+);
 
 const together = [
 	run("opens-at-once", [ask(0, "uno")], { machines: { "id-a": { ...a, measured: FREE } } }),
@@ -214,6 +484,16 @@ const together = [
 			machines: {
 				"id-a": { ...a, measured: { ...FULL, ramGb: 5 } },
 				"id-b": { ...b, measured: { ...FULL, ramGb: 6 } },
+			},
+		},
+	),
+	run(
+		"kept-is-the-roomiest-of-what-is-not-promised",
+		[...[ask(0, "grande", { wanted: { ramGb: 14 } }), ask(1, "chica", { wanted: { ramGb: 5 } }), look(31 * MINUTE)]],
+		{
+			machines: {
+				"id-a": { ...a, measured: { ...FULL, ramGb: 6, promisedGb: 3 } },
+				"id-b": { ...b, measured: { ...FULL, ramGb: 5 } },
 			},
 		},
 	),
@@ -328,7 +608,7 @@ const together = [
 	run("not-seen-by-who-asks", [ask(0, "uno")], {
 		machines: {
 			"id-a": { ...a, measured: FREE, agentsWork: false },
-			"id-b": { ...b, measured: FREE, access: "look" },
+			"id-b": { ...b, measured: FREE, access: "read" },
 		},
 	}),
 	run("two-machines-of-one-name", [ask(0, "uno", { machine: "maquina-a" }), ask(1, "dos", { machine: "id-b" })], {
@@ -392,18 +672,23 @@ const together = [
 		...Array.from({ length: 12 }, (_, at) => look((1 + at * 1.5) * MINUTE)),
 	]),
 	run("fails-and-the-machine-rests", [
-		...[ask(0, "uno", { comes: "fails" }), say(MINUTE, FREE), look(MINUTE), ask(2 * MINUTE, "dos")],
+		...[
+			ask(0, "uno", { comes: "fails", failure: "it broke" }),
+			say(MINUTE, FREE),
+			look(MINUTE),
+			ask(2 * MINUTE, "dos"),
+		],
 	]),
 	...edge("rests", "rest-5min", 6 * MINUTE, (at) => [
 		...[
-			ask(0, "uno", { comes: "fails" }),
+			ask(0, "uno", { comes: "fails", failure: "it broke" }),
 			say(MINUTE, FREE),
 			look(MINUTE),
 			{ at: 2 * MINUTE, do: "cancel", id: "uno" },
 			ask(at, "dos"),
 		],
 	]),
-	run("fails-with-no-queue", [ask(0, "uno", { comes: "fails", waits: false }), ask(1, "dos")], {
+	run("fails-with-no-queue", [ask(0, "uno", { comes: "fails", failure: "it broke", waits: false }), ask(1, "dos")], {
 		machines: { "id-a": { ...a, measured: FREE } },
 	}),
 	// The end that can't be told is tried again, five times in all; meanwhile it is given no machine.
@@ -433,7 +718,7 @@ const together = [
 			...[ask(0, "uno", { folder: "/trabajo" }), say(MINUTE, FREE, "id-b"), look(MINUTE), look(2 * MINUTE)],
 			...[ask(2 * MINUTE, "dos", { machine: "maquina-b" }), say(3 * MINUTE, FREE), look(3 * MINUTE)],
 		],
-		{ machines: { "id-a": a, "id-b": { ...b, folders: false } } },
+		{ machines: { "id-a": a, "id-b": { ...b, noFolder: "no such folder" } } },
 	),
 	...edge(
 		"without-the-folder-looked-at-again",
@@ -441,27 +726,34 @@ const together = [
 		3 * MINUTE,
 		(at) => [
 			...[ask(0, "uno", { folder: "/trabajo" }), say(MINUTE, FREE, "id-b"), look(MINUTE)],
-			...[{ at: MINUTE + 1, do: "folders", machine: "id-b", has: true }, look(at)],
+			...[{ at: MINUTE + 1, do: "folders", machine: "id-b", noFolder: null }, look(at)],
 		],
-		{ machines: { "id-a": a, "id-b": { ...b, folders: false } } },
+		{ machines: { "id-a": a, "id-b": { ...b, noFolder: "no such folder" } } },
 	),
 	run(
 		"the-second-has-the-folder",
 		[...[ask(0, "uno", { folder: "/trabajo" }), say(MINUTE, FREE), say(MINUTE, FREE, "id-b"), look(MINUTE)]],
-		{ machines: { "id-a": { ...a, folders: false }, "id-b": b } },
+		{ machines: { "id-a": { ...a, noFolder: "no such folder" }, "id-b": b } },
 	),
 	// It was there when the machine was chosen: that is no try, and the machine doesn't rest.
 	run("the-folder-goes-before-it-opens", [
-		...[ask(0, "uno", { folder: "/trabajo", comes: "noFolder" }), say(MINUTE, FREE), look(MINUTE), look(2 * MINUTE)],
+		...[
+			ask(0, "uno", { folder: "/trabajo", comes: "noFolder", failure: "it was deleted" }),
+			say(MINUTE, FREE),
+			look(MINUTE),
+			look(2 * MINUTE),
+		],
 		...[{ at: 2 * MINUTE, do: "cancel", id: "uno" }, ask(2 * MINUTE, "dos")],
 	]),
 	run("no-machine-has-the-folder", [ask(0, "uno", { folder: "/trabajo" })], {
-		machines: { "id-a": { ...a, measured: FREE, folders: false } },
+		machines: { "id-a": { ...a, measured: FREE, noFolder: "no such folder" } },
 	}),
 	...edge("told-again", "told-60s", MINUTE, (at) => [
 		...[ask(0, "uno"), look(1), say(2, { ...FULL, ramGb: 1.2 }), look(31 * SECOND), look(at + 1)],
 	]),
-	{ ...run("invalid", []), input: { ...input([]), steps: [{ at: 0, do: "nada" }] } },
+	...listed,
+	...apart,
+	...bad,
 ];
 
 const changed = Object.entries({ on: "on", off: "off", never: "never" }).map(([name, receives]) => ({

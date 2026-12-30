@@ -8,20 +8,36 @@ import { join } from "node:path";
 
 const PI = "pi";
 const OWNER = "duenio";
+/** Where who asks is: a place of Pi, that may have machines Pi itself hasn't. */
+export const ASKER = { principal: { kind: "person", person: OWNER, name: "" }, workspace: "casa" };
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 
-/** Runs `work` with the time `clock.now` says, and nothing told on the console; one at a time. */
+/** What `reportError` prints of an error that is a bug, and no answer. */
+const BUG = /^\S+ [\w ]+: [^:]+: (?:Type|Range|Reference|Syntax)Error\b/;
+
+/**
+ * Runs `work` with the time `clock.now` says, one at a time. Nothing takes long in it, however slow this machine is: a
+ * case says itself what doesn't answer. `clock.faults`: what the world was asked and has no answer for. One, or a bug
+ * the code went on from, and there is no answer: it would be this world's word, not the plugins'.
+ */
 export async function withClock(work) {
-	const [now, error, { RSTACK_DISPATCH: named }] = [Date.now, console.error, process.env];
-	const clock = { now: 0 };
+	const [now, error, { timeout }, { RSTACK_DISPATCH: named }] = [Date.now, console.error, AbortSignal, process.env];
+	const clock = { now: 0, faults: [] };
 	Date.now = () => clock.now;
+	AbortSignal.timeout = () => new AbortController().signal;
 	// What it reports it goes on from, and the case shows what came of it.
-	if (process.env.CASOS_DEBUG === undefined) console.error = () => {};
+	console.error = (line) => {
+		if (process.env.CASOS_DEBUG !== undefined) error(line);
+		if (BUG.test(line)) clock.faults.push(line.split("\n")[0].replace(/^\S+ /, ""));
+	};
 	delete process.env.RSTACK_DISPATCH;
 	try {
-		return await work(clock);
+		const answer = await work(clock);
+		if (clock.faults.length > 0) throw new Error(clock.faults[0]);
+		return answer;
 	} finally {
 		Date.now = now;
+		AbortSignal.timeout = timeout;
 		console.error = error;
 		if (named !== undefined) process.env.RSTACK_DISPATCH = named;
 	}
@@ -70,8 +86,10 @@ async function openStore({ v1, chord, sqlite, store, file }) {
 	};
 }
 
-/** What a Linux machine says when it has `measured`, checked by the balancer's own reading of it. */
-function told({ measure }, id, measured, usedGb) {
+/** The name of a machine's system, where the case gives none. */
+const HOST = "equipo";
+/** What a Linux machine says when it has `measured` (`sayable`). `identity`, `null`: it has none to tell. */
+function told({ id, identity = id, host = HOST, measured, usedGb = 0 }) {
 	const [kb, share] = [
 		(gb) => Math.round(gb * 1024 ** 2),
 		(value) => `some avg10=0.00 avg60=${value} avg300=0.00 total=0`,
@@ -80,10 +98,10 @@ function told({ measure }, id, measured, usedGb) {
 	const idle = Math.round((100 - cpuPercent) * 10);
 	const parts = {
 		os: ["Linux"],
-		host: ["equipo"],
+		host: [host],
 		cores: [cores],
 		disk: ["Filesystem 1024-blocks Used Available Capacity Mounted on", `/dev/a 1 1 ${kb(diskGb)} 1% /`],
-		id: [id],
+		id: [identity ?? "uninitialized"],
 		load: [`${measured.loadPerCore * cores} 0.00 0.00 1/1 1`],
 		pressure: [share(measured.memoryPressure ? 10 : 0)],
 		...(measured.cpuWaitPercent === null ? {} : { waiting: [share(measured.cpuWaitPercent)] }),
@@ -98,10 +116,31 @@ function told({ measure }, id, measured, usedGb) {
 	const text = Object.entries(parts)
 		.map(([name, lines]) => [`@${name}`, ...lines, ""].join("\n"))
 		.join("");
-	const read = JSON.stringify(Object.entries(measure.readMeasure(text).measured).sort());
-	if (read !== JSON.stringify(Object.entries(measured).sort()))
-		throw new Error(`no machine measures that: it would be read as ${read}`);
 	return text;
+}
+
+/**
+ * Whether a Linux machine can say that it has `measured`: read by the balancer, it is that, to the tenth. One that says
+ * what can't be (more RAM free than it has) can: what comes of it is the balancer's.
+ */
+export function sayable({ measure }, machine) {
+	const { measured, usedGb = 0, identity = machine.id, host = HOST } = machine;
+	const numbers = [...Object.values(measured), usedGb].filter((value) => typeof value === "number");
+	if (numbers.some((value) => value < 0 || value > 1_000_000 || value !== Math.round(value * 10) / 10)) return false;
+	if (measured.cpuPercent > 100 || measured.cpuWaitPercent > 100) return false;
+	let read;
+	try {
+		read = measure.readMeasure(told(machine));
+	} catch {
+		return true;
+	}
+	const same = (one, other) =>
+		JSON.stringify(Object.entries(one).sort()) === JSON.stringify(Object.entries(other).sort());
+	return (
+		same(read.measured, measured) &&
+		read.heavy[0]?.usedGb === usedGb &&
+		read.identity === (identity === null ? null : `${identity}|${host}`)
+	);
 }
 
 /**
@@ -112,7 +151,7 @@ export async function world(source, clock) {
 	const { v1, server: pi, sessions: kinds, environments, contract } = source;
 	const store = await openStore(source);
 	const home = mkdtempSync(join(tmpdir(), "casos-"));
-	/** By id: `{ name, access, agentsWork, identity, measured, usedGb, problem, folders }`. */
+	/** By id, as Pi lists them: what `queue.run` takes of each (`funciones.mjs`). */
 	const machines = new Map();
 	/** By id: `{ busy, machine, archived, gone, answered, run }`. */
 	const sessions = new Map();
@@ -161,14 +200,16 @@ export async function world(source, clock) {
 			const machine = sessions.get(thing)?.machine ?? null;
 			return { location: { value: machine === null ? null : { machine, folder: "/trabajo" } } };
 		},
-		[environments.Machines.name]: () => ({
+		[environments.Machines.name]: ({ workspace }) => ({
 			machines: watchable({
-				rows: [...machines].map(([machine, { name, access, agentsWork }]) => ({
-					machine,
-					name,
-					access,
-					agentsWork,
-				})),
+				rows: [...machines]
+					.filter(([, { below = false, seen = true }]) => (workspace === PI ? !below : seen))
+					.map(([machine, { name, access = "use", agentsWork = true }]) => ({
+						machine,
+						name,
+						access,
+						agentsWork,
+					})),
 			}),
 		}),
 		[pi.Things.name]: () => things,
@@ -184,7 +225,8 @@ export async function world(source, clock) {
 		// Of Pi's own, in no API: `placedLocation` asks it.
 		"pi.environments.keeper": () => ({
 			place: async ({ machine, path }) => {
-				if (machines.get(machine).folders === false) throw new Error("no such folder");
+				const { noFolder = null } = machines.get(machine);
+				if (noFolder !== null) throw new Error(noFolder);
 				return path;
 			},
 		}),
@@ -194,7 +236,10 @@ export async function world(source, clock) {
 		value: (key) => context.value(key),
 		get: async (Type, params) => {
 			const answer = answers[Type.name];
-			if (answer === undefined) throw new Error(`the case has no ${Type.name}`);
+			if (answer === undefined) {
+				clock.faults.push(`the cases have no ${Type.name}: lib/mundo.mjs has to answer it`);
+				throw new Error(clock.faults[0]);
+			}
 			return answer(params);
 		},
 	});
@@ -217,9 +262,9 @@ export async function world(source, clock) {
 				home: "/",
 				env: {
 					exec: async (_command, { onOutput }) => {
-						const { measured, problem, identity = id, usedGb = 0 } = machines.get(id);
-						if (measured === null) return { ok: false, error: new Error(problem) };
-						onOutput(told(source, identity ?? "uninitialized", measured, usedGb), context, { stream: "stdout" });
+						const machine = machines.get(id);
+						if (machine.measured === null) return { ok: false, error: new Error(machine.problem) };
+						onOutput(told(machine), context, { stream: "stdout" });
 						return { ok: true, value: { exitCode: 0 } };
 					},
 				},

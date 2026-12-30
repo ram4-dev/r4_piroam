@@ -35,8 +35,11 @@ async function entries() {
 	return sorted;
 }
 
-/** The cases as `source` answers them now. The output is what JSON gives back, so what is compared is what is written. */
-async function answered(source, with_ = {}) {
+/**
+ * The cases as `source` answers them now. The output is what JSON gives back, so what is compared is what is written.
+ * One it has no answer for (it throws, or answers what JSON hasn't) goes to `failed`; without it nothing is answered.
+ */
+async function answered(source, { commit, failed } = {}) {
 	const all = functions(source);
 	const cases = [];
 	for (const { id, fn, rule, edge, input } of await entries()) {
@@ -45,10 +48,11 @@ async function answered(source, with_ = {}) {
 			const output = JSON.parse(canon(await all[fn](given)));
 			cases.push({
 				...{ id, fn, rule, edge, input: given, output },
-				...(with_.commit && { commit: with_.commit(fn) }),
+				...(commit && { commit: commit(fn) }),
 			});
 		} catch (error) {
-			throw new Error(`${id}: ${error.message}`, { cause: error });
+			if (failed === undefined) throw new Error(`${id}: ${error.message}`, { cause: error });
+			failed(id, error);
 		}
 	}
 	return cases;
@@ -82,7 +86,10 @@ const acts = {
 				.map((each) => [each.id, each]),
 		);
 		const written = new Map([...before.values()].map(({ id, commit }) => [id, commit]));
-		const now = await answered(await load(root));
+		const broken = new Map();
+		const now = await answered(await load(root), {
+			failed: (id, error) => broken.set(id, error.message.split("\n")[0]),
+		});
 		let commitOf = () => undefined;
 		try {
 			const of = commits(root);
@@ -91,7 +98,7 @@ const acts = {
 		} catch {
 			// Changed and not committed yet: what it answers can be compared all the same.
 		}
-		const told = { cambió: 0, nuevo: 0, falta: 0 };
+		const told = { cambió: 0, nuevo: 0, falta: 0, falla: 0 };
 		const tell = (what, id, more = []) => {
 			told[what]++;
 			console.log([`${what.padEnd(6)} ${id}`, ...more].join("\n"));
@@ -111,13 +118,19 @@ const acts = {
 				parts.flatMap(([part, value]) => differences(was[part], value, part)),
 			);
 		}
+		for (const [id, why] of broken) {
+			before.delete(id);
+			tell("falla", id, [`         ${why}`]);
+		}
 		for (const id of before.keys()) tell("falta", id);
-		const { cambió: changed, nuevo: added, falta: missing } = told;
+		const { cambió: changed, nuevo: added, falta: missing, falla: failing } = told;
 		// The same answers from newer code: nothing to look at, but the commit written isn't its last any more.
 		const older = now.filter(({ id, fn }) => commitOf(fn) !== undefined && written.get(id) !== commitOf(fn)).length;
 		if (older > 0) console.log(`${older} casos salen hoy de otro commit: \`generar\` lo actualiza`);
-		console.log(`${now.length} casos: ${changed} cambiaron, ${added} nuevos, ${missing} faltan`);
-		if (changed + added + missing > 0) process.exitCode = 1;
+		console.log(
+			`${now.length + failing} casos: ${changed} cambiaron, ${added} nuevos, ${missing} faltan, ${failing} fallan`,
+		);
+		if (changed + added + missing + failing > 0) process.exitCode = 1;
 	},
 
 	/** One JSON a line, `{ id, fn, input }`; one answer a line, in order: `{ id, output }`, or `{ id, error }`. */
