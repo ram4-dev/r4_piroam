@@ -6,4 +6,6 @@ export const Box = boxes.thing("box", { implements: Machine, version: 1, input: 
 export const CONNECTOR = boxes.id("connector");
 export const ENVS = boxes.id("envs");
 /** What a test sets, in this process: a machine that is away, or without pi-env. */
-export const boxesNow = globalThis as { jaulaBoxes?: { away: boolean; noTerminals: boolean; path?: string } };
+export const boxesNow = globalThis as {
+	jaulaBoxes?: { away: boolean; noTerminals: boolean; path?: string; apart?: string };
+};

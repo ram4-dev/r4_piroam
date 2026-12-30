@@ -64,7 +64,7 @@ export const messages = jaulaPlugin.messages({
 			"Folders whose name begins with a dot are hidden, but for a few. A .env or a key in any other folder can be read. A program that listens on a socket there can be reached.",
 		holeOthers: "Other sessions",
 		holeOthersNote:
-			"It can write to other sessions' agents, and one without a cage may do what it asks. A collie in a cage can open sessions on machines that are off.",
+			"It can write to other sessions' agents, and one without a cage may do what it asks. A collie in a cage can open sessions on machines that are off, and those work loose.",
 		holeAdmin: "Agents that administer",
 		holeAdminNote:
 			"No role closes a machine to an agent that administers a place above. This page tells of them as “Can get out”.",
@@ -243,7 +243,7 @@ export const messages = jaulaPlugin.messages({
 			"Las carpetas que empiezan con punto no se ven, salvo unas pocas. Un .env o una clave en cualquier otra se puede leer. A un programa que escuche ahí en un socket se puede llegar.",
 		holeOthers: "Otras sesiones",
 		holeOthersNote:
-			"Puede escribirles a los agentes de otras sesiones, y una sin jaula quizás haga lo que pide. Un collie enjaulado puede abrir sesiones en máquinas apagadas.",
+			"Puede escribirles a los agentes de otras sesiones, y una sin jaula quizás haga lo que pide. Un collie enjaulado puede abrir sesiones en máquinas apagadas, y esas trabajan sueltas.",
 		holeAdmin: "Agentes administradores",
 		holeAdminNote:
 			"A un agente que administra un lugar de más arriba, ningún permiso le cierra una máquina. Esta página lo avisa como «Puede salir».",

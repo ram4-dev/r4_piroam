@@ -48,6 +48,15 @@ Otros casos:
 - **Un clon que lee objetos de una carpeta oculta** no anda hasta que le abras esa carpeta para leer. Los del Balancer ya se ven.
 - **Con un Balancer anterior a 0.5.0,** las sesiones que abre con un repo empiezan en un worktree, así que les pasa lo de arriba.
 
+## Abrir sesiones ahí
+
+Las que se abren en una máquina encendida nacen encerradas: las tuyas, las de tus automatizaciones y las que un collie abre con `start`.
+
+- **Un collie que trabaja en otra máquina** puede abrirlas, también con el Balancer y desde su cola. Recibe sus informes, les escribe, las detiene y las archiva. En la máquina no puede correr comandos ni tocar archivos.
+- **Un collie enjaulado** también. Si abre una en una máquina apagada, esa trabaja suelta.
+- **Los demás agentes,** con las herramientas de Pi o del Balancer, no ven la máquina encendida. Pi tiene un solo permiso para que un agente abra sesiones en una máquina y para que trabaje en ella, y la Jaula se lo quita.
+- **La lista de sesiones de un collie** muestra un código en lugar del nombre de la máquina.
+
 ## Permitir algo más
 
 El agente lee qué lo frenó y lo pide con `ask_to_open`: una carpeta para leer o escribir, o un puerto. Te llega a la sesión y al Inbox, con el motivo.
@@ -68,7 +77,7 @@ La pantalla de Ajustes también lo dice.
 - **Un repo que le abras.** Con permiso para escribir en su `.git`, puede borrar ramas y commits.
 - **Claves en carpetas que se ven.** Un `.env` o una clave que no estén en una carpeta con punto se pueden leer.
 - **Programas que escuchan en un socket de una carpeta que se ve.** Docker, systemd, tmux y ssh-agent usan `/run`, `/tmp` o carpetas con punto, que la jaula no muestra. Si a uno le elegiste otro lugar, se puede llegar a él.
-- **Otras sesiones.** Puede pedirle algo a una sin jaula. Un collie enjaulado puede abrir sesiones en máquinas apagadas.
+- **Otras sesiones.** Puede pedirle algo a una sin jaula. Un collie enjaulado puede abrir sesiones en máquinas apagadas, y esas trabajan sueltas.
 - **Agentes que administran un lugar de más arriba.** Pi no les puede cerrar una máquina. Se avisa como **Puede salir**.
 - **Otros plugins.** Se revisaron los de Pi y los de este repo. Si tenés otros, la pantalla los nombra.
 - **Memoria, disco y turnos.** La jaula no tiene topes propios. También puede borrar los turnos de `heavy-turn` de toda la máquina: se rehacen, pero podrían correr dos trabajos pesados a la vez.
@@ -83,7 +92,6 @@ La pantalla de Ajustes también lo dice.
 - **Balancer anterior a 0.5.0 y Machine usage anterior a 0.3.0** no cuentan a las enjauladas en su máquina.
 - **Mover una sesión a otra carpeta** no le da permiso para escribir ahí. Permitila.
 - **Una sesión de otra máquina** no se puede mudar a una encendida: abrí una nueva.
-- **Un collie no abre sesiones en una máquina encendida,** tampoco con el Balancer: ni uno que trabaja en otra máquina ni uno enjaulado la ven. Abrila vos.
 
 ## Cómo está hecho
 
