@@ -1,0 +1,123 @@
+.page {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+	box-sizing: border-box;
+	inline-size: 100%;
+	max-inline-size: 44rem;
+	margin-inline: auto;
+	padding-block-end: var(--semantic-dimension-space-padding-x-large);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.title {
+	margin: 0;
+	font: var(--semantic-typography-heading-app-5);
+}
+
+.mode,
+.words {
+	margin: 0;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.mode,
+.sum,
+.name {
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.words,
+.faint,
+.size {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.top {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.rows,
+.reasons {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.rows {
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.row {
+	display: flex;
+	flex-direction: column;
+	gap: 0.125rem;
+	padding-block: var(--semantic-dimension-space-padding-small);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	overflow-wrap: anywhere;
+}
+
+.head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.name,
+.link {
+	color: inherit;
+}
+
+.size {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+}
+
+.path {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small) var(--semantic-dimension-space-gap-large);
+}
+
+.link {
+	display: inline-flex;
+	align-items: center;
+	min-block-size: 1.5rem;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.looking {
+	overflow: hidden;
+	block-size: 1.5rem;
+	margin: 0;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	line-height: 1.5rem;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.reasons {
+	padding-inline-start: 1.25rem;
+	list-style: disc;
+}
+
+.foot {
+	padding: var(--semantic-dimension-space-padding-small);
+}
