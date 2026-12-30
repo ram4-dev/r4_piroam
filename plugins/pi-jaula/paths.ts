@@ -213,6 +213,11 @@ export const OURS: Readonly<Record<string, Read>> = {
 		why: "a collie opens sessions on the machines its person may use, also from inside a cage; its own files are in Pi's data",
 		doors: ["reachMachine", "MachineConnections", "placedLocation", "node:fs"],
 	},
+	"pi-cleanup": {
+		how: "people",
+		why: "looks at finished sessions' folders with fixed commands that only read, for its owner's page; asks GitHub with this machine's gh",
+		doors: ["reachMachine", "MachineConnections", "node:child_process"],
+	},
 	"pi-dictado": {
 		how: "people",
 		why: "a person's voice, heard on the machine they chose",
@@ -275,6 +280,7 @@ export const REVIEWED: readonly string[] = [
 	"ram4.balancer",
 	"ram4.battle",
 	"ram4.captains",
+	"ram4.cleanup",
 	"ram4.dictation",
 	"ram4.dino",
 	"ram4.feed",

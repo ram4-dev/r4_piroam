@@ -147,6 +147,11 @@
 			"placedLocation": 4,
 			"node:fs": 1
 		},
+		"pi-cleanup": {
+			"reachMachine": 2,
+			"MachineConnections": 2,
+			"node:child_process": 1
+		},
 		"pi-dictado": {
 			"reachMachine": 2,
 			"MachineConnections": 2
