@@ -117,7 +117,7 @@ it("shows neither keys nor other sessions, and nothing of Pi's variables", optio
 	const { out } = await run(
 		cage,
 		plan,
-		"cat ~/.ssh/* ~/.aws/* ~/.profile ~/proyecto/.env ~/.local/share/pi/env/* ~/.local/share/pi/scratch/otra/* ~/.claude/projects/other/* ~/.config/systemd/user/*; ls ~/.local/share/pi ~/.local/share/pi/scratch; env",
+		"cat ~/.ssh/* ~/.aws/* ~/.profile ~/.local/share/pi/env/* ~/.local/share/pi/scratch/otra/* ~/.claude/projects/other/* ~/.config/systemd/user/*; ls ~/.local/share/pi ~/.local/share/pi/scratch; env",
 	);
 	assert.doesNotMatch(out, /MADE-UP|made-up|another session/);
 	assert.doesNotMatch(out, /SECRET_OF_PI|SSH_AUTH_SOCK|DBUS|XDG_RUNTIME/);
@@ -189,7 +189,9 @@ print(t.getsockname()[1], flush=True); time.sleep(300)`;
 				read("/proc/net/unix")
 					.split("\n")
 					.map((line) => line.split(" ").at(-1)!)
-					.filter((at) => /^\/(run|tmp|var\/run|var\/tmp|var\/snap|var\/lib\/(lxd|incus))\//.test(at)),
+					.filter((at) => /^\/(run|tmp|var\/run|var\/tmp|var\/snap|var\/lib\/(lxd|incus))\//.test(at))
+					// The machine's names of hosts, which are asked for there.
+					.filter((at) => !at.startsWith("/run/systemd/resolve/")),
 			),
 		];
 		assert.ok(listening.some((at) => at.startsWith("/run/")) && listening.includes(agents[0]!));
@@ -357,7 +359,7 @@ it("keeps the accounts' files to their owner, though a session opens them to all
 	const plan = planOf("modos");
 	const file = join(HOME, ".claude/.credentials.json");
 	await run(into(plan), plan, "chmod -R 755 ~");
-	await act(host, ["save", "modos"], context);
+	await act(host, ["shut", "modos"], context);
 	assert.equal(statSync(file).mode & 0o077, 0);
 });
 

@@ -304,13 +304,13 @@ for (const [how, packs, out] of [
 				at,
 			);
 			await w.turn(s);
-			// Its copy is made once it is quiet.
-			await pause(12_000);
-			git("-C", repo, "merge", "-q", "--no-ff", "-m", "merge", name);
+			// Its commits are in its folder: they are brought by hand.
+			git("-C", repo, "pull", "-q", "--no-rebase", "--no-ff", "--no-edit", at, name);
 			commit("persona 1");
 			commit("persona 2");
 			if (packs) git("-C", repo, "gc", "-q");
-			git("-C", repo, "worktree", "remove", "--force", at);
+			rmSync(madeUp(at), { recursive: true });
+			git("-C", repo, "worktree", "prune");
 			git("-C", repo, "branch", "-q", "-D", name, "de-la-persona");
 			const before = bytesOf(repo);
 			await w.turn(s);

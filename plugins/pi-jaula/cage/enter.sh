@@ -140,7 +140,8 @@ own_git() {
 		sleep 0.5
 	done
 	sync -f "$new" 2>/dev/null
-	mv -T --exchange -- "$new" "$1/.git" 2>/dev/null || { mv -- "$1/.git" "$new/worktree" && mv -T -- "$new" "$1/.git"; } || no git "$1"
+	mv -T --exchange -- "$new" "$1/.git" 2>/dev/null || { mv -- "$1/.git" "$new/worktree" && mv -T -- "$new" "$1/.git"; } ||
+		{ mv -- "$new/worktree" "$1/.git"; no git "$1"; }
 	rm -rf -- "$new" "$1/.git/worktree" "$1/.git/.gitignore"
 }
 # The objects that a git of its own reads elsewhere, by folder, and those that they read in turn.
