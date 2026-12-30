@@ -230,21 +230,17 @@
 	/* Down to its end, and no further. Sideways it goes on to what it is on, that has the pieces go by. */
 	overscroll-behavior-y: contain;
 	scrollbar-width: thin;
-	/* A scroller takes the finger that goes up for the detail, or down for later: only while it needs it. */
+	/*
+	 * A scroller takes the finger that goes up for the detail, or down for later: only while it needs it. And sideways it
+	 * is never the browser's, over what is seen either: of one that goes askew it makes nothing. The reel is told to go
+	 * along with it (`useMoves`).
+	 */
 	touch-action: none;
 }
 
-.scroll[data-scrolls] {
+.scroll[data-scrolls],
+.scroll[data-scrolls] .scroll {
 	touch-action: pan-y;
-}
-
-/* Sideways, over what is seen, it is the reel that goes along with the finger: whether there is more to scroll or not. */
-.reel .scroll {
-	touch-action: pan-x;
-}
-
-.reel .scroll[data-scrolls] {
-	touch-action: pan-x pan-y;
 }
 
 .scroll:focus-visible {
@@ -272,14 +268,18 @@
 	display: none;
 }
 
-.slide:has([data-tone="ember"]) {
+:is(.slide, .within):has([data-tone="ember"]) {
 	--on: var(--ram4-on-accent, var(--semantic-color-text-on-primary-fill));
 }
 
-.slide {
+.slide,
+.within {
 	/* What is drawn on a full color, and what is a little of it. */
 	--on: var(--ram4-onBlock, var(--semantic-color-text-on-primary-fill));
 	--veil: color-mix(in srgb, var(--on) 12%, transparent);
+}
+
+.slide {
 	/* The glass over a slide: its words (`--covered`), what is around them, and the field below. */
 	--cover: calc(
 		min(var(--covered, var(--said, 190px)), 100cqh - var(--free) - var(--around, 125px)) +
@@ -422,6 +422,27 @@
 	justify-items: center;
 	align-items: start;
 	container-type: size;
+}
+
+/* Among the words of the piece, where there is no room over them: as tall as it needs, and scrolled to as they are. */
+.within {
+	--gap: 10px;
+
+	position: relative;
+	block-size: 130px;
+}
+
+.within[data-kind="number"] {
+	block-size: 250px;
+}
+
+.within > .medium {
+	inset: 0;
+}
+
+.within .plate {
+	inline-size: 100%;
+	box-shadow: none;
 }
 
 /* A sliver of it is nothing to be seen. */
@@ -986,6 +1007,7 @@ button.card.card {
 
 /* It stays until something is done about it, so it is no taller than it must. */
 .screen .refused.refused {
+	touch-action: none;
 	display: grid;
 	gap: 6px;
 	padding: 10px 14px;

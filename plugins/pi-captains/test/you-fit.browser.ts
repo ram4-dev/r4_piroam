@@ -81,7 +81,7 @@ for (const kind of ["a computer", "a phone"] as const)
 					// It was going, or another came in its place, as it was looked at.
 					if ((await inView(page)) !== id) return;
 					// Sideways, from anywhere on it, it is the next or the one before.
-					if (kind === "a phone" && chance() < 0.6) all.push(...(await sideways(page, chance)));
+					if (kind === "a phone" && chance() < 0.75) all.push(...(await sideways(page, chance)));
 					if (all.length > 0) {
 						wrong.push(`${where}: ${all.join(" | ")}`);
 						await browser.screenshot(join(SHOTS, `fit-${seed}-${wrong.length}.png`));
@@ -168,28 +168,31 @@ async function sideways(page: YouPage, chance: Chance): Promise<readonly string[
 	const ids = await marked(page);
 	const at = ids.indexOf(id);
 	const by = at === 0 || (at < ids.length - 1 && chance() < 0.5) ? 1 : -1;
-	const onStage = chance() < 0.6;
+	const on = oneOf(chance, ["what is seen", "what is seen", "its card", "what was refused"] as const);
 	const box = await browser.evaluate<{ x: number; y: number; width: number; height: number } | null>(`(() => {
 		const slide = document.querySelector('[data-you-slide="' + CSS.escape(${JSON.stringify(id)}) + '"]');
-		const on = ${onStage} ? [...slide.querySelectorAll("[data-you-solid], [data-you-picture], [data-you-compare], [data-you-gone]")].find((each) => each.checkVisibility({ visibilityProperty: true })) : undefined;
-		const { x, y, width, height } = (on ?? document.querySelector("[data-you-pane]")).getBoundingClientRect();
+		const pane = document.querySelector("[data-you-pane]");
+		const all = {
+			"what is seen": [...slide.querySelectorAll("[data-you-solid], [data-you-picture], [data-you-compare], [data-you-gone]")].find((each) => each.checkVisibility({ visibilityProperty: true })),
+			"its card": pane,
+			"what was refused": document.querySelector("[data-you-refused]"),
+		};
+		const { x, y, width, height } = (all[${JSON.stringify(on)}] ?? pane).getBoundingClientRect();
 		return { x, y, width, height };
 	})()`);
 	if (box === null) return [];
 	const y = box.y + box.height * (0.15 + 0.7 * chance());
-	// What is seen of it goes on under the glass, and what was refused is on none of the two.
+	// What is seen of it goes on under the glass.
 	const isOn = await browser.evaluate<boolean>(
-		`document.elementFromPoint(${box.x + box.width / 2}, ${y})?.closest("[data-you-slide], [data-you-pane]") != null`,
+		`document.elementFromPoint(${box.x + box.width / 2}, ${y})?.closest("[data-you-slide], [data-you-pane], [data-you-refused]") != null`,
 	);
 	if (!isOn) return [];
 	const wide = await browser.evaluate<number>("innerWidth");
 	const [left, right] = [box.x + box.width * 0.12, box.x + box.width * 0.88];
-	await browser.swipe(
-		by === 1 ? right : left,
-		y,
-		by === 1 ? Math.max(4, right - 260) : Math.min(wide - 4, left + 260),
-		y + 3,
-	);
+	const [from, to] = by === 1 ? [right, Math.max(4, right - 260)] : [left, Math.min(wide - 4, left + 260)];
+	// Askew too, up to where it would be as much down as sideways.
+	const askew = oneOf(chance, [0, 0.4, 0.84, -0.4, -0.84]);
+	await browser.swipe(from, y, to, y + Math.abs(to - from) * askew);
 	for (let tries = 0; tries < 12; tries += 1) {
 		await pause(250);
 		if ((await inView(page)) === ids[at + by]) {
@@ -201,7 +204,7 @@ async function sideways(page: YouPage, chance: Chance): Promise<readonly string[
 	// Others came or went as the finger did: which is next is another.
 	if ((await marked(page)).join() !== ids.join()) return [];
 	return [
-		`sideways from ${onStage ? "what is seen" : "its card"} at ${Math.round(y)}: ${await inView(page)} is in front, not ${ids[at + by]}, from ${id}`,
+		`sideways (${askew}) from ${on} at ${Math.round(y)}: ${await inView(page)} is in front, not ${ids[at + by]}, from ${id}`,
 	];
 }
 
@@ -246,6 +249,62 @@ const STAGE = "[data-you-slide=sold] [data-you-scroll]";
 const scrolled = (selector: string, how: string) =>
 	`(() => { const box = document.querySelector(${JSON.stringify(selector)}); return ${how}; })()`;
 const AT_END = "box.scrollTop + box.clientHeight >= box.scrollHeight - 2";
+
+it(
+	"on a low phone, all there is to see or hear of a piece is there with what was refused; and one that goes askew turns",
+	{
+		skip: BROWSER_SKIP,
+		timeout: 180_000,
+	},
+	async () => {
+		const page = await youPage({ viewport: { width: 375, height: 600, phone: true }, beside });
+		const { browser } = page;
+		const all = [
+			{ ...SOLD, text: LONG.text },
+			{ id: "lost", kind: "trouble", title: LONG.title, text: LONG.text, value: "2 of 40" },
+			{ id: "told", kind: "audio", title: LONG.title, text: LONG.text },
+		];
+		try {
+			await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: LINK });
+			await page.show(LONG, ...all, { id: "note", kind: "text", text: "La agenda nueva" });
+			await page.visit();
+			// As much as may be and still be sideways, over one that has more to scroll and one that hasn't.
+			for (const id of ["sold", "told"])
+				for (const by of [1, -1]) {
+					await turnTo(page, id);
+					await pause(700);
+					const ids = await marked(page);
+					const { y, height } = await browser.box(`[data-you-slide=${id}] [data-you-solid]`);
+					const from = by === 1 ? 320 : 60;
+					await browser.swipe(from, y + height * 0.2, from - by * 250, y + height * 0.2 + 225);
+					await inFront(browser, ids[ids.indexOf(id) + by] as string);
+					await pause(700);
+				}
+			for (const { id } of all) {
+				await turnTo(page, id);
+				await write(page, `${id}: ${LONG.text}`);
+				const reply = { id: "re", kind: "text", about: id, text: LONG.text };
+				await page.lead((you, ctx) => you.show({ piece: reply }, ctx));
+			}
+			await turnTo(page, "note");
+			await refuse(page, LONG.text);
+			for (const [width, height] of [
+				[360, 568],
+				[375, 667],
+			] as const) {
+				await browser.size({ width, height, phone: true });
+				for (const { id } of all) {
+					await turnTo(page, id);
+					assert.deepEqual(await wrongIn(browser), [], `${id}, ${width}x${height}`);
+				}
+			}
+			// What is hidden isn't pressed: it is the one among the words.
+			await browser.click("[data-you-within] [data-you-play]");
+		} finally {
+			await page.close();
+		}
+	},
+);
 
 it(
 	"is scrolled through by a finger; and one that goes sideways, or up where all is seen, does as ever",

@@ -19,7 +19,10 @@ export type Moves = {
 	readonly down: () => void;
 };
 
-/** Listens on `glass` (which takes every direction) and on `reel` (which scrolls sideways by itself). */
+/**
+ * Listens on `glass`, and what is on the same foot over it (they take every direction), and on `reel` (which scrolls
+ * sideways by itself, but over what is in a `Scroll`: there it goes along with the finger as from the glass).
+ */
 export function useMoves(
 	{ glass, reel }: { readonly glass: RefObject<HTMLElement | null>; readonly reel: RefObject<HTMLElement | null> },
 	moves: Moves,
@@ -29,15 +32,22 @@ export function useMoves(
 	latest.current = moves;
 	useEffect(() => {
 		const [pane, strip] = [glass.current, reel.current];
-		if (pane === null || strip === null) return;
+		const foot = pane?.parentElement;
+		if (pane === null || foot == null || strip === null) return;
 		let end: (() => void) | undefined;
 		const press = (event: PointerEvent) => {
-			const onGlass = event.currentTarget === pane;
-			if (event.button !== 0 || (!onGlass && event.pointerType === "mouse")) return;
-			if (event.target instanceof Element && event.target.closest("[data-you-drag]")) return;
+			const { target, pointerType } = event;
+			const onGlass = event.currentTarget === foot;
+			if (event.button !== 0 || (!onGlass && pointerType === "mouse")) return;
+			if (!(target instanceof Element) || target.closest("[data-you-drag]") !== null) return;
+			const isRefused = target.closest("[data-you-refused]") !== null;
+			if (onGlass && !isRefused && !pane.contains(target)) return;
+			/** Sideways, the reel goes along by what is told here, and not by itself. */
+			const drives = onGlass || target.closest("[data-you-scroll]") !== null;
 			// There a finger that goes up or down scrolls (`Scroll`). At its edge a browser says it is on what is around it.
 			const under = document.elementFromPoint(event.clientX, event.clientY);
-			const scrolls = event.pointerType !== "mouse" && under !== null && under.closest("[data-scrolls]") !== null;
+			const scrolls =
+				isRefused || (pointerType !== "mouse" && under !== null && under.closest("[data-scrolls]") !== null);
 			end?.();
 			const [x, y, from, start] = [event.clientX, event.clientY, strip.scrollLeft, event.timeStamp];
 			let axis: "x" | "y" | undefined;
@@ -46,9 +56,9 @@ export function useMoves(
 				const [dx, dy] = [next.clientX - x, next.clientY - y];
 				if (axis === undefined && Math.hypot(dx, dy) > STARTS) {
 					axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
-					if (axis === "x" && onGlass) strip.style.scrollSnapType = "none";
+					if (axis === "x" && drives) strip.style.scrollSnapType = "none";
 				}
-				if (axis === "x" && onGlass) strip.scrollLeft = from - dx;
+				if (axis === "x" && drives) strip.scrollLeft = from - dx;
 				if (axis === "y" && !scrolls) pane.style.transform = `translateY(${dy * GIVES}px)`;
 			};
 			const leave = (last: PointerEvent) => {
@@ -56,7 +66,7 @@ export function useMoves(
 				end?.();
 				const [dx, dy] = [last.clientX - x, last.clientY - y];
 				const lifted = last.type === "pointerup";
-				if (axis === "x" && onGlass) {
+				if (axis === "x" && drives) {
 					const enough = Math.abs(dx) > (last.timeStamp - start < FLICK_MS ? FLICKS : TURNS);
 					// One from where it began, however far the finger went: past the half of it, the next is in front already.
 					const [began, now] = [from, strip.scrollLeft].map((at) => Math.round(at / strip.clientWidth)) as [
@@ -89,11 +99,11 @@ export function useMoves(
 			addEventListener("pointerup", leave);
 			addEventListener("pointercancel", leave);
 		};
-		pane.addEventListener("pointerdown", press);
+		foot.addEventListener("pointerdown", press);
 		strip.addEventListener("pointerdown", press);
 		return () => {
 			end?.();
-			pane.removeEventListener("pointerdown", press);
+			foot.removeEventListener("pointerdown", press);
 			strip.removeEventListener("pointerdown", press);
 		};
 	}, [glass, reel, still]);

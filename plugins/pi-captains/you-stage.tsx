@@ -67,7 +67,15 @@ export const isSeen = ({ kind, files = [], value }: Piece): boolean =>
 	files.length > 0 || value !== undefined || kind === "audio";
 
 /** `onField`: the field is behind, and not the color of the piece. */
-export function Stage({ onField, ...props }: StageProps & { readonly onField: boolean }) {
+export function Stage({
+	onField,
+	away = false,
+	...props
+}: StageProps & {
+	readonly onField: boolean;
+	/** It is among the words of the piece: here there is no room for it (`useShares`). */
+	readonly away?: boolean;
+}) {
 	const { piece, at } = props;
 	const { kind, files = [], value } = piece;
 	const isWritten = kind === "audio" || kind === "number";
@@ -79,9 +87,9 @@ export function Stage({ onField, ...props }: StageProps & { readonly onField: bo
 	return (
 		<>
 			{onField ? null : <div aria-hidden="true" className={styles.ground} data-tone={tone} />}
-			<div className={styles.medium}>
+			<div className={styles.medium} data-you-medium="">
 				{/* A picture is a card by itself; what is drawn or written stands on one of its color. */}
-				{isSaid ? (
+				{away ? null : isSaid ? (
 					<div
 						className={styles.plate}
 						data-bare={onField ? undefined : ""}
