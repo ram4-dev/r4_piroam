@@ -102,3 +102,15 @@ it("counts one whose cage nobody tells of on no machine of Pi's, and goes on", a
 	assert.equal(await sessionsOn("taller"), 0);
 	assert.equal((await open()).opened, "yes");
 });
+
+it("goes on when whoever shuts sessions in fails, and counts the others", async () => {
+	const taller = await machine("taller");
+	await allow(taller, { maxSessions: 3 });
+	const [one, two] = [await opened(), await opened()];
+	cages.testCages!.on.set(await shutIn(one.session, taller), "fails");
+	await shutIn(two.session, taller);
+	for (const { session } of [one, two]) await tell(session);
+	await eventually("they work", async () => (await working(one.session)) && (await working(two.session)));
+	assert.equal(await sessionsOn("taller"), 1);
+	assert.equal((await open()).opened, "yes");
+});

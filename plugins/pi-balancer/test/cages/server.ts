@@ -16,7 +16,13 @@ export default defineFacet((host) => {
 	});
 	contribute(host, HOSTS, (self) => {
 		for (const registry of [Balancer!, Usage!])
-			self.contribute(registry, { on: (_session, machine) => cages.testCages?.on.get(machine) });
+			self.contribute(registry, {
+				on: (_session, machine) => {
+					const on = cages.testCages?.on.get(machine);
+					if (on === "fails") throw new Error("this cage fails");
+					return on;
+				},
+			});
 		self.contribute(MachineHosts, {
 			kind: TestCage.name,
 			connect: async () => {

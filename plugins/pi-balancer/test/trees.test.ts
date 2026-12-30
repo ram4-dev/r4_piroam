@@ -311,6 +311,19 @@ describe("a session opened with a repo", () => {
 		assert.ok(said.includes(`The newest commit of the pull request 7 was ${newest} when it was looked up.`), said);
 	});
 
+	it("makes the clone again with what its verifiers and workers read, when somebody deleted it", async () => {
+		const [pull] = pulls("p1\n");
+		const looks = await opened({ role: "verifier", repo: "acme/tienda", pr: 7 });
+		const works = await opened({ repo: "acme/tienda", issue: 3 });
+		await settled(looks.session);
+		const { clone } = await settled(works.session);
+		await rm(clone, { recursive: true });
+		assert.throws(() => world.git(looks.folder!, "log"));
+		assert.equal((await settled((await opened({ repo: "acme/tienda" })).session)).state, "ready");
+		assert.equal(world.git(looks.folder!, "log", "--format=%H", "-1"), pull);
+		for (const { folder: at } of [looks, works]) world.git(at!, "fsck");
+	});
+
 	it("tells only what is there when it sees later a folder its agents worked in", async () => {
 		const { moved, go } = cutAfterMove();
 		const far = await machine("lejos");

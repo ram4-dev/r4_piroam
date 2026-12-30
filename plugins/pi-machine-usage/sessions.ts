@@ -3,6 +3,7 @@ import {
 	attention,
 	type Ctx,
 	type PiRoamPrincipal,
+	reportError,
 	SelectionList,
 	type SessionId,
 	sessionOf,
@@ -46,6 +47,22 @@ export async function workingOn(
 	return there.filter(Boolean).length;
 }
 
+/** What each last failed with: told once, not at each count. */
+const failed = new Map<Cage, string>();
+/** The machine one says; one that fails holds up nobody: the session counts where it says it works. */
+function saidBy(cage: Cage, session: SessionId, machine: MachineId, ctx: Ctx<PiRoamPrincipal>): MachineId | undefined {
+	try {
+		const on = cage.on(session, machine);
+		failed.delete(cage);
+		return on ?? undefined;
+	} catch (error) {
+		const why = error instanceof Error ? error.message : String(error);
+		if (failed.get(cage) !== why) reportError("machine usage: where a session is shut in was not told", error, ctx);
+		failed.set(cage, why);
+		return undefined;
+	}
+}
+
 async function worksOn(
 	session: SessionId,
 	machine: MachineId,
@@ -60,7 +77,9 @@ async function worksOn(
 		const agent = await ctx.get(AgentKind.contract, { workspace: session, thing: answer.agentThing });
 		try {
 			const at = agent.location.value?.machine;
-			return at === machine || (at !== undefined && cages.some((cage) => cage.on(session, at) === machine));
+			return (
+				at === machine || (at !== undefined && cages.some((cage) => saidBy(cage, session, at, ctx) === machine))
+			);
 		} finally {
 			agent.release();
 		}

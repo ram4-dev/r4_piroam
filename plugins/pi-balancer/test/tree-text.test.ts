@@ -181,8 +181,9 @@ it("not known: that it isn't, and what was asked for", () => {
 });
 
 it("one with a git of its own: that its commits are only there, and what to do when git fails", () => {
-	const OWN =
-		" Work there; don't clone the repository again. What you commit is only in this folder until you push it: push often. If a push is refused because someone else has that branch on GitHub, rename yours (`git branch -m`) and push that, never force. Older commits are read from /c.git, as other sessions do: never write there nor delete it. If git stops working and names that path, your files are still here: delete nothing and say so in your answer; it is made again when another session of this repository opens.";
+	const own = (fetch: string) =>
+		` Work there; don't clone the repository again. What you commit is only in this folder until you push it: push often. If a push is refused because someone else has that branch on GitHub, rename yours (\`git branch -m\`) and push that, never force. Older commits are read from /c.git, as other sessions do: never write there nor delete it. If git stops working (\`bad object\`, \`invalid sha1 pointer\`, \`unable to normalize alternate object path\`), that folder was deleted: your files and commits are still here, so delete nothing. It is made again when another session of this repository opens: ask for that in your answer. If git still fails after that, run \`git fetch origin${fetch}\`.`;
+	const OWN = own("");
 	const notes = ["own"];
 	table([
 		[
@@ -193,12 +194,12 @@ it("one with a git of its own: that its commits are only there, and what to do w
 		[
 			"commit",
 			{ notes },
-			`This session's folder, /s/1, is a git clone of acme/tienda, made for it on no branch, at the commit aaaaaaa1. You were opened to look at the commit aaaaaaa. It is at that one.${OWN}`,
+			`This session's folder, /s/1, is a git clone of acme/tienda, made for it on no branch, at the commit aaaaaaa1. You were opened to look at the commit aaaaaaa. It is at that one.${own(" aaaaaaa1")}`,
 		],
 		[
 			"pull request",
 			{ notes, how: "found" },
-			`This session's folder, /s/1, is a git clone of acme/tienda. It was on no branch, at the commit aaaaaaa1, when it was looked at. You were opened to look at the pull request 7. The newest commit of the pull request 7 was aaaaaaa1 when it was looked up. It is at that one.${OWN}`,
+			`This session's folder, /s/1, is a git clone of acme/tienda. It was on no branch, at the commit aaaaaaa1, when it was looked at. You were opened to look at the pull request 7. The newest commit of the pull request 7 was aaaaaaa1 when it was looked up. It is at that one.${own(" refs/pull/7/head")}`,
 		],
 		[
 			"worker",

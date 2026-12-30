@@ -97,9 +97,9 @@ export const messages = balancerPlugin.messages({
 		spread: "Balance those you open too",
 		spreadNote:
 			"With no machine chosen, a session starts on the one with the most room, whatever its roles. It is chosen again every minute. A project with a folder of its own stays there.",
-		worktrees: "The repo ready in each session",
+		worktrees: "The repo ready in sessions that name one",
 		worktreesNote:
-			"For those collies and agents open naming the repo. Each starts with its code, in a new folder and branch; a verifier, at the commit it checks. Off, they start in the collie's usual folder, or in an empty one.",
+			"For those collies and agents open naming the repo. Each starts with its code, in a new folder and branch; a verifier, at the commit it checks. What it doesn't push is only there. Off, they start in the collie's usual folder, or in an empty one.",
 		verifiers: "Verifiers",
 		separate: "On another machine than the worker",
 		repos: "Exceptions by repo",
@@ -209,9 +209,9 @@ export const messages = balancerPlugin.messages({
 		spread: "Repartir también las que abrís vos",
 		spreadNote:
 			"Si no elegís máquina, la sesión abre en la que tenga más lugar, sin mirar los roles. Se vuelve a elegir cada minuto. Un proyecto con carpeta propia sigue en la suya.",
-		worktrees: "El repo listo en cada sesión",
+		worktrees: "El repo listo en las sesiones que nombran uno",
 		worktreesNote:
-			"Para las que abren los collies y los agentes diciendo el repo. Cada una empieza con su código, en una carpeta y una rama nuevas; un verifier, en el commit que revisa. Apagado, empiezan en la carpeta habitual del collie, o en una vacía.",
+			"Para las que abren los collies y los agentes diciendo el repo. Cada una empieza con su código, en una carpeta y una rama nuevas; un verifier, en el commit que revisa. Lo que no suba está solo ahí. Apagado, empiezan en la carpeta habitual del collie, o en una vacía.",
 		verifiers: "Verifiers",
 		separate: "En otra máquina que el worker",
 		repos: "Excepciones por repo",

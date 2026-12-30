@@ -64,7 +64,10 @@ it(
 			await shot("settings");
 			// The worktrees of the sessions with a repo, on until a person turns them off.
 			const trees = "[data-balancer-worktrees]";
-			const words = { en: "The repo ready in each session", es: "El repo listo en cada sesión" };
+			const words = {
+				en: "The repo ready in sessions that name one",
+				es: "El repo listo en las sesiones que nombran uno",
+			};
 			for (const language of ["en", "es"] as const) {
 				await t.host.root(async (ctx) => (await ctx.get(LocaleChoice, {})).choose(language, ctx), context, {
 					principal: owner,

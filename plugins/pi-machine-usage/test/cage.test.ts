@@ -69,6 +69,10 @@ it("counts a session that is shut in on the machine its cage is on, and on no ot
 			}
 			assert.equal(count, 1);
 			assert.equal(await usage.sessions({ machine: beta }, ctx), 0);
+			// One that fails is told of, and the count goes on.
+			const [cage] = cages.testCages!.on.keys();
+			cages.testCages!.on.set(cage!, "fails");
+			assert.equal(await usage.sessions({ machine: alfa }, ctx), 0);
 		});
 	} finally {
 		await t.close(context);

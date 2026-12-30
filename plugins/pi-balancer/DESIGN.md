@@ -37,6 +37,8 @@ La sesión abre como siempre, en su carpeta vacía, y el repo se arma aparte. El
 
 **Todo final se lee de la carpeta.** El commit, la rama y el estado salen de mirarla, nunca de lo que se quiso poner. Vale también si un intento anterior la dejó puesta y se perdió su respuesta, y al agotarse los intentos. Sin poder mirar, el estado es `unknown`. Antes de decir que quedó vacía, se marca que no se intenta más, y un intento que siguiera corriendo allá lo ve y no pone nada. Al agente se le dice en qué rama y commit estaba la carpeta y, aparte, qué se pidió. De dónde salió se dice solo si lo hizo ese mismo intento.
 
+**Dos instantes que no se cierran,** y ninguno pierde trabajo. Un intento viejo frenado entre vaciar la carpeta y mover la suya puede dejar un `<sesión>.1` dentro, si alguien clona ahí justo entonces. Y una sesión que 0.4.0 estaba preparando al actualizar puede recibir `-2` y leer que la otra rama es ajena.
+
 **El reintento** espera 2 minutos. `pi-env` mata lo que corría 30 segundos después de perder a Pi, y una máquina de Radius a los 60: el doble de lo peor. Lo que dejó un intento cortado lo borra el siguiente, o el de otra sesión.
 
 ## Git

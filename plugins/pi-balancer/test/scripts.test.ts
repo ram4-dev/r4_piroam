@@ -64,6 +64,9 @@ const fetchIt = ({ repo = "acme/tienda", branch = "", commit = "", pr = "", env 
 	run(FETCH, [root, repo, branch, commit, pr], env);
 const add = (session: string, fetched: Told, { repo = "acme/tienda", branch = "", tries = 1, env }: Asked = {}) =>
 	run(ADD, [root, repo, folderOf(session), `${signOf(session)}.${tries}`, fetched.start![0]!, branch], env);
+/** As one more session opens, with those that read the clone: their folders, commits and pull requests. */
+const fetchWith = (readers: readonly (readonly [string, string, string])[]) =>
+	run(FETCH, [root, "acme/tienda", "", "", "", ...readers.flatMap(([session, ...of]) => [folderOf(session), ...of])]);
 const make = async (session: string, asked: Asked = {}) => add(session, await fetchIt(asked), asked);
 const look = (session: string, close = false, repo = "acme/tienda") =>
 	run(LOOK, [root, repo, folderOf(session), signOf(session), close ? "close" : ""]);
@@ -373,6 +376,62 @@ it("makes a clone that was deleted again at its place, and those who read it wor
 	assert.equal(git(folderOf("one"), "log", "--format=%s", "-1"), "mine");
 	git(folderOf("one"), "fsck");
 	assert.deepEqual((await look("one")).is, ["worktree"]);
+});
+
+it("gives a clone made anew what a verifier and one on another's branch had read in the one before", async () => {
+	const bare = world.bare("acme/tienda");
+	const pull = world.commit("acme/tienda", { "README.md": "theirs\n" }, "pull");
+	git(bare, "update-ref", "refs/pull/7/head", pull);
+	git(bare, "branch", "-D", "pull");
+	const other = world.commit("acme/tienda", { "README.md": "other\n" }, "other");
+	await make("verifier", { pr: "7" });
+	// Somebody's branch that the clone had already, from which one goes on.
+	git(base(), "fetch", "-q", "origin", "other:refs/remotes/origin/other");
+	const made = await make("worker", { branch: "agent/x" });
+	git(folderOf("worker"), "switch", "-q", "-c", "mine", "origin/other");
+	git(folderOf("worker"), "commit", "-q", "--allow-empty", "-m", "mine");
+	const readers = [
+		["verifier", pull, "7"],
+		["worker", made.commit![0]!, "0"],
+	] as const;
+	// One whose commit nobody has any more keeps none of the others from theirs.
+	const lost = [...readers, ["gone", "0123456789".repeat(4), "99"] as const];
+	git(folderOf("gone"), "init", "-q");
+	for (const each of [readers, lost]) {
+		rmSync(base(), { recursive: true });
+		assert.throws(() => git(folderOf("verifier"), "log"), /bad object|alternate/);
+		assert.ok((await fetchWith(each)).start);
+		for (const session of ["verifier", "worker"]) git(folderOf(session), "fsck");
+		assert.equal(git(folderOf("verifier"), "rev-parse", "HEAD"), pull);
+		assert.equal(git(folderOf("worker"), "rev-parse", "HEAD~1"), other);
+		assert.equal(git(folderOf("worker"), "status", "--porcelain"), "");
+	}
+	// By hand, as its agents are told, with the clone made anew without them.
+	rmSync(base(), { recursive: true });
+	await fetchIt();
+	assert.throws(() => git(folderOf("verifier"), "log"), /bad object/);
+	git(folderOf("verifier"), "fetch", "-q", "origin", "refs/pull/7/head");
+	assert.equal(git(folderOf("verifier"), "log", "--format=%H", "-1"), pull);
+	assert.throws(() => git(folderOf("worker"), "log"), /Failed to traverse|bad object/);
+	git(folderOf("worker"), "fetch", "-q", "origin");
+	git(folderOf("worker"), "fsck");
+});
+
+it("takes an old lock out of the clone, and leaves a new one and those of the worktrees made before", async () => {
+	const fetched = await fetchIt();
+	git(base(), "worktree", "add", "-q", "--detach", join(top, "before"), fetched.start![0]!);
+	const locks = ["refs/remotes/origin/main.lock", "packed-refs.lock", "worktrees/before/index.lock"].map((name) =>
+		join(base(), name),
+	);
+	for (const lock of locks) writeFileSync(lock, "");
+	const old = new Date(Date.now() - 2 * 60 * 60_000);
+	for (const lock of [locks[0]!, locks[2]!]) utimesSync(lock, old, old);
+	const newest = world.commit("acme/tienda", { "README.md": "two\n" });
+	assert.deepEqual((await fetchIt()).start, [newest]);
+	assert.deepEqual(
+		locks.map((lock) => existsSync(lock)),
+		[false, true, true],
+	);
 });
 
 it("says so where git is too old for a clone it can't keep safe, and leaves the clone as it was", async () => {

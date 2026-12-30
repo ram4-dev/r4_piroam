@@ -238,12 +238,19 @@ export class Trees {
 			if (no !== undefined) throw new NoTree(no);
 			return { every, one };
 		};
-		const fetched = await this.#line(`${machine} ${repo}`, () =>
-			run(FETCH, [clones, repo, branch, commit, pr === 0 ? "" : String(pr)]),
-		);
+		const store = await root.get(BalancerStore, {});
+		const fetched = await this.#line(`${machine} ${repo}`, async () => {
+			// Those that read the clone, for one made anew.
+			const readers = (await store.trees({}, root)).filter(
+				(each) => each.repo === repo && each.machine === machine && each.session !== session,
+			);
+			return run(FETCH, [
+				...[clones, repo, branch, commit, pr === 0 ? "" : String(pr)],
+				...readers.flatMap((each) => [each.folder, each.commit, String(each.pr)]),
+			]);
+		});
 		const making = `${signOf(row)}.${tries}`;
 		const start = fetched.one("start") ?? stopped("start");
-		const store = await root.get(BalancerStore, {});
 		const given = await store.nameTree({ session, taken: fetched.every("taken") }, root);
 		const { every } = await run(ADD, [clones, repo, folder, making, start, given]);
 		return { ...seen(every), tip: fetched.one("tip") ?? "" };

@@ -9,6 +9,7 @@ import {
 	idOf,
 	PI_WORKSPACE,
 	type PiRoamPrincipal,
+	reportError,
 	SelectionList,
 	type SessionId,
 	sessionOf,
@@ -140,6 +141,24 @@ async function overOf(sessions: readonly SessionId[], root: Root): Promise<reado
 	});
 }
 
+/** What each last failed with: told once, not at each count. */
+const failed = new Map<Cage, string>();
+/** The machine one says; one that fails holds up nobody: the session counts where it says it works. */
+function saidBy(cage: Cage, session: SessionId, machine: MachineId, root: Root): MachineId | undefined {
+	try {
+		const on: unknown = cage.on(session, machine);
+		if (on == null) return undefined;
+		if (typeof on !== "string") throw new Error("it answers something that is no machine");
+		failed.delete(cage);
+		return on as MachineId;
+	} catch (error) {
+		const why = error instanceof Error ? error.message : String(error);
+		if (failed.get(cage) !== why) reportError("balancer: where a session is shut in was not told", error, root);
+		failed.set(cage, why);
+		return undefined;
+	}
+}
+
 let cages: () => readonly Cage[] = () => [];
 /** Where the sessions shut in are, read at each count. */
 export const readCages = (read: typeof cages): void => {
@@ -154,7 +173,7 @@ export async function workplaceOf(session: SessionId, root: Root) {
 	const at = agent.location.value;
 	if (at === null) return null;
 	const on = cages()
-		.map((cage) => cage.on(session, at.machine))
+		.map((cage) => saidBy(cage, session, at.machine, root))
 		.find((each) => each !== undefined);
 	return { ...at, machine: on ?? at.machine };
 }

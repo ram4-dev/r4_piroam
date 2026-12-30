@@ -101,7 +101,7 @@ Si el pedido nombra un `repo`, la sesión empieza con su código en su carpeta, 
 - **Lo que se dice es lo que hay.** El commit, la rama y si la carpeta quedó vacía se leen en la carpeta, también después de un corte. Si la máquina no deja mirar, el agente lee que no se sabe, y el balanceador vuelve a mirar durante un día.
 - **Usa las credenciales de git de esa máquina.** Tus clones, tu configuración y tus hooks de git no se tocan ni corren.
 - **Git LFS** se baja si la máquina lo tiene. Los submódulos no: el agente recibe el comando para traerlos.
-- **Se apaga** en Ajustes, en **El repo listo en cada sesión**, o en un pedido con `worktree: false`. Con `folder`, la sesión abre en esa carpeta. La carpeta donde abren siempre las sesiones de un collie no cuenta: con un `repo`, cada una va a una nueva.
+- **Se apaga** en Ajustes, en **El repo listo en las sesiones que nombran uno**, o en un pedido con `worktree: false`. Con `folder`, la sesión abre en esa carpeta. La carpeta donde abren siempre las sesiones de un collie no cuenta: con un `repo`, cada una va a una nueva.
 - **Las sesiones de Balancer 0.4.0** siguen con su worktree, tal como estaban.
 
 ### Los clones
@@ -123,7 +123,19 @@ git --git-dir=ram4.balancer/repos/acme/tienda.git log --oneline --branches --not
 rm -r ram4.balancer/repos/acme/tienda.git
 ```
 
-**Si se borró con sesiones usándolo,** git deja de andar en ellas, pero sus archivos y sus commits siguen en su carpeta. Vuelve a andar cuando se abre otra sesión de ese repo en esa máquina. Podría faltar un commit ajeno que ya no esté en GitHub.
+**Si se borró con sesiones usándolo,** git deja de andar en ellas, pero sus archivos y sus commits siguen en su carpeta. El error puede no nombrar el clon: `bad object HEAD`, `invalid sha1 pointer` o `unable to normalize alternate object path`. Al abrir otra sesión de ese repo en esa máquina, el clon se rehace con lo que leían las que siguen anotadas.
+
+Si después de eso a alguna todavía le falta algo, corré lo que corresponda en su carpeta. El agente también lo sabe:
+
+```sh
+git fetch origin                    # una sesión que trabaja en su rama
+git fetch origin refs/pull/7/head   # una que mira la PR 7
+git fetch origin <commit>           # una que mira un commit: entero
+```
+
+Lo que ya no esté en GitHub no se puede traer.
+
+**Si está dañado** (falta un archivo, por ejemplo por un corte de luz), las sesiones nuevas de ese repo quedan vacías y dicen el error de git. Un candado viejo (`main.lock`) se quita solo a la hora. Para lo demás, `git --git-dir=ram4.balancer/repos/acme/tienda.git fsck` dice qué falta. Si no hay worktrees de 0.4.0 (paso 2), cambiale el nombre con `mv` y abrí otra sesión: se rehace al lado, sin borrar nada.
 
 **El balanceador no borra carpetas de sesiones ni clones.** Anota qué carpeta es de qué sesión, para que otro plugin las limpie: `Worktrees`, en `contract.server.ts`. Cómo está hecho y por qué: [DESIGN.md](DESIGN.md).
 

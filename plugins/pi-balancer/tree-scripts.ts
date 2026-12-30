@@ -103,19 +103,25 @@ report() {
 /**
  * Brings the clone behind up to date; one at a time for each. `root repo branch commit pr`, the last three may be empty.
  * Answers `@start`, the commit the worktree is to be at; `@main`, the main branch; `@tip`, the newest of the pull
- * request; and `@taken`, each branch on GitHub whose name starts as `branch`.
+ * request; and `@taken`, each branch on GitHub whose name starts as `branch`. After them, `folder commit pr` of each
+ * session that reads the clone (`pr` 0: none): made anew, it is given what they read again.
  */
 export const FETCH = sh`${COMMON}
 root=$1 repo=$2 branch=$3 commit=$4 pr=$5
+shift 5
 base="$root/$repo.git"
 mkdir -p "$base" 2>/dev/null || no "its folder for clones, $root, can't be written there"
-# What a fetch that was killed left: an hour old and open in no program. Where that can't be told, a day old.
+# What a git that was killed left, files half written and locks: an hour old and open in no program. Where that can't be
+# told, a day old. The worktrees made before are others'.
 objects=$(cd "$base/objects" 2>/dev/null && pwd -P)
 if [ -n "$objects" ]; then
 	age=1440 open=''
 	if [ -d /proc/self/fd ]; then age=60 open=$(ls -l /proc/[0-9]*/fd 2>/dev/null)
 	elif command -v lsof >/dev/null; then age=60; fi
-	find "$objects" -maxdepth 2 -type f -name 'tmp_*' -mmin +$age 2>/dev/null | while IFS= read -r old; do
+	{
+		find "$objects" -maxdepth 2 -type f -name 'tmp_*' -mmin +$age 2>/dev/null
+		find "\${objects%/*}" -path "\${objects%/*}/worktrees" -prune -o -type f -name '*.lock' -mmin +$age -print 2>/dev/null
+	} | while IFS= read -r old; do
 		if [ -d /proc/self/fd ]; then case "$open" in *" -> $old"*) continue ;; esac
 		elif [ "$age" = 60 ] && lsof -- "$old" >/dev/null 2>&1; then continue; fi
 		rm -f -- "$old"
@@ -125,8 +131,10 @@ has=$(room "$base")
 [ "$has" -ge "$LEAVES" ] || no "only $has MB of disk are free there"
 # One cut as it began may have its first file empty, and git takes it for none of its own.
 [ ! -e "$base/HEAD" ] || [ -s "$base/HEAD" ] || echo 'ref: refs/heads/main' >"$base/HEAD"
-[ "$(b rev-parse --is-bare-repository 2>/dev/null)" = true ] ||
+if [ "$(b rev-parse --is-bare-repository 2>/dev/null)" != true ]; then
 	said=$(git init -q --bare --template= "$base" 2>&1) || no "$(because "$said")"
+	: >"$base/pi-new"
+fi
 # Sessions read its objects without its knowing: git is to delete none, whoever runs gc or maintenance there.
 if [ "$(b config --local --get extensions.preciousObjects)" != true ]; then
 	b config --local gc.auto 0 && b config --local maintenance.auto false && b config --local gc.pruneExpire never &&
@@ -189,6 +197,28 @@ if [ -n "$commit" ]; then
 	b cat-file -e "$commit^{commit}" 2>/dev/null || bring "$commit" ||
 		no "the commit $commit isn't in $repo; it is asked for by its 40 characters"
 	start=$(b rev-parse -q --verify "$commit^{commit}") || no "$commit is no commit of $repo"
+fi
+# Made anew: what the sessions had read in the one before. All they name that neither they nor the clone has.
+if [ -e "$base/pi-new" ]; then
+	lacks() {
+		while [ $# -ge 3 ]; do
+			if [ -d "$1/.git" ]; then
+				{ echo "$2"; git -C "$1" rev-parse -q --verify HEAD; git -C "$1" for-each-ref --format='%(objectname)'; } 2>/dev/null |
+					git -C "$1" cat-file --batch-check 2>/dev/null | sed -n 's/^\([0-9a-f]\{40\}\) missing$/\1/p'
+			fi
+			shift 3
+		done | sort -u
+	}
+	missing=$(lacks "$@")
+	if [ -n "$missing" ] && ! bring $missing; then
+		# GitHub has not all of them any more: those it has.
+		for each in $(printf '%s\n' "$missing" | head -100); do bring "$each"; done
+		while [ $# -ge 3 ]; do
+			[ "$3" = 0 ] || b cat-file -e "$2^{commit}" 2>/dev/null || bring "+refs/pull/$3/head:refs/pi/pull/$3"
+			shift 3
+		done
+	fi
+	rm -f -- "$base/pi-new"
 fi
 tell start "$start"
 tell main "$main"
