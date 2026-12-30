@@ -419,6 +419,33 @@ it("keeps the accounts' files to their owner, though a session opens them to all
 	assert.equal(statSync(file).mode & 0o077, 0);
 });
 
+it("says that the disk is full, and doesn't blame bubblewrap", options, async () => {
+	const at = madeUp(join(HOME, ".local/share/pi/jaula"));
+	mkdirSync(at, { recursive: true });
+	const full = new Connection({
+		command: [
+			...["bwrap", "--dev-bind", "/", "/", "--size", "4096", "--tmpfs", at],
+			...[
+				"/bin/sh",
+				"-c",
+				`mkdir "$1/bin"; ln -s "$2" "$1/bin/$(stat -Lc %s-%Y "$2")"; echo x >"$1/x"; shift; exec "$@"`,
+				"sh",
+			],
+			...[at, piEnvDaemons().local!],
+		],
+	});
+	open.push(full);
+	const plan = planOf("lleno");
+	await assert.rejects(
+		enter(hostOf(full), plan, "x", { data() {}, end() {} } as never, () => undefined),
+		(error) => {
+			assert.ok(error instanceof NoCage);
+			assert.equal(error.trouble.why, "disk", error.message);
+			return true;
+		},
+	);
+});
+
 it("reads the shared caches and keeps what is new to itself", options, async () => {
 	const plan = planOf("nueve");
 	const cage = into(plan);

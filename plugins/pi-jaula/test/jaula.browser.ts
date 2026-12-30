@@ -1,7 +1,7 @@
 // The page, a session's cage and what a person is asked, in a real browser over real cages: in Spanish and English, on a
 // computer and a phone, light and dark. Run: npm run test:browser, with CHROMIUM_BIN.
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { it } from "node:test";
@@ -24,11 +24,27 @@ import {
 	targetPath,
 } from "@earendil-works/pi-roam/v1/testing";
 import { Cage, Jaula } from "../contract.ts";
-import { bash, eventually, HOME, SCRATCH, SKIP, script, world } from "./world.ts";
+import { bash, eventually, HOME, madeUp, SCRATCH, SKIP, script, world } from "./world.ts";
 
 const [language, viewport, colorScheme] =
-	process.env.JAULA_LOOK === "phone" ? (["es", PHONE, "dark"] as const) : (["en", DESKTOP, "light"] as const);
+	process.env.JAULA_LOOK === "phone"
+		? (["es", { ...PHONE, width: Number(process.env.JAULA_WIDTH ?? PHONE.width) }, "dark"] as const)
+		: (["en", DESKTOP, "light"] as const);
 const FITS = "document.documentElement.scrollWidth <= innerWidth";
+/** Whether every way back is whole on the page, and no words go under it. */
+const CLEAR = `[...document.querySelectorAll("[data-jaula-take-back]")].every((button) => {
+	const at = button.getBoundingClientRect();
+	const range = document.createRange();
+	const row = button.parentElement.parentElement;
+	const texts = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+	for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+		if (button.contains(text)) continue;
+		range.selectNodeContents(text);
+		for (const box of range.getClientRects())
+			if (box.right > at.left + 1 && box.left < at.right && box.bottom > at.top && box.top < at.bottom) return false;
+	}
+	return at.left >= 0 && at.right <= innerWidth && button.scrollWidth <= button.clientWidth + 1;
+})`;
 
 it(
 	`turns a machine on, answers an agent, opens and lets out (${language})`,
@@ -55,6 +71,8 @@ it(
 				context,
 			);
 			const box = await w.box("taller");
+			const long = join(HOME, "proyecto", "unacarpetaconunnombremuylargoysinguiones".repeat(2));
+			mkdirSync(madeUp(long), { recursive: true });
 			const s = await w.session("Arreglar la tienda", box, [
 				bash("echo x > ~/proyecto/app.js"),
 				script(
@@ -112,6 +130,31 @@ it(
 				/proyecto/,
 			);
 			await shot("cage");
+			assert.equal(await browser.evaluate(CLEAR), true);
+			const inSheet = () =>
+				browser.evaluate('document.querySelector("[data-jaula-add-sheet]").innerText').then(String);
+			await browser.click("[data-jaula-add]");
+			await has("[data-jaula-add-sheet]");
+			// A refusal is in words, and goes with the sheet.
+			await browser.type("[data-jaula-what]", "proyecto");
+			await browser.click("[data-jaula-open]");
+			await eventually("it says why", async () => /ruta completa|full path\./.test(await inSheet()));
+			assert.doesNotMatch(await inSheet(), /args|pattern/);
+			await browser.evaluate('dispatchEvent(new Event("x")); history.back()');
+			await gone("[data-jaula-add-sheet]");
+			assert.doesNotMatch(
+				String(await browser.evaluate("document.body.innerText")),
+				/ruta completa\.|is no full path/,
+			);
+			await has("[data-jaula-add]");
+			await browser.settled("[data-jaula-add]");
+			await browser.click("[data-jaula-add]");
+			await has("[data-jaula-add-sheet]");
+			await browser.type("[data-jaula-what]", "5432");
+			await eventually("it says that is a port", async () => /5432 (es un puerto|is a port)/.test(await inSheet()));
+			await browser.evaluate("history.back()");
+			await gone("[data-jaula-add-sheet]");
+			await browser.settled("[data-jaula-add]");
 			await browser.click("[data-jaula-add]");
 			await has("[data-jaula-add-sheet]");
 			await browser.type("[data-jaula-what]", join(HOME, ".aws"));
@@ -120,17 +163,31 @@ it(
 			await browser.click("[data-jaula-open]");
 			await eventually("it is opened", async () => (await w.now(s)).grants.length === 2);
 			await gone("[data-jaula-add-sheet]");
+			await w.allow(s, long, "read", "machine");
 			await open(jaula);
 			await has("[data-jaula-take-back]");
 			await browser.settled(`[data-jaula-machine="${box}"]`);
+			// Made anew twice at once, while Pi was on its way in: that is no trouble.
+			assert.deepEqual((await w.view()).troubled, []);
 			assert.equal(await browser.evaluate(FITS), true);
 			await shot("on");
 			await browser.evaluate('document.querySelector("[data-jaula-hole=Ports]").scrollIntoView()');
 			await browser.settled("[data-jaula-hole=Ports]");
 			await shot("holes");
+			assert.equal(await browser.evaluate(CLEAR), true);
+			const cut = `[...document.querySelectorAll("[data-jaula-hole] *")].filter((each) => each.scrollWidth > each.clientWidth + 1 && getComputedStyle(each).overflow !== "visible").map((each) => each.textContent)`;
+			assert.deepEqual(await browser.evaluate(cut), []);
 			await browser.click("[data-jaula-take-back]");
-			await eventually("it is taken back", async () => (await w.now(s)).grants.length === 1);
+			await has("[data-jaula-confirm-back]");
+			await browser.settled("[data-jaula-confirm-back]");
+			await shot("back");
+			assert.equal((await w.now(s)).grants.length, 3);
+			await browser.click("[data-jaula-confirm-back] [data-things-confirm-go]");
+			await eventually("it is taken back", async () => (await w.now(s)).grants.length === 2);
 			assert.ok(existsSync(join(SCRATCH, "Arreglar la tienda")));
+		} catch (error) {
+			await shot("failed");
+			throw error;
 		} finally {
 			await browser.close?.();
 			await w.close();

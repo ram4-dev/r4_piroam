@@ -205,7 +205,7 @@ export const messages = jaulaPlugin.messages({
 		holePortsNote:
 			"Los que ya estaban al abrirse la jaula quedan cerrados. A uno que arranque después puede llegar, y ese hace afuera lo que le pidan.",
 		holePortsOpen: (a: string) => `Sin python3 no se pueden cerrar en: ${a}`,
-		holeGit: "Trampas en su propia carpeta",
+		holeGit: "Trampas en su carpeta",
 		holeGitNote:
 			"Puede dejar ahí un gancho o un ajuste de git. Corre afuera si usás git en esa carpeta desde tu terminal. Mirá los cambios en Pi.",
 		holeOwn: "Su carpeta y sus cuentas",

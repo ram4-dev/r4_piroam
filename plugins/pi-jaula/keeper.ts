@@ -747,7 +747,7 @@ export class Keeper {
 	};
 
 	/** A new way into the cage of `session`, which is made if it isn't up. */
-	enter(session: string, token: string, events: TransportEvents): Promise<Transport> {
+	enter(session: string, token: string, events: TransportEvents, tries = 10): Promise<Transport> {
 		return this.#runtime().host.root(async (ctx) => {
 			await this.open(ctx as Root);
 			const row = this.cageOf(session);
@@ -767,6 +767,11 @@ export class Keeper {
 				await this.#trouble(session, FINE, ctx as Root);
 				return transport;
 			} catch (error) {
+				// Made anew while somebody was on their way in: in the next one, then.
+				if (error instanceof NoCage && error.trouble.why === "cut" && tries > 1) {
+					await soon(100, ctx as Root);
+					return this.enter(session, token, events, tries - 1);
+				}
 				if (error instanceof NoCage) await this.#trouble(session, error.trouble, ctx as Root);
 				throw error;
 			}

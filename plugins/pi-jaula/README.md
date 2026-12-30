@@ -12,7 +12,7 @@ Todo lo que los agentes corren ahí queda encerrado: comandos, archivos, termina
 
 | | |
 | --- | --- |
-| Escribe | En su carpeta y en un `/tmp` propio. Si trabaja en un worktree, también en el `.git` de su repo, menos los ganchos y los otros worktrees |
+| Escribe | En su carpeta, en un `/tmp` propio y en los turnos de `heavy-turn`. En un worktree puede hacer commit, fetch y push: ve el `.git` de su repo en `/run/jaula/repo`, sin poder cambiar sus ajustes, sus ganchos ni los otros worktrees |
 | Lee | El resto, sin poder cambiarlo |
 | No ve | Claves, otras sesiones y casi todo lo que empieza con punto en tu carpeta personal |
 | Usa | GitHub y las cuentas de Claude Code, Codex y OpenCode de esa máquina. Se quitan en Ajustes |
@@ -24,7 +24,8 @@ Necesita Linux con `bubblewrap`. En Ubuntu 24.04 un administrador tiene que carg
 ## Encender y apagar
 
 - **Encender** encierra a las sesiones que están trabajando y a las demás con su próximo mensaje. Lo que ya estaba corriendo termina afuera.
-- **Apagar** las suelta en la misma carpeta, con su trabajo. Se corta lo que habían dejado corriendo adentro.
+- **Apagar** las suelta en la misma carpeta, con su trabajo. Se corta lo que habían dejado corriendo adentro. Si alguna no se puede soltar, las demás salen igual y el plugin lo vuelve a intentar.
+- **Apagar el plugin** en Plugins también las suelta. Al prenderlo de nuevo, vuelven a quedar encerradas las de las máquinas que estaban encendidas.
 - **Soltar una sola:** en los ajustes de la sesión, **Jaula → Soltar esta sesión**.
 - **Si la jaula no se puede armar**, no corre nada y la sesión dice por qué. Nunca sigue suelta por su cuenta.
 - **Reiniciar o actualizar Pi** no la abre. Lo que quedó en segundo plano y las terminales siguen; el comando que estaba en marcha se corta, igual que sin jaula.
@@ -35,7 +36,8 @@ El agente lee qué lo frenó y lo pide con `ask_to_open`: una carpeta para leer 
 
 - **Lo decide solo una persona** que administre el lugar: por una hora, para esa sesión o para todas las de la máquina.
 - **Queda anotado** en Ajustes: qué, quién, cuándo y para qué. Ahí se quita.
-- Abrir o quitar algo vuelve a armar la jaula y corta lo que corre adentro.
+- Abrir o quitar algo vuelve a armar la jaula y corta lo que corre adentro. Antes de quitar, te lo pregunta.
+- Si pide una ruta que no existe, se le dice en el momento y a vos no te llega nada.
 - Tu carpeta personal entera no se puede abrir.
 
 ## Lo que no frena
@@ -43,20 +45,23 @@ El agente lee qué lo frenó y lo pide con `ask_to_open`: una carpeta para leer 
 La pantalla de Ajustes también lo dice.
 
 - **Servicios de `localhost`.** Al entrar se cierran los puertos que otros programas ya tenían abiertos. Un servicio que arranque después queda al alcance. Un puerto cerrado lo está también hacia otros equipos: si hace falta, se permite. Pide `python3` y Linux 6.7.
-- **Trampas en su carpeta.** Puede dejar un gancho o un ajuste de git, ahí o en el repo de su worktree. Corre afuera si usás git en esa carpeta desde tu terminal.
-- **Lo que comparte.** Puede dañar el `.git` del repo de su worktree, que usan otras sesiones. El plugin guarda una copia mientras trabaja y la repone si lo borran; se pierde a lo sumo lo del último medio minuto de trabajo.
+- **Trampas en su carpeta.** Puede dejar ahí un gancho o un ajuste de git. Corre afuera si usás git en esa carpeta desde tu terminal.
+- **El repo de su worktree.** Un `rm -rf "$HOME"` no lo toca. Uno que apunte a `/run` todavía puede vaciar sus ramas y commits, que usan otras sesiones. El plugin guarda una copia mientras se trabaja, lo repone solo y lo avisa en Ajustes. Se pierde a lo sumo lo del último medio minuto. Un repo de más de 1 GB en otro disco no tiene copia de sus commits.
 - **Su carpeta y sus cuentas.** Puede borrar lo suyo, y hacer en GitHub lo que la cuenta permita.
 - **Claves en carpetas que se ven.** Tapa los `.env` y las claves con nombres conocidos hasta cuatro carpetas de profundidad.
 - **Otras sesiones.** Puede pedirle algo a una sin jaula. Un collie enjaulado puede abrir sesiones en máquinas apagadas.
 - **Agentes que administran un lugar de más arriba.** Pi no les puede cerrar una máquina. Se avisa como **Puede salir**.
 - **Otros plugins.** Se revisaron los de Pi y los de este repo. Si tenés otros, la pantalla los nombra.
-- **Memoria y disco**, y una falla del kernel.
+- **Memoria, disco y turnos.** La jaula no tiene topes propios. También puede borrar los turnos de `heavy-turn` de toda la máquina: se rehacen, pero podrían correr dos trabajos pesados a la vez.
+- **Una falla del kernel.**
 
 ## Si algo no anda
 
 - **Falta un programa.** Se ven los de `/usr`, `~/.local/bin` y los gestores conocidos (nvm, bun, cargo, uv, mise…). Otro que esté en una carpeta con punto se permite para leer.
 - **Claude Code o Codex piden entrar de nuevo.** Si cambiaste la cuenta desde afuera, usá **Volver a armar la jaula**.
 - **Codex, elegido como modelo con Harnesses,** contesta pero no puede correr comandos: usa su propia jaula, y una no arranca dentro de otra. Claude Code anda.
+- **`git push -u` avisa que no pudo guardar el ajuste.** El push se hizo. La rama remota se nombra cada vez: `git push origin mi-rama`.
+- **Chromium con su propio encierro no arranca**, por lo mismo que Codex. Con `--no-sandbox` anda, dentro de la jaula.
 - **Balancer y Machine usage** cuentan las sesiones por máquina, y todavía no reconocen a las enjauladas.
 - **Mover una sesión a otra carpeta** no le da permiso para escribir ahí. Permitila.
 - **Una sesión de otra máquina** no se puede mudar a una encendida: abrí una nueva.
@@ -65,7 +70,7 @@ La pantalla de Ajustes también lo dice.
 
 La jaula es otra clase de máquina de Pi. Antes de que arranque una sesión, el servidor le crea la suya, la muda ahí en la misma carpeta y le quita el permiso sobre todas las demás. [`cage/enter.sh`](cage/enter.sh) corre en la máquina, arma la jaula con `bwrap` y mete adentro el `pi-env` por el que pasa todo lo que Pi hace. La jaula sigue viva aunque se corte la conexión.
 
-- [`paths.ts`](paths.ts) enumera cada camino de un agente a una máquina. Las pruebas fallan si un plugin o una herramienta suma uno.
+- [`paths.ts`](paths.ts) enumera cada camino de un agente a una máquina. Las pruebas fallan si un plugin de Pi o de este repo suma uno por las funciones conocidas, o las usa una vez más. Una manera nueva, con otro nombre, no la detectan.
 - [El diseño](../../docs/jaula/DESIGN.md) y [lo que se comparó](../../docs/jaula/COMPARACION.md).
 - Lo propio de cada sesión queda en `~/.local/share/pi/jaula` y se borra con ella.
 

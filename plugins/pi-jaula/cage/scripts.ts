@@ -311,7 +311,8 @@ export const ENTER = [
 	"\teval \"[ -z \\\"\\${$v+x}\\\" ] || set -- \\\"$v=\\$$v\\\" \\\"\\$@\\\"\"",
 	"done",
 	"shell=/bin/sh; [ ! -x /bin/bash ] || shell=/bin/bash",
-	"set -- \"HOME=$home\" \"PATH=$PATH\" \"USER=$(id -un)\" \"LOGNAME=$(id -un)\" \"SHELL=$shell\" \"TMPDIR=/tmp\" \"JAULA=1\" \"$@\"",
+	"# A Chromium keeps its crash reports in the home folder otherwise, and ends when it can't.",
+	"set -- \"HOME=$home\" \"PATH=$PATH\" \"USER=$(id -un)\" \"LOGNAME=$(id -un)\" \"SHELL=$shell\" \"TMPDIR=/tmp\" \"JAULA=1\" \"BREAKPAD_DUMP_LOCATION=/tmp\" \"$@\"",
 	"exec nsenter -U --preserve-credentials -m -p -i -u -t \"$pid\" -- /bin/sh -c 'flock -u 9; exec 9>&-; cd \"$1\" 2>/dev/null || cd /; shift; exec setpriv --no-new-privs env -i \"$@\"' sh \"$folder\" \"$@\"",
 	"",
 ].join("\n");

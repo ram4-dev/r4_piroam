@@ -149,7 +149,11 @@ export async function enter(
 			({ exited }) => {
 				const over = (why: string) => {
 					if (through) events.end(why);
-					else if (!ended) fail(new NoCage("bwrap", said.toString("utf8").trim().slice(-300) || why));
+					// `cut`: it was made, and ended before anybody was in, as one that is made anew does.
+					else if (!ended) {
+						const text = said.toString("utf8");
+						fail(new NoCage(IN.test(text) ? "cut" : "bwrap", text.trim().slice(-300) || why));
+					}
 				};
 				exited.then(
 					(code) => over(`the way into the cage ended (${code})`),

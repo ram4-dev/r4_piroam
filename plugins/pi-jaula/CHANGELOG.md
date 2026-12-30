@@ -7,4 +7,6 @@
 - El agente sabe qué lo frenó y puede pedir una carpeta o un puerto. Solo una persona lo permite, por una hora, para la sesión o para la máquina, y queda anotado.
 - Si la jaula no se puede armar, la sesión lo dice y no corre nada.
 - Se suelta una sesión, o se apaga la máquina, sin perder el trabajo.
+- Un `rm -rf "$HOME"` tampoco llega al repo de un worktree. Si una sesión lo vacía por otro camino, se repone solo y se avisa.
+- Al apagar una máquina, o el plugin entero, las sesiones vuelven a trabajar como antes, sin que quede ninguna trabada.
 - Viene apagado. Necesita Linux con bubblewrap.

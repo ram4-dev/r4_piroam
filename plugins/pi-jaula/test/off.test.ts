@@ -169,6 +169,27 @@ it(
 	},
 );
 
+it("made anew many times while its agent works, it is never told as one that can't be made", options, async () => {
+	await w.turnOn(box);
+	const s = await w.session("rehecha", box, [
+		bash("echo 1"),
+		"ok",
+		...Array.from({ length: 12 }, (_, i) => bash(`echo ${i}; sleep 0.1`)),
+		"ok",
+	]);
+	await w.turn(s);
+	await w.say(s);
+	const seen = new Set<string>();
+	for (let i = 0; i < 12; i++) {
+		await w.allow(s, `${4_000 + i}`, "port");
+		seen.add((await w.now(s)).trouble.why);
+		await pause(120);
+		seen.add((await w.now(s)).trouble.why);
+	}
+	await w.idle(s);
+	assert.deepEqual([...seen], [""]);
+});
+
 it("says at once what can't be opened, and counts whose cage couldn't be made", options, async () => {
 	await w.turnOn(box);
 	const s = await w.session("pide", box, [

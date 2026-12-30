@@ -134,6 +134,7 @@ function AddSheet({
 							value={lasts}
 						/>
 					</RowList>
+					{isPort ? <RowNote>{t("isPort", what.trim())}</RowNote> : null}
 					{isSecret(what) ? <RowNote>{t("askSecret")}</RowNote> : null}
 					<RowNote>{t("addWarning")}</RowNote>
 					<ErrorLine text={action.error} />
