@@ -61,7 +61,7 @@ export const LogRow = obj({
 	id: str(),
 	at: EpochMs,
 	act: oneOf(...ACTS),
-	/** Who; `""`: Pi by itself. */
+	/** Who; `""`: Pi by itself. In `failed`, the request. */
 	who: str(),
 	/** The machine's or the session's name. */
 	name: str(),
@@ -150,6 +150,8 @@ export const CageNow = obj({
 	closes: bool(),
 	/** Whether `closed` was seen: it isn't until the cage is used. */
 	seen: bool(),
+	/** The requests that a person allowed and couldn't be opened, as far back as the log goes. */
+	failed: arr(str()),
 });
 export type CageNow = Static<typeof CageNow>;
 

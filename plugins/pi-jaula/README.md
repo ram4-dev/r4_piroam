@@ -51,6 +51,7 @@ Al encerrar una sesión cuya carpeta es un worktree, el plugin le da ahí un git
 - **`git worktree remove` se niega.** Borrá la carpeta y después corré `git worktree prune` en tu repo.
 - **Los submódulos que ya estaban bajados** no se pueden cambiar desde la jaula. Si no tienen nada sin subir, borrá su carpeta y corré `git submodule update --init`.
 - **Con los worktrees del Balancer ([#174](https://github.com/ram4-dev/r4_piroam/pull/174)) no se usa todavía:** no reconoce una carpeta con git propio y la toma por otro repo.
+- **Si la carpeta queda sin `.git`,** la máquina se cortó justo en el cambio. Solo puede pasar donde `mv` no tiene `--exchange` (Ubuntu 24.04, por ejemplo). Se termina solo con el próximo uso de la sesión. A mano: `cd /ruta/de/la/carpeta && mv -T .git.jaula .git`.
 - **Si se borra tu repo,** la sesión se queda sin los commits que leía de ahí, como cualquier worktree. Los suyos sin subir los guarda ella.
 
 ## Permitir algo más

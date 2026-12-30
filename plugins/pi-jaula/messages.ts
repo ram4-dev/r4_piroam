@@ -167,7 +167,8 @@ export const messages = jaulaPlugin.messages({
 		accountsAct: "Change",
 		shutThis: (a: string) => `Shut in ${a}`,
 		accountsAre: (a: string) => `They will be: ${a}.`,
-		answered: (a: string) => `Opened: ${a}`,
+		answered: (a: string) => `Allowed: ${a}`,
+		notOpened: "Nothing was opened: it isn't there any more, or the machine didn't answer.",
 		someone: "Someone",
 		noPort: (a: string) => `“${a}” is no port: it is a number from 1 to 65535.`,
 		noPath: (a: string) =>
@@ -333,7 +334,8 @@ export const messages = jaulaPlugin.messages({
 		accountsAct: "Cambiar",
 		shutThis: (a: string) => `Encerrar ${a}`,
 		accountsAre: (a: string) => `Van a ser: ${a}.`,
-		answered: (a: string) => `Abierto: ${a}`,
+		answered: (a: string) => `Permitido: ${a}`,
+		notOpened: "No se abrió nada: ya no está, o la máquina no respondió.",
 		someone: "Alguien",
 		noPort: (a: string) => `«${a}» no es un puerto: es un número del 1 al 65535.`,
 		noPath: (a: string) =>

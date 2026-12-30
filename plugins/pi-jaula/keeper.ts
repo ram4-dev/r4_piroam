@@ -186,7 +186,7 @@ export class Keeper {
 		if (row === undefined)
 			return {
 				...{ on: "", machine: "?" as MachineId, folder: "", accounts: { github: false, agents: false } },
-				...{ grants: [], trouble: FINE, closed: [], closes: false, seen: false },
+				...{ grants: [], trouble: FINE, closed: [], closes: false, seen: false, failed: [] },
 			};
 		const closed = this.#closed.get(row.session);
 		const machine = this.machineOf(row);
@@ -200,6 +200,7 @@ export class Keeper {
 			closed: closed?.ports ?? [],
 			closes: closed?.can ?? machine?.python ?? false,
 			seen: closed !== undefined && (row.why === "" || row.why === "admin"),
+			failed: this.#log.flatMap(({ act, who }) => (act === "failed" ? [who] : [])),
 		};
 	}
 
@@ -712,7 +713,7 @@ export class Keeper {
 				).catch(async (error) => {
 					reportError("jaula: what a person opened can't be opened", error, ctx);
 					const name = this.#cages.get(session)?.name ?? "";
-					await this.#write({ notes: [{ act: "failed", who: "", name, what: `${mode} ${what}` }] }, ctx);
+					await this.#write({ notes: [{ act: "failed", who: request, name, what: `${mode} ${what}` }] }, ctx);
 				});
 			}
 		}

@@ -199,6 +199,26 @@ it(
 			assert.equal((await w.now(s)).grants.length, 3);
 			await browser.click("[data-jaula-confirm-back] [data-things-confirm-go]");
 			await eventually("it is taken back", async () => (await w.now(s)).grants.length === 2);
+			// Allowed when it isn't there any more: the card says that nothing was opened.
+			const fleeting = join(HOME, "proyecto", "fugaz");
+			mkdirSync(madeUp(fleeting));
+			const late = await w.session("Tarde", box, [
+				script(`return await tools.ask_to_open(${JSON.stringify({ what: fleeting, mode: "read", why: "x" })})`),
+				"Te lo pedí.",
+				"Sigo.",
+			]);
+			await w.turn(late);
+			const lateAt = late as string as WorkspaceId;
+			await open(targetPath([w.pi, lateAt], { kind: "workspace", workspace: lateAt }));
+			await has('[data-jaula-lasts="session"]');
+			await browser.settled('[data-jaula-lasts="session"]');
+			rmSync(fleeting, { recursive: true });
+			await browser.click('[data-jaula-lasts="session"]');
+			await has("[data-jaula-failed]");
+			await shot("late");
+			await w.idle(late);
+			await open(jaula);
+			await has(`[data-jaula-machine="${box}"]`);
 			// A long name is read whole, and leads to its session.
 			const name = "Una sesión con un nombre muy largo, de esos que no entran en ninguna pantalla y se cortaban";
 			const lost = await w.session(name, box, [bash("true"), "ok"], w.folder("perdida"));
