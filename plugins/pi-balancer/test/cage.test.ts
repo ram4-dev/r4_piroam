@@ -2,7 +2,7 @@
 // shut it in tells (`cages/` stands in for one).
 import assert from "node:assert/strict";
 import { cp, rm } from "node:fs/promises";
-import { afterEach, beforeEach, it } from "node:test";
+import { afterEach, beforeEach, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
@@ -103,7 +103,20 @@ it("counts one whose cage nobody tells of on no machine of Pi's, and goes on", a
 	assert.equal((await open()).opened, "yes");
 });
 
+/** How often it was noted since that a session could not be found. */
+const notes = () => {
+	const seen: string[] = [];
+	const log = mock.method(console, "error", (...said: unknown[]) => void seen.push(said.map(String).join(" ")));
+	undo.push(() => log.mock.restore());
+	return () => seen.filter((line) => line.includes("where a session is shut in was not told")).length;
+};
+const undo: (() => void)[] = [];
+afterEach(() => {
+	for (const each of undo.splice(0)) each();
+});
+
 it("goes on when whoever shuts sessions in fails, and counts the others", async () => {
+	const noted = notes();
 	const taller = await machine("taller");
 	await allow(taller, { maxSessions: 3 });
 	const [one, two] = [await opened(), await opened()];
@@ -113,4 +126,22 @@ it("goes on when whoever shuts sessions in fails, and counts the others", async 
 	await eventually("they work", async () => (await working(one.session)) && (await working(two.session)));
 	assert.equal(await sessionsOn("taller"), 1);
 	assert.equal((await open()).opened, "yes");
+	assert.equal(noted(), 1);
+	for (let times = 0; times < 5; times++) await sessionsOn("taller");
+	assert.equal(noted(), 1, "noted once, though it does well for another");
+});
+
+it("takes what is no machine here for not knowing", async () => {
+	const taller = await machine("taller");
+	await allow(taller, { maxSessions: 1 });
+	const { session } = await opened();
+	const noted = notes();
+	await tell(session);
+	await eventually("it works", () => working(session));
+	// It works on the machine itself: what is said of it takes it out of no count.
+	for (const said of ["", "nothing", "01a2c6d0-e6d6-7667-8748-0b29b349d06d"]) {
+		cages.testCages!.on.set(taller, said);
+		assert.equal(await sessionsOn("taller"), 1, JSON.stringify(said));
+	}
+	assert.equal(noted(), 1);
 });

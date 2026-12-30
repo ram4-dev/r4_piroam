@@ -311,17 +311,59 @@ describe("a session opened with a repo", () => {
 		assert.ok(said.includes(`The newest commit of the pull request 7 was ${newest} when it was looked up.`), said);
 	});
 
-	it("makes the clone again with what its verifiers and workers read, when somebody deleted it", async () => {
+	it("mends the clone with what its sessions read at each opening, also after GitHub went away in the middle", async () => {
 		const [pull] = pulls("p1\n");
 		const looks = await opened({ role: "verifier", repo: "acme/tienda", pr: 7 });
 		const works = await opened({ repo: "acme/tienda", issue: 3 });
 		await settled(looks.session);
 		const { clone } = await settled(works.session);
+		pulls("p2\n");
 		await rm(clone, { recursive: true });
-		assert.throws(() => world.git(looks.folder!, "log"));
+		const reads = async () => {
+			try {
+				for (const { folder: at } of [looks, works]) world.git(at!, "fsck");
+				return world.git(looks.folder!, "log", "--format=%H", "-1") === pull;
+			} catch {
+				return false;
+			}
+		};
+		// It gives the main branch, and no commit by its number.
+		stubGit(
+			`*"fetch -q origin ${pull}"*) touch "${folder}/asked"; echo "fatal: unable to access: Could not resolve host" >&2; exit 128 ;;`,
+		);
 		assert.equal((await settled((await opened({ repo: "acme/tienda" })).session)).state, "ready");
-		assert.equal(world.git(looks.folder!, "log", "--format=%H", "-1"), pull);
-		for (const { folder: at } of [looks, works]) world.git(at!, "fsck");
+		await eventually("it was asked for", async () => existsSync(join(folder, "asked")));
+		assert.equal(await reads(), false);
+		process.env.PATH = PATH;
+		assert.equal((await settled((await opened({ repo: "acme/tienda" })).session)).state, "ready");
+		await eventually("it is mended", reads);
+	});
+
+	it("opens however many sessions of the repository are noted, and mends only for those that are there", async () => {
+		const [pull] = pulls("p1\n");
+		const looks = await opened({ role: "verifier", repo: "acme/tienda", pr: 7 });
+		const { clone, commit } = await settled(looks.session);
+		// More than a command takes: 3 MB.
+		await asServer(async (ctx) => {
+			const store = await ctx.get(BalancerStore, {});
+			const { machine: on } = (await store.tree({ session: looks.session }, ctx))!;
+			for (let at = 0; at < 600; at++) {
+				const session = uuidv7() as SessionId;
+				const row = { session, machine: on, folder: `/gone/${"x".repeat(5_000)}${at}`, repo: "acme/tienda" };
+				await store.addTree({ row: { ...row, branch: "", commit, pr: 0 } }, ctx);
+				await store.endTree({ session, state: "ready", why: "", commit }, ctx);
+			}
+		});
+		await rm(clone, { recursive: true });
+		const tree = await settled((await opened({ repo: "acme/tienda" })).session);
+		assert.equal(tree.state, "ready", tree.why);
+		await eventually("it is mended", async () => {
+			try {
+				return world.git(looks.folder!, "log", "--format=%H", "-1") === pull;
+			} catch {
+				return false;
+			}
+		});
 	});
 
 	it("tells only what is there when it sees later a folder its agents worked in", async () => {

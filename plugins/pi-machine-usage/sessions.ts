@@ -23,13 +23,16 @@ export const Working = usagePlugin.selection("working", {
 	sort: [],
 });
 
+/** Who shuts sessions in, and the machines that whoever asks knows. */
+export type Shut = { readonly cages: readonly Cage[]; readonly machines: readonly MachineId[] };
+
 /** One page of them: more at work at once than any Pi has. */
 export async function workingOn(
 	workspace: WorkspaceId,
 	machine: MachineId,
 	ctx: Ctx<PiRoamPrincipal>,
 	principal: PiRoamPrincipal,
-	cages: readonly Cage[] = [],
+	shut: Shut = { cages: [], machines: [] },
 ): Promise<number> {
 	const list = await ctx.get(SelectionList, {
 		screen: usagePlugin.id("count"),
@@ -41,26 +44,35 @@ export async function workingOn(
 	await watch.stop();
 	list.release();
 	const there = await Promise.all(
-		rows.map(({ row }) => worksOn(sessionOf(row as WorkspaceId), machine, ctx, principal, cages).catch(() => false)),
+		rows.map(({ row }) => worksOn(sessionOf(row as WorkspaceId), machine, ctx, principal, shut).catch(() => false)),
 	);
 	ctx.abortSignal?.throwIfAborted();
 	return there.filter(Boolean).length;
 }
 
-/** What each last failed with: told once, not at each count. */
-const failed = new Map<Cage, string>();
-/** The machine one says; one that fails holds up nobody: the session counts where it says it works. */
-function saidBy(cage: Cage, session: SessionId, machine: MachineId, ctx: Ctx<PiRoamPrincipal>): MachineId | undefined {
-	try {
-		const on = cage.on(session, machine);
-		failed.delete(cage);
-		return on ?? undefined;
-	} catch (error) {
-		const why = error instanceof Error ? error.message : String(error);
-		if (failed.get(cage) !== why) reportError("machine usage: where a session is shut in was not told", error, ctx);
-		failed.set(cage, why);
-		return undefined;
-	}
+/** When each last didn't tell: noted once, and again only after it did well for a while. */
+const failed = new Map<Cage, number>();
+const WELL_MS = 10 * 60_000;
+/** The machine one says; one that fails, or says one that isn't here, holds up nobody: that session counts where it is. */
+function saidBy(
+	{ cages, machines }: Shut,
+	session: SessionId,
+	machine: MachineId,
+	ctx: Ctx<PiRoamPrincipal>,
+): MachineId | undefined {
+	for (const cage of cages)
+		try {
+			const on = cage.on(session, machine);
+			if (on == null) continue;
+			if (!machines.includes(on)) throw new Error("what it says is no machine here");
+			return on;
+		} catch (error) {
+			const now = Date.now();
+			if (now - (failed.get(cage) ?? 0) > WELL_MS)
+				reportError("machine usage: where a session is shut in was not told", error, ctx);
+			failed.set(cage, now);
+		}
+	return undefined;
 }
 
 async function worksOn(
@@ -68,7 +80,7 @@ async function worksOn(
 	machine: MachineId,
 	ctx: Ctx<PiRoamPrincipal>,
 	principal: PiRoamPrincipal,
-	cages: readonly Cage[],
+	shut: Shut,
 ) {
 	const access = await ctx.get(SessionAccess, { session, callerKey: callerKey(principal) });
 	try {
@@ -77,9 +89,7 @@ async function worksOn(
 		const agent = await ctx.get(AgentKind.contract, { workspace: session, thing: answer.agentThing });
 		try {
 			const at = agent.location.value?.machine;
-			return (
-				at === machine || (at !== undefined && cages.some((cage) => saidBy(cage, session, at, ctx) === machine))
-			);
+			return at === machine || (at !== undefined && saidBy(shut, session, at, ctx) === machine);
 		} finally {
 			agent.release();
 		}

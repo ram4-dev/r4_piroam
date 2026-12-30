@@ -5,6 +5,7 @@
 import {
 	attention,
 	type Ctx,
+	callerKeyOf,
 	epochNow,
 	idOf,
 	PI_WORKSPACE,
@@ -13,6 +14,7 @@ import {
 	SelectionList,
 	type SessionId,
 	sessionOf,
+	type ThingId,
 	ThingsList,
 	until,
 	type WorkspaceId,
@@ -141,20 +143,31 @@ async function overOf(sessions: readonly SessionId[], root: Root): Promise<reado
 	});
 }
 
-/** What each last failed with: told once, not at each count. */
-const failed = new Map<Cage, string>();
-/** The machine one says; one that fails holds up nobody: the session counts where it says it works. */
-function saidBy(cage: Cage, session: SessionId, machine: MachineId, root: Root): MachineId | undefined {
+/** When each last didn't tell: noted once, and again only after it did well for a while. */
+const failed = new Map<Cage, number>();
+const WELL_MS = 10 * 60_000;
+/** The machine one says; one that fails, or says one that isn't here, holds up nobody: that session counts where it is. */
+async function saidBy(cage: Cage, session: SessionId, machine: MachineId, root: Root): Promise<MachineId | undefined> {
 	try {
 		const on: unknown = cage.on(session, machine);
 		if (on == null) return undefined;
-		if (typeof on !== "string") throw new Error("it answers something that is no machine");
-		failed.delete(cage);
-		return on as MachineId;
+		const known =
+			typeof on === "string" &&
+			on !== "" &&
+			(await (
+				await root.get(Things, {})
+			).answerOf(
+				{ workspace: session, thing: on as string as ThingId, callerKey: callerKeyOf({ kind: "server" }) },
+				root,
+			)) !== null;
+		if (!known) throw new Error("what it says is no machine here");
+		return on as string as MachineId;
 	} catch (error) {
-		const why = error instanceof Error ? error.message : String(error);
-		if (failed.get(cage) !== why) reportError("balancer: where a session is shut in was not told", error, root);
-		failed.set(cage, why);
+		root.abortSignal?.throwIfAborted();
+		const now = Date.now();
+		if (now - (failed.get(cage) ?? 0) > WELL_MS)
+			reportError("balancer: where a session is shut in was not told", error, root);
+		failed.set(cage, now);
 		return undefined;
 	}
 }
@@ -172,8 +185,7 @@ export async function workplaceOf(session: SessionId, root: Root) {
 	const agent = await root.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, rows[0]!)! });
 	const at = agent.location.value;
 	if (at === null) return null;
-	const on = cages()
-		.map((cage) => saidBy(cage, session, at.machine, root))
-		.find((each) => each !== undefined);
+	const said = await Promise.all(cages().map((cage) => saidBy(cage, session, at.machine, root)));
+	const on = said.find((each) => each !== undefined);
 	return { ...at, machine: on ?? at.machine };
 }

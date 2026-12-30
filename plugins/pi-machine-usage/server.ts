@@ -107,9 +107,17 @@ export default defineFacet((host) => {
 				},
 				sessions: async ({ machine }, ctx) => {
 					mine(machine);
-					return now().host.root((root) => workingOn(workspace, machine, root, principal, cages()), ctx, {
-						principal,
-					});
+					return now().host.root(
+						(root) =>
+							workingOn(workspace, machine, root, principal, {
+								cages: cages(),
+								machines: seen.value.map((each) => each.machine),
+							}),
+						ctx,
+						{
+							principal,
+						},
+					);
 				},
 			};
 		},

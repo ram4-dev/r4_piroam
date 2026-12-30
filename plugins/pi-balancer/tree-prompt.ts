@@ -56,10 +56,8 @@ export function treeText(tree: MyTree): string {
 	const at = `${branch === "" ? "on no branch" : `on the branch \`${branch}\``}, at the commit ${commit}`;
 	const own = notes.includes("own");
 	const what = own ? "git clone" : "git worktree";
-	const lost = wantsPr !== 0 && wants === "" ? ` refs/pull/${wantsPr}/head` : wantsBranch === "" ? ` ${commit}` : "";
-	const fetch = `git fetch origin${lost}`;
 	const shared = own
-		? `Work there; don't clone the repository again. What you commit is only in this folder until you push it: push often. If a push is refused because someone else has that branch on GitHub, rename yours (\`git branch -m\`) and push that, never force. Older commits are read from ${clone}, as other sessions do: never write there nor delete it. If git stops working (\`bad object\`, \`invalid sha1 pointer\`, \`unable to normalize alternate object path\`), that folder was deleted: your files and commits are still here, so delete nothing. It is made again when another session of this repository opens: ask for that in your answer. If git still fails after that, run \`${fetch}\`.`
+		? `Work there; don't clone the repository again. What you commit is only in this folder until you push it: push often. If a push is refused because someone else has that branch on GitHub, rename yours (\`git branch -m\`) and push that, never force. Older commits are read from ${clone}, as other sessions do: never write there nor delete it. If git stops working (\`bad object\`, \`Failed to traverse parents\`, \`unable to normalize alternate object path\`), something is missing from that folder: your files and commits are still here, so delete nothing. It is brought back when another session of this repository opens: ask for that in your answer. If git still fails after that, run \`git fetch origin ${commit}\`, and the same with any other commit that git names.`
 		: `Work there; don't clone the repository again. The clone behind it, ${clone}, is other sessions' too: never work in it, nor delete it.`;
 	if (how !== "made")
 		return [

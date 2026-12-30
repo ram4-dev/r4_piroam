@@ -25,7 +25,7 @@ import { outputOf } from "./measure.ts";
 import { balancerPlugin } from "./plugin.ts";
 import { BalancerStore, type Tree } from "./store.ts";
 import { treeText } from "./tree-prompt.ts";
-import { ADD, FETCH, LOOK } from "./tree-scripts.ts";
+import { ADD, FETCH, LOOK, MEND } from "./tree-scripts.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 
@@ -48,6 +48,9 @@ export const mayTry = (tried: number, began: number, now: number, wait = AGAIN_M
 const LOOK_MS = 30_000;
 const UNSEEN_MS = Number(process.env.RAM4_BALANCER_LOOK_MS ?? 10 * 60_000);
 const DAY_MS = 24 * 60 * 60_000;
+
+/** How many sessions a script is told of at once: a command takes no list without end. */
+const MENDED_AT_ONCE = 200;
 
 /** How long a session's first request waits for those being opened now, one of which may be it. */
 const OPENING_MS = 15_000;
@@ -90,6 +93,8 @@ class NoTree extends Error {}
 export class Trees {
 	readonly #server: () => Server;
 	readonly #began = epochNow();
+	/** The clones being mended, by machine and repository. */
+	readonly #mending = new Set<string>();
 	/** One at a time brings a clone up to date; making the worktrees goes side by side. */
 	readonly #line = lines<string>();
 	readonly #going = new Set<SessionId>();
@@ -185,6 +190,44 @@ export class Trees {
 		}
 		const now = await store.endTree({ session, ...end }, root);
 		if (now?.awaited) await this.#tell(now, root);
+		if (end.how === "made") await this.#mend(row, root);
+	}
+
+	/**
+	 * Brings to the clone what the sessions there read in it and it lacks. After the one that opens, which doesn't wait
+	 * for it; what fails now, the next one tries again.
+	 */
+	async #mend({ machine, repo, session }: Tree, root: Root): Promise<void> {
+		const key = `${machine} ${repo}`;
+		if (this.#mending.has(key)) return;
+		this.#mending.add(key);
+		try {
+			const all = (await (await root.get(BalancerStore, {})).trees({}, root)).filter(
+				(row) => row.repo === repo && row.machine === machine && row.session !== session,
+			);
+			for (let at = 0; at < all.length; at += MENDED_AT_ONCE) {
+				const some = all.slice(at, at + MENDED_AT_ONCE);
+				// Those archived may come back; of those deleted nobody reads anything.
+				const there = await (await root.get(Things, {})).archivedOf(
+					{ workspaces: some.map((row) => row.session) },
+					root,
+				);
+				const args = some.flatMap((row) =>
+					there.some(({ workspace }) => workspace === row.session) ? [row.folder, row.commit] : [],
+				);
+				if (args.length === 0) continue;
+				await inTime(
+					TRY_MS,
+					async (context) => {
+						const { host, clones } = await this.#reach(session, machine, root, context);
+						await outputOf(host, MEND, context, [clones, repo, ...args]);
+					},
+					root,
+				);
+			}
+		} finally {
+			this.#mending.delete(key);
+		}
 	}
 
 	/**
@@ -238,19 +281,12 @@ export class Trees {
 			if (no !== undefined) throw new NoTree(no);
 			return { every, one };
 		};
-		const store = await root.get(BalancerStore, {});
-		const fetched = await this.#line(`${machine} ${repo}`, async () => {
-			// Those that read the clone, for one made anew.
-			const readers = (await store.trees({}, root)).filter(
-				(each) => each.repo === repo && each.machine === machine && each.session !== session,
-			);
-			return run(FETCH, [
-				...[clones, repo, branch, commit, pr === 0 ? "" : String(pr)],
-				...readers.flatMap((each) => [each.folder, each.commit, String(each.pr)]),
-			]);
-		});
+		const fetched = await this.#line(`${machine} ${repo}`, () =>
+			run(FETCH, [clones, repo, branch, commit, pr === 0 ? "" : String(pr)]),
+		);
 		const making = `${signOf(row)}.${tries}`;
 		const start = fetched.one("start") ?? stopped("start");
+		const store = await root.get(BalancerStore, {});
 		const given = await store.nameTree({ session, taken: fetched.every("taken") }, root);
 		const { every } = await run(ADD, [clones, repo, folder, making, start, given]);
 		return { ...seen(every), tip: fetched.one("tip") ?? "" };
