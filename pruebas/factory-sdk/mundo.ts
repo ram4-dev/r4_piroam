@@ -1,0 +1,157 @@
+// A real Pi Roam server (the SDK's test server) with the probe, on a folder of its own, and its sessions.
+
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	type PersonId,
+	type PiRoamPrincipal,
+	type SessionId,
+	sessionOf,
+	Workspace,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
+import { makeThing, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { owner as machineOwner, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { Attempts, PROBE_MODEL, ProbeModel } from "./sonda/contract.ts";
+
+export type Root = Ctx<PiRoamPrincipal>;
+export const PROBE = fileURLToPath(new URL("./sonda/", import.meta.url));
+
+type Setting = { owner: PersonId; home: WorkspaceId; machine: string; provider: ProviderId };
+
+/**
+ * `folder`: the server's data, kept from one start to the next. `idleMs`: how long a worker waits before it leaves. `probe`:
+ * a copy of the probe, to be edited. */
+export async function openWorld(folder: string, { idleMs = 60_000, probe = PROBE } = {}) {
+	const dataDir = join(folder, "data");
+	const t = await testServer({ plugins: [probe], dataDir, idleMs }, context);
+	const as = <T>(fn: (root: Root) => Promise<T>) => t.host.root(fn, context);
+	const kept = join(folder, "world.json");
+	const setting: Setting = await readFile(kept, "utf8").then(
+		(text) => JSON.parse(text) as Setting,
+		async () => {
+			const owner = await machineOwner(t, context);
+			const made = await as(async (root) => {
+				const things = await root.get(Things, {});
+				const home = await things.pi({}, root);
+				const by = { kind: "person", person: owner.person } as const;
+				const { thing } = await makeThing(
+					things,
+					ProbeModel,
+					{ workspace: home, name: "Sonda", input: {}, by },
+					root,
+				);
+				const machine = (await root.get(OneThing, { kind: ThisDevice.name })).thing.value;
+				return { owner: owner.person, home, machine: String(machine), provider: thing as unknown as ProviderId };
+			});
+			await writeFile(kept, JSON.stringify(made));
+			return made;
+		},
+	);
+	const asOwner = <T>(fn: (own: Root) => Promise<T>) =>
+		as((root) => t.host.root(fn, root, { principal: { kind: "person", person: setting.owner, name: "Nora" } }));
+
+	return {
+		t,
+		as,
+		setting,
+		/** This server's own id, as Chord gives it to every call it makes. */
+		boot: () => as(async (root) => root.incarnation),
+		/** Makes a session as its owner would: what an adapter does, and what a cut can leave unknown. */
+		make: (name: string): Promise<SessionId> =>
+			asOwner(async (own) => {
+				const place = withTicks(await own.get(Workspace, { workspace: setting.home }), "make")!;
+				const model = { provider: setting.provider, model: PROBE_MODEL.id, thinking: "off" } as const;
+				const location = { kind: "scratch", machine: setting.machine as MachineId } as const;
+				const made = await place.makeWorkspace(
+					{ kind: SessionWorkspace.name, name, input: { model, location } },
+					own,
+				);
+				return sessionOf(made.workspace);
+			}),
+		/** The sessions of its home now, archived ones left out. */
+		sessions: () =>
+			as(async (root) => {
+				const watch = await (await root.get(Workspace, { workspace: setting.home })).children.watch(root);
+				await watch.stop();
+				return watch.value.rows
+					.filter((row) => row.kind === SessionWorkspace.name)
+					.map(({ workspace, name }) => ({ session: sessionOf(workspace), name }));
+			}),
+		archive: (session: SessionId, archived = true) =>
+			asOwner(async (own) => {
+				const place = withTicks(await own.get(Workspace, { workspace: setting.home }), "move")!;
+				await place.archiveWorkspace({ workspace: session as unknown as WorkspaceId, archived }, own);
+			}),
+		archived: (session: SessionId) =>
+			as(async (root) => {
+				const things = await root.get(Things, {});
+				const [row] = await things.archivedOf({ workspaces: [session as unknown as WorkspaceId] }, root);
+				return row === undefined ? "gone" : row.archived ? "archived" : "live";
+			}),
+		rename: (session: SessionId, name: string) =>
+			asOwner(async (own) => {
+				const workspace = await own.get(Workspace, { workspace: session as unknown as WorkspaceId });
+				await withTicks(workspace, "rename")!.setName({ name }, own);
+			}),
+		on: <T>(session: SessionId, fn: (attempts: Awaited<ReturnType<typeof attemptsOf>>, root: Root) => Promise<T>) =>
+			as(async (root) => fn(await attemptsOf(root, session), root)),
+	};
+}
+const attemptsOf = (root: Root, session: SessionId) => root.get(Attempts, { session });
+export type World = Awaited<ReturnType<typeof openWorld>>;
+
+export const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Whether process `pid` is gone. */
+export function gone(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+		return false;
+	} catch {
+		return true;
+	}
+}
+
+/** Waits until `ready` answers something, and answers it. */
+export async function eventually<T>(what: string, ready: () => Promise<T | undefined | false>, ms = 90_000) {
+	const until = Date.now() + ms;
+	for (;;) {
+		const found = await ready();
+		if (found !== undefined && found !== false) return found;
+		if (Date.now() > until) throw new Error(`not yet: ${what}`);
+		await pause(25);
+	}
+}
+
+const lookAt = (w: World, session: SessionId, attempt: string) =>
+	w.on(session, (attempts, root) => attempts.look({ attempt }, root));
+
+/** Attempt `attempt` of `session`, once it has an end on record, and the worker noted it (or didn't in 1 s). */
+export async function settled(w: World, session: SessionId, attempt: string) {
+	const ended = () =>
+		eventually(`the end of ${attempt}`, async () => {
+			const known = await lookAt(w, session, attempt);
+			return !["queued", "placed"].includes(known.status) && known;
+		});
+	const first = await ended();
+	if (first.counted !== "guess") return first;
+	const noted = async () => {
+		const known = await ended();
+		return known.counted !== "guess" && known;
+	};
+	return eventually("its note", noted, 1_000).catch(() => first);
+}
+/** Once its run has it. */
+export const running = (w: World, session: SessionId, attempt: string) =>
+	eventually(`${attempt} at work`, async () => {
+		const known = await lookAt(w, session, attempt);
+		return known.runs && known;
+	});
