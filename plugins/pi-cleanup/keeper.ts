@@ -35,6 +35,7 @@ import {
 	indexOf,
 	isUnchecked,
 	type Known,
+	keyOf,
 	othersOf,
 	rowOf,
 	SEEN_MS,
@@ -75,13 +76,18 @@ const PACE = {
 	/** The same of what GitHub says of one that could go, and of one that wouldn't. */
 	askMs: 60 * 60_000,
 	idleMs: 6 * 60 * 60_000,
-	/** How much may be asked of it in an hour. */
+	/** The least between two looks at a folder: twice as long each time, while they go on one after the other. */
+	restMs: 60_000,
+	/** How much may be asked of GitHub in an hour. */
 	perHour: PER_HOUR,
 	/** The same, once either didn't answer. */
 	retryMs: 60 * 60_000,
 };
 /** How long each part of a round may take. */
 const PART_MS = 60_000;
+/** The most a folder rests between two looks, and how long without one until that starts over. */
+const MOST_REST_MS = 60 * 60_000;
+const RESTED_MS = 3 * MOST_REST_MS;
 
 export type KeeperParts = {
 	readonly runtime: () => Pick<ServerRuntime, "host">;
@@ -112,6 +118,8 @@ export class Keeper {
 	/** What else is followed of each: what a person may change of it, and whether one has it open. */
 	#signs: ReadonlyMap<string, Sign> = new Map();
 	readonly #hub: Hub;
+	/** When each folder was last looked at, by this keeper, and how many times one after the other. */
+	#looked: ReadonlyMap<string, { readonly at: number; readonly times: number }> = new Map();
 	readonly #starts: Places<Row>;
 	#notes: readonly Note[] = [];
 	#projects: readonly string[] = [];
@@ -196,6 +204,8 @@ export class Keeper {
 
 	again(): void {
 		this.#askedAt = this.#now();
+		// Whoever asks waits for no rest.
+		this.#looked = new Map();
 		this.#whole = { there: "", at: 0 };
 		this.#pokes.round();
 		this.#pokes.looks();
@@ -399,7 +409,12 @@ export class Keeper {
 		while (!over(root)) {
 			const known = this.#known();
 			const index = indexOf(known);
-			const again = { ...this.#pace, askedAt: this.#askedAt, freeAt: this.#hub.freeAt };
+			const again = {
+				...this.#pace,
+				askedAt: this.#askedAt,
+				freeAt: this.#hub.freeAt,
+				restUntil: this.#restUntil(),
+			};
 			let first: { note: Note; due: Due } | undefined;
 			for (const note of this.#notes) {
 				const due = dueOf(note, known, again, index);
@@ -423,6 +438,23 @@ export class Keeper {
 		}
 	}
 
+	#restUntil(): ReadonlyMap<string, number> {
+		return new Map(
+			[...this.#looked].map(([key, { at, times }]) => [
+				key,
+				at + Math.min(this.#pace.restMs * 2 ** (times - 1), MOST_REST_MS),
+			]),
+		);
+	}
+
+	#rest(note: Note): void {
+		const [now, key] = [this.#now(), keyOf(note)];
+		const had = this.#looked.get(key);
+		const times = had !== undefined && now - had.at < RESTED_MS ? had.times + 1 : 1;
+		const recent = [...this.#looked].filter(([, { at }]) => now - at < RESTED_MS);
+		this.#looked = new Map([...recent, [key, { at: now, times }]]);
+	}
+
 	/** Has the folder of `note` looked at, or GitHub asked one thing about it, and keeps what they say. */
 	async #attend(note: Note, due: Due, root: Root): Promise<void> {
 		const store = await root.get(Store, {});
@@ -436,7 +468,9 @@ export class Keeper {
 		if (due === "look" || before === undefined) {
 			const known = this.#known();
 			const around = { projects: known.projects, others: othersOf(session, known) };
-			const facts = await look({ folder, session, around }, () => this.#reach(machine, root), root);
+			const facts = await look({ folder, session, around }, () => this.#reach(machine, root), root).finally(() =>
+				this.#rest(note),
+			);
 			const branches = ({ repos }: Facts) =>
 				JSON.stringify(repos.map(({ branch, tips, remotes }) => [branch, tips.map((tip) => tip.branch), remotes]));
 			const same = before !== undefined && branches(before) === branches(facts);

@@ -92,7 +92,15 @@ it("asks well under its top for 300 sessions, and says of each what it should", 
 		read: Object.fromEntries(SOURCES.map((source) => [source, now])) as Read,
 	});
 	const again = (): Again => ({
-		...{ againMs: 6 * HOUR, askMs: HOUR, idleMs: 6 * HOUR, retryMs: HOUR, askedAt: 0, freeAt: hub.freeAt },
+		...{
+			againMs: 6 * HOUR,
+			askMs: HOUR,
+			idleMs: 6 * HOUR,
+			retryMs: HOUR,
+			askedAt: 0,
+			freeAt: hub.freeAt,
+			restUntil: new Map(),
+		},
 	});
 	for (let hour = 0; hour < 24; hour++) {
 		perHour.push(0);

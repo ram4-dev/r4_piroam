@@ -40,6 +40,7 @@ export const REASONS = [
 	"rebase",
 	"modules",
 	"stash",
+	"strange",
 	"hooks",
 	"lfs",
 	"commits",
@@ -181,6 +182,18 @@ export function byContent(folder: string, told: Told): Reason[] {
 	add(
 		"stash",
 		those(({ stash }) => stash),
+	);
+	add(
+		"strange",
+		repos.flatMap(({ at, strange }) =>
+			strange
+				// A ref is told by git, and its file is there too: once is enough.
+				.filter((what) => !strange.some((ref) => ref.startsWith("refs/") && what.endsWith(`/.git/${ref}`)))
+				.map((what) => {
+					if (what.startsWith(`${folder}/`)) return what.slice(folder.length + 1);
+					return what.startsWith("/") ? `${short(at)}: ${baseOf(what)}` : what;
+				}),
+		),
 	);
 	add(
 		"hooks",

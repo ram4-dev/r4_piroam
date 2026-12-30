@@ -188,7 +188,16 @@ export async function over(server: TestServer, owner: PagePerson) {
 				machines: () => machines?.(quiet) ?? quiet,
 				ask,
 				now: () => now() + ahead,
-				pace: { roundMs: 300, togetherMs: 20, tickMs: 200, saidMs: 20, listMs: 200, placeMs: 300, ...pace },
+				pace: {
+					roundMs: 300,
+					togetherMs: 20,
+					tickMs: 200,
+					saidMs: 20,
+					listMs: 200,
+					placeMs: 300,
+					restMs: 1,
+					...pace,
+				},
 			});
 			const { context: own, cancel } = withCancel(context);
 			const running = t.host.root((root) => keeper.run(cutting(root as Root, cut)), own).catch(() => undefined);
@@ -244,7 +253,7 @@ function cutting<C extends { get: unknown }>(ctx: C, cut: Cut | undefined): C {
 }
 type KeeperHow = {
 	cut?: Cut;
-	pace?: { askMs?: number; idleMs?: number; perHour?: number };
+	pace?: { askMs?: number; idleMs?: number; perHour?: number; restMs?: number };
 	now?: () => number;
 	ahead?: number;
 	ask?: Ask;

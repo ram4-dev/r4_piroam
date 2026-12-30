@@ -133,6 +133,39 @@ it("leaves the list while someone has it open, and is back once nobody does", as
 	});
 });
 
+it("rests between two looks at a folder of a machine that comes and goes, longer each time", async () => {
+	const { session, ask } = await merged("PR en una máquina que va y viene");
+	let hours = 0;
+	let scripts = 0;
+	const machines = (real: MachineKeep) =>
+		({
+			status: () => "ready",
+			// Another connection each time: what the one before told is of no use.
+			reach: async (...args: Parameters<MachineKeep["reach"]>) => {
+				const host = (await real.reach(...args))!;
+				const exec: MachineHost["env"]["exec"] = (...asked) => {
+					// Each look names its session after its folder.
+					if (Array.isArray(asked[0]) && asked[0][6] === session) scripts++;
+					return host.env.exec(...asked);
+				};
+				return { ...host, env: { exec } };
+			},
+		}) as never as MachineKeep;
+	const now = () => Date.now() + 2 * DAY + hours * 60 * 60_000;
+	await w.keeper({ now, ask, machines, pace: { restMs: 60_000 } }, async (keeper) => {
+		await eventually("it was looked at", () => scripts > 0);
+		await pause(4_000);
+		assert.equal(scripts, 1, "and not again, though all it told was taken back");
+		assert.equal(rowIn(keeper, session)?.state === "go", false);
+		hours = 1;
+		await eventually("it is looked at again", () => scripts === 2);
+		await pause(1_500);
+		assert.equal(scripts, 2);
+		keeper.again();
+		await eventually("who asks doesn't wait", () => scripts === 3);
+	});
+});
+
 it("doesn't take what never changed for a sign", async () => {
 	const { session, ask } = await merged("PR quieta");
 	for (const days of [2, 3])

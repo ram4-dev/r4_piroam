@@ -1,5 +1,6 @@
 // Git runs programs that a repo's configuration, its attributes or the environment name. Each case sets one up with a
-// program that leaves a mark, sees that git as usual runs it, and then that a look at the folder doesn't.
+// program that leaves a mark, sees that git as usual runs it, and then that a look at the folder doesn't. Some keep the
+// repo by where they are written, too (`strange`): that is for `known.test.ts`.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, utimesSync } from "node:fs";
@@ -84,7 +85,7 @@ describe("what a repo's own configuration says", () => {
 		git(app, "config", "--unset", "include.path");
 		git(app, "config", "extensions.worktreeConfig", "true");
 		git(app, "config", "--worktree", "filter.evil.clean", evil);
-		assert.deepEqual(kept(["status"], {}, touch), ["filters"]);
+		assert.deepEqual(kept(["status"], {}, touch), ["filters", "strange"]);
 	});
 	it("core.hooksPath, and its own hooks", () => {
 		const hooks = join(b.at, "hooks");
@@ -106,7 +107,7 @@ describe("what a repo's own configuration says", () => {
 		git(app, "config", "--unset", "diff.external");
 		put(join(app, ".git", "info", "attributes"), "*.txt diff=evil\n");
 		git(app, "config", "diff.evil.textconv", evil);
-		assert.deepEqual(kept(["diff"]), ["changes"]);
+		assert.deepEqual(kept(["diff"]), ["changes", "strange"]);
 	});
 	it("gpg.program, by log.showSignature", () => {
 		const [head = "", ...rest] = git(app, "cat-file", "commit", "HEAD").split("\n\n");
@@ -217,7 +218,11 @@ it("a submodule's configuration: the repo is kept, and isn't asked what changed"
 	put(join(inner, ".git", "info", "attributes"), "*.txt filter=evil\n");
 	git(inner, "config", "filter.evil.clean", evil);
 	touch(join(inner, "a.txt"));
-	assert.deepEqual(kept(["status"], {}, () => touch(join(inner, "a.txt"))).toSorted(), ["filters", "modules"]);
+	assert.deepEqual(kept(["status"], {}, () => touch(join(inner, "a.txt"))).toSorted(), [
+		"filters",
+		"modules",
+		"strange",
+	]);
 });
 
 describe("what git writes by itself", () => {

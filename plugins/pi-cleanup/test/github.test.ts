@@ -17,6 +17,7 @@ const repo = (...tips: Repo["tips"]): Repo => ({
 		branch: "",
 		outside: [],
 		far: [],
+		strange: [],
 		many: false,
 		tips,
 		remotes: [{ name: "origin", url: "git@github.com:acme/app.git" }],

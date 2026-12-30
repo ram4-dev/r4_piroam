@@ -13,17 +13,43 @@ const MOST_REFS = 2_000;
  * Git runs what a repo's configuration, its attributes or the environment say, so all of it goes through `g`: with no
  * environment, no configuration of the machine or of its person, and what a repo's own could start turned off. What
  * can't be turned off, a filter, keeps the repo and is asked of before the command that would run it.
+ *
+ * What a repo keeps in `.git` is told by what is known to be harmless, never by what is known to matter: a ref, a file or
+ * a folder there that isn't in these lists keeps the repo, whatever it is. The same in the folder that each worktree has
+ * of its own in `worktrees`, whose refs git tells to nobody but that worktree.
  */
 const REPOS = `
 real() { (cd -P -- "$1" 2>/dev/null && pwd -P && printf x); }
 line() { printf '%s\\t' "$1"; printf '%s' "$2" | tr '\\n' '\\001'; echo; }
 lines() { tr '\\n\\000' '\\001\\n' | awk -v key="$1" -v most="$2" '{ if (++n <= most || /^@rc /) print key "\\t" $0 } END { if (n > most + 1) print key "\\t@more" }'; }
-g() {
+raw() {
 	env -i PATH="\${GIT%/*}:/usr/bin:/bin" LC_ALL=C HOME=/dev/null XDG_CONFIG_HOME=/dev/null \\
 		GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ATTR_NOSYSTEM=1 \\
 		GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0 GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL=none \\
 		"$GIT" --no-pager -c core.fsmonitor= -c core.hooksPath=/dev/null -c core.untrackedCache=false \\
-		-c core.attributesFile=/dev/null -c log.showSignature=false -C "$at" "$@" 2>/dev/null
+		-c core.attributesFile=/dev/null -c log.showSignature=false -C "$at" "$@"
+}
+g() { raw "$@" 2>/dev/null; }
+# What there is in folder $1 but the files $2 and the folders $3; a link is neither.
+known() {
+	if [ ! -e "$1" ] && [ ! -L "$1" ]; then return 0; fi
+	if [ -L "$1" ] || [ ! -r "$1" ] || [ ! -x "$1" ]; then line strange "$1"; fi
+	for each in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+		if [ ! -e "$each" ] && [ ! -L "$each" ]; then continue; fi
+		name=\${each##*/}
+		case "$name" in *[!A-Za-z0-9_.-]*) name=/ ;; esac
+		if [ -L "$each" ]; then :
+		elif [ -f "$each" ]; then case " $2 " in *" $name "*) continue ;; esac
+		elif [ -d "$each" ]; then case " $3 " in *" $name "*) continue ;; esac
+		fi
+		line strange "$each"
+	done
+}
+# Any file in folder $1 of refs, but those that $2 lets be.
+refs() {
+	[ -d "$1" ] || return 0
+	found=$(cd -P -- "$1" && find . ! -type d \\( -name '*.lock' -o ! -path "$2/heads/*" ! -path "$2/remotes/*" ! -path "$2/tags/*" ! -path "$2/stash" \\) 2>/dev/null) || line strange "$1"
+	[ -z "$found" ] || printf '%s\\n' "$found" | while IFS= read -r each; do line strange "$1/\${each#./}"; done
 }
 inside() { (cd -P -- "$at" 2>/dev/null && cd -P -- "$(g rev-parse "$1" || echo /dev/null)" 2>/dev/null && pwd -P); }
 for dot; do
@@ -67,15 +93,45 @@ for dot; do
 	fi
 	if [ -d "$own/rebase-merge" ] || [ -d "$own/rebase-apply" ]; then line rebase ''; fi
 	g remote -v | sort -u | while IFS= read -r each; do line remote "$each"; done
-	branch=$(g symbolic-ref -q --short HEAD)
+	branch=$(g symbolic-ref -q HEAD)
+	# On a ref that is no branch, its commit is as loose as on none.
+	case "$branch" in refs/heads/*) branch=\${branch#refs/heads/} ;; *) branch= ;; esac
 	head=$(g rev-parse -q --verify HEAD)
+	# The last three stay there after a rebase, a merge or a fetch that ended. What only they have, only the reflog had.
+	each_has='HEAD index COMMIT_EDITMSG FETCH_HEAD ORIG_HEAD REBASE_HEAD'
 	if [ "$kind" = worktree ]; then
+		known "$own" "$each_has commondir gitdir" 'logs refs modules rebase-merge rebase-apply'
+		refs "$own/refs" none
 		line branch "$branch"
 		if [ -z "$branch" ] && [ -z "$(g for-each-ref --contains "$head" refs/heads)" ]; then line tip "$head"; fi
 	fi
 	if [ "$kind" = clone ]; then
 		if ls -A "$all/hooks" 2>/dev/null | grep -qv '[.]sample$'; then line hooks ''; fi
-		if [ -n "$(ls -A "$all/lfs/objects" 2>/dev/null)" ]; then line lfs ''; fi
+		lfs=
+		if [ -n "$(ls -A "$all/lfs/objects" 2>/dev/null)" ]; then
+			line lfs ''
+			lfs=lfs
+		fi
+		known "$all" "$each_has config description packed-refs shallow" "objects refs logs hooks info branches worktrees modules rebase-merge rebase-apply $lfs"
+		known "$all/info" 'exclude refs' ''
+		if [ -d "$all/branches" ]; then known "$all/branches" '' ''; fi
+		known "$all/objects/info" 'alternates commit-graph packs' 'commit-graphs'
+		for each in "$all/objects"/* "$all/objects"/.[!.]* "$all/objects"/..?*; do
+			if [ ! -e "$each" ] && [ ! -L "$each" ]; then continue; fi
+			case "\${each##*/}" in [0-9a-f][0-9a-f] | pack | info) ;; *) line strange "$each" ;; esac
+		done
+		refs "$all/refs" .
+		# Those of all its worktrees, there or not: what one keeps to itself goes with this repo.
+		for tree in "$all/worktrees"/* "$all/worktrees"/.[!.]* "$all/worktrees"/..?*; do
+			if [ ! -e "$tree" ] && [ ! -L "$tree" ]; then continue; fi
+			known "$tree" "$each_has commondir gitdir" 'logs refs'
+			refs "$tree/refs" none
+		done
+		g for-each-ref --format='%(objecttype) %(*objecttype) %(objectname) %(refname)' |
+			awk '!(($1 == "commit" || ($1 == "tag" && $2 == "commit")) && $NF ~ "^refs/((heads|remotes|tags)/.|stash$)") { print $NF }' |
+			while IFS= read -r each; do line strange "$each"; done
+		# One that git can't read is only said aside.
+		if [ -n "$(raw for-each-ref 2>&1 >/dev/null)" ]; then line strange refs; fi
 		{
 			g for-each-ref --format='%(objectname) %(refname)' refs/heads refs/stash
 			echo "@rc $?"
@@ -105,7 +161,7 @@ for dot; do
 		heads=$(g worktree list --porcelain | sed -n 's/^HEAD \\([0-9a-f]*[1-9a-f][0-9a-f]*\\)$/\\1/p')
 		# Split on purpose: a commit each.
 		# shellcheck disable=SC2086
-		other=$(g rev-list --max-count=1 --exclude=refs/stash --all --not --remotes --branches $heads || echo failed)
+		other=$(g rev-list --max-count=1 --tags --not --remotes --branches $heads || echo failed)
 		if [ -n "$other" ]; then line other "$other"; fi
 	fi
 	line done ''
@@ -213,7 +269,9 @@ export type Repo = {
 	/** Files that git-lfs keeps apart: GitHub may have what names them, and not them. */
 	lfs: boolean;
 	stash: boolean;
-	/** Commits only a tag or another ref has. */
+	/** What git keeps there that isn't known to be harmless: refs by their name, files and folders by their path. */
+	readonly strange: string[];
+	/** Commits only a tag has. */
 	other: boolean;
 	branch: string;
 	readonly remotes: { readonly name: string; readonly url: string }[];
@@ -302,6 +360,7 @@ export function readLook(output: string, folder: string): Told | "cut" | "slow" 
 					remotes: [],
 					tips: [],
 					far: [],
+					strange: [],
 					many: false,
 					outside: [],
 				},
@@ -357,6 +416,7 @@ function readRepo(repo: Repo, key: string, value: string): void {
 		const [name = "", url = ""] = value.replace(/ \((fetch|push)\)$/, "").split("\t");
 		if (!repo.remotes.some((each) => each.name === name && each.url === url)) repo.remotes.push({ name, url });
 	} else if (key === "tip") repo.tips.push({ sha: value, branch: "" });
+	else if (key === "strange") repo.strange.push(value);
 	else if (key === "many") repo.many = true;
 	else if (key === "far") {
 		if (rc !== undefined) rest.far ??= rc;
@@ -387,6 +447,9 @@ function settle(repo: Repo, folder: string): void {
 	for (const lines of blocks) {
 		const head = lines.find((line) => line.startsWith("HEAD "))?.slice(5) ?? "";
 		if (lines.includes("detached") && !tips.some(({ sha }) => sha === head)) tips.push({ sha: head, branch: "" });
+		const on = lines.find((line) => line.startsWith("branch "))?.slice(7);
+		if (on !== undefined && !on.startsWith("refs/heads/") && /[1-9a-f]/.test(head))
+			tips.push({ sha: head, branch: "" });
 		const path = lines[0]?.replace(/^worktree /, "");
 		if (path === undefined || lines.some((line) => line.startsWith("prunable"))) continue;
 		if (path !== folder && !path.startsWith(`${folder}/`)) repo.outside.push(path);

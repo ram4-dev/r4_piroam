@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { type Live, WAIT_MS } from "../finished.ts";
 import type { Facts } from "../look.ts";
-import { type Again, dueOf, type Known, rowOf, SAID_MS, SEEN_MS, unsure } from "../row.ts";
+import { type Again, dueOf, type Known, keyOf, rowOf, SAID_MS, SEEN_MS, unsure } from "../row.ts";
 import type { Reason } from "../rules.ts";
 import { LATE_MS, type Read, SOURCES } from "../sources.ts";
 import type { Note } from "../store.ts";
@@ -61,6 +61,7 @@ const AGAIN: Again = {
 	retryMs: 5 * MINUTE,
 	askedAt: 0,
 	freeAt: 0,
+	restUntil: new Map(),
 };
 const live = (touchedAt: number, busy = false, name = "Nueva"): Live => ({ name, busy, open: false, touchedAt });
 /** What its row says, and what it is due. */
@@ -332,6 +333,17 @@ it("tells when it was looked at only while that holds", () => {
 	assert.equal(rowOf(note(), KNOWN, "")!.lookedAt, SEEN);
 	const row = rowOf(note(), { ...KNOWN, stirs: new Map([[FOLDER, NOW]]) }, "")!;
 	assert.deepEqual([row.lookedAt, row.sizeKb, row.pulls], [0, -1, []]);
+});
+it("rests between two looks, whatever goes on changing", () => {
+	const stirred = { ...KNOWN, stirs: new Map([[FOLDER, NOW]]) };
+	const due = (until: number, known: Known = stirred, one = note()) =>
+		dueOf(one, known, { ...AGAIN, restUntil: new Map([[keyOf(one), until]]) });
+	assert.deepEqual([due(NOW + 1), due(NOW)], [undefined, "look"]);
+	const old = note({ lookedAt: NOW - 61 * MINUTE });
+	assert.deepEqual(
+		[due(NOW + 1, { ...KNOWN, since: 1 }, old), due(NOW, { ...KNOWN, since: 1 }, old)],
+		[undefined, "look"],
+	);
 });
 it("is looked at again when a person asks", () => {
 	assert.equal(dueOf(note(), KNOWN, { ...AGAIN, askedAt: SEEN + 1 }), "look");

@@ -211,9 +211,13 @@ export type Again = {
 	readonly retryMs: number;
 	/** When a person last asked for all to be looked at. */
 	readonly askedAt: number;
+	/** Until when each folder isn't looked at again (`keyOf`), so that what goes on changing isn't looked at without end. */
+	readonly restUntil: ReadonlyMap<string, number>;
 	/** When GitHub may be asked again, of all it may be in an hour; 0: now. */
 	readonly freeAt: number;
 };
+export const keyOf = ({ session, machine, folder }: Pick<Note, "session" | "machine" | "folder">): string =>
+	[session, machine, folder].join("\n");
 export type Due = "look" | "pulls" | "commits";
 const UNANSWERED: ReadonlySet<ReasonKey> = new Set(["machine", "failed", "slow", "cut", "unseen"]);
 
@@ -249,9 +253,10 @@ export function dueOf(note: Note, known: Known, again: Again, index = indexOf(kn
 	const place = placeReasons(note, facts, known);
 	// What keeps it by where it is does so whatever it has, and a machine isn't asked about it.
 	if (place === null || (facts === undefined && place.length > 0)) return undefined;
-	if (facts === undefined || note.lookedAt < again.askedAt) return "look";
+	const look = now < (again.restUntil.get(keyOf(note)) ?? 0) ? undefined : "look";
+	if (facts === undefined || note.lookedAt < again.askedAt) return look;
 	const failed = facts.found.some(({ key }) => UNANSWERED.has(key));
-	if (now - note.lookedAt > (failed ? again.retryMs : again.againMs)) return "look";
+	if (now - note.lookedAt > (failed ? again.retryMs : again.againMs)) return look;
 	if (facts.gone || facts.real === null) return undefined;
 	const kept = facts.found.length > 0 || place.length > 0;
 	const isDue = {

@@ -113,14 +113,29 @@ it("keeps it when the answer comes cut", async () => {
 	};
 	assert.deepEqual(await keys({ reach: async () => ({ ...host, env: { exec } as never }) }), ["cut"]);
 });
-it("asks no machine about a folder that isn't surely the session's", async () => {
-	const reach = () => Promise.reject(new Error("it was asked"));
-	for (const at of ["", "/", b.at, join(b.at, "scratch"), `scratch/${ID}`])
-		assert.ok(!(await keys({ at, reach })).includes("machine"), at);
-	// One of its name, out of Pi's own folder for them.
+it("runs nothing on a machine about a folder that isn't surely the session's", async () => {
+	let ran = 0;
+	const exec: MachineHost["env"]["exec"] = (...args) => {
+		ran++;
+		return host.env.exec(...args);
+	};
+	const watched = { ...host, env: { exec } as MachineHost["env"] };
+	let reached = 0;
+	const reach = async () => {
+		reached++;
+		return watched;
+	};
+	for (const at of ["", "/", b.at, join(b.at, "scratch"), `scratch/${ID}`]) {
+		const facts = await seen({ at, reach });
+		assert.deepEqual([reached, ran, facts.real], [0, 0, null], at);
+	}
+	// One of its name, out of Pi's own folder for them: only its machine tells which that is, and nothing runs there.
 	const elsewhere = join(b.at, ID);
 	mkdirSync(elsewhere);
-	assert.deepEqual(await keys({ at: elsewhere }), ["notMade"]);
+	assert.deepEqual(await keys({ at: elsewhere, reach }), ["notMade"]);
+	assert.deepEqual([reached, ran], [1, 0]);
+	await seen({ reach });
+	assert.deepEqual([reached, ran], [2, 1], "of the session's own it does");
 });
 it("has nothing to say of one that is gone, and leaves all as it was", async () => {
 	assert.equal((await seen({ at: join(b.at, "scratch", ID) })).gone, false);
