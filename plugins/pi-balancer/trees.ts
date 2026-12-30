@@ -257,7 +257,7 @@ function seen(row: Tree, every: (name: string) => string[]): TreeEnd {
 	need("main");
 	if (branch === "") {
 		if (row.asked !== "") notes.push("branch");
-		else if (row.pr !== 0) notes.push(`pr:${row.pr}`);
+		else if (row.pr !== 0) notes.unshift(`pr:${row.pr}`);
 		else if (row.commit === "") notes.push("main");
 	}
 	const wanted = row.commit !== "" && !commit.startsWith(row.commit);

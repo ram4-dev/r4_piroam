@@ -30,7 +30,7 @@ export function treeText(tree: MyTree): string {
 	if (state === "other")
 		return `No worktree of ${repo} could be made in this session's folder, ${folder}: ${why}. The folder holds something else, left as it was; ${alone}, in another folder.`;
 	if (state === "unknown")
-		return `It is not known whether there is a worktree of ${repo} in this session's folder, ${folder}: it could not be looked at (${why}). Look before you do anything there: \`git -C "${folder}" status\`. If there is one, it was made for you: see its branch and its commit yourself. If the folder is empty, ${alone}.`;
+		return `It is not known whether there is a worktree of ${repo} in this session's folder, ${folder}: it could not be looked at (${why}). Look before you do anything there: \`git -C "${folder}" status\`. If there is one, it was made for you: see its branch and its commit yourself. If the folder is empty and you need the repository, get it yourself, and say in your answer that you had to.`;
 	if (state === "making")
 		return `A git worktree of ${repo} is still being made for this session in ${folder}. Don't write there nor clone it yourself. Do what doesn't need it, or \`sleep 60\` and look again, without ending your turn: you are told as soon as it is there, or if it can't be.`;
 	const at = commit.slice(0, 10);

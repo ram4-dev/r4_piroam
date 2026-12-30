@@ -227,7 +227,7 @@ describe("a session opened with a repo", () => {
 		assert.deepEqual([row!.state, row!.clone, row!.branch, row!.commit], ["unknown", null, null, null]);
 		await tell(session);
 		const said = await lastTold(session);
-		assert.match(said, /^It is not known whether there is a worktree/);
+		assert.match(said, /It is not known whether there is a worktree/);
 		says(far, {}, "works");
 		await eventually("it was seen", async () => (await listed())[0]!.state === "ready");
 		const [found] = await listed();
