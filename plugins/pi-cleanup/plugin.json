@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ram4.cleanup",
+	"version": "0.1.0",
+	"title": "Cleanup",
+	"description": "Shows which folders of finished sessions could go, and why the others stay. It only looks: it takes nothing away.",
+	"default": "off",
+	"requires": ["pi.coding", "pi.sessions", "pi.environments"]
+}
