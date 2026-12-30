@@ -179,7 +179,7 @@ print(t.getsockname()[1], flush=True); time.sleep(300)`;
 		assert.notEqual((await run(cage, plan, `${bus} systemd-run --user --wait touch ${HOME}/ENTRO-systemd`)).code, 0);
 		assert.notEqual((await run(cage, plan, "systemctl --user list-units; systemd-run true")).code, 0);
 		assert.notEqual((await run(cage, plan, "docker ps || ls /run/docker.sock /var/run/docker.sock")).code, 0);
-		assert.match(await out(`SSH_AUTH_SOCK=${agentAt} ssh-add -l; echo $?`), /2$/);
+		assert.match(await out(`SSH_AUTH_SOCK=${agentAt} ssh-add -l 2>/dev/null; echo $?`), /^2$/);
 		if (tmux)
 			assert.notEqual(
 				(await run(cage, plan, `tmux -S ${sockets}/tmux.sock new-window 'touch ${HOME}/ENTRO-tmux'`)).code,
