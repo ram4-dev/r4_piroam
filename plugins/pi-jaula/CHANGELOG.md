@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1]
+
+- El clon propio que no se puede armar no deja restos, tampoco con carpetas de solo lectura o si se corta a la mitad.
+- Ese clon se puede mover o renombrar, también con submódulos.
+- El aviso de disco lleno sale solo cuando es cierto, y cada negativa dice el motivo verdadero.
+- Al soltar una sesión, su chat dice que quedó fuera de la jaula y cómo volver a encerrarla.
+
 ## [0.1.0]
 
 - **Jaula**, en Ajustes: en las máquinas que enciendas, cada sesión escribe solo en su carpeta. Lee el resto, menos las carpetas ocultas, donde suelen estar las claves, y las otras sesiones, y no tiene ninguna otra máquina.

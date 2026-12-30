@@ -96,7 +96,9 @@ if [ "$what" = end ]; then
 fi
 
 asked=$1 want=$2 accounts=$3; shift 3
-{ mkdir -p "$at" "$root/bin" && echo x >"$at/room" && [ -s "$at/room" ]; } 2>/dev/null || no disk "$home"
+# A file of its own: others may be on their way in at once.
+{ mkdir -p "$at" "$root/bin" && echo x >"$at/room.$$" && [ -s "$at/room.$$" ]; } 2>/dev/null || { rm -f -- "$at/room.$$"; no disk "$home"; }
+rm -f -- "$at/room.$$"
 exec 9>"$at/lock"
 flock -w 40 9 || no busy "$id"
 : >"$at/grants"; ports=
