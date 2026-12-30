@@ -4,7 +4,7 @@
 import type { Context } from "@earendil-works/pi-roam/v1";
 import type { Transport, TransportEvents } from "@earendil-works/pi-roam/v1/server";
 import type { MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
-import { ENTER, GUARD } from "./cage/scripts.ts";
+import { CLONE, ENTER, GUARD } from "./cage/scripts.ts";
 import type { Accounts, Grant, Trouble } from "./contract.ts";
 
 const PATIENCE_MS = 90_000;
@@ -79,7 +79,7 @@ const LETTER = { read: "r", write: "w", port: "p" } as const;
 export function argsOf(plan: Plan): string[] {
 	const accounts = [plan.accounts.github ? "github" : "", plan.accounts.agents ? "agents" : ""].join(" ");
 	const grants = plan.grants.map(({ mode, what }) => `${LETTER[mode]}:${what}`);
-	return ["run", plan.session, plan.folder, nameOf(plan), accounts, ...grants, "--", GUARD];
+	return ["run", plan.session, plan.folder, nameOf(plan), accounts, ...grants, "--", GUARD, CLONE];
 }
 
 /** Opens a pi-env inside the cage of `plan`; rejects with `NoCage` when it can't be made. */

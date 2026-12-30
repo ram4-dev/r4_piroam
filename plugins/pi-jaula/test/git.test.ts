@@ -2,7 +2,17 @@
 // is others', only to read, with the two ways out that its agent is told of. What is the person's is compared byte by byte.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	lstatSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { after, before, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
@@ -135,6 +145,13 @@ it(
 	},
 );
 
+/** Who may do what with each file and folder of `at`, but its git and the clone in it. */
+const modesOf = (at: string): Record<string, string> =>
+	Object.fromEntries(
+		readdirSync(madeUp(at), { recursive: true, encoding: "utf8" })
+			.filter((name) => !/^(\.git|clon)(\/|$)/.test(name))
+			.map((name) => [name, (lstatSync(join(at, name)).mode & 0o7777).toString(8)]),
+	);
 /** A worktree with work of every kind that isn't committed. */
 function treeOf(repo: string, at: string, ...how: string[]) {
 	git(repo, "worktree", "add", "-q", ...how, at);
@@ -145,6 +162,12 @@ function treeOf(repo: string, at: string, ...how: string[]) {
 	rmSync(join(at, "borrado"));
 	writeFileSync(join(at, "nue vo"), "nuevo\n");
 	symlinkSync("base", join(at, "enlace"));
+	for (const [name, mode] of [
+		["base", 0o664],
+		["nue vo", 0o640],
+		["preparado", 0o775],
+	] as const)
+		chmodSync(join(at, name), mode);
 }
 const now = (at: string, repo: string) =>
 	({ on: "taller", folder: at, repo, grants: [], closed: [], closes: true }) as never;
@@ -160,17 +183,17 @@ it("in a worktree edits and doesn't commit, is told why, and either of its two w
 	assert.equal(seen.at(-1)?.repo, join(repo, ".git"));
 	assert.equal(
 		await cage("echo mas >> base; cat base; git log --format=%s -1; git diff --stat | wc -l"),
-		"cambiado\nmas\nsuyo\n3",
+		"cambiado\nmas\nsuyo\n4",
 	);
 	const said = await cage("git commit -qam x");
 	const why = whyOf(said, now(at, join(repo, ".git"))) ?? "";
 	assert.ok(why.includes(`to open ${join(repo, ".git")} for writing`) && why.includes(CLONE_COMMAND), said);
 	// By itself: a clone with everything as it is, and the folder as it was.
 	const files = bytesOf(at);
-	assert.equal(await cage(CLONE_COMMAND), "");
+	assert.match(await cage(CLONE_COMMAND), /^Made: [^\n]*$/);
 	const clone = join(at, "clon");
-	// What was staged is there, and is to be staged again.
-	assert.equal(git(clone, "status", "--porcelain"), ' M base\n D borrado\n?? enlace\n?? "nue vo"\n?? preparado\n');
+	assert.equal(git(clone, "status", "--porcelain"), git(at, "status", "--porcelain").replace("?? clon/\n", ""));
+	assert.deepEqual(modesOf(clone), modesOf(at));
 	assert.equal(git(clone, "log", "--format=%s", "rama"), git(at, "log", "--format=%s", "rama"));
 	assert.equal(git(clone, "remote", "get-url", "origin").trim(), origin);
 	assert.deepEqual(
@@ -216,7 +239,7 @@ it("goes on in a clone from every kind of worktree, and from a folder inside of 
 		treeOf(from, at, ...how);
 		const was = bytesOf(from);
 		const cage = cageOf(at);
-		assert.equal(await cage(CLONE_COMMAND), "", name);
+		assert.match(await cage(CLONE_COMMAND), /^Made: [^\n]*$/, name);
 		assert.equal(
 			await cage(
 				"cd clon && git add -A && git commit -qm todo && git status --short && git fsck --strict --no-dangling; git show --stat --format= HEAD | tail -1",
@@ -235,12 +258,149 @@ it("goes on in a clone from every kind of worktree, and from a folder inside of 
 	const part = cageOf(join(repo, "parte"));
 	assert.equal(
 		await part(
-			`echo y >> x; ${CLONE_COMMAND} && cd clon && git commit -qam y && git show --stat --format= HEAD | head -1`,
+			`echo y >> x; ${CLONE_COMMAND} >/dev/null && cd clon && git commit -qam y && git show --stat --format= HEAD | head -1`,
 		),
 		"parte/x | 1 +",
 	);
 	assert.equal(seen.at(-1)?.repo, join(repo, ".git"));
 	assert.deepEqual(bytesOf(join(repo, ".git")), was);
+});
+
+it(
+	"brings to the clone what is easy to lose: stashes, settings, submodules, a sparse checkout, a partial clone, a merge",
+	options,
+	async () => {
+		const same = async (at: string, commands: string[]) => {
+			const cage = cageOf(at);
+			const seen = await cage(commands.join("; "));
+			assert.match(await cage(CLONE_COMMAND), /^Made: [^\n]*$/, at);
+			assert.equal(await cage(`cd clon; ${commands.join("; ")}`), seen, at);
+			return cage;
+		};
+		const listed = [
+			"git status --porcelain | grep -v clon/",
+			"git log --format=%s",
+			"git stash list",
+			"git ls-files -v",
+		];
+		const { repo } = made("ajustes");
+		// Its own settings, a hook, what it ignores by itself, and two stashes.
+		git(repo, "config", "user.email", "otra@cuenta.invalid");
+		writeFileSync(join(repo, ".git/info/exclude"), "secreto\n");
+		writeFileSync(
+			join(repo, ".git/hooks/pre-commit"),
+			"#!/bin/sh\n! git diff --cached --name-only | grep prohibido\n",
+			{ mode: 0o755 },
+		);
+		const at = join(SCRATCH, "s-ajustes");
+		git(repo, "worktree", "add", "-q", "-b", "ajustes", at);
+		for (const each of ["uno", "dos"]) {
+			writeFileSync(join(at, "base"), `${each}\n`);
+			git(at, "stash", "push", "-q", "-m", each);
+		}
+		writeFileSync(join(at, "secreto"), "x");
+		const was = bytesOf(repo);
+		const cage = await same(at, [...listed, "git config user.email", "git stash show -p stash@{1}"]);
+		assert.equal(
+			await cage(
+				"cd clon; git stash apply -q stash@{1}; cat base; git add -A; git commit -qm x; git show --format=%ae --name-only",
+			),
+			"uno\notra@cuenta.invalid\n\nbase",
+		);
+		assert.match(await cage("cd clon; echo x > prohibido; git add prohibido; git commit -qm x"), /prohibido \[1\]$/);
+		assert.match(await cage(CLONE_COMMAND), /already[\s\S]*\[1\]$/);
+		assert.deepEqual(bytesOf(repo), was);
+
+		// A sparse checkout: adding everything deletes nothing that isn't here.
+		const wide = made("ancho").repo;
+		mkdirSync(join(wide, "lejos"));
+		mkdirSync(join(wide, "cerca"));
+		commit(wide, "lejos/x");
+		commit(wide, "cerca/y");
+		const sparse = join(SCRATCH, "s-ancho");
+		git(wide, "worktree", "add", "-q", "-b", "ralo", sparse);
+		git(sparse, "sparse-checkout", "set", "cerca");
+		const narrow = await same(sparse, [...listed, "ls", "git sparse-checkout list"]);
+		assert.equal(
+			await narrow("cd clon; echo z > cerca/z; git add -A; git commit -qm z; git show --name-status --format="),
+			"A\tcerca/z",
+		);
+		assert.equal(
+			await narrow("cd clon; git sparse-checkout disable; cat lejos/x; git status --porcelain"),
+			"lejos/x",
+		);
+
+		// A clone without its files' contents asks its origin for them, as before.
+		const { origin, repo: whole } = made("medio");
+		git(whole, "push", "-q", "origin", "main");
+		git(origin, "config", "uploadpack.allowFilter", "true");
+		const partial = join(HOME, "parcial");
+		git(HOME, "clone", "-q", "--filter=blob:none", `file://${origin}`, partial);
+		const tree = join(SCRATCH, "s-parcial");
+		git(partial, "worktree", "add", "-q", "-b", "parcial", tree);
+		const lazy = await same(tree, listed);
+		assert.equal(await lazy("cd clon; git log -p --format=%s | grep -c '^+'; git fsck --no-dangling"), "6");
+
+		// Submodules, one inside of the other, with a commit of their own and changes that aren't committed.
+		const [outer, inner, deep] = ["contiene", "modulo", "hondo"].map((name) => made(name).repo) as [
+			string,
+			string,
+			string,
+		];
+		git(inner, "submodule", "-q", "add", `file://${deep}`, "dentro");
+		git(inner, "commit", "-qm", "dentro");
+		git(outer, "submodule", "-q", "add", `file://${inner}`, "sub");
+		git(outer, "commit", "-qm", "sub");
+		const holds = join(SCRATCH, "s-contiene");
+		git(outer, "worktree", "add", "-q", "-b", "con-sub", holds);
+		git(holds, "submodule", "-q", "update", "--init", "--recursive");
+		commit(join(holds, "sub"), "propio");
+		writeFileSync(join(holds, "sub/dentro/base"), "sucio\n");
+		const inSubs = "for s in sub sub/dentro; do git -C $s status --porcelain; git -C $s log --format=%s; done";
+		const full = await same(holds, [...listed, inSubs, "git submodule status --recursive"]);
+		const theirs = bytesOf(outer);
+		assert.equal(
+			await full(
+				"cd clon/sub/dentro && git commit -qam d && cd .. && git add -A && git commit -qm s && cd .. && git add -A && git commit -qm c && git status --short && git submodule status --recursive | grep -c '^ '",
+			),
+			"2",
+		);
+		assert.deepEqual(bytesOf(outer), theirs);
+
+		// A merge halfway goes on there.
+		const { repo: clash } = made("choque");
+		const half = join(SCRATCH, "s-choque");
+		git(clash, "worktree", "add", "-q", "-b", "una", half);
+		commit(half, "mismo");
+		git(half, "switch", "-q", "-c", "dos", "HEAD~1");
+		writeFileSync(join(half, "mismo"), "distinto\n");
+		git(half, "add", "mismo");
+		git(half, "commit", "-qm", "distinto");
+		assert.throws(() => git(half, "merge", "una"));
+		const merging = await same(half, listed);
+		assert.equal(
+			await merging(
+				"cd clon; echo resuelto > mismo; git add mismo; git -c core.editor=true merge --continue >/dev/null; git log --format=%s -1; git status --porcelain",
+			),
+			"Merge branch 'una' into dos",
+		);
+	},
+);
+
+it("refuses to make a clone that wouldn't be the same, and leaves nothing of it", options, async () => {
+	const { repo } = made("negado");
+	const at = join(SCRATCH, "s-negado");
+	git(repo, "worktree", "add", "-q", "-b", "negado", at);
+	git(repo, "config", "include.path", "../ajustes");
+	const cage = cageOf(at);
+	assert.match(await cage(CLONE_COMMAND), /^No clone was made[^\n]*include\.path[\s\S]*\[1\]$/);
+	git(repo, "config", "--unset", "include.path");
+	// One that fails halfway.
+	writeFileSync(join(at, "cerrado"), "x", { mode: 0o000 });
+	assert.match(await cage(CLONE_COMMAND), /No clone was made[\s\S]*\[1\]$/);
+	assert.deepEqual(readdirSync(at).sort(), [".git", "base", "borrado", "cerrado", "sin-subir"]);
+	rmSync(join(at, "cerrado"));
+	assert.match(await cage(CLONE_COMMAND), /^Made/);
 });
 
 it("tells whose folders go by a .git outside, and shows no hidden one that a clone names", options, async () => {

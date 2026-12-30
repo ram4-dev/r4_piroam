@@ -1,5 +1,5 @@
 # Puts pi-env inside a session's cage, making the cage first if it isn't up. Runs on the machine, as a child of pi-env.
-#   enter.sh run <id> <folder> <want> <accounts> [grant...] -- <guard> <pi-env args...>
+#   enter.sh run <id> <folder> <want> <accounts> [grant...] -- <guard> <clone> <pi-env args...>
 #   enter.sh end <id> [forget | unless <want>]   stops the cage; `forget` also deletes what it kept
 #   enter.sh shut <id>            closes to others the accounts' files, which a session may have opened
 #   enter.sh look <id> <folder...>   says which go by a .git outside of them
@@ -9,6 +9,8 @@
 # <empty|full>`: a folder made anew in its place, as a worktree that comes later is, needs a cage made anew.
 # `JAULA-REPO <.git>`, before it: the folder goes by a .git that is outside, so git only reads there.
 set -u
+# What this keeps is its own alone; whatever runs inside has the mask it would have without a cage.
+mask=$(umask)
 umask 077
 no() { printf 'JAULA-NO %s %s\n' "$1" "$2"; exit 3; }
 home=$(realpath -- "$HOME" 2>/dev/null) || no home "$HOME"
@@ -102,8 +104,8 @@ while [ $# -gt 0 ] && [ "$1" != -- ]; do
 	case $1 in p:*) ports=$ports,${1#p:} ;; *) printf '%s\n' "$1" >>"$at/grants" ;; esac
 	shift
 done
-[ $# -gt 1 ] || no args ""
-guard=$2; shift 2
+[ $# -gt 2 ] || no args ""
+guard=$2 clone=$3; shift 3
 
 folder=$(realpath -- "$asked" 2>/dev/null) && [ -d "$folder" ] || no folder "$asked"
 case $home/ in "$folder"/*) no wide "$folder" ;; esac
@@ -124,13 +126,16 @@ outer "$folder"
 exe=/proc/$PPID/exe
 case $(readlink "$exe" 2>/dev/null) in *pi-env*) ;; *) no pi-env "$(readlink "$exe" 2>/dev/null)" ;; esac
 
+# What the session's agent may run to go on by itself (`clone.sh`).
+printf '%s\n' "$clone" >"$at/clone"
 if ! up; then
 	inode=$(stat -c %i -- "$folder")
 	bin=$root/bin/$(stat -Lc '%s-%Y' "$exe")
 	if [ ! -x "$bin" ]; then cp -- "$exe" "$bin.$$" && chmod 700 "$bin.$$" && mv -f -- "$bin.$$" "$bin" || no disk "$bin"; fi
 	mkdir -p "$at/tmp" "$at/run" "$at/home" "$at/cache"
 	rm -f -- "$at/run/up" "$at/status"
-	touch "$at/run/pi-env" "$at/run/lock"
+	touch "$at/run/pi-env" "$at/run/lock" "$at/run/clone"
+	chmod 1777 "$at/tmp"
 
 	make() { # $1: whether caches are read from the shared ones
 		shared=$1
@@ -142,7 +147,7 @@ if ! up; then
 		[ ! -d /run/lock/heavy-turn ] || set -- "$@" --bind /run/lock/heavy-turn /run/lock/heavy-turn
 		# Inside, root looks like nobody, and ssh refuses the files its configuration includes.
 		[ ! -d /etc/ssh/ssh_config.d ] || set -- "$@" --tmpfs /etc/ssh/ssh_config.d
-		set -- "$@" --bind "$at/run" /run/jaula --ro-bind "$bin" /run/jaula/pi-env --ro-bind "$at/lock" /run/jaula/lock --tmpfs "$home"
+		set -- "$@" --bind "$at/run" /run/jaula --ro-bind "$bin" /run/jaula/pi-env --ro-bind "$at/lock" /run/jaula/lock --ro-bind "$at/clone" /run/jaula/clone --tmpfs "$home"
 
 		see() { for p; do [ ! -e "$home/$p" ] || printf '%s\n' "$home/$p"; done; }
 		{
@@ -238,4 +243,4 @@ done
 shell=/bin/sh; [ ! -x /bin/bash ] || shell=/bin/bash
 # A Chromium keeps its crash reports in the home folder otherwise, and ends when it can't.
 set -- "HOME=$home" "PATH=$PATH" "USER=$(id -un)" "LOGNAME=$(id -un)" "SHELL=$shell" "TMPDIR=/tmp" "JAULA=1" "BREAKPAD_DUMP_LOCATION=/tmp" "$@"
-exec nsenter -U --preserve-credentials -m -p -i -u -t "$pid" -- /bin/sh -c 'flock -u 9; exec 9>&-; cd "$1" 2>/dev/null || cd /; shift; exec setpriv --no-new-privs env -i "$@"' sh "$folder" "$@"
+exec nsenter -U --preserve-credentials -m -p -i -u -t "$pid" -- /bin/sh -c 'flock -u 9; exec 9>&-; umask "$1"; cd "$2" 2>/dev/null || cd /; shift 2; exec setpriv --no-new-privs env -i "$@"' sh "$mask" "$folder" "$@"

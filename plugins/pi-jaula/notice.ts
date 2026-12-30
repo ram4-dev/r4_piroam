@@ -4,21 +4,8 @@ import type { CageNow } from "./contract.ts";
 
 export const ASK = "ask_to_open";
 
-/** The folder where a session goes on by itself, in its own. */
-export const CLONE = "clon";
-/**
- * Makes it, from a folder whose .git a cage only reads: the branch, every other and every commit, with all the files as they
- * are, also those that aren't committed. What it leaves behind isn't touched. `test/git.test.ts` runs it.
- */
-export const CLONE_COMMAND = [
-	"g=$(git rev-parse --path-format=absolute --git-common-dir) && t=$(git rev-parse --show-toplevel)",
-	`git clone -q --mirror "$g" ${CLONE}/.git`,
-	`echo "$(git symbolic-ref -q HEAD | sed 's/^/ref: /' | grep . || git rev-parse HEAD)" >${CLONE}/.git/HEAD`,
-	`git -C ${CLONE} config core.bare false && git -C ${CLONE} config --unset remote.origin.mirror`,
-	`git -C ${CLONE} config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'`,
-	`{ u=$(git remote get-url origin 2>/dev/null) && git -C ${CLONE} remote set-url origin "$u"; tar -C "$t" -c --exclude=./.git --exclude="./$(git rev-parse --show-prefix)${CLONE}" . | tar -x -C ${CLONE}; }`,
-	`git -C ${CLONE} reset -q`,
-].join(" && ");
+/** Makes `clon` in the session's folder, a clone of its own with everything as it is, or says why not (`cage/clone.sh`). */
+export const CLONE_COMMAND = "sh /run/jaula/clone";
 
 /** The .git outside that the session's folder goes by, unless a person let it write there. */
 function readOnlyRepo({ repo, grants }: CageNow): string | undefined {
@@ -26,7 +13,7 @@ function readOnlyRepo({ repo, grants }: CageNow): string | undefined {
 	return repo === "" || open ? undefined : repo;
 }
 const waysOut = (repo: string, ask: string): string =>
-	`You can edit the files here, but not commit: this folder's git is ${repo}, which others use too, and a cage only reads it. Two ways out: ${ask} to open ${repo} for writing, telling them that a mistake of yours could then damage that repository; or go on in a clone of your own, the folder \`${CLONE}\`, with your branch and your changes as they are now, by running this in your folder: \`${CLONE_COMMAND}\`.`;
+	`You can edit the files here, but not commit: this folder's git is ${repo}, which others use too, and a cage only reads it. Two ways out: ${ask} to open ${repo} for writing, telling them that a mistake of yours could then damage that repository; or run \`${CLONE_COMMAND}\` in your folder: it makes \`clon\` there, a clone of your own with your branch and your changes as they are now, or says why it can't. Then work and commit in it.`;
 
 /** Where a cage shows what a person has of their own; the rest of the home folder is seen, and can't be changed. */
 export function textOf(now: CageNow, ask = `ask a person with \`${ASK}\``): string {

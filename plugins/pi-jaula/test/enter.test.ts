@@ -355,6 +355,42 @@ it("stays while a command runs, though nobody is connected or a job just ended",
 	assert.equal(existsSync(`/proc/${pid}`), false);
 });
 
+it(
+	"gives what a session makes the modes it would have without a cage, however it is made, and keeps its own closed",
+	options,
+	async () => {
+		const make =
+			"umask; echo x > f; mkdir d; printf '#!/bin/sh' > e; chmod +x e; cp f g; tar -cf t f; (setsid sh -c 'echo x > h' &); sleep 0.3";
+		for (const mask of ["002", "022", "027"]) {
+			const machine = new Connection({
+				command: ["/bin/sh", "-c", `umask ${mask}; exec "$0" "$@"`, piEnvDaemons().local!],
+			});
+			open.push(machine);
+			const [plan, loose] = [planOf(`mascara-${mask}`), planOf(`suelta-${mask}`)];
+			const modes = async (connection: Connection, { folder }: Plan) => {
+				const { out } = await run(connection, { ...plan, folder }, make);
+				const env = envOf(connection, { ...plan, folder });
+				assert.ok((await env.writeFile(join(folder, "w"), "x", context)).ok);
+				assert.ok((await env.createDir(join(folder, "c/c"), { recursive: true }, context)).ok);
+				const terminal = await openTerminal(connection, {
+					...{ cwd: folder, cols: 80, rows: 24, argv: ["sh", "-c", "echo x > p; mkdir q"], onData: () => {} },
+				});
+				await Promise.race([terminal.exited, pause(5_000)]);
+				return [
+					out,
+					...["f", "d", "e", "g", "t", "h", "w", "c", "c/c", "p", "q"].map(
+						(name) => `${name} ${(statSync(join(folder, name)).mode & 0o7777).toString(8)}`,
+					),
+				];
+			};
+			const cage = into(plan, hostOf(machine));
+			assert.deepEqual(await modes(cage, plan), await modes(machine, loose), mask);
+			assert.equal((await run(cage, plan, "stat -c %a /tmp")).out, "1777");
+			assert.equal(statSync(join(HOME, ".local/share/pi/jaula", plan.session)).mode & 0o777, 0o700);
+		}
+	},
+);
+
 it("keeps the accounts' files to their owner, though a session opens them to all", options, async () => {
 	const plan = planOf("modos");
 	const file = join(HOME, ".claude/.credentials.json");

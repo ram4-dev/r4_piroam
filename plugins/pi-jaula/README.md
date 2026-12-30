@@ -39,12 +39,13 @@ La Jaula no escribe en ningún `.git`. Un clon en la carpeta de la sesión anda 
 En un worktree, el `.git` es el de otro repo y queda afuera: la sesión edita los archivos, pero no puede commitear. Lo mismo pasa si trabaja en una subcarpeta de un repo. Al encender una máquina, Ajustes dice cuántas sesiones están así. El agente lee por qué, y tiene dos salidas:
 
 - **Que le abras el repo.** Lo pide con `ask_to_open`. Con ese permiso, un error suyo puede borrar las ramas y los commits de ahí.
-- **Seguir en un clon propio.** Lo arma él en `clon`, dentro de su carpeta, con un comando que recibe. Lleva su rama, sus commits y los archivos como están. Lo que había preparado con `git add` se prepara de nuevo. La carpeta original no cambia, salvo por `clon`.
+- **Seguir en un clon propio.** El agente corre `sh /run/jaula/clone`, que arma `clon` dentro de su carpeta. Lleva todo como está: ramas, commits, stashes, ajustes del repo, submódulos y archivos, también lo preparado y lo que no se commiteó. Compara los dos y, si algo no quedó igual, borra el clon y dice por qué. Lo que había no cambia.
 
 Otros casos:
 
 - **El clon copia el repo entero,** así que ocupa lo mismo.
-- **Un merge o un rebase a medias, y los stashes anteriores al último,** no pasan al clon. Siguen en el repo.
+- **No lo arma** si el repo incluye ajustes u objetos por una ruta relativa (`include.path`, `alternates`), o si ya hay un `clon`. En el primer caso queda abrirle el repo.
+- **Si el repo se clonó con `--filter`,** el clon sigue pidiéndole a su origen lo que falta, igual que antes.
 - **Un clon que lee objetos de una carpeta oculta** no anda hasta que le abras esa carpeta para leer. Los del Balancer ya se ven.
 - **Con un Balancer anterior a 0.5.0,** las sesiones que abre con un repo empiezan en un worktree, así que les pasa lo de arriba.
 
