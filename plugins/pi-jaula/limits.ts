@@ -18,11 +18,12 @@ export class Lines<K> {
 	}
 }
 
-/** Resolves in `ms`, or once `context` ends. */
+/** Resolves in `ms`, or once `context` ends. It keeps no process from ending. */
 export const soon = (ms: number, context?: Context) =>
 	new Promise<void>((resolve) => {
 		if (context?.abortSignal?.aborted === true) return resolve();
 		const timer = setTimeout(resolve, ms);
+		timer.unref();
 		context?.abortSignal?.addEventListener(
 			"abort",
 			() => {

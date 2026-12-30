@@ -25,7 +25,8 @@ Necesita Linux con `bubblewrap`. En Ubuntu 24.04 un administrador tiene que carg
 
 - **Encender** encierra a las sesiones que están trabajando y a las demás con su próximo mensaje. Lo que ya estaba corriendo termina afuera.
 - **Apagar** las suelta en la misma carpeta, con su trabajo. Se corta lo que habían dejado corriendo adentro. Si alguna no se puede soltar, las demás salen igual y el plugin lo vuelve a intentar.
-- **Apagar el plugin** en Plugins también las suelta. Al prenderlo de nuevo, vuelven a quedar encerradas las de las máquinas que estaban encendidas.
+- **Apagar o quitar el plugin** en Plugins también las suelta. Si vuelve, quedan encerradas otra vez las de las máquinas que estaban encendidas.
+- **Quitarlo con Pi detenido** las deja trabadas, porque nadie las puede soltar. Antes, apagá sus máquinas en **Ajustes → Jaula**. Si ya pasó, instalalo de nuevo: vuelven a andar.
 - **Soltar una sola:** en los ajustes de la sesión, **Jaula → Soltar esta sesión**.
 - **Si la jaula no se puede armar**, no corre nada y la sesión dice por qué. Nunca sigue suelta por su cuenta.
 - **Reiniciar o actualizar Pi** no la abre. Lo que quedó en segundo plano y las terminales siguen; el comando que estaba en marcha se corta, igual que sin jaula.
@@ -46,7 +47,7 @@ La pantalla de Ajustes también lo dice.
 
 - **Servicios de `localhost`.** Al entrar se cierran los puertos que otros programas ya tenían abiertos. Un servicio que arranque después queda al alcance. Un puerto cerrado lo está también hacia otros equipos: si hace falta, se permite. Pide `python3` y Linux 6.7.
 - **Trampas en su carpeta.** Puede dejar ahí un gancho o un ajuste de git. Corre afuera si usás git en esa carpeta desde tu terminal.
-- **El repo de su worktree.** Un `rm -rf "$HOME"` no lo toca. Uno que apunte a `/run` todavía puede vaciar sus ramas y commits, que usan otras sesiones. El plugin guarda una copia mientras se trabaja, lo repone solo y lo avisa en Ajustes. Se pierde a lo sumo lo del último medio minuto. Un repo de más de 1 GB en otro disco no tiene copia de sus commits.
+- **El repo de su worktree.** Un `rm -rf "$HOME"` no lo toca. Uno que apunte a `/run` todavía puede vaciar sus ramas y commits, que usan otras sesiones. [Qué hacer](#si-un-repo-aparece-vaciado).
 - **Su carpeta y sus cuentas.** Puede borrar lo suyo, y hacer en GitHub lo que la cuenta permita.
 - **Claves en carpetas que se ven.** Tapa los `.env` y las claves con nombres conocidos hasta cuatro carpetas de profundidad.
 - **Otras sesiones.** Puede pedirle algo a una sin jaula. Un collie enjaulado puede abrir sesiones en máquinas apagadas.
@@ -55,12 +56,23 @@ La pantalla de Ajustes también lo dice.
 - **Memoria, disco y turnos.** La jaula no tiene topes propios. También puede borrar los turnos de `heavy-turn` de toda la máquina: se rehacen, pero podrían correr dos trabajos pesados a la vez.
 - **Una falla del kernel.**
 
+## Si un repo aparece vaciado
+
+Mientras una sesión trabaja en un worktree, el plugin guarda aparte una copia de las ramas y los commits de su repo. **Nunca cambia nada en el repo por su cuenta.**
+
+Si el repo se queda sin `HEAD`, sin commits o sin ninguna rama, **Ajustes → Jaula** lo avisa y dice de cuándo es la copia. Vos elegís:
+
+- **Reponer** agrega lo que falta. Lo que el repo tiene en ese momento no se toca. Puede volver una rama que hayas borrado después de la copia.
+- **Descartar** borra la copia.
+
+La copia puede no tener el último medio minuto. De un repo de más de 1 GB en otro disco no se copian los commits. Si después una sesión no ve su repo, usá **Volver a armar la jaula**.
+
 ## Si algo no anda
 
 - **Falta un programa.** Se ven los de `/usr`, `~/.local/bin` y los gestores conocidos (nvm, bun, cargo, uv, mise…). Otro que esté en una carpeta con punto se permite para leer.
 - **Claude Code o Codex piden entrar de nuevo.** Si cambiaste la cuenta desde afuera, usá **Volver a armar la jaula**.
 - **Codex, elegido como modelo con Harnesses,** contesta pero no puede correr comandos: usa su propia jaula, y una no arranca dentro de otra. Claude Code anda.
-- **`git push -u` avisa que no pudo guardar el ajuste.** El push se hizo. La rama remota se nombra cada vez: `git push origin mi-rama`.
+- **git se queja de `config` en un worktree.** Pasa con `git push -u`, `git switch -c rama origin/main` y `git branch -m`: hacen lo pedido, pero no pueden guardar cuál es la rama remota. Se nombra cada vez: `git push origin mi-rama`.
 - **Chromium con su propio encierro no arranca**, por lo mismo que Codex. Con `--no-sandbox` anda, dentro de la jaula.
 - **Balancer y Machine usage** cuentan las sesiones por máquina, y todavía no reconocen a las enjauladas.
 - **Mover una sesión a otra carpeta** no le da permiso para escribir ahí. Permitila.
