@@ -179,7 +179,7 @@ it(
 		assert.equal((await w.now(s)).repo, join(repo, ".git"));
 		await w.turn(s);
 		assert.equal(read(join(at, "b")), "b\n");
-		assert.match(read(join(at, "dijo")), /ask_to_open[\s\S]*git clone/);
+		assert.match(read(join(at, "dijo")), /ask_to_open[\s\S]*sh \/run\/jaula\/clone/);
 		await w.turn(s);
 		assert.deepEqual(bytesOf(repo), before);
 		await w.allow(s, join(repo, ".git"), "write");
