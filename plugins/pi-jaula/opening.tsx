@@ -1,24 +1,27 @@
 // What a person reads when an agent asks for something: what, where, why, and for how long to open it.
 
 import { Button, Notice, Stack } from "@earendil-works/elanor-react";
-import { idOf } from "@earendil-works/pi-roam/v1";
+import { idOf, Request } from "@earendil-works/pi-roam/v1";
 import {
 	ConfirmSheet,
 	ErrorLine,
 	type RequestFormProps,
 	RowNote,
+	useAction,
+	useHeld,
 	useMessages,
 	useThing,
 	useThings,
 } from "@earendil-works/pi-roam/v1/web";
-import { useState } from "react";
-import { Cage, LASTS, type Lasts, type Mode } from "./contract.ts";
+import { useEffect, useState } from "react";
+import { Cage, LASTS, type Lasts, type Mode, Opening } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { isRepo, isSecret, lastsOf } from "./words.ts";
 
 type Input = { readonly what: string; readonly mode: Mode; readonly on: string };
 const ASKS = { read: "askRead", write: "askWrite", port: "askPort" } as const;
 const NOW = ["now"] as const;
+const NOTHING = [] as const;
 
 export function OpeningLine({ input }: { readonly input: Input }) {
 	const { t } = useMessages(messages);
@@ -35,13 +38,20 @@ export function WarnNotice({ says }: { readonly says: "askSecret" | "askRepo" })
 	);
 }
 
-/** What came of a yes: what was allowed may have gone before it was opened. */
-function Outcome({
-	request,
-	workspace,
-	line,
-}: Pick<RequestFormProps<Input, unknown>, "request" | "workspace"> & { readonly line: string }) {
+/** What came of a yes, for whoever looks: for how long, or that nothing was opened, as it may have gone before. */
+function Outcome({ request, workspace }: Pick<RequestFormProps<Input, unknown>, "request" | "workspace">) {
 	const { t } = useMessages(messages);
+	const { run } = useAction();
+	const [lasts, setLasts] = useState<Lasts>();
+	const asked = useHeld(Request, { request }, NOTHING);
+	const view = asked.kind === "ready" ? asked.held.can.view : undefined;
+	useEffect(() => {
+		if (view === undefined) return;
+		run(async (ctx) => {
+			const { outcome } = (await view.read({}, ctx)) ?? {};
+			if (outcome?.kind === "resolved") setLasts((Opening.answerAt(outcome.result) as { lasts: Lasts }).lasts);
+		});
+	}, [run, view]);
 	const cages = useThings(workspace, { kind: Cage });
 	const row = cages.kind === "ready" ? cages.rows[0] : undefined;
 	const cage = useThing(Cage, workspace, row === undefined ? undefined : idOf(Cage, row), NOW);
@@ -51,8 +61,8 @@ function Outcome({
 			<Notice.Icon />
 			<Notice.Title>{t("notOpened")}</Notice.Title>
 		</Notice.Root>
-	) : (
-		<RowNote>{line}</RowNote>
+	) : lasts === undefined ? null : (
+		<RowNote>{t("answered", lastsOf(lasts, t))}</RowNote>
 	);
 }
 
@@ -61,7 +71,7 @@ export function OpeningForm({
 	workspace,
 	input,
 	failed,
-	mine,
+	status,
 	canAnswer,
 	pending,
 	answer,
@@ -77,13 +87,12 @@ export function OpeningForm({
 			{mode === "write" && isRepo(what) ? <WarnNotice says="askRepo" /> : null}
 			{canAnswer ? <RowNote>{t("askWarning")}</RowNote> : null}
 			{failed ? <ErrorLine text={t("notSaved")} /> : null}
-			{!canAnswer && mine ? (
-				<Outcome line={t("answered", lastsOf(mine.lasts, t))} request={request} workspace={workspace} />
-			) : null}
+			{status === "resolved" ? <Outcome request={request} workspace={workspace} /> : null}
 			{canAnswer ? (
 				<Stack align="stretch" gap="small">
 					{LASTS.map((lasts) => (
 						<Button
+							aria-label={`${t("open")}: ${lastsOf(lasts, t)}`}
 							data-jaula-lasts={lasts}
 							disabled={pending}
 							hierarchy={lasts === "machine" ? "tertiary" : "secondary"}

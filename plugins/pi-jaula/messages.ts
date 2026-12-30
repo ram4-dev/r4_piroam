@@ -104,7 +104,8 @@ export const messages = jaulaPlugin.messages({
 			`The session's folder isn't there: ${a}. Put it back in that place, or make an empty one, and send the session a message.`,
 		troubleWide: (a: string) =>
 			`The session's folder holds the whole home folder: ${a}. Give the session a folder of its own.`,
-		troubleTerminals: "Pi reaches that machine without pi-env, so there is nothing to shut in.",
+		troubleTerminals:
+			"It can't be turned on: Pi reaches that machine without pi-env, so its sessions go on with all of your account's rights. Connect it through Radius or SSH, and try again.",
 		troubleOffline: (a: string) => `The machine doesn't answer: ${a}`,
 		troubleGone: "This machine isn't in Pi any more.",
 		troubleOther: (a: string, b: string) =>
@@ -182,6 +183,11 @@ export const messages = jaulaPlugin.messages({
 			"Another order is still making this cage. Wait a minute and send the session another message. If it goes on, make the cage again.",
 		machineSure: (a: string) => `Open it to every session of ${a}?`,
 		logMore: (a: string, b: string) => `The last ${a} of ${b}.`,
+		cagesOwn: "That folder keeps the cages, and can't be opened to any session. Open the folder that the work needs.",
+		againDone: "The cage was made again",
+		noCommit: "It can't commit here",
+		noCommitNote: (a: string) =>
+			`It edits its files, but its git is another repository's: ${a}. To let it commit, open that path to it for writing; a mistake of its own could then delete branches and commits there. It can also go on in a clone of its own.`,
 		someone: "Someone",
 		noPort: (a: string) => `“${a}” is no port: it is a number from 1 to 65535.`,
 		noPath: (a: string) =>
@@ -283,7 +289,8 @@ export const messages = jaulaPlugin.messages({
 			`La carpeta de la sesión no está: ${a}. Volvé a ponerla en ese lugar, o creá una vacía, y mandale un mensaje a la sesión.`,
 		troubleWide: (a: string) =>
 			`La carpeta de la sesión contiene toda la carpeta personal: ${a}. Dale a la sesión una carpeta propia.`,
-		troubleTerminals: "Pi llega a esa máquina sin pi-env, así que no hay qué encerrar.",
+		troubleTerminals:
+			"No se puede encender: Pi llega a esa máquina sin pi-env, así que sus sesiones siguen con todos los permisos de tu usuario. Conectala por Radius o SSH y probá de nuevo.",
 		troubleOffline: (a: string) => `La máquina no responde: ${a}`,
 		troubleGone: "Esta máquina ya no está en Pi.",
 		troubleOther: (a: string, b: string) =>
@@ -361,6 +368,12 @@ export const messages = jaulaPlugin.messages({
 			"Otra orden todavía está armando esta jaula. Esperá un minuto y mandale otro mensaje a la sesión. Si sigue, volvé a armar la jaula.",
 		machineSure: (a: string) => `¿Abrirlo a todas las sesiones de ${a}?`,
 		logMore: (a: string, b: string) => `Las últimas ${a} de ${b}.`,
+		cagesOwn:
+			"Esa carpeta guarda las jaulas y no se le puede abrir a ninguna sesión. Abrí la carpeta que hace falta para el trabajo.",
+		againDone: "La jaula se armó de nuevo",
+		noCommit: "Acá no puede commitear",
+		noCommitNote: (a: string) =>
+			`Edita sus archivos, pero su git es el de otro repo: ${a}. Para que pueda, abrile esa ruta para leer y escribir; un error suyo podría borrar ramas y commits de ahí. También puede seguir en un clon propio.`,
 		someone: "Alguien",
 		noPort: (a: string) => `«${a}» no es un puerto: es un número del 1 al 65535.`,
 		noPath: (a: string) =>

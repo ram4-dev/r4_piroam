@@ -8,7 +8,7 @@ export const ASK = "ask_to_open";
 export const CLONE_COMMAND = "sh /run/jaula/clone";
 
 /** The .git outside that the session's folder goes by, unless a person let it write there. */
-function readOnlyRepo({ repo, grants }: CageNow): string | undefined {
+export function readOnlyRepo({ repo, grants }: CageNow): string | undefined {
 	const open = grants.some(({ mode, what }) => mode === "write" && `${repo}/`.startsWith(`${what}/`));
 	return repo === "" || open ? undefined : repo;
 }

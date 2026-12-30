@@ -73,9 +73,9 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 						<ValueRow
 							data={{ "data-jaula-accounts": row.machine }}
 							key={row.machine}
-							label={t("accounts", row.name)}
+							description={accountsOf(row.accounts)}
+							label={<Whole>{t("accounts", row.name)}</Whole>}
 							onChoose={() => setChosen(row.machine)}
-							value={accountsOf(row.accounts)}
 						/>
 					))}
 			</RowList>
@@ -209,7 +209,7 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 									description={t(`${which}Note`)}
 									disabled={action.pending}
 									key={which}
-									label={t(which)}
+									label={<Whole>{t(which)}</Whole>}
 									onChange={
 										edit === undefined
 											? undefined

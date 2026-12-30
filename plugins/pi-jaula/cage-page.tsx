@@ -21,6 +21,7 @@ import {
 import { useState } from "react";
 import { type Cage, LASTS, type Lasts, MODES, type Mode } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { readOnlyRepo } from "./notice.ts";
 import { Opened, Wrapped } from "./opened.tsx";
 import { WarnNotice } from "./opening.tsx";
 import { isRepo, isSecret, lastsOf, troubleOf } from "./words.ts";
@@ -32,8 +33,10 @@ export function CageSettings({ held, readOnly }: ThingSettingsProps<typeof Cage>
 	const now = useWatch(held.can.see?.now);
 	const open = readOnly ? undefined : held.can.open;
 	const [sheet, setSheet] = useState<"add" | "free" | "again">();
+	const [again, setAgain] = useState(false);
 	if (now === undefined) return null;
 	const trouble = troubleOf(now.trouble, t);
+	const repo = readOnlyRepo(now);
 	const accounts = [now.accounts.github ? "GitHub" : "", now.accounts.agents ? "Claude Code, Codex…" : ""];
 	return (
 		<Stack align="stretch" data-jaula-cage="" gap="small">
@@ -43,6 +46,21 @@ export function CageSettings({ held, readOnly }: ThingSettingsProps<typeof Cage>
 					<Notice.Title>{t(now.trouble.why === "admin" ? "canGetOut" : "notMade")}</Notice.Title>
 					<Notice.Detail>
 						<Wrapped>{trouble}</Wrapped> {now.trouble.why === "admin" ? "" : t("stopped")}
+					</Notice.Detail>
+				</Notice.Root>
+			)}
+			{again && trouble === "" ? (
+				<Notice.Root data-jaula-again="" semantic="information">
+					<Notice.Icon />
+					<Notice.Title>{t("againDone")}</Notice.Title>
+				</Notice.Root>
+			) : null}
+			{repo === undefined ? null : (
+				<Notice.Root data-jaula-no-commit="" live={false} open semantic="warning">
+					<Notice.Icon />
+					<Notice.Title>{t("noCommit")}</Notice.Title>
+					<Notice.Detail>
+						<Wrapped>{t("noCommitNote", repo)}</Wrapped>
 					</Notice.Detail>
 				</Notice.Root>
 			)}
@@ -69,7 +87,7 @@ export function CageSettings({ held, readOnly }: ThingSettingsProps<typeof Cage>
 				{open === undefined ? null : (
 					<>
 						<ActionRow data={{ "data-jaula-add": "" }} label={t("add")} onChoose={() => setSheet("add")} />
-						<ActionRow label={t("again")} onChoose={() => setSheet("again")} />
+						<ActionRow data={{ "data-jaula-remake": "" }} label={t("again")} onChoose={() => setSheet("again")} />
 						<ActionRow
 							danger
 							data={{ "data-jaula-free": "" }}
@@ -88,7 +106,12 @@ export function CageSettings({ held, readOnly }: ThingSettingsProps<typeof Cage>
 					danger={sheet === "free"}
 					data={{ "data-jaula-confirm": "" }}
 					onClose={() => setSheet(undefined)}
-					onConfirm={(ctx) => (sheet === "free" ? open.free({}, ctx) : open.again({}, ctx))}
+					onConfirm={async (ctx) => {
+						setAgain(false);
+						if (sheet === "free") return void (await open.free({}, ctx));
+						await open.again({}, ctx);
+						setAgain(true);
+					}}
 					text={t(sheet === "free" ? "letOutNote" : "againNote")}
 					title={sheet === "free" ? t("letOutSure") : t("again")}
 				/>

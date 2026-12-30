@@ -629,7 +629,9 @@ export class Keeper {
 				message: messages.message("tooWide", path),
 			});
 		if (`${path}/`.startsWith(`${machine.home}/.local/share/pi/jaula/`))
-			throw invalid("args", "jaula: that is the cages' own");
+			throw invalid("args", "jaula: that folder keeps the cages, and is opened to nobody", {
+				message: messages.message("cagesOwn"),
+			});
 		return path;
 	}
 
@@ -686,11 +688,24 @@ export class Keeper {
 		await this.settle(session);
 	}
 
-	again = (session: string): Promise<void> =>
-		this.#for(session, async (ctx) => {
+	/** Makes it anew now, and rejects in words when it can't be made. */
+	async again(session: string): Promise<void> {
+		await this.#for(session, async (ctx) => {
 			const row = this.cageOf(session);
 			if (row !== undefined) await this.#anew(row, ctx);
 		});
+		await this.#runtime().host.root(async (root) => {
+			const ctx = root as Root;
+			const { cage = "" } = this.cageOf(session) ?? {};
+			if (cage === "") return;
+			// Whoever goes in has it made, and notes how that went.
+			const host = await this.#reach(cage as string as MachineId, session as WorkspaceId, ctx);
+			const ran = await host.env.exec(["true"], { timeout: 60 }, ctx);
+			const { why = "", detail = "" } = this.cageOf(session) ?? {};
+			if (ran.ok || why === "" || why === "admin") return;
+			throw invalid("args", `jaula: ${why} ${detail}`, { message: refusalOf({ why, detail }) });
+		}, this.live);
+	}
 
 	// --- What agents ask for
 

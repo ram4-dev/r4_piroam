@@ -34,7 +34,8 @@ export function wordsOf(why: string, detail: string): string {
 		bwrap: `bubblewrap can't make a cage here: ${detail}`,
 		folder: `the session's folder isn't there: ${detail}`,
 		wide: `the session's folder holds the whole home folder: ${detail}. Move the session to a folder of its own`,
-		terminals: "the machine's connection has no pi-env to go through",
+		terminals:
+			"Pi reaches the machine without pi-env, which a cage needs: it has to be connected through Radius or SSH",
 		busy: "another order is still making it",
 		disk: `there is no room left on the machine's disk, for ${detail}`,
 		offline: `the machine doesn't answer: ${detail}`,

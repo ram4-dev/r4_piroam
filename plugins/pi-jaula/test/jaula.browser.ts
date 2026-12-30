@@ -91,7 +91,7 @@ it(
 			git("init", "-q");
 			git("commit", "-q", "--allow-empty", "-m", "base");
 			git("worktree", "add", "-q", "-b", "rama", join(SCRATCH, "rama"));
-			await w.session("En un worktree", box, ["ok"], join(SCRATCH, "rama"));
+			const tree = await w.session("En un worktree", box, ["ok"], join(SCRATCH, "rama"));
 			const jaula = targetPath(
 				[w.pi],
 				{ kind: "thing", workspace: w.pi, thing: await thingOf(Jaula, w.pi) },
@@ -160,6 +160,15 @@ it(
 			assert.equal(await browser.evaluate(CLEAR), true);
 			const inSheet = () =>
 				browser.evaluate('document.querySelector("[data-jaula-add-sheet]").innerText').then(String);
+			// The cages' own folder is refused in the reader's words.
+			await browser.click("[data-jaula-add]");
+			await has("[data-jaula-add-sheet]");
+			await browser.type("[data-jaula-what]", join(HOME, ".local/share/pi/jaula"));
+			await browser.enter();
+			await eventually("it says why", async () => /guarda las jaulas|keeps the cages/.test(await inSheet()));
+			await browser.evaluate("history.back()");
+			await gone("[data-jaula-add-sheet]");
+			await browser.settled("[data-jaula-add]");
 			await browser.click("[data-jaula-add]");
 			await has("[data-jaula-add-sheet]");
 			// A refusal is in words, and goes with the sheet.
@@ -252,6 +261,54 @@ it(
 				),
 				true,
 			);
+			// Its folder is back, and the cage is made again from its page: it says how that went, both times.
+			const page = async (session: typeof s) => {
+				const place = session as string as WorkspaceId;
+				await open(
+					targetPath(
+						[w.pi, place],
+						{ kind: "thing", workspace: place, thing: await thingOf(Cage, place) },
+						{ kind: "settings" },
+					),
+				);
+				await has("[data-jaula-cage]");
+			};
+			const remake = async () => {
+				await browser.evaluate('document.querySelector("[data-jaula-remake]").scrollIntoView({ block: "center" })');
+				await browser.settled("[data-jaula-remake]");
+				await browser.click("[data-jaula-remake]");
+				await has("[data-jaula-confirm]");
+				await browser.settled("[data-jaula-confirm]");
+				await browser.click("[data-jaula-confirm] [data-things-confirm-go]");
+			};
+			await page(lost);
+			await has("[data-jaula-trouble=folder]");
+			await remake();
+			await eventually("it says that it can't", async () =>
+				/no está|isn't there/.test(await browser.text("[data-jaula-confirm]")),
+			);
+			await browser.click("[data-jaula-confirm] [data-things-confirm-cancel]");
+			await gone("[data-jaula-confirm]");
+			w.folder("perdida");
+			await remake();
+			await has("[data-jaula-again]");
+			await gone("[data-jaula-trouble]");
+			await shot("again");
+			// One in a worktree: that it can't commit, and what to open to it.
+			await w.turn(tree);
+			await page(tree);
+			await has("[data-jaula-no-commit]");
+			assert.ok((await browser.text("[data-jaula-no-commit]")).includes(join(HOME, "tienda/.git")));
+			assert.equal(await browser.evaluate(FITS), true);
+			await shot("tree");
+			// The card says for how long it was opened, whoever answered it.
+			await open(targetPath([w.pi, at], { kind: "workspace", workspace: at }));
+			await has("[data-jaula-ask]");
+			await eventually("for how long", async () =>
+				/Para esta sesión|For this session/.test(await browser.text("[data-jaula-ask]")),
+			);
+			await open(jaula);
+			await has(`[data-jaula-machine="${box}"]`);
 			// An account taken away: what that cuts is said first, and only then it is done.
 			await browser.evaluate(
 				`document.querySelector('[data-jaula-accounts="${box}"]').scrollIntoView({ block: "center" })`,
