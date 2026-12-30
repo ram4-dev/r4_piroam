@@ -12,10 +12,11 @@ Todo lo que los agentes corren ahí queda encerrado: comandos, archivos, termina
 
 | | |
 | --- | --- |
-| Escribe | En su carpeta, en un `/tmp` propio y en los turnos de `heavy-turn`. En un worktree puede hacer commit, fetch y push: ve el `.git` de su repo en `/run/jaula/repo`, sin poder cambiar sus ajustes, sus ganchos ni los otros worktrees |
+| Escribe | En su carpeta, en un `/tmp` propio y en los turnos de `heavy-turn` |
+| Git | Todo lo de siempre, en un git propio dentro de su carpeta. [Si es un worktree](#worktrees), lee tu repo y no puede cambiarlo |
 | Lee | El resto, sin poder cambiarlo |
-| No ve | Claves, otras sesiones y casi todo lo que empieza con punto en tu carpeta personal |
-| Usa | GitHub y las cuentas de Claude Code, Codex y OpenCode de esa máquina. Se quitan en Ajustes |
+| No ve | Otras sesiones, ni casi nada de lo que empieza con punto en tu carpeta personal, donde suelen estar las claves |
+| Usa | GitHub y las cuentas de Claude Code, Codex y OpenCode de esa máquina. Se quitan en Ajustes: rearma las jaulas y corta lo que corre |
 | No usa | `sudo`, Docker, systemd, tmux, claves de SSH, otros procesos, ni ninguna otra máquina |
 | Cachés (npm, pip, cargo…) | Lee las tuyas. Lo que baja queda en la sesión |
 
@@ -30,6 +31,27 @@ Necesita Linux con `bubblewrap`. En Ubuntu 24.04 un administrador tiene que carg
 - **Soltar una sola:** en los ajustes de la sesión, **Jaula → Soltar esta sesión**.
 - **Si la jaula no se puede armar**, no corre nada y la sesión dice por qué. Nunca sigue suelta por su cuenta.
 - **Reiniciar o actualizar Pi** no la abre. Lo que quedó en segundo plano y las terminales siguen; el comando que estaba en marcha se corta, igual que sin jaula.
+
+## Worktrees
+
+Al encerrar una sesión cuya carpeta es un worktree, el plugin le da ahí un git propio, con su rama, sus stashes y lo que no commiteó. Lee los commits de tu repo, y **en tu repo no se escribe nada**. La carpeta queda igual de usable sin la jaula, y no hay nada que deshacer.
+
+- **Los commits de la sesión están solo en su carpeta** hasta que los sube. Pedile que suba su rama seguido.
+- **Mergear en local** pide traerlos. Desde tu repo: `git pull /ruta/de/la/carpeta su-rama`. Un `git merge su-rama` dice que no hay nada nuevo.
+- **Antes de borrar la carpeta,** mirá qué falta subir:
+
+  ```sh
+  cd /ruta/de/la/carpeta
+  git status --short && git stash list
+  git log --oneline --branches --not --remotes
+  git push -u origin HEAD
+  ```
+
+  Sin remoto, desde tu repo: `git fetch /ruta/de/la/carpeta su-rama:rescate`.
+- **`git worktree remove` se niega.** Borrá la carpeta y después corré `git worktree prune` en tu repo.
+- **Los submódulos que ya estaban bajados** no se pueden cambiar desde la jaula. Si no tienen nada sin subir, borrá su carpeta y corré `git submodule update --init`.
+- **Con los worktrees del Balancer ([#174](https://github.com/ram4-dev/r4_piroam/pull/174)) no se usa todavía:** no reconoce una carpeta con git propio y la toma por otro repo.
+- **Si se borra tu repo,** la sesión se queda sin los commits que leía de ahí, como cualquier worktree. Los suyos sin subir los guarda ella.
 
 ## Permitir algo más
 
@@ -47,32 +69,20 @@ La pantalla de Ajustes también lo dice.
 
 - **Servicios de `localhost`.** Al entrar se cierran los puertos que otros programas ya tenían abiertos. Un servicio que arranque después queda al alcance. Un puerto cerrado lo está también hacia otros equipos: si hace falta, se permite. Pide `python3` y Linux 6.7.
 - **Trampas en su carpeta.** Puede dejar ahí un gancho o un ajuste de git. Corre afuera si usás git en esa carpeta desde tu terminal.
-- **El repo de su worktree.** Un `rm -rf "$HOME"` no lo toca. Uno que apunte a `/run` todavía puede vaciar sus ramas y commits, que usan otras sesiones. [Qué hacer](#si-un-repo-aparece-vaciado).
-- **Su carpeta y sus cuentas.** Puede borrar lo suyo, y hacer en GitHub lo que la cuenta permita.
-- **Claves en carpetas que se ven.** Tapa los `.env` y las claves con nombres conocidos hasta cuatro carpetas de profundidad.
+- **Su carpeta y sus cuentas.** Puede borrar lo suyo, con los commits que no subió, y hacer en GitHub lo que la cuenta permita.
+- **Claves en carpetas que se ven.** Un `.env` o una clave que no estén en una carpeta con punto se pueden leer.
+- **Programas que escuchan en un socket de una carpeta que se ve.** Docker, systemd, tmux y ssh-agent usan `/run`, `/tmp` o carpetas con punto, que la jaula no muestra. Si a uno le elegiste otro lugar, se puede llegar a él.
 - **Otras sesiones.** Puede pedirle algo a una sin jaula. Un collie enjaulado puede abrir sesiones en máquinas apagadas.
 - **Agentes que administran un lugar de más arriba.** Pi no les puede cerrar una máquina. Se avisa como **Puede salir**.
 - **Otros plugins.** Se revisaron los de Pi y los de este repo. Si tenés otros, la pantalla los nombra.
 - **Memoria, disco y turnos.** La jaula no tiene topes propios. También puede borrar los turnos de `heavy-turn` de toda la máquina: se rehacen, pero podrían correr dos trabajos pesados a la vez.
 - **Una falla del kernel.**
 
-## Si un repo aparece vaciado
-
-Mientras una sesión trabaja en un worktree, el plugin guarda aparte una copia de las ramas y los commits de su repo. **Nunca cambia nada en el repo por su cuenta.**
-
-Si el repo se queda sin `HEAD`, sin commits o sin ninguna rama, **Ajustes → Jaula** lo avisa y dice de cuándo es la copia. Vos elegís:
-
-- **Reponer** agrega lo que falta. Lo que el repo tiene en ese momento no se toca. Puede volver una rama que hayas borrado después de la copia.
-- **Descartar** borra la copia.
-
-La copia puede no tener el último medio minuto. De un repo de más de 1 GB en otro disco no se copian los commits. Si después una sesión no ve su repo, usá **Volver a armar la jaula**.
-
 ## Si algo no anda
 
 - **Falta un programa.** Se ven los de `/usr`, `~/.local/bin` y los gestores conocidos (nvm, bun, cargo, uv, mise…). Otro que esté en una carpeta con punto se permite para leer.
-- **Claude Code o Codex piden entrar de nuevo.** Si cambiaste la cuenta desde afuera, usá **Volver a armar la jaula**.
+- **Claude Code o Codex piden entrar de nuevo.** Si entraste con otra cuenta desde afuera, usá **Volver a armar la jaula**.
 - **Codex, elegido como modelo con Harnesses,** contesta pero no puede correr comandos: usa su propia jaula, y una no arranca dentro de otra. Claude Code anda.
-- **git se queja de `config` en un worktree.** Pasa con `git push -u`, `git switch -c rama origin/main` y `git branch -m`: hacen lo pedido, pero no pueden guardar cuál es la rama remota. Se nombra cada vez: `git push origin mi-rama`.
 - **Chromium con su propio encierro no arranca**, por lo mismo que Codex. Con `--no-sandbox` anda, dentro de la jaula.
 - **Balancer y Machine usage** cuentan las sesiones por máquina, y todavía no reconocen a las enjauladas.
 - **Mover una sesión a otra carpeta** no le da permiso para escribir ahí. Permitila.

@@ -69,7 +69,11 @@ function cageOf(at: string, grants: Plan["grants"] = []) {
 }
 
 const git = (at: string, ...args: string[]): string =>
-	execFileSync("git", ["-C", madeUp(at), ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+	execFileSync("git", ["-C", madeUp(at), ...args], {
+		...{ encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+		// To look at a worktree changes nothing in the repository behind.
+		env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
+	}) as string;
 const commit = (at: string, name: string) => {
 	writeFileSync(join(madeUp(at), name), `${name}\n`);
 	git(at, "add", name);
@@ -276,7 +280,8 @@ for (const oldMv of [false, true])
 			assert.deepEqual(workIn(at), was);
 			assert.ok(steps > 40, String(steps));
 			let halfway = 0;
-			for (let nth = 0; nth < steps; nth++)
+			// With the old mv only the end differs.
+			for (let nth = oldMv ? steps - 12 : 0; nth < steps; nth++)
 				for (const how of ["before", "after", "full"]) {
 					again();
 					const where = `${how} ${nth}`;

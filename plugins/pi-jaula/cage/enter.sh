@@ -76,7 +76,8 @@ state() {
 }
 # Makes it in $2, for the worktree $1. Its last line is what tells that it is whole.
 build() {
-	mkdir "$2"; mkdir -p "$2/objects/pack" "$2/objects/info" "$2/refs" "$2/info"
+	# While it is made, and if it is cut, git shows it to nobody.
+	mkdir "$2"; echo '*' >"$2/.gitignore"; mkdir -p "$2/objects/pack" "$2/objects/info" "$2/refs" "$2/info"
 	# A question with no for an answer ends in 1; anything else is a failure, and nothing is made.
 	format=$(git -C "$1" config extensions.refstorage) || [ $? = 1 ]
 	for p in "$admin"/*; do
@@ -86,6 +87,7 @@ build() {
 	branch=$(git -C "$1" symbolic-ref -q HEAD) || [ $? = 1 ]
 	if [ -n "$branch" ]; then printf 'ref: %s\n' "$branch"; else git -C "$1" rev-parse HEAD; fi >"$2/HEAD"
 	for p in shallow hooks info/exclude info/attributes info/grafts config; do [ ! -e "$behind/$p" ] || cp -R -- "$behind/$p" "$2/$p"; done
+	echo /.git.jaula >>"$2/info/exclude"
 	git config -f "$2/config" core.bare false
 	for p in core.worktree extensions.refstorage; do git config -f "$2/config" --unset-all "$p" || [ $? = 5 ]; done
 	git -C "$1" for-each-ref --format='%(objectname) %(refname) %(symref)' >"$2/all"
@@ -119,7 +121,7 @@ build() {
 own_git() {
 	new=$1/.git.jaula
 	[ -e "$1/.git" ] || [ ! -s "$new/objects/info/alternates" ] || mv -T -- "$new" "$1/.git" || no git "$1"
-	[ ! -d "$1/.git" ] || rm -f -- "$1/.git/worktree"
+	[ ! -d "$1/.git" ] || rm -f -- "$1/.git/worktree" "$1/.git/.gitignore"
 	rm -rf -- "$new"
 	tree "$1"
 	[ -n "$behind" ] || return 0
@@ -139,7 +141,7 @@ own_git() {
 	done
 	sync -f "$new" 2>/dev/null
 	mv -T --exchange -- "$new" "$1/.git" 2>/dev/null || { mv -- "$1/.git" "$new/worktree" && mv -T -- "$new" "$1/.git"; } || no git "$1"
-	rm -rf -- "$new" "$1/.git/worktree"
+	rm -rf -- "$new" "$1/.git/worktree" "$1/.git/.gitignore"
 }
 # The objects that a git of its own reads elsewhere, by folder, and those that they read in turn.
 lent() {

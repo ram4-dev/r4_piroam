@@ -1,7 +1,6 @@
 // The page, a session's cage and what a person is asked, in a real browser over real cages: in Spanish and English, on a
 // computer and a phone, light and dark. Run: npm run test:browser, with CHROMIUM_BIN.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -214,35 +213,25 @@ it(
 				),
 				true,
 			);
-			// A repository that a session emptied: it is told, and a person says what to do.
-			const repo = madeUp(join(HOME, "tienda"));
-			const git = (...args: string[]) =>
-				execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", env: { ...process.env, HOME } });
-			mkdirSync(repo);
-			git("init", "-q");
-			git("commit", "-q", "--allow-empty", "-m", "base");
-			git("worktree", "add", "-q", "-b", "rama", join(SCRATCH, "rama"));
-			const careless = await w.session(
-				"Ordenar /run",
-				box,
-				[bash("true"), "ok", bash("rm -rf /run/jaula/repo"), "ok"],
-				join(SCRATCH, "rama"),
+			// An account taken away: what that cuts is said first, and only then it is done.
+			await browser.evaluate(
+				`document.querySelector('[data-jaula-accounts="${box}"]').scrollIntoView({ block: "center" })`,
 			);
-			await w.turn(careless);
-			await w.turn(careless);
-			await has("[data-jaula-emptied]");
-			await browser.evaluate('document.querySelector("[data-jaula-emptied]").scrollIntoView({ block: "center" })');
-			await browser.settled("[data-jaula-emptied]");
-			assert.equal(await browser.evaluate(FITS), true);
-			await shot("emptied");
-			await browser.click("[data-jaula-restore]");
-			await has("[data-jaula-confirm-repo]");
-			await browser.settled("[data-jaula-confirm-repo]");
-			await shot("restore");
-			assert.equal(existsSync(join(repo, ".git/refs")), false);
-			await browser.click("[data-jaula-confirm-repo] [data-things-confirm-go]");
-			await gone("[data-jaula-emptied]");
-			assert.equal(git("log", "--format=%s", "main"), "base\n");
+			await browser.settled(`[data-jaula-accounts="${box}"]`);
+			await browser.click(`[data-jaula-accounts="${box}"]`);
+			await has('[data-jaula-account="github"]');
+			await browser.settled('[data-jaula-account="github"]');
+			await browser.click('[data-jaula-account="github"]');
+			await has("[data-jaula-confirm-accounts]");
+			await browser.settled("[data-jaula-confirm-accounts]");
+			assert.match(await browser.text("[data-jaula-confirm-accounts]"), /se corta|left running in them ends/);
+			await shot("accounts");
+			const github = async () =>
+				(await w.view()).machines.find(({ machine }) => (machine as string) === box)?.accounts.github;
+			assert.equal(await github(), true);
+			await browser.click("[data-jaula-confirm-accounts] [data-things-confirm-go]");
+			await gone("[data-jaula-confirm-accounts]");
+			assert.equal(await github(), false);
 			assert.ok(existsSync(join(SCRATCH, "Arreglar la tienda")));
 		} catch (error) {
 			await shot("failed");

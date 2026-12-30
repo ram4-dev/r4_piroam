@@ -23,11 +23,12 @@ Un gancho antes de `bash` no alcanzaba: los archivos, las terminales y los arnes
 | Se cierra cada máquina con un permiso propio de la sesión | Ocultarla no alcanza: quien abrió la sesión puede volver a mostrarla |
 | Los puertos se cierran por número, con Landlock | Corta los servicios de la máquina sin cortar la red. No distingue `localhost` de otro equipo |
 | Las cuentas de Claude Code y Codex se pueden escribir | Renuevan su clave solas. De solo lectura, la primera renovación dejaría la cuenta afuera en toda la máquina |
-| El `.git` del repo de un worktree se abre solo si ese repo reconoce al worktree | Si no, bastaba escribir otro nombre en `.git` para darse permiso |
-| Adentro, ese `.git` se escribe en `/run/jaula/repo`, y en la carpeta personal es de solo lectura | Lo comparten varias sesiones. Así un `rm -rf "$HOME"` no lo toca, y commit, fetch y push andan |
-| Sus ajustes, sus ganchos y los otros worktrees no se pueden escribir por ningún camino | Corren o valen afuera de la jaula |
-| Se guarda una copia aparte, con enlaces duros, y solo una persona la repone | Uno que apunte a `/run` todavía lo alcanza. Reponer solo confundía limpiar una tarea con un accidente, y pisaba trabajo |
-| Reponer pasa por `git update-ref`, que se niega si la referencia existe | Vale igual para las sueltas, las empaquetadas y las que están en tablas |
+| Un worktree recibe un `.git` propio en la carpeta de la sesión, que lee los objetos del otro repo con `alternates` | Compartir el `.git` obligaba a dejar escribir en él: tres intentos de protegerlo o reponerlo fallaron. Así el repo de la persona no se escribe nunca |
+| Solo si ese repo reconoce al worktree | Si no, bastaba escribir otro nombre en `.git` para leerlo |
+| Se arma al lado y se cambia de un solo paso (`mv --exchange`) | Cortado en cualquier punto, queda lo de antes o lo nuevo. Con un `mv` viejo hay un instante sin `.git`, que se termina solo la próxima vez |
+| Se queda con los objetos de sus ramas, sus stashes y lo preparado | La persona puede borrar la rama y correr `git gc --prune=now` |
+| Lo que se tapa, se tapa por carpeta; ningún archivo suelto | Un archivo que se reemplaza deja de estar tapado |
+| Cambiar las cuentas rearma las jaulas | Si no, una cuenta quitada seguía adentro |
 | Apagar o quitar el plugin suelta a las sesiones | Si no, quedaban en una máquina que ya no existía |
 | Permitir algo vuelve a armar la jaula | Linux no deja sumarle una carpeta a una ya hecha |
 
