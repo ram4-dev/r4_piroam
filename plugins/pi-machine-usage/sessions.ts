@@ -12,6 +12,7 @@ import {
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { callerKey, SessionAccess } from "@earendil-works/pi-roam/v1/server";
 import { AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { machineUnder } from "./cage.ts";
 import { usagePlugin } from "./plugin.ts";
 
 export const Working = usagePlugin.selection("working", {
@@ -51,7 +52,10 @@ async function worksOn(session: SessionId, machine: MachineId, ctx: Ctx<PiRoamPr
 		if (answer === null) return false;
 		const agent = await ctx.get(AgentKind.contract, { workspace: session, thing: answer.agentThing });
 		try {
-			return agent.location.value?.machine === machine;
+			const at = agent.location.value?.machine;
+			if (at === undefined || at === machine) return at === machine;
+			// Shut in by the Jaula, it works on a machine of its own, that is on one of these.
+			return (await machineUnder(session, at, ctx)) === machine;
 		} finally {
 			agent.release();
 		}

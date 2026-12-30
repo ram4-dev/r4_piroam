@@ -19,6 +19,8 @@ import {
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentKind, SessionWorkspace, type SessionSummary as Summary } from "@earendil-works/pi-roam/v1/sessions";
+import { machineUnder } from "./cage.ts";
+import { inTime } from "./gauge.ts";
 import { balancerPlugin } from "./plugin.ts";
 import { BalancerStore } from "./store.ts";
 
@@ -139,10 +141,16 @@ async function overOf(sessions: readonly SessionId[], root: Root): Promise<reado
 	});
 }
 
-/** Where a session's main conversation works now; `null`: nowhere. */
+/** How long a cage may take to say which machine it is on; past it, it counts where it says. */
+const CAGE_MS = 5_000;
+
+/** Where a session's main conversation works now, on which of Pi's machines; `null`: nowhere. */
 export async function workplaceOf(session: SessionId, root: Root) {
 	const { list } = await root.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "here" });
 	const { rows } = await until(list, (all) => all.rows.length > 0, root);
 	const agent = await root.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, rows[0]!)! });
-	return agent.location.value;
+	const at = agent.location.value;
+	if (at === null) return null;
+	const machine = await inTime(CAGE_MS, () => machineUnder(session, at.machine, root), root).catch(() => at.machine);
+	return { ...at, machine };
 }

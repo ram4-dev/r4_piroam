@@ -31,9 +31,17 @@ type Root = Ctx<PiRoamPrincipal>;
 const GITHUB_REPO = /^\w[\w-]*\/[\w.-]+$/;
 /** How long one try may take: the first clone of a large repo, on a slow line. */
 const TRY_MS = 30 * 60_000;
-/** How often one is tried whose machine went away in the middle, and how long after the last time. */
+/** How often one is tried whose machine went away in the middle. */
 const TRIES = 5;
-const AGAIN_MS = Number(process.env.RAM4_BALANCER_LOOK_MS ?? 30_000);
+/**
+ * How long after the last try: what a cut one runs there is killed by `pi-env` 30 seconds after it last heard of Pi, by
+ * a machine of Radius after 60 (its `docs/protocol.md` and `docs/agent.md`). Twice that.
+ */
+const AGAIN_MS = 120_000;
+const again = Number(process.env.RAM4_BALANCER_LOOK_MS ?? AGAIN_MS);
+/** Whether one `tried` last then may be tried anew, by a server that `began` then: its try may be of the one before. */
+export const mayTry = (tried: number, began: number, now: number, wait = AGAIN_MS): boolean =>
+	Math.min(Math.abs(now - tried), Math.abs(now - began)) >= wait;
 
 /** How long a look at a folder may take; and one not seen is looked at again this often, for a day. */
 const LOOK_MS = 30_000;
@@ -80,6 +88,7 @@ class NoTree extends Error {}
 
 export class Trees {
 	readonly #server: () => Server;
+	readonly #began = epochNow();
 	/** One at a time brings a clone up to date; making the worktrees goes side by side. */
 	readonly #line = lines<string>();
 	readonly #going = new Set<SessionId>();
@@ -124,7 +133,11 @@ export class Trees {
 			root,
 		)) {
 			const since = Math.abs(now - tried);
-			if (state === "making" ? since >= AGAIN_MS : since >= UNSEEN_MS && Math.abs(now - at) < DAY_MS)
+			if (
+				state === "making"
+					? mayTry(tried, this.#began, now, again)
+					: since >= UNSEEN_MS && Math.abs(now - at) < DAY_MS
+			)
 				this.#go(session);
 		}
 	}
@@ -185,7 +198,7 @@ export class Trees {
 				async (context) => {
 					const { host, clones } = await this.#reach(session, machine, root, context);
 					// One that is no repo's name has no clone, and goes into no path.
-					const args = [clones, GITHUB_REPO.test(repo) ? repo : "-", folder, session, close ? "close" : ""];
+					const args = [clones, GITHUB_REPO.test(repo) ? repo : "-", folder, signOf(row), close ? "close" : ""];
 					return told(await outputOf(host, LOOK, context, args));
 				},
 				root,
@@ -227,7 +240,7 @@ export class Trees {
 		const fetched = await this.#line(`${machine} ${repo}`, () =>
 			run(FETCH, [clones, repo, branch, commit, pr === 0 ? "" : String(pr)]),
 		);
-		const making = `${clones}/${repo}.making/${session}.${tries}`;
+		const making = `${signOf(row)}.${tries}`;
 		const start = fetched.one("start") ?? stopped("start");
 		const { every } = await run(ADD, [...[clones, repo, folder, making, start, branch], ...fetched.every("taken")]);
 		return { ...seen(every), tip: fetched.one("tip") ?? "" };
@@ -267,6 +280,10 @@ function seen(every: (name: string) => string[]): TreeEnd {
 const stopped = (name: string): never => {
 	throw new Error(`it was cut before its ${name} was known`);
 };
+
+/** Where the tries of a session are made: beside its folder, so on the same disk, wherever the clones are. */
+const signOf = ({ folder, session }: Pick<Tree, "folder" | "session">) =>
+	`${folder.replace(/\/+[^/]+\/*$/, "")}/.ram4.balancer/${session}`;
 
 /** Where a machine's clones are: in Pi's data folder there, beside the sessions' own. */
 export const cloneRootOf = (host: Pick<MachineHost, "uploads">) =>

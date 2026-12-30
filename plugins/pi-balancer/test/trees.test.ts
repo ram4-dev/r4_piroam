@@ -2,7 +2,18 @@
 // own (`git-world.ts`), and every machine this device.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	renameSync,
+	statSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type SessionId, uuidv7, withTicks } from "@earendil-works/pi-roam/v1";
@@ -12,7 +23,7 @@ import { type BalancerKind, BalancerKindV7, type MyTree } from "../contract.ts";
 import { BalancerStore } from "../store.ts";
 import { treeTeller, treeText } from "../tree-prompt.ts";
 import { ADD } from "../tree-scripts.ts";
-import { branchOf } from "../trees.ts";
+import { branchOf, mayTry } from "../trees.ts";
 import { gitWorld } from "./git-world.ts";
 import {
 	allow,
@@ -165,6 +176,21 @@ describe("a session opened with a repo", () => {
 		assert.match((await toldIn(session, "worktree")).at(-1)!, /is a git worktree/);
 	});
 
+	/** Another disk than the tests', where there is one. */
+	const far = ["/dev/shm", "/tmp"].find((at) => existsSync(at) && statSync(at).dev !== statSync(tmpdir()).dev);
+	it("gets it too with the clones on another disk than the sessions", { skip: far === undefined }, async () => {
+		const clones = await mkdtemp(join(far!, "clones-"));
+		try {
+			symlinkSync(clones, join(folder, "ram4.balancer"));
+			const { session, folder: at } = await opened({ repo: "acme/tienda" });
+			const tree = await settled(session);
+			assert.equal(tree.state, "ready", tree.why);
+			assert.ok(existsSync(join(at!, "README.md")) && existsSync(join(clones, "repos/acme/tienda.git")));
+		} finally {
+			await rm(clones, { recursive: true, force: true });
+		}
+	});
+
 	it("gets it after its machine cut it off in the middle", async () => {
 		// The first fetch kills the script that runs it, as a machine that goes away does.
 		stubGit(
@@ -299,7 +325,7 @@ describe("a session opened with a repo", () => {
 		// The rest of what Pi does when that link is cut: another try, beside the one that goes on there.
 		const clones = `${folder}/ram4.balancer/repos`;
 		const start = world.git(world.bare("acme/tienda"), "rev-parse", "main");
-		const making = `${clones}/acme/tienda.making/${session}.2`;
+		const making = `${folder}/scratch/.ram4.balancer/${session}.2`;
 		execFileSync("sh", ["-c", ADD, "sh", clones, "acme/tienda", at!, making, start, "agent/issue-6-uno"], {
 			env: process.env,
 		});
@@ -406,6 +432,16 @@ it("names a branch by the issue and a few words of the session's name", () => {
 	assert.ok(branchOf({}, "palabra ".repeat(30), session).length < 60);
 	assert.equal(branchOf({ role: "verifier", issue: 7 }, "x", session), "");
 	assert.equal(branchOf({ pr: 7 }, "x", session), "");
+});
+
+it("tries again only once what a cut try runs there can't be alive, also after Pi began anew", () => {
+	// `pi-env` kills it 30 seconds after it last heard of Pi, a machine of Radius after 60.
+	const [now, longAgo] = [10_000_000, 0];
+	assert.equal(mayTry(now - 60_000, longAgo, now), false);
+	assert.equal(mayTry(now - 119_000, longAgo, now), false);
+	assert.equal(mayTry(now - 120_000, longAgo, now), true);
+	assert.equal(mayTry(longAgo, now - 60_000, now), false);
+	assert.equal(mayTry(longAgo, now - 120_000, now), true);
 });
 
 it("asks no more once it is over, and once for a session with none", async () => {
