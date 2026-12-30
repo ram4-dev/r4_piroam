@@ -67,6 +67,8 @@ export const ACTS = [
 	"accounts",
 	"failed",
 	"mended",
+	"emptied",
+	"discarded",
 ] as const;
 export const LogRow = obj({
 	id: str(),
@@ -104,6 +106,9 @@ export type MachineNow = Static<typeof MachineNow>;
 
 /** One whose cage couldn't be made, or that can get out of it. */
 export const Troubled = obj({ session: SessionId, name: str(), trouble: Trouble });
+/** A repository that a session emptied, of which a copy waits for a person: Pi itself writes nothing in it. */
+export const EmptiedRepo = obj({ machine: MachineId, copy: str(), repo: str(), name: str(), at: EpochMs });
+export type EmptiedRepo = Static<typeof EmptiedRepo>;
 /** One that a person let out. */
 export const Loose = obj({ session: SessionId, name: str(), who: str(), at: EpochMs });
 
@@ -112,12 +117,13 @@ export const View = obj({
 	grants: arr(Grant),
 	loose: arr(Loose),
 	troubled: arr(Troubled),
+	emptied: arr(EmptiedRepo),
 	/** The plugins of this Pi that nobody looked at: any may reach a machine without going through a cage. */
 	unknown: arr(str()),
 	log: arr(LogRow),
 });
 export type View = Static<typeof View>;
-export const EMPTY: View = { machines: [], grants: [], loose: [], troubled: [], unknown: [], log: [] };
+export const EMPTY: View = { machines: [], grants: [], loose: [], troubled: [], emptied: [], unknown: [], log: [] };
 
 export const Jaula = jaulaPlugin.thing("jaula", {
 	version: 1,
@@ -127,6 +133,9 @@ export const Jaula = jaulaPlugin.thing("jaula", {
 		turn: method(obj({ machine: MachineId, on: bool() })),
 		setAccounts: method(obj({ machine: MachineId, accounts: Accounts })),
 		takeBack: method(obj({ grant: str() })),
+		/** Puts back in an emptied repository what it lacks, never over what it has; or drops the copy. */
+		restore: method(obj({ machine: MachineId, copy: str() })),
+		discard: method(obj({ machine: MachineId, copy: str() })),
 		/** Shuts in again one that was let out. */
 		shut: method(obj({ session: SessionId })),
 	},
@@ -135,7 +144,7 @@ export const Jaula = jaulaPlugin.thing("jaula", {
 		edit: {
 			label: messages.message("tickEdit"),
 			for: "people",
-			gives: ["read", "turn", "setAccounts", "takeBack", "shut"],
+			gives: ["read", "turn", "setAccounts", "takeBack", "restore", "discard", "shut"],
 			atLeast: admin,
 		},
 	},
@@ -159,6 +168,8 @@ export const CageNow = obj({
 	/** What was closed of the machine's own services: ports; whether it could be done at all. */
 	closed: arr(int()),
 	closes: bool(),
+	/** Whether `closed` was seen: it isn't until the cage is used. */
+	seen: bool(),
 });
 export type CageNow = Static<typeof CageNow>;
 

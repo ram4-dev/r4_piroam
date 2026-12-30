@@ -1,6 +1,6 @@
 // The page's words for what the server says in codes.
 import type { Messages, Translator } from "@earendil-works/pi-roam/v1";
-import type { Grant, Lasts, LogRow, Mode, Trouble } from "./contract.ts";
+import type { Grant, Lasts, LogRow, Trouble } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 export type T = typeof messages extends Messages<infer N, infer M> ? Translator<N, M> : never;
@@ -13,6 +13,8 @@ const TROUBLES = {
 	folder: "troubleFolder",
 	wide: "troubleWide",
 	disk: "troubleDisk",
+	gone: "repoGone",
+	git: "repoGit",
 	offline: "troubleOffline",
 } as const;
 
@@ -54,9 +56,10 @@ export function logLine({ act, who, name, what }: LogRow, t: T): string {
 	if (act === "on" || act === "off" || act === "free") return t(act, name, by);
 	if (act === "shut") return t("shutLog", name, by);
 	if (act === "accounts") return t("accountsLog", name, by, what || t("none"));
-	if (act === "mended") return t("mended", name, what);
+	if (act === "emptied") return t("emptied", name, what);
+	if (act === "mended" || act === "discarded") return t(act, what, by);
 	const [, mode, thing, scope] = /^(read|write|port) (.*?)(?: \((hour|session|machine)\))?$/s.exec(what) ?? [];
-	const opened = mode === undefined ? what : t(mode as Mode, thing ?? "");
+	const opened = mode === undefined ? what : t(mode === "port" ? "usePort" : (mode as "read" | "write"), thing ?? "");
 	const whose = scope === "machine" ? t("everySession", name) : name;
 	if (act === "failed") return t("failed", whose, opened);
 	return act === "ended" ? t("ended", whose, "", opened) : t(act, whose, by, opened);

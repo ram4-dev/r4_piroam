@@ -16,7 +16,7 @@ import {
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { ACTS, type CageId, Grant, type Lasts, LogRow, type Mode } from "./contract.ts";
+import { ACTS, type CageId, EmptiedRepo, Grant, type Lasts, LogRow, type Mode } from "./contract.ts";
 import { jaulaPlugin } from "./plugin.ts";
 
 const MACHINE = {
@@ -81,6 +81,12 @@ export const Ask = obj(ASK);
 export type Ask = Static<typeof Ask>;
 const Asks = jaulaPlugin.table("asks", { version: 1, columns: ASK, key: ["request"] });
 
+const Repos = jaulaPlugin.table("repos", {
+	version: 1,
+	columns: { machine: str<MachineId>(), copy: str(), repo: str(), name: str(), at: int() },
+	key: ["machine", "copy"],
+});
+
 const Log = jaulaPlugin.table("log", {
 	version: 1,
 	columns: { id: str(), at: int(), act: str<LogRow["act"]>(), who: str(), name: str(), what: str() },
@@ -98,6 +104,7 @@ export const All = obj({
 	seals: arr(Seal),
 	grants: arr(Grant),
 	asks: arr(Ask),
+	repos: arr(EmptiedRepo),
 	log: arr(LogRow),
 });
 export type All = Static<typeof All>;
@@ -113,6 +120,8 @@ export const Write = obj({
 	unsealed: arr(obj({ session: str(), machine: str() })),
 	ungranted: arr(str()),
 	answered: arr(str()),
+	repos: arr(EmptiedRepo),
+	unrepoed: arr(obj({ machine: str<MachineId>(), copy: str() })),
 	notes: arr(Noted),
 });
 export type Write = Static<typeof Write>;
@@ -126,6 +135,8 @@ export const NOTHING: Write = {
 	unsealed: [],
 	ungranted: [],
 	answered: [],
+	repos: [],
+	unrepoed: [],
 	notes: [],
 };
 
@@ -142,16 +153,17 @@ export const Store = jaulaPlugin.local("store", {
 export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(Store, (_params, self) => {
 		const [machines, cages, seals] = [self.table(Machines), self.table(Cages), self.table(Seals)];
-		const [grants, asks, log] = [self.table(Grants), self.table(Asks), self.table(Log)];
+		const [grants, asks, log, repos] = [self.table(Grants), self.table(Asks), self.table(Log), self.table(Repos)];
 		return {
 			all: (_args, ctx) =>
 				self.tx(async (tx) => {
-					const all: All = { machines: [], cages: [], seals: [], grants: [], asks: [], log: [] };
+					const all: All = { machines: [], cages: [], seals: [], grants: [], asks: [], repos: [], log: [] };
 					for await (const row of tx.rows(machines, query(Machines))) all.machines.push(row);
 					for await (const row of tx.rows(cages, query(Cages))) all.cages.push(row);
 					for await (const row of tx.rows(seals, query(Seals))) all.seals.push(row);
 					for await (const row of tx.rows(grants, query(Grants))) all.grants.push(row as Grant);
 					for await (const row of tx.rows(asks, query(Asks))) all.asks.push(row);
+					for await (const row of tx.rows(repos, query(Repos))) all.repos.push(row as EmptiedRepo);
 					for await (const row of tx.rows(log, query(Log))) all.log.push(row as LogRow);
 					all.log.sort((a, b) => (a.id < b.id ? 1 : -1));
 					return all;
@@ -162,6 +174,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					for (const key of write.unsealed) tx.delete(seals, key);
 					for (const id of write.ungranted) tx.delete(grants, { id });
 					for (const request of write.answered) tx.delete(asks, { request });
+					for (const key of write.unrepoed) tx.delete(repos, key);
+					for (const row of write.repos) tx.put(repos, row);
 					for (const row of write.machines) tx.put(machines, row);
 					for (const row of write.cages) tx.put(cages, row);
 					for (const row of write.seals) tx.put(seals, row);

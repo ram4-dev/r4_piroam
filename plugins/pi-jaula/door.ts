@@ -12,11 +12,15 @@ const PATIENCE_MS = 90_000;
 const RAW = 'stty raw -echo 2>/dev/null; exec /bin/sh -c "$@" 2>/dev/null';
 const IN = /JAULA-IN (\d+) (empty|full)/;
 const SHUT = /JAULA-SHUT (\S+) (none|ports)/;
-const MENDED = /JAULA-MENDED ([^\r\n]+)/;
+const EMPTIED = /JAULA-EMPTIED ([\d-]+) (\d+) ([^\r\n]+)/;
 const SAID = /JAULA-NO (\S+) ([^\r\n]*)\r?\n/;
 
-/** The repository that was put back, if the script said so. */
-export const mendedIn = (said: string): string | undefined => MENDED.exec(said)?.[1]?.trim();
+/** A repository found without its branches or commits, and the copy of it that waits: its name, and from when it is. */
+export type Emptied = { readonly copy: string; readonly at: number; readonly repo: string };
+export function emptiedIn(said: string): Emptied | undefined {
+	const [, copy, at, repo] = EMPTIED.exec(said) ?? [];
+	return copy === undefined ? undefined : { copy, at: Number(at) * 1_000, repo: repo!.trim() };
+}
 
 export class NoCage extends Error {
 	readonly trouble: Trouble;
@@ -35,6 +39,8 @@ export function wordsOf(why: string, detail: string): string {
 		folder: `the session's folder isn't there: ${detail}`,
 		wide: `the session's folder holds the whole home folder: ${detail}. Move the session to a folder of its own`,
 		terminals: "the machine's connection has no pi-env to go through",
+		gone: `the repository isn't there any more: ${detail}`,
+		git: `git can't read the repository: ${detail}`,
 		disk: `there is no room left on the machine's disk, for ${detail}`,
 		offline: `the machine doesn't answer: ${detail}`,
 	};
@@ -68,7 +74,7 @@ export type Inside = {
 	readonly inode: string;
 	readonly how: string;
 	readonly shut: readonly number[] | null;
-	readonly mended?: string | undefined;
+	readonly emptied?: Emptied | undefined;
 };
 
 const LETTER = { read: "r", write: "w", port: "p" } as const;
@@ -117,7 +123,7 @@ export async function enter(
 			const [, inode = "", how = ""] = IN.exec(before) ?? [];
 			const [, ports = "", what] = SHUT.exec(before) ?? [];
 			inside({
-				mended: mendedIn(before),
+				emptied: emptiedIn(before),
 				inode,
 				how,
 				shut:

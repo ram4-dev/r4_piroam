@@ -77,9 +77,9 @@ export const messages = jaulaPlugin.messages({
 		logNone: "Nothing yet.",
 		on: (a: string, b: string) => `${b} turned on ${a}`,
 		off: (a: string, b: string) => `${b} turned off ${a}`,
-		allowed: (a: string, b: string, c: string) => `${b} opened ${c} to ${a}`,
-		takenBack: (a: string, b: string, c: string) => `${b} took back ${c} from ${a}`,
-		ended: (a: string, _b: string, c: string) => `The time for ${c} ended for ${a}`,
+		allowed: (a: string, b: string, c: string) => `${b} let ${a} ${c}`,
+		takenBack: (a: string, b: string, c: string) => `${b} no longer lets ${a} ${c}`,
+		ended: (a: string, _b: string, c: string) => `Time is up for ${a} to ${c}`,
 		free: (a: string, b: string) => `${b} let out ${a}`,
 		shutLog: (a: string, b: string) => `${b} shut in ${a}`,
 		accountsLog: (a: string, b: string, c: string) => `${b} changed the accounts of ${a}: ${c}`,
@@ -99,7 +99,8 @@ export const messages = jaulaPlugin.messages({
 		troubleProgram: (a: string) => `The machine lacks ${a}. On Ubuntu: sudo apt install bubblewrap`,
 		troubleBwrap: (a: string) =>
 			`bubblewrap can't make a cage there. On Ubuntu 24.04 an administrator has to load its AppArmor profile first. It said: ${a}`,
-		troubleFolder: (a: string) => `The session's folder isn't there: ${a}`,
+		troubleFolder: (a: string) =>
+			`The session's folder isn't there: ${a}. Put it back in that place, or make an empty one, and send the session a message.`,
 		troubleWide: (a: string) =>
 			`The session's folder holds the whole home folder: ${a}. Give the session a folder of its own.`,
 		troubleTerminals: "Pi reaches that machine without pi-env, so there is nothing to shut in.",
@@ -115,7 +116,7 @@ export const messages = jaulaPlugin.messages({
 		addRead: "Read",
 		addWrite: "Read and write",
 		addPort: "Port",
-		addWarning: "Opening something makes the cage again. What the session left running in it ends.",
+		addWarning: "The cage is made again: what the session left running in it ends.",
 		open: "Open",
 		letOut: "Let this session out",
 		letOutNote: "It works with all of your account's rights, until you shut it in again in Settings → Jaula.",
@@ -137,22 +138,45 @@ export const messages = jaulaPlugin.messages({
 		moment: (at: number) => clock("en", at),
 		stillIn: (a: string) => `Off. Sessions still in their cage: ${a}. It keeps trying to let them out.`,
 		troubled: "Need attention",
-		failed: (a: string, b: string) => `Couldn't ${b} for ${a}, though it was allowed: it isn't there`,
-		mended: (a: string, b: string) => `“${a}” had emptied the repository ${b}: it was put back`,
-		mendedTitle: "A repository was put back",
-		mendedNote:
-			"A session deleted what several share. What was committed in its last half minute of work may be missing: look at its log.",
+		failed: (a: string, b: string) => `${a} was allowed to ${b}, but it isn't there any more: nothing was opened`,
+		mended: (a: string, b: string) => `${b} put back what the repository ${a} lacked`,
 		troubleDisk: (_a: string) => "There is no room left on the machine's disk. Free some and try again.",
-		takeBackSure: "Take it back?",
+		takeBackSure: (a: string) => `Take back ${a}?`,
 		takeBackNote: "The cage is made again without it. What the session left running in it ends.",
 		takeBackAll: "The cages of every session of the machine are made again without it. What they left running ends.",
 		holeRepo: "A shared repository",
 		holeRepoNote:
-			"In a worktree, a session can still empty the branches and commits of its repository, which others use, if it deletes what is in /run. They are put back by themselves, but for the last half minute, and the log tells.",
+			"In a worktree, a session can still empty the branches and commits of its repository, which others use, if it deletes what is in /run. A copy is kept while it works, and this page tells: you decide whether to put it back. Up to the last half minute may be missing.",
 		holeRoom: "Memory, disk and turns",
 		holeRoomNote:
 			"A cage has no limits of its own. It can also delete the turns that heavy-turn keeps for the whole machine: they are made again, but two heavy jobs may run at once.",
 		isPort: (a: string) => `${a} is a port: choose “Port” in “To”.`,
+		usePort: (a: string) => `use port ${a}`,
+		emptied: (a: string, b: string) =>
+			`The repository ${b} was found without its branches or commits, after “${a}” worked in it`,
+		discarded: (a: string, b: string) => `${b} dropped the copy of the repository ${a}`,
+		emptiedTitle: "A repository lost its branches or commits",
+		emptiedNote: (a: string, b: string, c: string) =>
+			`${a}, after “${b}” worked in it. There is a copy from ${c}. Nothing was changed in the repository.`,
+		restore: "Put back",
+		restoreSure: "Put back what is missing?",
+		restoreNote: (a: string) =>
+			`Adds to ${a} the branches and commits of the copy that it lacks. What it has now stays as it is. A branch you deleted since may come back.`,
+		discard: "Drop the copy",
+		discardSure: "Drop the copy?",
+		discardNote: (a: string) => `${a} stays as it is now. What was only in the copy is lost.`,
+		repoGone: (a: string) => `The repository isn't there any more: ${a}`,
+		repoGit: (a: string) => `git can't read the repository: ${a}`,
+		takeBackThis: (a: string) => `Take back: ${a}`,
+		addWarningAll:
+			"The cages of every session of the machine are made again: what any of them left running in it ends.",
+		askWarning:
+			"If you open it, the cage is made again: what the session left running in it ends. For every session, that goes for all of them.",
+		notSaved: "Your answer wasn't saved. Try again.",
+		closedUnknown: "Not known yet: it is seen once the session works.",
+		removing: "Before removing the plugin",
+		removingNote:
+			"Turned off or removed in Plugins, it lets every session out. Removed with Pi stopped, it can't: turn its machines off here first.",
 		someone: "Someone",
 		noPort: (a: string) => `“${a}” is no port: it is a number from 1 to 65535.`,
 		noPath: (a: string) =>
@@ -227,9 +251,9 @@ export const messages = jaulaPlugin.messages({
 		logNone: "Todavía nada.",
 		on: (a: string, b: string) => `${b} encendió ${a}`,
 		off: (a: string, b: string) => `${b} apagó ${a}`,
-		allowed: (a: string, b: string, c: string) => `${b} abrió ${c} a ${a}`,
-		takenBack: (a: string, b: string, c: string) => `${b} quitó ${c} a ${a}`,
-		ended: (a: string, _b: string, c: string) => `Terminó el tiempo de ${c} para ${a}`,
+		allowed: (a: string, b: string, c: string) => `${b} le permitió a ${a} ${c}`,
+		takenBack: (a: string, b: string, c: string) => `${b} le quitó a ${a} el permiso para ${c}`,
+		ended: (a: string, _b: string, c: string) => `Se terminó el tiempo de ${a} para ${c}`,
 		free: (a: string, b: string) => `${b} soltó ${a}`,
 		shutLog: (a: string, b: string) => `${b} encerró ${a}`,
 		accountsLog: (a: string, b: string, c: string) => `${b} cambió las cuentas de ${a}: ${c}`,
@@ -249,7 +273,8 @@ export const messages = jaulaPlugin.messages({
 		troubleProgram: (a: string) => `A la máquina le falta ${a}. En Ubuntu: sudo apt install bubblewrap`,
 		troubleBwrap: (a: string) =>
 			`bubblewrap no puede armar una jaula ahí. En Ubuntu 24.04 un administrador tiene que cargar antes su perfil de AppArmor. Dijo: ${a}`,
-		troubleFolder: (a: string) => `La carpeta de la sesión no está: ${a}`,
+		troubleFolder: (a: string) =>
+			`La carpeta de la sesión no está: ${a}. Volvé a ponerla en ese lugar, o creá una vacía, y mandale un mensaje a la sesión.`,
 		troubleWide: (a: string) =>
 			`La carpeta de la sesión contiene toda la carpeta personal: ${a}. Dale a la sesión una carpeta propia.`,
 		troubleTerminals: "Pi llega a esa máquina sin pi-env, así que no hay qué encerrar.",
@@ -265,7 +290,7 @@ export const messages = jaulaPlugin.messages({
 		addRead: "Leer",
 		addWrite: "Leer y escribir",
 		addPort: "Puerto",
-		addWarning: "Al abrir algo se vuelve a armar la jaula. Lo que la sesión dejó corriendo ahí se corta.",
+		addWarning: "Se vuelve a armar la jaula: lo que la sesión dejó corriendo ahí se corta.",
 		open: "Abrir",
 		letOut: "Soltar esta sesión",
 		letOutNote: "Trabaja con todos los permisos de tu usuario, hasta que la vuelvas a encerrar en Ajustes → Jaula.",
@@ -287,23 +312,45 @@ export const messages = jaulaPlugin.messages({
 		moment: (at: number) => clock("es", at),
 		stillIn: (a: string) => `Apagada. Sesiones que siguen encerradas: ${a}. Se sigue intentando soltarlas.`,
 		troubled: "Necesitan atención",
-		failed: (a: string, b: string) => `No se pudo abrir a ${a}, aunque se permitió, ${b}: ya no está`,
-		mended: (a: string, b: string) => `«${a}» había vaciado el repo ${b}: se repuso`,
-		mendedTitle: "Se repuso un repo",
-		mendedNote:
-			"Una sesión borró lo que varias comparten. Puede faltar lo que se commiteó en su último medio minuto de trabajo: conviene mirar el historial.",
+		failed: (a: string, b: string) => `Se le permitió a ${a} ${b}, pero ya no está: no se abrió nada`,
+		mended: (a: string, b: string) => `${b} repuso lo que le faltaba al repo ${a}`,
 		troubleDisk: (_a: string) => "No queda lugar en el disco de la máquina. Liberá espacio y probá de nuevo.",
-		takeBackSure: "¿Quitarlo?",
+		takeBackSure: (a: string) => `¿Quitar ${a}?`,
 		takeBackNote: "Se vuelve a armar la jaula sin eso. Lo que la sesión dejó corriendo ahí se corta.",
 		takeBackAll:
 			"Se vuelven a armar sin eso las jaulas de todas las sesiones de la máquina. Lo que dejaron corriendo se corta.",
 		holeRepo: "Un repo compartido",
 		holeRepoNote:
-			"En un worktree, una sesión todavía puede vaciar las ramas y los commits de su repo, que usan otras, si borra lo que hay en /run. Se reponen solos, salvo el último medio minuto, y queda en el registro.",
+			"En un worktree, una sesión todavía puede vaciar las ramas y los commits de su repo, que usan otras, si borra lo que hay en /run. Mientras trabaja se guarda una copia, y esta página avisa: vos decidís si reponerla. Puede faltar hasta el último medio minuto.",
 		holeRoom: "Memoria, disco y turnos",
 		holeRoomNote:
 			"La jaula no tiene topes propios. También puede borrar los turnos que heavy-turn guarda para toda la máquina: se rehacen, pero podrían correr dos trabajos pesados a la vez.",
 		isPort: (a: string) => `${a} es un puerto: elegí «Puerto» en «Para».`,
+		usePort: (a: string) => `usar el puerto ${a}`,
+		emptied: (a: string, b: string) => `El repo ${b} apareció sin sus ramas o commits, después de trabajar «${a}»`,
+		discarded: (a: string, b: string) => `${b} descartó la copia del repo ${a}`,
+		emptiedTitle: "Un repo perdió sus ramas o commits",
+		emptiedNote: (a: string, b: string, c: string) =>
+			`${a}, después de trabajar «${b}». Hay una copia: ${c}. En el repo no se cambió nada.`,
+		restore: "Reponer",
+		restoreSure: "¿Reponer lo que falta?",
+		restoreNote: (a: string) =>
+			`Le agrega a ${a} las ramas y los commits de la copia que le faltan. Lo que tiene ahora queda como está. Puede volver una rama que hayas borrado después.`,
+		discard: "Descartar",
+		discardSure: "¿Descartar la copia?",
+		discardNote: (a: string) => `${a} queda como está ahora. Lo que estaba solo en la copia se pierde.`,
+		repoGone: (a: string) => `El repo ya no está: ${a}`,
+		repoGit: (a: string) => `git no puede leer el repo: ${a}`,
+		takeBackThis: (a: string) => `Quitar: ${a}`,
+		addWarningAll:
+			"Se vuelven a armar las jaulas de todas las sesiones de la máquina: lo que cualquiera dejó corriendo ahí se corta.",
+		askWarning:
+			"Si lo abrís, se vuelve a armar la jaula: lo que la sesión dejó corriendo ahí se corta. Si es para todas las sesiones, a todas les pasa.",
+		notSaved: "No se guardó tu respuesta. Probá de nuevo.",
+		closedUnknown: "Todavía no se sabe: se ve cuando la sesión trabaje.",
+		removing: "Antes de quitar el plugin",
+		removingNote:
+			"Si lo apagás o lo quitás desde Plugins, suelta a todas las sesiones. Con Pi detenido no puede: antes, apagá acá las máquinas.",
 		someone: "Alguien",
 		noPort: (a: string) => `«${a}» no es un puerto: es un número del 1 al 65535.`,
 		noPath: (a: string) =>

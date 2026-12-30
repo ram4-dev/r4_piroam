@@ -22,6 +22,7 @@ import { useState } from "react";
 import { type Cage, LASTS, type Lasts, MODES, type Mode } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { Opened, Wrapped } from "./opened.tsx";
+import { SecretNotice } from "./opening.tsx";
 import { isSecret, lastsOf, troubleOf } from "./words.ts";
 
 const MODE_WORDS = { read: "addRead", write: "addWrite", port: "addPort" } as const;
@@ -37,9 +38,9 @@ export function CageSettings({ held, readOnly }: ThingSettingsProps<typeof Cage>
 	return (
 		<Stack align="stretch" data-jaula-cage="" gap="small">
 			{trouble === "" ? null : (
-				<Notice.Root data-jaula-trouble={now.trouble.why} live={false} semantic="warning">
+				<Notice.Root data-jaula-trouble={now.trouble.why} live={false} open semantic="warning">
 					<Notice.Icon />
-					<Notice.Trigger>{t(now.trouble.why === "admin" ? "canGetOut" : "notMade")}</Notice.Trigger>
+					<Notice.Title>{t(now.trouble.why === "admin" ? "canGetOut" : "notMade")}</Notice.Title>
 					<Notice.Detail>
 						<Wrapped>{trouble}</Wrapped> {now.trouble.why === "admin" ? "" : t("stopped")}
 					</Notice.Detail>
@@ -49,7 +50,13 @@ export function CageSettings({ held, readOnly }: ThingSettingsProps<typeof Cage>
 				<ValueRow description={<Wrapped>{`${now.on}: ${now.folder}`}</Wrapped>} label={t("where")} />
 				<ValueRow label={t("usedAccounts")} value={accounts.filter(Boolean).join(", ") || t("none")} />
 				<ValueRow
-					description={now.closes ? now.closed.join(", ") || t("closedNone") : t("cannotClose")}
+					description={
+						!now.closes
+							? t("cannotClose")
+							: now.seen
+								? now.closed.join(", ") || t("closedNone")
+								: t("closedUnknown")
+					}
 					label={t("closedPorts")}
 				/>
 			</RowList>
@@ -103,9 +110,19 @@ function AddSheet({
 	const { t } = useMessages(messages);
 	const action = useAction();
 	const [what, setWhat] = useState("");
+	/** What was refused: once it is changed, the refusal is about something else. */
+	const [refused, setRefused] = useState("");
 	const [mode, setMode] = useState<Mode>("read");
 	const [lasts, setLasts] = useState<Lasts>("hour");
 	const isPort = mode !== "port" && /^\d+$/.test(what.trim());
+	const go = () => {
+		if (what.trim() === "" || isPort || action.pending) return;
+		setRefused(`${mode} ${what}`);
+		void action.run(async (ctx) => {
+			await allow({ what: what.trim(), mode, lasts }, ctx);
+			onClose();
+		});
+	};
 	return (
 		<RowSheet data={{ "data-jaula-add-sheet": "" }} Icon={LockIcon} line={on} onClose={onClose} title={t("add")}>
 			{() => (
@@ -116,6 +133,7 @@ function AddSheet({
 							data={{ "data-jaula-what": "" }}
 							label={t("addWhat")}
 							onChange={setWhat}
+							onSubmit={go}
 							placeholder={mode === "port" ? "5432" : t("addHint")}
 							value={what}
 						/>
@@ -135,20 +153,10 @@ function AddSheet({
 						/>
 					</RowList>
 					{isPort ? <RowNote>{t("isPort", what.trim())}</RowNote> : null}
-					{isSecret(what) ? <RowNote>{t("askSecret")}</RowNote> : null}
-					<RowNote>{t("addWarning")}</RowNote>
-					<ErrorLine text={action.error} />
-					<Button
-						data-jaula-open=""
-						disabled={what.trim() === "" || isPort}
-						onClick={() =>
-							void action.run(async (ctx) => {
-								await allow({ what: what.trim(), mode, lasts }, ctx);
-								onClose();
-							})
-						}
-						pending={action.pending}
-					>
+					{mode !== "port" && isSecret(what) ? <SecretNotice /> : null}
+					<RowNote>{t(lasts === "machine" ? "addWarningAll" : "addWarning")}</RowNote>
+					<ErrorLine text={refused === `${mode} ${what}` ? action.error : undefined} />
+					<Button data-jaula-open="" disabled={what.trim() === "" || isPort} onClick={go} pending={action.pending}>
 						{t("open")}
 					</Button>
 				</Stack>

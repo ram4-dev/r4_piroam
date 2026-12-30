@@ -9,7 +9,7 @@ import { after, before, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { Connection, openTerminal, piEnvDaemons, RemoteExecutionEnv } from "@earendil-works/pi-roam/v1/server";
 import { keptTerminals, type MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
-import { act, enter, type Inside, mendedIn, NoCage, type Plan } from "../door.ts";
+import { act, emptiedIn, enter, type Inside, NoCage, type Plan } from "../door.ts";
 import { whyOf } from "../notice.ts";
 import { changed, furnish, HOME, madeUp, pause, read, SCRATCH, SKIP } from "./world.ts";
 
@@ -353,22 +353,43 @@ it(
 		assert.equal(git("--git-dir", clone, "for-each-ref"), before);
 		git("--git-dir", clone, "fsck", "--strict");
 		assert.equal((await run(cage, plan, "git checkout -q . && git log --oneline | wc -l; cat b")).out, "2\nb");
-		// By its other path it can be emptied: it comes back, with what others had committed, whoever comes next.
-		writeFileSync(join(SCRATCH, "ajena/c"), "c\n");
-		git("-C", join(SCRATCH, "ajena"), "add", "c");
-		git("-C", join(SCRATCH, "ajena"), "commit", "-qm", "ajeno");
+		// By its other path it can be emptied. Nobody but a person puts it back, and then only what is missing.
+		const ajena = join(SCRATCH, "ajena");
+		writeFileSync(join(ajena, "c"), "c\n");
+		git("-C", ajena, "add", "c");
+		git("-C", ajena, "commit", "-qm", "ajeno");
+		git("--git-dir", clone, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/heads/main");
 		const refs = git("--git-dir", clone, "for-each-ref");
-		await act(host, ["save", "seis"], context);
+		assert.equal(emptiedIn(await act(host, ["save", "seis"], context)), undefined);
 		await run(cage, plan, "rm -rf /run/jaula/repo");
-		assert.throws(() => git("-C", join(SCRATCH, "ajena"), "log"));
-		assert.equal(mendedIn(await act(host, ["save", "seis"], context)), clone);
-		assert.equal(git("--git-dir", clone, "for-each-ref"), refs);
+		const found = emptiedIn(await act(host, ["save", "seis"], context));
+		assert.equal(found?.repo, clone);
+		assert.ok(Math.abs(found!.at - Date.now()) < 60_000);
+		assert.equal(emptiedIn(await act(host, ["end", "seis"], context))?.repo, clone);
+		assert.equal(existsSync(join(clone, "refs")), false);
+		assert.throws(() => git("-C", ajena, "log"));
+		// Somebody went on meanwhile: what there is now stays, in a file of its own or packed.
+		for (const part of ["refs/heads", "refs/tags", "objects"]) mkdirSync(join(clone, part), { recursive: true });
+		const tree = git("--git-dir", clone, "hash-object", "-t", "tree", "-w", "--stdin").trim();
+		const anew = (name: string) => {
+			const id = git("--git-dir", clone, "commit-tree", tree, "-m", name).trim();
+			git("--git-dir", clone, "update-ref", `refs/heads/${name}`, id);
+			return id;
+		};
+		const packed = anew("main");
+		git("--git-dir", clone, "pack-refs", "--all");
+		const loose = anew("ajena");
+		await act(host, ["restore", found!.copy], context);
+		assert.equal(git("--git-dir", clone, "rev-parse", "refs/heads/main").trim(), packed);
+		assert.equal(git("--git-dir", clone, "rev-parse", "refs/heads/ajena").trim(), loose);
+		assert.equal(existsSync(join(clone, "refs/heads/main")), false);
+		const others = (all: string) =>
+			all.split("\n").filter((line) => !/(heads\/main|heads\/ajena|origin\/HEAD)$/.test(line));
+		assert.deepEqual(others(git("--git-dir", clone, "for-each-ref")), others(refs));
+		assert.equal(git("--git-dir", clone, "symbolic-ref", "refs/remotes/origin/HEAD").trim(), "refs/heads/main");
+		assert.equal(git("-C", plan.folder, "log", "--format=%s").trim(), "b\na");
 		git("--git-dir", clone, "fsck", "--strict");
-		assert.equal(mendedIn(await act(host, ["save", "seis"], context)), undefined);
-		assert.equal((await run(cage, plan, "git commit -q --allow-empty -m d && git log --oneline | wc -l")).out, "3");
-		await run(cage, plan, "rm -rf /run/jaula/repo");
-		assert.equal(mendedIn(await act(host, ["end", "seis"], context)), clone);
-		assert.equal(git("-C", join(SCRATCH, "ajena"), "log", "--format=%s").trim(), "ajeno\na");
+		assert.equal(emptiedIn(await act(host, ["save", "seis"], context)), undefined);
 		// One that names a repository which doesn't know it gets nothing.
 		const sly = planOf("siete");
 		git("init", "-q", join(HOME, "victima"));
@@ -378,6 +399,25 @@ it(
 		assert.match((await run(into(sly), sly, "touch ~/victima/.git/x")).out, /Read-only/);
 	},
 );
+
+it("puts back a repository that keeps its references in tables", options, async () => {
+	const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8", env: { ...process.env, HOME } });
+	const repo = madeUp(join(HOME, "tablas"));
+	git("init", "-q", "--ref-format=reftable", repo);
+	git("-C", repo, "commit", "-q", "--allow-empty", "-m", "base");
+	const plan = planOf("tablas");
+	rmSync(madeUp(plan.folder), { recursive: true });
+	git("-C", repo, "worktree", "add", "-q", "-b", "tarea", plan.folder);
+	const cage = into(plan);
+	assert.equal((await run(cage, plan, "git commit -q --allow-empty -m suyo; git log --oneline | wc -l")).out, "2");
+	const refs = git("-C", repo, "for-each-ref");
+	await act(host, ["save", "tablas"], context);
+	await run(cage, plan, "rm -rf /run/jaula/repo");
+	const found = emptiedIn(await act(host, ["save", "tablas"], context));
+	await act(host, ["restore", found!.copy], context);
+	assert.equal(git("-C", repo, "for-each-ref"), refs);
+	git("-C", repo, "fsck", "--strict");
+});
 
 it("takes a folder put in place of its empty one, as a worktree that comes later", options, async () => {
 	const plan = planOf("ocho");

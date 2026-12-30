@@ -12,6 +12,11 @@ export const Wrapped = ({ children }: { readonly children: ReactNode }) => (
 	<span style={{ overflowWrap: "anywhere" }}>{children}</span>
 );
 
+/** A name in a row's title, which would be cut short: whole, on as many lines as it takes. */
+export const Whole = ({ children }: { readonly children: ReactNode }) => (
+	<span style={{ display: "block", overflowWrap: "anywhere", whiteSpace: "normal" }}>{children}</span>
+);
+
 export function Opened({
 	grants,
 	machineOf,
@@ -28,6 +33,7 @@ export function Opened({
 }) {
 	const { t } = useMessages(messages);
 	const [chosen, setChosen] = useState<Grant>();
+	const named = ({ mode, what }: Grant) => (mode === "port" ? t("port", what) : what);
 	return (
 		<>
 			{grants.length === 0 ? <RowNote>{t("openedNone")}</RowNote> : null}
@@ -36,7 +42,12 @@ export function Opened({
 					<ValueRow
 						control={
 							takeBack === undefined ? undefined : (
-								<Button data-jaula-take-back={grant.id} hierarchy="secondary" onClick={() => setChosen(grant)}>
+								<Button
+									aria-label={t("takeBackThis", named(grant))}
+									data-jaula-take-back={grant.id}
+									hierarchy="secondary"
+									onClick={() => setChosen(grant)}
+								>
 									{t("takeBack")}
 								</Button>
 							)
@@ -55,7 +66,7 @@ export function Opened({
 					onClose={() => setChosen(undefined)}
 					onConfirm={async (ctx) => void (await takeBack(chosen, ctx))}
 					text={t(chosen.session === "" ? "takeBackAll" : "takeBackNote")}
-					title={t("takeBackSure")}
+					title={t("takeBackSure", named(chosen))}
 				/>
 			)}
 		</>

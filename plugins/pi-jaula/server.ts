@@ -157,8 +157,9 @@ export default defineFacet((host, self) => {
 			ctx.abortSignal?.addEventListener(
 				"abort",
 				() => {
-					// Turned off, and not just made anew or stopped with Pi.
-					if (value.excluded().includes(jaulaPlugin.name as never))
+					// Turned off or removed, and not just made anew or stopped with Pi.
+					const here = value.plugins.rows().all.some(({ manifest }) => manifest?.name === jaulaPlugin.name);
+					if (!here || value.excluded().includes(jaulaPlugin.name as never))
 						void mine
 							.leave(BACKGROUND_CONTEXT)
 							.catch((error) =>
@@ -216,6 +217,10 @@ export default defineFacet((host, self) => {
 				setAccounts: async ({ machine, accounts }, ctx) =>
 					done(ours().setAccounts(machine, accounts, await nameOf(caller, ctx))),
 				takeBack: async ({ grant }, ctx) => done(ours().takeBack(grant, await nameOf(caller, ctx))),
+				restore: async ({ machine, copy }, ctx) =>
+					done(ours().settleRepo(machine, copy, "restore", await nameOf(caller, ctx))),
+				discard: async ({ machine, copy }, ctx) =>
+					done(ours().settleRepo(machine, copy, "discard", await nameOf(caller, ctx))),
 				shut: async ({ session }, ctx) => done(ours().shut(session, await nameOf(caller, ctx))),
 			};
 		},

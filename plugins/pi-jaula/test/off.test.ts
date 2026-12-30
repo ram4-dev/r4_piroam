@@ -2,7 +2,7 @@
 // turned off in Plugins. And what a session breaks by accident, seen from Pi. Nobody may be left stuck, or let out.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { cp } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, it } from "node:test";
@@ -125,7 +125,7 @@ it(
 );
 
 it(
-	"rm -rf of the home folder leaves the repository behind a worktree whole; emptied by its other path, it is put back and told",
+	"rm -rf of the home folder leaves the repository behind a worktree whole; emptied by its other path, it is told, and put back when a person says so",
 	options,
 	async () => {
 		await w.turnOn(box);
@@ -156,18 +156,95 @@ it(
 		assert.equal(read(join(at, "cuantos")).trim(), "2");
 		await pause(11_000);
 		await w.turn(s);
-		// The only session, and nobody touches it again.
-		await eventually(
-			"it is told",
-			async () => (await w.view()).log.some(({ act, what }) => act === "mended" && what === join(repo, ".git")),
-			30_000,
+		// The only session, and nobody touches it again: it is told, and nothing else is done.
+		await eventually("it is told", async () => (await w.view()).emptied.length === 1, 30_000);
+		const [found] = (await w.view()).emptied;
+		assert.deepEqual([found?.repo, found?.name], [join(repo, ".git"), "sola"]);
+		await pause(6_000);
+		assert.equal(existsSync(join(repo, ".git/refs")), false);
+		await assert.rejects(
+			w.jaula((edit, ctx) => edit.restore({ machine: found!.machine, copy: found!.copy }, ctx), {
+				kind: "worker",
+				session: s,
+			}),
 		);
+		await w.jaula((edit, ctx) => edit.restore({ machine: found!.machine, copy: found!.copy }, ctx));
+		assert.deepEqual([(await w.view()).emptied, (await w.view()).log[0]?.act], [[], "mended"]);
 		assert.equal(git("-C", repo, "for-each-ref"), refs);
 		git("-C", repo, "fsck", "--strict");
 		assert.equal(git("-C", at, "log", "--format=%s"), "suyo\nsin subir\n");
 		await w.turnOn(box, false);
 	},
 );
+
+/** Every byte of what a repository goes by. */
+const bytesOf = (repo: string): Record<string, string> => {
+	const all: Record<string, string> = {};
+	const walk = (at: string) => {
+		if (!existsSync(at)) return;
+		if (statSync(at).isDirectory()) for (const name of readdirSync(at)) walk(join(at, name));
+		else all[at] = readFileSync(at, "base64");
+	};
+	for (const part of ["HEAD", "config", "packed-refs", "refs", "logs", "worktrees"]) walk(join(repo, ".git", part));
+	return all;
+};
+const removeSession = (session: SessionId) =>
+	w.as(w.owner, async (ctx) =>
+		withTicks(await ctx.get(Workspace, { workspace: w.pi }), "move")!.removeWorkspace(
+			{ workspace: session as never },
+			ctx,
+		),
+	);
+
+for (const [how, packs, out] of [
+	["its session deleted", true, removeSession],
+	["its session deleted", false, removeSession],
+	["the machine turned off", true, () => w.turnOn(box, false)],
+] as const)
+	it(
+		`a finished task cleaned up${packs ? ", with git gc" : ""}, and ${how}: the repository stays byte by byte`,
+		options,
+		async () => {
+			await w.turnOn(box);
+			const name = `tarea-${how.length}-${packs}`;
+			const repo = madeUp(join(HOME, `repo-${name}`));
+			const commit = (text: string) => {
+				writeFileSync(join(repo, "a"), text);
+				git("-C", repo, "add", "a");
+				git("-C", repo, "commit", "-qm", text);
+			};
+			git("init", "-q", repo);
+			commit("base");
+			git("-C", repo, "branch", "de-la-persona");
+			const at = madeUp(join(SCRATCH, name));
+			git("-C", repo, "worktree", "add", "-q", "-b", name, at);
+			const s = await w.session(
+				name,
+				box,
+				[bash("echo b > b; git add b; git commit -qm trabajo"), "ok", bash("true"), "ok"],
+				at,
+			);
+			await w.turn(s);
+			// Its copy is made once it is quiet.
+			await pause(12_000);
+			git("-C", repo, "merge", "-q", "--no-ff", "-m", "merge", name);
+			commit("persona 1");
+			commit("persona 2");
+			if (packs) git("-C", repo, "gc", "-q");
+			git("-C", repo, "worktree", "remove", "--force", at);
+			git("-C", repo, "branch", "-q", "-D", name, "de-la-persona");
+			const before = bytesOf(repo);
+			await w.turn(s);
+			await pause(12_000);
+			assert.deepEqual(bytesOf(repo), before, "while it works");
+			await out(s);
+			await pause(8_000);
+			assert.deepEqual(bytesOf(repo), before);
+			assert.equal(git("-C", repo, "log", "--format=%s", "-3"), "persona 2\npersona 1\nmerge\n");
+			assert.equal(git("-C", repo, "status", "--short"), "");
+			assert.deepEqual((await w.view()).emptied, []);
+		},
+	);
 
 it("made anew many times while its agent works, it is never told as one that can't be made", options, async () => {
 	await w.turnOn(box);

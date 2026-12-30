@@ -1,13 +1,14 @@
 # Puts pi-env inside a session's cage, making the cage first if it isn't up. Runs on the machine, as a child of pi-env.
 #   enter.sh run <id> <folder> <want> <accounts> [grant...] -- <guard> <pi-env args...>
 #   enter.sh end <id> [forget | unless <want>]   stops the cage; `forget` also deletes what it kept
-#   enter.sh save <id>            keeps a copy of what the session may write of the repository behind its worktree, or puts
-#                                 it back; and closes to others the accounts' files
+#   enter.sh save <id>            keeps a copy, apart, of the repository behind the session's worktree; and closes to others
+#                                 the accounts' files
+#   enter.sh restore <copy> | discard <copy>   a person's answer about an emptied repository
 #   enter.sh check                says whether cages can be made here
 # A grant is r:<path>, w:<path> or p:<port>. `want` names what the cage was asked to be: another one replaces it.
 # On trouble it prints `JAULA-NO <why> <detail>` and nothing runs. Else, before pi-env's own, `JAULA-IN <folder's inode>
 # <empty|full>`: a folder made anew in its place, as a worktree that comes later is, needs a cage made anew.
-# `JAULA-MENDED <repository>`, whatever was asked: a session had emptied it, and it was put back.
+# `JAULA-EMPTIED <copy> <time> <repository>`, whatever was asked: it was found emptied, and a copy of then waits.
 set -u
 umask 077
 no() { printf 'JAULA-NO %s %s\n' "$1" "$2"; exit 3; }
@@ -43,6 +44,84 @@ if [ "$what" = check ]; then
 	exit 0
 fi
 
+# --- The copy of a person's repository. Pi writes in the repository only when a person asks for it, in `restore`.
+
+anyfile() { [ -n "$(find "$@" -type f -print -quit 2>/dev/null)" ]; }
+# `git` on the repository itself, whatever a session left in it.
+repo() { GIT_DIR=$behind GIT_COMMON_DIR=$behind git -c core.hooksPath=/dev/null "$@"; }
+# Whether it has no HEAD, no objects or no reference at all. A branch or a worktree that is missing is somebody's cleaning.
+emptied() {
+	[ -f "$behind/HEAD" ] && anyfile "$behind/objects" || return 0
+	! anyfile "$behind/refs" && ! grep -qs '^[0-9a-f]' "$behind/packed-refs"
+}
+# Links where they can be, else copies of up to a gigabyte: a repository on another disk. What is there stays.
+link() {
+	[ -d "$1" ] && mkdir -p "$2" || return 0
+	if [ "$(stat -c %d -- "$1")" = "$(stat -c %d -- "$2")" ]; then cp -Rln -- "$1/." "$2/"
+	elif [ "$(du -sm -- "$1" | cut -f1)" -lt 1024 ]; then cp -Rn -- "$1/." "$2/"; fi 2>/dev/null
+}
+# Copies the repository apart, or says that it was emptied: from then on the copy waits as it is for a person.
+keep() {
+	[ -n "$behind" ] && mkdir -p "$root/git" || return 0
+	name=$(printf %s "$behind" | cksum | tr ' ' -); kept=$root/git/$name
+	exec 8>"$kept.lock"
+	flock -w 20 8 || return 0
+	if [ -e "$kept/emptied" ] || { [ "$(cat "$kept/of" 2>/dev/null)" = "$behind" ] && [ -s "$kept/refs" ] && emptied; }; then
+		: >"$kept/emptied"
+		printf 'JAULA-EMPTIED %s %s %s\n' "$name" "$(stat -c %Y "$kept/refs")" "$behind"
+	else
+		# Anew each day, or what git packed again would never leave the disk.
+		[ -z "$(find "$kept/day" -mmin +1440 2>/dev/null)" ] || rm -rf -- "$kept"
+		mkdir -p "$kept/worktrees" && { [ -e "$kept/day" ] || : >"$kept/day"; } && printf '%s\n' "$behind" >"$kept/of"
+		for p in objects lfs; do link "$behind/$p" "$kept/$p"; done
+		repo for-each-ref --format='%(refname) %(objectname) %(symref)' >"$kept/refs.new" 2>/dev/null
+		[ ! -s "$kept/refs.new" ] || mv -- "$kept/refs.new" "$kept/refs"
+		cp -- "$behind/HEAD" "$behind/config" "$kept/" 2>/dev/null
+		rm -rf -- "$kept/logs"; cp -R -- "$behind/logs" "$kept/logs" 2>/dev/null
+		if [ -s "$admin/HEAD" ]; then
+			w=$kept/worktrees/${admin##*/}
+			rm -rf -- "$w"; mkdir "$w"
+			for f in HEAD commondir gitdir index logs; do [ ! -e "$admin/$f" ] || cp -R -- "$admin/$f" "$w/$f" 2>/dev/null; done
+		fi
+	fi
+	exec 8>&-
+}
+
+if [ "$what" = restore ] || [ "$what" = discard ]; then
+	case $1 in '' | *[!0-9-]*) no id "$1" ;; esac
+	kept=$root/git/$1
+	exec 8>"$kept.lock"
+	flock -w 20 8 || no busy "$1"
+	[ -e "$kept/emptied" ] || exit 0
+	if [ "$what" = discard ]; then rm -rf -- "$kept"; exit 0; fi
+	behind=$(cat "$kept/of")
+	[ -d "$behind" ] || no gone "$behind"
+	# Only what is missing: nothing that is there is written again, and git itself makes sure of the references.
+	for p in objects lfs; do link "$kept/$p" "$behind/$p"; done
+	for f in HEAD config; do [ -e "$behind/$f" ] || cp -- "$kept/$f" "$behind/$f"; done
+	mkdir -p "$behind/refs"
+	[ ! -d "$kept/logs" ] || cp -Rn -- "$kept/logs" "$behind/" 2>/dev/null
+	if [ "$(repo config extensions.refstorage)" = reftable ]; then
+		mkdir -p "$behind/reftable"
+		[ -e "$behind/reftable/tables.list" ] || : >"$behind/reftable/tables.list"
+		[ -e "$behind/refs/heads" ] || echo 'this repository uses the reftable format' >"$behind/refs/heads"
+	fi
+	repo for-each-ref >/dev/null || no git "$behind"
+	while read -r ref sha sym; do
+		if [ -z "$sym" ]; then repo update-ref --no-deref -m 'put back by a person' "$ref" "$sha" '' 2>/dev/null
+		elif ! repo symbolic-ref -q "$ref" >/dev/null && ! repo show-ref --verify -q "$ref"; then repo symbolic-ref "$ref" "$sym"; fi
+	done <"$kept/refs"
+	# A worktree only where its folder still is.
+	for w in "$kept"/worktrees/*/; do
+		[ -s "$w/gitdir" ] || continue
+		n=$(basename "$w"); a=$behind/worktrees/$n; t=$(cat "$w/gitdir")
+		case $t in /*) ;; *) t=$(realpath -m -- "$a/$t") ;; esac
+		[ -s "$a/HEAD" ] || [ ! -f "$t" ] || { mkdir -p "$a" && cp -Rn -- "$w/." "$a/"; } 2>/dev/null
+	done
+	rm -f -- "$kept/emptied"
+	exit 0
+fi
+
 id=$1; shift
 case $id in '' | *[!0-9a-zA-Z-]*) no id "$id" ;; esac
 at=$root/$id
@@ -71,63 +150,10 @@ tree() {
 noted() {
 	behind= admin=
 	[ ! -f "$at/tree" ] || { read -r behind && read -r admin; } <"$at/tree"
-	[ -n "$behind" ] && [ -n "$admin" ] && [ -d "$behind" ] && [ -f "$behind/HEAD" ] || behind= admin=
+	[ -n "$behind" ] && [ -n "$admin" ] && [ -d "$behind" ] || behind= admin=
 }
 # What a session can't write of that .git: settings, what runs by itself, and what is of other folders.
 FIXED="HEAD config config.worktree hooks info modules index worktrees"
-# Whether $1 lost what git never takes away, or the branch that this worktree is on, which the copy $2 has.
-emptied() {
-	[ -d "$1/objects/pack" ] || return 0
-	if [ -d "$2/reftable" ]; then [ -s "$1/reftable/tables.list" ] && return 1; return 0; fi
-	[ -d "$1/refs/heads" ] || return 0
-	[ -s "$1/packed-refs" ] || [ ! -s "$2/packed-refs" ] || return 0
-	b=$(sed -n '1s/^ref: \(refs\/heads\/.*\)/\1/p' "$admin/HEAD" 2>/dev/null)
-	[ -n "$b" ] && [ -f "$2/$b" ] && [ ! -f "$1/$b" ] && ! grep -qsF " $b" "$1/packed-refs"
-}
-# Links where they can be, else copies of up to a gigabyte: a repository on another disk.
-link() {
-	[ -d "$1" ] && mkdir -p "$2" || return 0
-	if [ "$(stat -c %d -- "$1")" = "$(stat -c %d -- "$2")" ]; then cp -Rln -- "$1/." "$2/"
-	elif [ "$(du -sm -- "$1" | cut -f1)" -lt 1024 ]; then cp -Rn -- "$1/." "$2/"; fi 2>/dev/null
-}
-# Keeps a copy of those parts, or puts them back. Objects never change once written: links to them cost nothing.
-keep() {
-	[ -n "$behind" ] || return 0
-	mkdir -p "$root/git" || return 0
-	# The worktree's own part: a few files.
-	mended=
-	if [ -f "$at/admin/HEAD" ] && [ "$(cat "$at/admin/of" 2>/dev/null)" = "$admin" ] && { [ ! -s "$admin/HEAD" ] || [ ! -s "$admin/commondir" ] || [ ! -s "$admin/gitdir" ]; }; then
-		mkdir -p "$admin" && for f in HEAD commondir gitdir index ORIG_HEAD logs; do [ ! -e "$at/admin/$f" ] || [ -e "$admin/$f" ] || cp -R -- "$at/admin/$f" "$admin/$f"; done
-		mended=1
-	elif [ -s "$admin/HEAD" ]; then
-		rm -rf -- "$at/admin.new"; mkdir "$at/admin.new" && printf '%s\n' "$admin" >"$at/admin.new/of"
-		for f in HEAD commondir gitdir index ORIG_HEAD logs; do [ ! -e "$admin/$f" ] || cp -R -- "$admin/$f" "$at/admin.new/$f" 2>/dev/null; done
-		rm -rf -- "$at/admin" && mv -- "$at/admin.new" "$at/admin"
-	fi
-	kept=$root/git/$(printf %s "$behind" | cksum | tr ' ' -)
-	exec 8>"$kept.lock"
-	flock -w 20 8 || return 0
-	if [ "$(cat "$kept/of" 2>/dev/null)" = "$behind" ] && emptied "$behind" "$kept"; then
-		for p in objects lfs; do link "$kept/$p" "$behind/$p"; done
-		for p in refs logs reftable; do [ ! -d "$kept/$p" ] || { mkdir -p "$behind/$p" && cp -Rn -- "$kept/$p/." "$behind/$p/"; } 2>/dev/null; done
-		[ -s "$behind/packed-refs" ] || [ ! -s "$kept/packed-refs" ] || cp -- "$kept/packed-refs" "$behind/packed-refs"
-		mended=1
-	elif [ -d "$behind/objects/pack" ]; then
-		# Anew each day, or what git packed again would never leave the disk.
-		[ -z "$(find "$kept/day" -mmin +1440 2>/dev/null)" ] || rm -rf -- "$kept"
-		mkdir -p "$kept" && { [ -e "$kept/day" ] || : >"$kept/day"; } && printf '%s\n' "$behind" >"$kept/of"
-		for p in objects lfs; do link "$behind/$p" "$kept/$p"; done
-		for p in refs logs reftable; do
-			[ -d "$behind/$p" ] || continue
-			rm -rf -- "$kept/$p.new"
-			cp -R -- "$behind/$p" "$kept/$p.new" 2>/dev/null && rm -rf -- "$kept/$p" && mv -- "$kept/$p.new" "$kept/$p"
-		done
-		if [ -s "$behind/packed-refs" ]; then cp -- "$behind/packed-refs" "$kept/packed-refs.new" && mv -- "$kept/packed-refs.new" "$kept/packed-refs"
-		else rm -f -- "$kept/packed-refs"; fi
-	fi
-	exec 8>&-
-	[ -z "$mended" ] || printf 'JAULA-MENDED %s\n' "$behind"
-}
 if [ "$what" = save ]; then
 	[ -d "$at" ] || exit 0
 	noted; keep; shut
@@ -170,7 +196,7 @@ if up; then
 	fi
 fi
 
-# What the last one lost is put back before anybody looks.
+# What the last one did is looked at before this one's is copied.
 noted; keep; shut
 tree "$folder"
 keep
@@ -273,7 +299,8 @@ if ! up; then
 		# The repository behind a worktree is out of the way of whoever deletes a home folder: there it is read only.
 		if [ -n "$behind" ]; then
 			r=/run/jaula/repo
-			mkdir -p "$at/run/repo" "$behind/logs" "$behind/hooks" "$behind/info"
+			# These two are there since `git init`: without them, one that a session makes would count outside.
+			mkdir -p "$at/run/repo" "$behind/hooks" "$behind/info"
 			printf 'gitdir: %s/worktrees/%s\n' "$r" "${admin##*/}" >"$at/gitfile"
 			set -- "$@" --bind "$behind" "$r"
 			for p in $FIXED; do [ ! -e "$behind/$p" ] || set -- "$@" --ro-bind "$behind/$p" "$r/$p"; done

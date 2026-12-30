@@ -1,7 +1,7 @@
 // What a person reads when an agent asks for something: what, where, why, and for how long to open it.
 
 import { Button, Notice, Stack } from "@earendil-works/elanor-react";
-import { type RequestFormProps, RowNote, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { ErrorLine, type RequestFormProps, RowNote, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { LASTS, type Lasts, type Mode } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { isSecret, lastsOf } from "./words.ts";
@@ -14,9 +14,19 @@ export function OpeningLine({ input }: { readonly input: Input }) {
 	return `${t(ASKS[input.mode])} ${input.what}`;
 }
 
+export function SecretNotice() {
+	const { t } = useMessages(messages);
+	return (
+		<Notice.Root data-jaula-secret="" live={false} semantic="warning">
+			<Notice.Icon />
+			<Notice.Title>{t("askSecret")}</Notice.Title>
+		</Notice.Root>
+	);
+}
+
 export function OpeningForm({
 	input,
-	compact,
+	failed,
 	canAnswer,
 	pending,
 	answer,
@@ -27,13 +37,9 @@ export function OpeningForm({
 	return (
 		<Stack align="stretch" data-jaula-ask="" gap="small">
 			<RowNote>{t("askOn", on)}</RowNote>
-			{mode !== "port" && isSecret(what) ? (
-				<Notice.Root live={false} semantic="warning">
-					<Notice.Icon />
-					<Notice.Trigger>{t("askSecret")}</Notice.Trigger>
-				</Notice.Root>
-			) : null}
-			{compact ? null : <RowNote>{t("addWarning")}</RowNote>}
+			{mode !== "port" && isSecret(what) ? <SecretNotice /> : null}
+			{canAnswer ? <RowNote>{t("askWarning")}</RowNote> : null}
+			{failed ? <ErrorLine text={t("notSaved")} /> : null}
 			{canAnswer ? (
 				<Stack align="stretch" gap="xSmall">
 					{LASTS.map((lasts) => (

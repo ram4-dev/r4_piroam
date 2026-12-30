@@ -2,6 +2,7 @@
 // cage doesn't stop, said there and not only in the README.
 
 import { Button, Notice, Stack } from "@earendil-works/elanor-react";
+import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	ConfirmSheet,
 	ErrorLine,
@@ -13,14 +14,15 @@ import {
 	SwitchRow,
 	type ThingSettingsProps,
 	useAction,
+	useLinks,
 	useMessages,
 	useWatch,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
-import type { Jaula, MachineNow } from "./contract.ts";
+import type { EmptiedRepo, Jaula, MachineNow } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { Opened, Wrapped } from "./opened.tsx";
+import { Opened, Whole, Wrapped } from "./opened.tsx";
 import { logLine, troubleOf } from "./words.ts";
 
 const HOLES = ["Ports", "Git", "Own", "Keys", "Others", "Repo", "Admin", "Room", "Kernel"] as const;
@@ -32,25 +34,44 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 	const action = useAction(held);
 	const [asking, setAsking] = useState<MachineNow>();
 	const [chosen, setChosen] = useState<string>();
+	const [repo, setRepo] = useState<EmptiedRepo & { how: "restore" | "discard" }>();
+	const links = useLinks();
 	if (view === undefined) return null;
-	const { machines, grants, loose, troubled, unknown, log } = view;
+	const { machines, grants, loose, troubled, emptied, unknown, log } = view;
 	const nameOf = (id: string) => machines.find(({ machine }) => machine === id)?.name ?? id;
 	const open = machines.filter(({ on, closesPorts }) => on && !closesPorts).map(({ name }) => name);
 	const accounts = machines.find(({ machine }) => machine === chosen);
-	const mended = log.find(({ act, at }) => act === "mended" && Date.now() - at < 24 * 3_600_000);
 	return (
 		<Stack align="stretch" data-jaula-settings="" gap="small">
 			<RowNote>{t("note")}</RowNote>
 			<ErrorLine text={action.error} />
-			{mended === undefined ? null : (
-				<Notice.Root data-jaula-mended="" live={false} semantic="warning">
+			{emptied.map((repo) => (
+				<Notice.Root
+					data-jaula-emptied={repo.repo}
+					key={`${repo.machine} ${repo.copy}`}
+					live={false}
+					open
+					semantic="warning"
+				>
 					<Notice.Icon />
-					<Notice.Trigger>{t("mendedTitle")}</Notice.Trigger>
+					<Notice.Title>{t("emptiedTitle")}</Notice.Title>
+					{edit === undefined ? null : (
+						<Notice.Actions>
+							<Notice.Action data-jaula-restore="" onClick={() => setRepo({ ...repo, how: "restore" })}>
+								{t("restore")}
+							</Notice.Action>
+							<Notice.Action data-jaula-discard="" onClick={() => setRepo({ ...repo, how: "discard" })}>
+								{t("discard")}
+							</Notice.Action>
+						</Notice.Actions>
+					)}
 					<Notice.Detail>
-						<Wrapped>{logLine(mended, t)}.</Wrapped> {t("mendedNote")}
+						<Wrapped>
+							{t("emptiedNote", `${nameOf(repo.machine)}: ${repo.repo}`, repo.name, t("moment", repo.at))}
+						</Wrapped>
 					</Notice.Detail>
 				</Notice.Root>
-			)}
+			))}
 			<RowHeading>{t("machines")}</RowHeading>
 			{machines.length === 0 ? <RowNote>{t("noMachines")}</RowNote> : null}
 			<RowList>
@@ -100,8 +121,9 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 										{t(trouble.why === "admin" ? "canGetOut" : "notMade")}. {troubleOf(trouble, t)}
 									</Wrapped>
 								}
+								href={links.href({ kind: "workspace", workspace: session as string as WorkspaceId })}
 								key={session}
-								label={name}
+								label={<Whole>{name}</Whole>}
 							/>
 						))}
 					</RowList>
@@ -126,7 +148,7 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 								}
 								description={`${t("looseNote", who || t("someone"))} · ${t("moment", at)}`}
 								key={session}
-								label={name}
+								label={<Whole>{name}</Whole>}
 							/>
 						))}
 					</RowList>
@@ -141,9 +163,9 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 			<RowHeading>{t("holes")}</RowHeading>
 			<RowNote>{t("holesNote")}</RowNote>
 			{unknown.length === 0 ? null : (
-				<Notice.Root data-jaula-unknown="" live={false} semantic="warning">
+				<Notice.Root data-jaula-unknown="" live={false} open semantic="warning">
 					<Notice.Icon />
-					<Notice.Trigger>{t("unknown")}</Notice.Trigger>
+					<Notice.Title>{t("unknown")}</Notice.Title>
 					<Notice.Detail>{t("unknownNote", unknown.join(", "))}</Notice.Detail>
 				</Notice.Root>
 			)}
@@ -161,6 +183,7 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 						label={t(`hole${hole}`)}
 					/>
 				))}
+				<ValueRow description={t("removingNote")} label={t("removing")} />
 			</RowList>
 			<RowHeading>{t("log")}</RowHeading>
 			{log.length === 0 ? <RowNote>{t("logNone")}</RowNote> : null}
@@ -172,11 +195,23 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 			{asking === undefined || edit === undefined ? null : (
 				<ConfirmSheet
 					act={t(asking.on ? "turnOff" : "turnOn")}
+					danger={asking.on}
 					data={{ "data-jaula-confirm": "" }}
 					onClose={() => setAsking(undefined)}
 					onConfirm={(ctx) => edit.turn({ machine: asking.machine, on: !asking.on }, ctx)}
 					text={t(asking.on ? "confirmOffNote" : "confirmOnNote")}
 					title={t(asking.on ? "confirmOff" : "confirmOn", asking.name)}
+				/>
+			)}
+			{repo === undefined || edit === undefined ? null : (
+				<ConfirmSheet
+					act={t(repo.how)}
+					danger={repo.how === "discard"}
+					data={{ "data-jaula-confirm-repo": "" }}
+					onClose={() => setRepo(undefined)}
+					onConfirm={(ctx) => edit[repo.how]({ machine: repo.machine, copy: repo.copy }, ctx)}
+					text={t(`${repo.how}Note`, repo.repo)}
+					title={t(`${repo.how}Sure`)}
 				/>
 			)}
 			{accounts === undefined ? null : (
