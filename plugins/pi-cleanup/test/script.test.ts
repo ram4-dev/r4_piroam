@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { byContent } from "../rules.ts";
 import { readLook } from "../script.ts";
-import { box, git, ID, put, repo, run, told } from "./repos.ts";
+import { box, git, ID, put, repo, run, told, URL_AT } from "./repos.ts";
 
 let b: Awaited<ReturnType<typeof box>>;
 let at: string;
@@ -258,6 +258,21 @@ it("asks of a worktree of a repo elsewhere only that its commit is in a branch",
 	assert.deepEqual(one!.tips, [{ sha: git(linked, "rev-parse", "HEAD"), branch: "" }]);
 	put(join(linked, "new"));
 	assert.deepEqual(keys(), ["changes"]);
+});
+it("looks at a worktree that is the folder itself, of a bare clone elsewhere, as Balancer leaves one", () => {
+	const from = join(b.at, "from");
+	repo(from);
+	const bare = join(b.at, "repos", "app.git");
+	git(from, "clone", "-q", "--bare", from, bare);
+	git(bare, "remote", "set-url", "origin", URL_AT);
+	git(bare, "worktree", "add", "-q", at, "-b", "agent/x");
+	const [one, ...more] = told(at).repos;
+	assert.deepEqual(more, []);
+	assert.deepEqual([one!.at, one!.kind, one!.branch, one!.tips, one!.far], [at, "worktree", "agent/x", [], []]);
+	assert.deepEqual(one!.remotes, [{ name: "origin", url: URL_AT }]);
+	assert.deepEqual(keys(), []);
+	put(join(at, "new"));
+	assert.deepEqual(names("changes"), ["new"]);
 });
 it("tells of a repo git can't read, and of one that says to be somewhere else", () => {
 	mkdirSync(join(at, "app", ".git"), { recursive: true });

@@ -71,6 +71,8 @@ Solo la carpeta temporal que Pi creó para esa sesión. Tiene que cumplir todo e
 - no es la raíz, la carpeta personal ni la de un proyecto, ni contiene a ninguna;
 - ninguna otra sesión abierta trabaja ahí o adentro.
 
+El worktree que Balancer le deja a una sesión está en esa misma carpeta, así que se comprueba igual. El clon del que sale está en otro lado y nunca entra.
+
 Si por su ruta no cumple, se conserva sin mirar qué tiene. Que otra sesión o un proyecto lleguen ahí por un enlace simbólico se sabe recién al mirarla, y también la conserva.
 
 ## Qué se comprueba
@@ -104,5 +106,4 @@ Lo que dijo GitHub de una carpeta que se borraría vence a las 2 horas. Si no re
 - **Commits que solo tiene el reflog,** de una rama borrada o reescrita.
 - **La configuración propia de un repo,** en `.git/config`, y lo demás que se escriba a mano ahí adentro, salvo los hooks.
 - **Otro repo que usa los objetos de esta carpeta,** hecho con `git clone --shared` o `--reference`.
-- **Los worktrees que crea Pi:** se suman cuando exista su registro.
 - **Una sesión sin archivar en la carpeta de un proyecto:** no se comprueba, porque esa carpeta nunca se borraría.

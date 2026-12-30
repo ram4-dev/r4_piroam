@@ -1,5 +1,6 @@
-// Which folders Pi made for a session, and for it alone: nothing else is ever looked into. This is the one place to add
-// the worktrees of the registry of issue #170 once it exists; until then only scratch folders count.
+// Which folders Pi made for a session, and for it alone: nothing else is ever looked into. Only scratch folders count. A
+// worktree that Balancer gives a session is put right there, so it is looked at as any other; its registry (`Worktrees`,
+// issue #170) isn't read yet. This is the one place for it, were a worktree ever to be elsewhere.
 
 import { baseOf, isFull, parentOf } from "./paths.ts";
 
