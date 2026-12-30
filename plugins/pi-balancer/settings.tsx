@@ -64,6 +64,7 @@ export function BalancerSettings({ held, readOnly, workspace }: ThingSettingsPro
 	const changed = useWatch(held.can.read?.changed);
 	const file = useWatch(held.can.read?.file);
 	const spread = useWatch(held.can.read?.spread);
+	const worktrees = useWatch(held.can.read?.worktrees);
 	const busy = useWatch(held.can.read?.busy);
 	const hardware = useWatch(held.can.read?.hardware);
 	// Pi's machines, wherever this shows; where the reader isn't let in on Pi, those of the place they read it at.
@@ -75,7 +76,14 @@ export function BalancerSettings({ held, readOnly, workspace }: ThingSettingsPro
 	const action = useAction(held);
 	const [open, setOpen] = useState<string>();
 	const [repo, setRepo] = useState<RepoRule | "new">();
-	if (set === undefined || changed === undefined || file === undefined || spread === undefined || busy === undefined)
+	if (
+		set === undefined ||
+		changed === undefined ||
+		file === undefined ||
+		spread === undefined ||
+		worktrees === undefined ||
+		busy === undefined
+	)
 		return null;
 	const rows = machines.kind === "ready" ? machines.rows : NO_ROWS;
 	// With rstack's file, the settings as it leaves them: what it says is shown, and changed there.
@@ -139,6 +147,14 @@ export function BalancerSettings({ held, readOnly, workspace }: ThingSettingsPro
 					disabled={action.pending}
 					label={t("spread")}
 					onChange={edit === undefined ? undefined : (on) => action.run((ctx) => edit.setSpread({ on }, ctx))}
+				/>
+				<SwitchRow
+					checked={worktrees}
+					data={{ "data-balancer-worktrees": "" }}
+					description={t("worktreesNote")}
+					disabled={action.pending}
+					label={t("worktrees")}
+					onChange={edit === undefined ? undefined : (on) => action.run((ctx) => edit.setWorktrees({ on }, ctx))}
 				/>
 			</RowList>
 			<RowHeading>{t("verifiers")}</RowHeading>

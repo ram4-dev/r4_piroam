@@ -22,6 +22,8 @@ import {
 import { makeWorkspace, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { testServer, within } from "@earendil-works/pi-roam/v1/testing";
+import { Worktrees } from "../contract.server.ts";
+import { gitWorld } from "./git-world.ts";
 import {
 	allow,
 	asServer,
@@ -29,6 +31,7 @@ import {
 	copyPlugin,
 	eventually,
 	finish,
+	folder,
 	home,
 	machine,
 	open,
@@ -107,18 +110,21 @@ async function captain(name: string) {
 		return (await until(read.captain, (id) => id !== null, within("the captain", ctx))) as SessionId;
 	});
 	let calls = 0;
-	/** Calls the logbook as the captain's agents. */
-	const work = <T>(fn: (work: Work, ctx: Ctx<PiRoamPrincipal>) => Promise<T>) =>
+	/** Calls the logbook as the agents of `by`. */
+	const as = <T>(by: SessionId, fn: (work: Work, ctx: Ctx<PiRoamPrincipal>) => Promise<T>) =>
 		t.host.root(
 			async (ctx) => {
 				// biome-ignore lint/suspicious/noExplicitAny: as above.
-				const held = (await ctx.get(LogbookKind.contract, { workspace: session, thing })) as any;
+				const held = (await ctx.get(LogbookKind.contract, { workspace: by, thing })) as any;
 				return fn(withTicks(held, "work" as never) as unknown as Work, ctx);
 			},
 			context,
-			{ principal: { kind: "worker", session } },
+			{ principal: { kind: "worker", session: by } },
 		);
+	/** The same as the captain's. */
+	const work = <T>(fn: (work: Work, ctx: Ctx<PiRoamPrincipal>) => Promise<T>) => as(session, fn);
 	return {
+		as,
 		session,
 		place,
 		work,
@@ -176,6 +182,33 @@ it("places a captain's crew over every captain, the captains taking no place", {
 	const change = await plugins.change({ kind: "switch", request: { plugins: ["ram4.balancer"], on: false } }, context);
 	assert.equal(change.kind, "delivered", JSON.stringify(change));
 	assert.equal((await two.start({ role: "worker", repo: "acme/tienda" })).placed, undefined);
+});
+
+it("gives a flock session a worktree, and notes the pull request it opens", { skip: SKIP }, async () => {
+	const world = gitWorld(join(folder, "git"));
+	Object.assign(process.env, world.env);
+	try {
+		world.repo("acme/tienda", { "README.md": "one\n" });
+		const one = await captain("One");
+		await finish();
+		await allow(await machine("taller"));
+		const { session } = await one.start({ role: "worker", repo: "acme/tienda" });
+		const row = async () => {
+			const book = (await t.host.registry(Worktrees, context)).value!;
+			return (await asServer((root) => book.list(root))).find((each) => each.session === session);
+		};
+		await eventually("its worktree is ready", async () => (await row())?.state === "ready");
+		const { branch, folder: at, pr } = (await row())!;
+		assert.match(branch!, /^agent\/one-1-/);
+		assert.equal(world.git(at, "branch", "--show-current"), branch);
+		assert.equal(pr, null);
+		const seen = { what: "opened", repo: "acme/tienda", number: 9 };
+		// biome-ignore lint/suspicious/noExplicitAny: as above.
+		await one.as(session, (work, ctx) => (work as any).sawPull(seen, ctx));
+		assert.equal((await row())!.pr, 9);
+	} finally {
+		for (const name of Object.keys(world.env)) delete process.env[name];
+	}
 });
 
 /** The messages a session got from Collies itself, once it answered them. */

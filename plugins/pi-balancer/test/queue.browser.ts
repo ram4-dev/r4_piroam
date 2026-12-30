@@ -57,6 +57,11 @@ for (const [size, viewport, colorScheme] of [
 			await shot("queue");
 			assert.deepEqual(await names(), ["Pago caído", "Compilar la app", "Arreglar el carrito"]);
 			const third = (await waiting())[2]!.id;
+			// Whatever is above it: what is pressed has its middle in the window.
+			await browser.evaluate(
+				`document.querySelector('[data-balancer-waiting="${third}"]').scrollIntoView({ block: "center" })`,
+			);
+			await browser.settled("[data-balancer-settings]");
 			await browser.click(`[data-balancer-waiting="${third}"]`);
 			await browser.wait(`document.querySelector("[data-balancer-waiting-sheet]") !== null`);
 			await browser.settled("[data-balancer-waiting-sheet]");

@@ -42,6 +42,8 @@ export type CrewQueue = {
 	leave(ticket: string, root: Root): Promise<void>;
 	/** Which of `tickets` are in the queue. */
 	waiting(tickets: readonly string[], root: Root): Promise<readonly string[]>;
+	/** `session` opened that pull request of `repo`: noted with its worktree, if it has one of it. */
+	pulled?(session: SessionId, repo: string, pr: number, root: Root): Promise<void>;
 };
 export const CrewQueues = plugin("ram4.captains").registry<CrewQueue, CrewQueue | undefined>("crew-queue", {
 	version: 1,

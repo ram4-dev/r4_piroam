@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.0]
+
+- **A worktree for each session opened with a `repo`.** It starts in one of its own, from the main branch as it is on GitHub now, on a new branch `agent/issue-N-…`; a verifier, or whoever asks for a `commit` or a `pr`, at that commit and on no branch. A branch that is there already is never taken.
+- The session opens at once, and its agents are told where the worktree is before they begin. A machine's sessions share one clone of each repo, kept apart from yours: the first brings it, the next take about a second. If it takes long the agents are told so, and get a message when it is there.
+- Without network, git, disk or permission for that repo, the session opens in its empty folder and its agents are told why.
+- It uses the git credentials each machine has, and never touches your clones or your git settings.
+- **It is on.** The Settings have a switch, and `worktree: false` is for one session. A `folder` asked for is kept, and a session with no repo is as before.
+- Which worktree is of which session is noted for plugins that clean up (`Worktrees`, `contract.server.ts`). The balancer deletes none.
+
 ## [0.3.1]
 
 - Chooses the machine of the sessions you open from Inbox 0.8.0 too.
