@@ -1,0 +1,7 @@
+{
+	"name": "ram4.machine-usage",
+	"version": "0.0.1",
+	"title": "Test counter-old",
+	"description": "Stands in for the plugin of that name in a test.",
+	"requires": ["pi.environments"]
+}
