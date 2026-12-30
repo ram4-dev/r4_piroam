@@ -66,9 +66,7 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 						</Notice.Actions>
 					)}
 					<Notice.Detail>
-						<Wrapped>
-							{t("emptiedNote", `${nameOf(repo.machine)}: ${repo.repo}`, repo.name, t("moment", repo.at))}
-						</Wrapped>
+						<Wrapped>{t("emptiedNote", `${nameOf(repo.machine)}: ${repo.repo}`, repo.name, repo.at)}</Wrapped>
 					</Notice.Detail>
 				</Notice.Root>
 			))}

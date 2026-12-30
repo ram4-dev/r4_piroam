@@ -177,6 +177,60 @@ it(
 	},
 );
 
+it("made anew many times while its agent works, it is never told as one that can't be made", options, async () => {
+	await w.turnOn(box);
+	const s = await w.session("rehecha", box, [
+		bash("echo 1"),
+		"ok",
+		...Array.from({ length: 12 }, (_, i) => bash(`echo ${i}; sleep 0.1`)),
+		"ok",
+	]);
+	await w.turn(s);
+	await w.say(s);
+	const seen = new Set<string>();
+	for (let i = 0; i < 12; i++) {
+		await w.allow(s, `${4_000 + i}`, "port");
+		seen.add((await w.now(s)).trouble.why);
+		await pause(120);
+		seen.add((await w.now(s)).trouble.why);
+	}
+	await w.idle(s);
+	assert.deepEqual([...seen], [""]);
+});
+
+it("says at once what can't be opened, and counts whose cage couldn't be made", options, async () => {
+	await w.turnOn(box);
+	const s = await w.session("pide", box, [
+		script(
+			'return await tools.ask_to_open({ what: "/no/hay/nada", mode: "read", why: "x" }).catch((error) => tools.write({ path: "dijo", content: String(error) }))',
+		),
+		"ok",
+	]);
+	await w.turn(s);
+	assert.match(read(join(SCRATCH, "pide/dijo")), /\/no\/hay\/nada/);
+	await assert.rejects(w.allow(s, "proyecto", "read"), /full path/);
+	await w.allow(s, join(HOME, "proyecto"), "read", "machine");
+	assert.deepEqual(
+		[(await w.view()).log[0]?.name, (await w.view()).log[0]?.what.endsWith("(machine)")],
+		["taller", true],
+	);
+	const before = (await w.view()).machines.find(({ machine }) => (machine as string) === box)!.sessions;
+	assert.ok(before > 0);
+	const broken = await w.session("rota", box, [bash("touch ~/suelta-rota"), "ok"]);
+	const { rmSync } = await import("node:fs");
+	rmSync(madeUp(join(SCRATCH, "rota")), { recursive: true });
+	await w.turn(broken);
+	const view = await w.view();
+	// The one without a cage isn't counted as shut in.
+	const inside = view.machines.find(({ machine }) => (machine as string) === box)!.sessions;
+	assert.equal(inside, before);
+	assert.deepEqual(
+		view.troubled.map(({ name, trouble }) => [name, trouble.why]),
+		[["rota", "folder"]],
+	);
+	assert.equal(existsSync(join(HOME, "suelta-rota")), false);
+});
+
 /** Every byte of what a repository goes by. */
 const bytesOf = (repo: string): Record<string, string> => {
 	const all: Record<string, string> = {};
@@ -245,57 +299,3 @@ for (const [how, packs, out] of [
 			assert.deepEqual((await w.view()).emptied, []);
 		},
 	);
-
-it("made anew many times while its agent works, it is never told as one that can't be made", options, async () => {
-	await w.turnOn(box);
-	const s = await w.session("rehecha", box, [
-		bash("echo 1"),
-		"ok",
-		...Array.from({ length: 12 }, (_, i) => bash(`echo ${i}; sleep 0.1`)),
-		"ok",
-	]);
-	await w.turn(s);
-	await w.say(s);
-	const seen = new Set<string>();
-	for (let i = 0; i < 12; i++) {
-		await w.allow(s, `${4_000 + i}`, "port");
-		seen.add((await w.now(s)).trouble.why);
-		await pause(120);
-		seen.add((await w.now(s)).trouble.why);
-	}
-	await w.idle(s);
-	assert.deepEqual([...seen], [""]);
-});
-
-it("says at once what can't be opened, and counts whose cage couldn't be made", options, async () => {
-	await w.turnOn(box);
-	const s = await w.session("pide", box, [
-		script(
-			'return await tools.ask_to_open({ what: "/no/hay/nada", mode: "read", why: "x" }).catch((error) => tools.write({ path: "dijo", content: String(error) }))',
-		),
-		"ok",
-	]);
-	await w.turn(s);
-	assert.match(read(join(SCRATCH, "pide/dijo")), /\/no\/hay\/nada/);
-	await assert.rejects(w.allow(s, "proyecto", "read"), /full path/);
-	await w.allow(s, join(HOME, "proyecto"), "read", "machine");
-	assert.deepEqual(
-		[(await w.view()).log[0]?.name, (await w.view()).log[0]?.what.endsWith("(machine)")],
-		["taller", true],
-	);
-	const before = (await w.view()).machines.find(({ machine }) => (machine as string) === box)!.sessions;
-	assert.ok(before > 0);
-	const broken = await w.session("rota", box, [bash("touch ~/suelta-rota"), "ok"]);
-	const { rmSync } = await import("node:fs");
-	rmSync(madeUp(join(SCRATCH, "rota")), { recursive: true });
-	await w.turn(broken);
-	const view = await w.view();
-	// The one without a cage isn't counted as shut in.
-	const inside = view.machines.find(({ machine }) => (machine as string) === box)!.sessions;
-	assert.equal(inside, before);
-	assert.deepEqual(
-		view.troubled.map(({ name, trouble }) => [name, trouble.why]),
-		[["rota", "folder"]],
-	);
-	assert.equal(existsSync(join(HOME, "suelta-rota")), false);
-});

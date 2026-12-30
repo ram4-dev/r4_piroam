@@ -26,8 +26,9 @@ Un gancho antes de `bash` no alcanzaba: los archivos, las terminales y los arnes
 | El `.git` del repo de un worktree se abre solo si ese repo reconoce al worktree | Si no, bastaba escribir otro nombre en `.git` para darse permiso |
 | Adentro, ese `.git` se escribe en `/run/jaula/repo`, y en la carpeta personal es de solo lectura | Lo comparten varias sesiones. Así un `rm -rf "$HOME"` no lo toca, y commit, fetch y push andan |
 | Sus ajustes, sus ganchos y los otros worktrees no se pueden escribir por ningún camino | Corren o valen afuera de la jaula |
-| Se guarda una copia, con enlaces duros, y se repone sola | Uno que apunte a `/run` todavía lo alcanza, y git necesita escribir ahí |
-| Apagar el plugin suelta a las sesiones | Si no, quedaban en una máquina que ya no existía |
+| Se guarda una copia aparte, con enlaces duros, y solo una persona la repone | Uno que apunte a `/run` todavía lo alcanza. Reponer solo confundía limpiar una tarea con un accidente, y pisaba trabajo |
+| Reponer pasa por `git update-ref`, que se niega si la referencia existe | Vale igual para las sueltas, las empaquetadas y las que están en tablas |
+| Apagar o quitar el plugin suelta a las sesiones | Si no, quedaban en una máquina que ya no existía |
 | Permitir algo vuelve a armar la jaula | Linux no deja sumarle una carpeta a una ya hecha |
 
 ## Los huecos

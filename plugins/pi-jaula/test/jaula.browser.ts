@@ -1,7 +1,8 @@
 // The page, a session's cage and what a person is asked, in a real browser over real cages: in Spanish and English, on a
 // computer and a phone, light and dark. Run: npm run test:browser, with CHROMIUM_BIN.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { it } from "node:test";
@@ -94,6 +95,9 @@ it(
 			await browser.click(`[data-jaula-machine="${box}"]`);
 			await has("[data-jaula-confirm]");
 			await browser.settled("[data-jaula-confirm]");
+			const colour = (selector: string) =>
+				browser.evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).backgroundColor`);
+			const turnsOn = await colour("[data-jaula-confirm] [data-things-confirm-go]");
 			await shot("confirm");
 			await browser.click("[data-jaula-confirm] button:last-of-type");
 			await has(`[data-jaula-accounts="${box}"]`);
@@ -110,6 +114,11 @@ it(
 			await has("[data-jaula-ask]");
 			await browser.settled("[data-jaula-ask]");
 			assert.equal(await browser.evaluate(FITS), true);
+			// What it cuts is said before a person says yes, on the card too.
+			assert.match(
+				String(await browser.evaluate('document.querySelector("[data-jaula-ask]").innerText')),
+				/dejó corriendo ahí se corta|left running in it ends/,
+			);
 			await shot("ask");
 			await browser.click('[data-jaula-lasts="session"]');
 			await eventually("the agent goes on", () => existsSync(join(HOME, "proyecto/listo.txt")));
@@ -137,10 +146,15 @@ it(
 			await has("[data-jaula-add-sheet]");
 			// A refusal is in words, and goes with the sheet.
 			await browser.type("[data-jaula-what]", "proyecto");
-			await browser.click("[data-jaula-open]");
+			await browser.enter();
 			await eventually("it says why", async () => /ruta completa|full path\./.test(await inSheet()));
 			assert.doesNotMatch(await inSheet(), /args|pattern/);
-			await browser.evaluate('dispatchEvent(new Event("x")); history.back()');
+			await browser.type("[data-jaula-what]", "x");
+			await eventually(
+				"it was about something else",
+				async () => !/ruta completa\.|is no full path/.test(await inSheet()),
+			);
+			await browser.evaluate("history.back()");
 			await gone("[data-jaula-add-sheet]");
 			assert.doesNotMatch(
 				String(await browser.evaluate("document.body.innerText")),
@@ -159,6 +173,7 @@ it(
 			await has("[data-jaula-add-sheet]");
 			await browser.type("[data-jaula-what]", join(HOME, ".aws"));
 			await browser.settled("[data-jaula-add-sheet]");
+			await has("[data-jaula-add-sheet] [data-jaula-secret]");
 			await shot("add");
 			await browser.click("[data-jaula-open]");
 			await eventually("it is opened", async () => (await w.now(s)).grants.length === 2);
@@ -181,9 +196,53 @@ it(
 			await has("[data-jaula-confirm-back]");
 			await browser.settled("[data-jaula-confirm-back]");
 			await shot("back");
+			assert.notEqual(await colour("[data-jaula-confirm-back] [data-things-confirm-go]"), turnsOn);
 			assert.equal((await w.now(s)).grants.length, 3);
 			await browser.click("[data-jaula-confirm-back] [data-things-confirm-go]");
 			await eventually("it is taken back", async () => (await w.now(s)).grants.length === 2);
+			// A long name is read whole, and leads to its session.
+			const name = "Una sesión con un nombre muy largo, de esos que no entran en ninguna pantalla y se cortaban";
+			const lost = await w.session(name, box, [bash("true"), "ok"], w.folder("perdida"));
+			rmSync(madeUp(join(SCRATCH, "perdida")), { recursive: true });
+			await w.turn(lost);
+			await has(`[data-jaula-troubled="${lost}"]`);
+			const row = `document.querySelector('[data-jaula-troubled="${lost}"]')`;
+			assert.equal(await browser.evaluate(`(${row}.closest("a") ?? ${row}.querySelector("a")) !== null`), true);
+			assert.equal(
+				await browser.evaluate(
+					`[...${row}.querySelectorAll("*")].every((each) => each.scrollWidth <= each.clientWidth + 1 || getComputedStyle(each).display === "inline")`,
+				),
+				true,
+			);
+			// A repository that a session emptied: it is told, and a person says what to do.
+			const repo = madeUp(join(HOME, "tienda"));
+			const git = (...args: string[]) =>
+				execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", env: { ...process.env, HOME } });
+			mkdirSync(repo);
+			git("init", "-q");
+			git("commit", "-q", "--allow-empty", "-m", "base");
+			git("worktree", "add", "-q", "-b", "rama", join(SCRATCH, "rama"));
+			const careless = await w.session(
+				"Ordenar /run",
+				box,
+				[bash("true"), "ok", bash("rm -rf /run/jaula/repo"), "ok"],
+				join(SCRATCH, "rama"),
+			);
+			await w.turn(careless);
+			await w.turn(careless);
+			await has("[data-jaula-emptied]");
+			await browser.evaluate('document.querySelector("[data-jaula-emptied]").scrollIntoView({ block: "center" })');
+			await browser.settled("[data-jaula-emptied]");
+			assert.equal(await browser.evaluate(FITS), true);
+			await shot("emptied");
+			await browser.click("[data-jaula-restore]");
+			await has("[data-jaula-confirm-repo]");
+			await browser.settled("[data-jaula-confirm-repo]");
+			await shot("restore");
+			assert.equal(existsSync(join(repo, ".git/refs")), false);
+			await browser.click("[data-jaula-confirm-repo] [data-things-confirm-go]");
+			await gone("[data-jaula-emptied]");
+			assert.equal(git("log", "--format=%s", "main"), "base\n");
 			assert.ok(existsSync(join(SCRATCH, "Arreglar la tienda")));
 		} catch (error) {
 			await shot("failed");

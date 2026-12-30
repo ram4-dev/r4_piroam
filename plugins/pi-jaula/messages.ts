@@ -156,8 +156,8 @@ export const messages = jaulaPlugin.messages({
 			`The repository ${b} was found without its branches or commits, after “${a}” worked in it`,
 		discarded: (a: string, b: string) => `${b} dropped the copy of the repository ${a}`,
 		emptiedTitle: "A repository lost its branches or commits",
-		emptiedNote: (a: string, b: string, c: string) =>
-			`${a}, after “${b}” worked in it. There is a copy from ${c}. Nothing was changed in the repository.`,
+		emptiedNote: (a: string, b: string, c: number) =>
+			`${a}, after “${b}” worked in it. There is a copy from ${clock("en", c)}. Nothing was changed in the repository.`,
 		restore: "Put back",
 		restoreSure: "Put back what is missing?",
 		restoreNote: (a: string) =>
@@ -330,8 +330,8 @@ export const messages = jaulaPlugin.messages({
 		emptied: (a: string, b: string) => `El repo ${b} apareció sin sus ramas o commits, después de trabajar «${a}»`,
 		discarded: (a: string, b: string) => `${b} descartó la copia del repo ${a}`,
 		emptiedTitle: "Un repo perdió sus ramas o commits",
-		emptiedNote: (a: string, b: string, c: string) =>
-			`${a}, después de trabajar «${b}». Hay una copia: ${c}. En el repo no se cambió nada.`,
+		emptiedNote: (a: string, b: string, c: number) =>
+			`${a}, después de trabajar «${b}». Hay una copia ${isToday(c) ? `de ${el(c)}` : "del"} ${clock("es", c)}. En el repo no se cambió nada.`,
 		restore: "Reponer",
 		restoreSure: "¿Reponer lo que falta?",
 		restoreNote: (a: string) =>
