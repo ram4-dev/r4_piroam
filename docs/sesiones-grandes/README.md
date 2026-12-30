@@ -98,6 +98,11 @@ segundos, con dos tercios de esas esperas juntas en 20 minutos. La peor racha, d
 en swap y sin traer páginas de memoria: era el disco saturado, no el swap del servidor. El swap creció después, dentro
 del mismo rato. SQLite corre en ese hilo, así que cualquier espera del disco frena a todo el servidor.
 
+## Si abrir una sesión tarda minutos
+
+`sh mirar-apertura.sh > apertura.txt`, corrido con el usuario de Pi mientras se abre, anota cada segundo en qué esperan
+el servidor y la sesión nueva: CPU, disco u otra cosa. Dura 10 minutos. Solo lee.
+
 ## Los arreglos
 
 | Falla | 1.10.0 | 1.11.0 | 1.12.0 |
