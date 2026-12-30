@@ -36,12 +36,13 @@ it("another worker, or the plugin loaded again, is the same server", async () =>
 	}
 });
 
-it("a session a cut hid got nothing, and is archived", async () => {
-	const rows = await rowsOf<{ how: string; found: number; marked: boolean; after: string }>(crear, 4);
-	for (const { how, found, marked, after } of rows) {
+it("a session a cut hid got nothing and is archived, unless somebody wrote to it", async () => {
+	const rows = await rowsOf<{ how: string; found: number; wrote: boolean; marked: boolean; after: string }>(crear, 4);
+	assert.ok(rows.some(({ wrote }) => wrote));
+	for (const { how, found, wrote, marked, after } of rows) {
 		assert.ok(found <= 1);
 		if (how === "al volver") assert.equal(found, 1);
-		assert.deepEqual([marked, after], found === 1 ? [true, "archived"] : [false, "none"]);
+		assert.deepEqual([marked, after], found === 0 ? [false, "none"] : wrote ? [false, "live"] : [true, "archived"]);
 	}
 });
 
