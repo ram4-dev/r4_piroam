@@ -477,7 +477,7 @@ it("says why when it can't be made, and runs nothing", options, async () => {
 		act(lacking, ["check"], context),
 		(error) => error instanceof NoCage && error.trouble.why === "system",
 	);
-	assert.match(await trouble(planOf("diez"), { ...(host as object), terminals: undefined } as never), /no pi-env/);
+	assert.match(await trouble(planOf("diez"), { ...(host as object), terminals: undefined } as never), /without pi-env/);
 	assert.equal(existsSync(join(HOME, "ENTRO")), false);
 	assert.match(await act(host, ["check"], context), /JAULA-OK [01]/);
 	assert.ok(readFileSync(join(HOME, ".bashrc"), "utf8").length > 0);
