@@ -141,9 +141,9 @@ export const messages = jaulaPlugin.messages({
 		takeBackSure: (a: string) => `Take back ${a}?`,
 		takeBackNote: "The cage is made again without it. What the session left running in it ends.",
 		takeBackAll: "The cages of every session of the machine are made again without it. What they left running ends.",
-		holeRepo: "Work not pushed",
+		holeRepo: "A repository you open to it",
 		holeRepoNote:
-			"A worktree gets a git of its own, so your repository can't be harmed. Its commits stay in the session's folder until they are pushed: deleting the folder deletes them.",
+			"If you let it write in a repository's .git, a mistake of its own can delete the branches and commits there.",
 		holeRoom: "Memory, disk and turns",
 		holeRoomNote:
 			"A cage has no limits of its own. It can also delete the turns that heavy-turn keeps for the whole machine: they are made again, but two heavy jobs may run at once.",
@@ -159,8 +159,6 @@ export const messages = jaulaPlugin.messages({
 		removing: "Before removing the plugin",
 		removingNote:
 			"Turned off or removed in Plugins, it lets every session out. Removed with Pi stopped, it can't: turn its machines off here first.",
-		troubleGit: (a: string) =>
-			`The worktree in its folder couldn't be given a git of its own. Nothing in it changed. It said: ${a}`,
 		accountsAsk: (a: string) => `Change the accounts of ${a}?`,
 		accountsAskNote:
 			"The cages of all its sessions are made again: what they left running in them ends. From then on they have only the accounts you leave on.",
@@ -169,6 +167,13 @@ export const messages = jaulaPlugin.messages({
 		accountsAre: (a: string) => `They will be: ${a}.`,
 		answered: (a: string) => `Allowed: ${a}`,
 		notOpened: "Nothing was opened: it isn't there any more, or the machine didn't answer.",
+		askRepo: "It is a repository's .git. A mistake of the session could delete its branches and commits.",
+		outsideLooking: "Looking at whether any works in a worktree…",
+		outsideFailed: "It couldn't be seen whether any works in a worktree: those can edit, but not commit.",
+		outsideOne:
+			"1 session works in a worktree or inside another repository. It will be able to edit, but not to commit: it is told how to go on.",
+		outsideMany: (a: string) =>
+			`${a} sessions work in a worktree or inside another repository. They will be able to edit, but not to commit: they are told how to go on.`,
 		someone: "Someone",
 		noPort: (a: string) => `“${a}” is no port: it is a number from 1 to 65535.`,
 		noPath: (a: string) =>
@@ -308,9 +313,8 @@ export const messages = jaulaPlugin.messages({
 		takeBackNote: "Se vuelve a armar la jaula sin eso. Lo que la sesión dejó corriendo ahí se corta.",
 		takeBackAll:
 			"Se vuelven a armar sin eso las jaulas de todas las sesiones de la máquina. Lo que dejaron corriendo se corta.",
-		holeRepo: "Trabajo sin subir",
-		holeRepoNote:
-			"Un worktree recibe un git propio, así que tu repo no se puede dañar. Sus commits quedan en la carpeta de la sesión hasta que se suben: si se borra la carpeta, se van con ella.",
+		holeRepo: "Un repo que le abras",
+		holeRepoNote: "Si le permitís escribir en el .git de un repo, un error suyo puede borrar sus ramas y commits.",
 		holeRoom: "Memoria, disco y turnos",
 		holeRoomNote:
 			"La jaula no tiene topes propios. También puede borrar los turnos que heavy-turn guarda para toda la máquina: se rehacen, pero podrían correr dos trabajos pesados a la vez.",
@@ -326,8 +330,6 @@ export const messages = jaulaPlugin.messages({
 		removing: "Antes de quitar el plugin",
 		removingNote:
 			"Si lo apagás o lo quitás desde Plugins, suelta a todas las sesiones. Con Pi detenido no puede: antes, apagá acá las máquinas.",
-		troubleGit: (a: string) =>
-			`No se le pudo dar un git propio al worktree de su carpeta. Ahí no cambió nada. Dijo: ${a}`,
 		accountsAsk: (a: string) => `¿Cambiar las cuentas de ${a}?`,
 		accountsAskNote:
 			"Se vuelven a armar las jaulas de todas sus sesiones: lo que dejaron corriendo ahí se corta. Desde ahí tienen solo las cuentas que dejes prendidas.",
@@ -336,6 +338,13 @@ export const messages = jaulaPlugin.messages({
 		accountsAre: (a: string) => `Van a ser: ${a}.`,
 		answered: (a: string) => `Permitido: ${a}`,
 		notOpened: "No se abrió nada: ya no está, o la máquina no respondió.",
+		askRepo: "Es el .git de un repo. Un error de la sesión podría borrar sus ramas y commits.",
+		outsideLooking: "Mirando si alguna trabaja en un worktree…",
+		outsideFailed: "No se pudo mirar si alguna trabaja en un worktree: esas van a poder editar, pero no commitear.",
+		outsideOne:
+			"1 sesión trabaja en un worktree o dentro de otro repo. Va a poder editar, pero no commitear: se le dice cómo seguir.",
+		outsideMany: (a: string) =>
+			`${a} sesiones trabajan en un worktree o dentro de otro repo. Van a poder editar, pero no commitear: se les dice cómo seguir.`,
 		someone: "Alguien",
 		noPort: (a: string) => `«${a}» no es un puerto: es un número del 1 al 65535.`,
 		noPath: (a: string) =>

@@ -12,7 +12,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { Cage, LASTS, type Lasts, type Mode } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { isSecret, lastsOf } from "./words.ts";
+import { isRepo, isSecret, lastsOf } from "./words.ts";
 
 type Input = { readonly what: string; readonly mode: Mode; readonly on: string };
 const ASKS = { read: "askRead", write: "askWrite", port: "askPort" } as const;
@@ -23,12 +23,12 @@ export function OpeningLine({ input }: { readonly input: Input }) {
 	return `${t(ASKS[input.mode])} ${input.what}`;
 }
 
-export function SecretNotice() {
+export function WarnNotice({ says }: { readonly says: "askSecret" | "askRepo" }) {
 	const { t } = useMessages(messages);
 	return (
-		<Notice.Root data-jaula-secret="" live={false} semantic="warning">
+		<Notice.Root data-jaula-warning={says} live={false} semantic="warning">
 			<Notice.Icon />
-			<Notice.Title>{t("askSecret")}</Notice.Title>
+			<Notice.Title>{t(says)}</Notice.Title>
 		</Notice.Root>
 	);
 }
@@ -70,7 +70,8 @@ export function OpeningForm({
 	return (
 		<Stack align="stretch" data-jaula-ask="" gap="small">
 			<RowNote>{t("askOn", on)}</RowNote>
-			{mode !== "port" && isSecret(what) ? <SecretNotice /> : null}
+			{mode !== "port" && isSecret(what) ? <WarnNotice says="askSecret" /> : null}
+			{mode === "write" && isRepo(what) ? <WarnNotice says="askRepo" /> : null}
 			{canAnswer ? <RowNote>{t("askWarning")}</RowNote> : null}
 			{failed ? <ErrorLine text={t("notSaved")} /> : null}
 			{!canAnswer && mine ? (

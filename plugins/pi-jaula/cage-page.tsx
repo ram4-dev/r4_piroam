@@ -22,8 +22,8 @@ import { useState } from "react";
 import { type Cage, LASTS, type Lasts, MODES, type Mode } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { Opened, Wrapped } from "./opened.tsx";
-import { SecretNotice } from "./opening.tsx";
-import { isSecret, lastsOf, troubleOf } from "./words.ts";
+import { WarnNotice } from "./opening.tsx";
+import { isRepo, isSecret, lastsOf, troubleOf } from "./words.ts";
 
 const MODE_WORDS = { read: "addRead", write: "addWrite", port: "addPort" } as const;
 
@@ -153,7 +153,8 @@ function AddSheet({
 						/>
 					</RowList>
 					{isPort ? <RowNote>{t("isPort", what.trim())}</RowNote> : null}
-					{mode !== "port" && isSecret(what) ? <SecretNotice /> : null}
+					{mode !== "port" && isSecret(what) ? <WarnNotice says="askSecret" /> : null}
+					{mode === "write" && isRepo(what) ? <WarnNotice says="askRepo" /> : null}
 					<RowNote>{t(lasts === "machine" ? "addWarningAll" : "addWarning")}</RowNote>
 					<ErrorLine text={refused === `${mode} ${what}` ? action.error : undefined} />
 					<Button data-jaula-open="" disabled={what.trim() === "" || isPort} onClick={go} pending={action.pending}>

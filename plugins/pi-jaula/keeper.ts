@@ -50,8 +50,9 @@ import {
 	Opening,
 	type View,
 } from "./contract.ts";
-import { act, enter, NoCage, nameOf, type Plan } from "./door.ts";
+import { act, enter, NoCage, nameOf, type Plan, reposIn } from "./door.ts";
 import { HOUR_MS, Lines, soon } from "./limits.ts";
+import { liveSessions } from "./live.ts";
 import { messages } from "./messages.ts";
 import { unknownPlugins } from "./paths.ts";
 import { jaulaPlugin } from "./plugin.ts";
@@ -75,6 +76,8 @@ export class Keeper {
 	readonly #looked = new Map<string, number>();
 	/** What a cage said it closed, by session. */
 	readonly #closed = new Map<string, { ports: number[]; can: boolean }>();
+	/** The .git outside that each session's folder goes by, or `""`, once it was looked at. */
+	readonly #outer = new Map<string, string>();
 	/** The folder that was empty when its session's cage was made: a worktree may be put in its place. */
 	readonly #empty = new Map<string, string>();
 	/** Those that aren't as it was decided yet, and when each is tried again. */
@@ -186,7 +189,7 @@ export class Keeper {
 		if (row === undefined)
 			return {
 				...{ on: "", machine: "?" as MachineId, folder: "", accounts: { github: false, agents: false } },
-				...{ grants: [], trouble: FINE, closed: [], closes: false, seen: false, failed: [] },
+				...{ grants: [], trouble: FINE, closed: [], closes: false, seen: false, repo: "", failed: [] },
 			};
 		const closed = this.#closed.get(row.session);
 		const machine = this.machineOf(row);
@@ -200,6 +203,7 @@ export class Keeper {
 			closed: closed?.ports ?? [],
 			closes: closed?.can ?? machine?.python ?? false,
 			seen: closed !== undefined && (row.why === "" || row.why === "admin"),
+			repo: this.#outer.get(row.session) ?? "",
 			failed: this.#log.flatMap(({ act, who }) => (act === "failed" ? [who] : [])),
 		};
 	}
@@ -279,7 +283,33 @@ export class Keeper {
 	}
 
 	/** Makes Pi be as it was decided about `session`. Rejects when it can't: then nothing of it may run. */
-	settle = (session: SessionId): Promise<void> => this.#for(session, (ctx) => this.#settle(session, ctx));
+	settle = (session: SessionId): Promise<void> =>
+		this.#for(session, async (ctx) => {
+			await this.#settle(session, ctx);
+			const row = this.cageOf(session);
+			if (row === undefined || this.#outer.has(session)) return;
+			// For its agents to read it before they begin. A machine that is away keeps nobody waiting: its cage tells later.
+			const look = this.#hostOf(row, ctx).then((host) => act(host, ["look", session, row.folder], ctx));
+			const said = await Promise.race([look.catch(() => undefined), soon(5_000, ctx)]);
+			if (said === undefined) return;
+			this.#outer.set(session, reposIn(said)[0] ?? "");
+			this.#changed();
+		});
+
+	/** How many sessions that work on `machine` go by a .git that is outside their folder. */
+	outside = (machine: MachineId): Promise<number> =>
+		this.#runtime().host.root(async (root) => {
+			const ctx = root as Root;
+			const folders: string[] = [];
+			for (const session of await liveSessions(ctx)) {
+				const agent = await agentOf(session as string as WorkspaceId, ctx).catch(() => undefined);
+				const at = agent?.location.value;
+				if (at != null && (at.machine as string) === machine) folders.push(at.folder);
+			}
+			if (folders.length === 0) return 0;
+			const host = await this.#reach(machine, await (await ctx.get(Things, {})).pi({}, ctx), ctx);
+			return reposIn(await act(host, ["look", "all", ...folders], ctx)).length;
+		}, this.live) as Promise<number>;
 
 	async #settle(session: SessionId, ctx: Root): Promise<void> {
 		const workspace = session as string as WorkspaceId;
@@ -413,6 +443,7 @@ export class Keeper {
 		if (loose === undefined) await this.#write({ uncaged: [session] }, ctx);
 		else await this.#write({ cages: [{ ...row, cage: "" as CageId, who: loose.who, at: Date.now() }] }, ctx);
 		this.#closed.delete(session);
+		this.#outer.delete(session);
 		this.#later("a cage is left running", () => this.#end(row));
 		// Later: whoever let it out did so through this very thing, and waits for its answer.
 		this.#later("a cage stays in its session", async () => {
@@ -759,7 +790,8 @@ export class Keeper {
 			if (row === undefined) throw new NoCage("offline", "the session has no cage now");
 			try {
 				const host = await this.#hostOf(row, ctx as Root);
-				const transport = await enter(host, this.#planOf(row), token, events, ({ inode, how, shut }) => {
+				const transport = await enter(host, this.#planOf(row), token, events, ({ inode, how, shut, repo }) => {
+					this.#outer.set(session, repo);
 					if (how === "empty") this.#empty.set(session, inode);
 					else this.#empty.delete(session);
 					this.#closed.set(session, { ports: [...(shut ?? [])], can: shut !== null });

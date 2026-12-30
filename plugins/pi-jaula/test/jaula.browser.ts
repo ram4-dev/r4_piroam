@@ -1,6 +1,7 @@
 // The page, a session's cage and what a person is asked, in a real browser over real cages: in Spanish and English, on a
 // computer and a phone, light and dark. Run: npm run test:browser, with CHROMIUM_BIN.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -82,6 +83,15 @@ it(
 				bash("echo listo > ~/proyecto/listo.txt"),
 				"Listo.",
 			]);
+			// One that works in a worktree: told before the machine is turned on.
+			const repo = madeUp(join(HOME, "tienda"));
+			const git = (...args: string[]) =>
+				execFileSync("git", ["-C", repo, ...args], { env: { ...process.env, HOME }, stdio: "ignore" });
+			mkdirSync(repo);
+			git("init", "-q");
+			git("commit", "-q", "--allow-empty", "-m", "base");
+			git("worktree", "add", "-q", "-b", "rama", join(SCRATCH, "rama"));
+			await w.session("En un worktree", box, ["ok"], join(SCRATCH, "rama"));
 			const jaula = targetPath(
 				[w.pi],
 				{ kind: "thing", workspace: w.pi, thing: await thingOf(Jaula, w.pi) },
@@ -93,7 +103,9 @@ it(
 			await shot("off");
 			await browser.click(`[data-jaula-machine="${box}"]`);
 			await has("[data-jaula-confirm]");
+			await has('[data-jaula-outside="1"]');
 			await browser.settled("[data-jaula-confirm]");
+			assert.equal(await browser.evaluate(FITS), true);
 			const colour = (selector: string) =>
 				browser.evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).backgroundColor`);
 			const turnsOn = await colour("[data-jaula-confirm] [data-things-confirm-go]");
@@ -172,7 +184,7 @@ it(
 			await has("[data-jaula-add-sheet]");
 			await browser.type("[data-jaula-what]", join(HOME, ".aws"));
 			await browser.settled("[data-jaula-add-sheet]");
-			await has("[data-jaula-add-sheet] [data-jaula-secret]");
+			await has("[data-jaula-add-sheet] [data-jaula-warning=askSecret]");
 			await shot("add");
 			await browser.click("[data-jaula-open]");
 			await eventually("it is opened", async () => (await w.now(s)).grants.length === 2);

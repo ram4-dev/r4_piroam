@@ -19,7 +19,7 @@ import {
 	useWatch,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Jaula, MachineNow } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { Opened, Whole, Wrapped } from "./opened.tsx";
@@ -173,7 +173,9 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 					onConfirm={(ctx) => edit.turn({ machine: asking.machine, on: !asking.on }, ctx)}
 					text={t(asking.on ? "confirmOffNote" : "confirmOnNote")}
 					title={t(asking.on ? "confirmOff" : "confirmOn", asking.name)}
-				/>
+				>
+					{asking.on ? null : <Outside count={edit.outside} machine={asking.machine} />}
+				</ConfirmSheet>
 			)}
 			{changing === undefined || edit === undefined ? null : (
 				<ConfirmSheet
@@ -219,5 +221,37 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 				</RowSheet>
 			)}
 		</Stack>
+	);
+}
+
+/** Said before a machine is turned on: how many of its sessions won't be able to commit where they are. */
+function Outside({
+	machine,
+	count,
+}: {
+	readonly machine: MachineNow["machine"];
+	readonly count: NonNullable<ThingSettingsProps<typeof Jaula>["held"]["can"]["edit"]>["outside"];
+}) {
+	const { t } = useMessages(messages);
+	const { run, error } = useAction();
+	const [many, setMany] = useState<number>();
+	// biome-ignore lint/correctness/useExhaustiveDependencies: asked once, when the sheet opens.
+	useEffect(() => {
+		run(async (ctx) => setMany(await count({ machine }, ctx)));
+	}, [machine]);
+	const found = many ?? (error === undefined ? "looking" : "failed");
+	if (found === 0) return null;
+	return (
+		<div data-jaula-outside={found}>
+			<RowNote>
+				{found === "looking"
+					? t("outsideLooking")
+					: found === "failed"
+						? t("outsideFailed")
+						: found === 1
+							? t("outsideOne")
+							: t("outsideMany", String(found))}
+			</RowNote>
+		</div>
 	);
 }

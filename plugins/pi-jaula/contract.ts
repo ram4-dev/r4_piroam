@@ -114,6 +114,8 @@ export const Jaula = jaulaPlugin.thing("jaula", {
 	methods: {
 		/** Shuts in the sessions that work on the machine, or lets them all out. Refused where no cage can be made. */
 		turn: method(obj({ machine: MachineId, on: bool() })),
+		/** How many sessions that work on the machine couldn't commit in a cage: their folder goes by a .git outside. */
+		outside: method(obj({ machine: MachineId }), int()),
 		setAccounts: method(obj({ machine: MachineId, accounts: Accounts })),
 		takeBack: method(obj({ grant: str() })),
 		/** Shuts in again one that was let out. */
@@ -124,7 +126,7 @@ export const Jaula = jaulaPlugin.thing("jaula", {
 		edit: {
 			label: messages.message("tickEdit"),
 			for: "people",
-			gives: ["read", "turn", "setAccounts", "takeBack", "shut"],
+			gives: ["read", "turn", "outside", "setAccounts", "takeBack", "shut"],
 			atLeast: admin,
 		},
 	},
@@ -150,6 +152,8 @@ export const CageNow = obj({
 	closes: bool(),
 	/** Whether `closed` was seen: it isn't until the cage is used. */
 	seen: bool(),
+	/** The .git that its folder goes by, when it is outside: there git only reads. `""`: none, or not known yet. */
+	repo: str(),
 	/** The requests that a person allowed and couldn't be opened, as far back as the log goes. */
 	failed: arr(str()),
 });

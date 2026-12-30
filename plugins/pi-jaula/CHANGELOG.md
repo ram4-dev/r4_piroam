@@ -7,6 +7,6 @@
 - El agente sabe qué lo frenó y puede pedir una carpeta o un puerto. Solo una persona lo permite, por una hora, para la sesión o para la máquina, y queda anotado.
 - Si la jaula no se puede armar, la sesión lo dice y no corre nada.
 - Se suelta una sesión, o se apaga la máquina, sin perder el trabajo.
-- Un worktree recibe un git propio en la carpeta de la sesión: tu repo no se puede dañar, y sus commits salen cuando los sube.
+- No escribe en ningún `.git`. En un worktree la sesión edita y no commitea: lee por qué, y puede pedir el repo o seguir en un clon propio con sus cambios.
 - Al apagar una máquina, o apagar o quitar el plugin, las sesiones vuelven a trabajar como antes, sin que quede ninguna trabada.
 - Viene apagado. Necesita Linux con bubblewrap.

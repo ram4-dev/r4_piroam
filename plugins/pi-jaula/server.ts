@@ -17,6 +17,7 @@ import {
 	RemoteExecutionEnv,
 	ServerRuntime,
 	serveRequestTypes,
+	serveSelections,
 	thingServer,
 	type WorkerRunner,
 	WorkerRunnerWraps,
@@ -32,6 +33,7 @@ import { type ForwardCarrier, ForwardCarriers } from "@earendil-works/pi-roam/v1
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { Cage, type CageId, EMPTY, Jaula, Opening, type View } from "./contract.ts";
 import { Keeper } from "./keeper.ts";
+import { LiveSessions } from "./live.ts";
 import { jaulaPlugin } from "./plugin.ts";
 import { Relay } from "./relay.ts";
 import type { Root } from "./roles.ts";
@@ -43,6 +45,7 @@ export const filesOf = (cage: string) => `ram4.jaula:${cage}`;
 export default defineFacet((host, self) => {
 	serveStore(host);
 	serveRequestTypes(self, [Opening]);
+	serveSelections(host, [LiveSessions]);
 	let keeper: Keeper | undefined;
 	let relay: Relay | undefined;
 	let runner: WorkerRunner | undefined;
@@ -214,6 +217,7 @@ export default defineFacet((host, self) => {
 					await refresh();
 					return null;
 				},
+				outside: async ({ machine }) => ours().outside(machine),
 				setAccounts: async ({ machine, accounts }, ctx) =>
 					done(ours().setAccounts(machine, accounts, await nameOf(caller, ctx))),
 				takeBack: async ({ grant }, ctx) => done(ours().takeBack(grant, await nameOf(caller, ctx))),

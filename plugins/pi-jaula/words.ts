@@ -13,7 +13,6 @@ const TROUBLES = {
 	folder: "troubleFolder",
 	wide: "troubleWide",
 	disk: "troubleDisk",
-	git: "troubleGit",
 	offline: "troubleOffline",
 } as const;
 
@@ -61,6 +60,9 @@ export function logLine({ act, who, name, what }: LogRow, t: T): string {
 	if (act === "failed") return t("failed", whose, opened);
 	return act === "ended" ? t("ended", whose, "", opened) : t(act, whose, by, opened);
 }
+
+/** The .git of a repository, by its name. */
+export const isRepo = (what: string): boolean => /\.git\/?$/.test(what.trim());
 
 /** Where keys usually are: said to whoever is about to open it. */
 export const isSecret = (what: string): boolean =>

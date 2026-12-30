@@ -13,9 +13,9 @@ Todo lo que los agentes corren ahí queda encerrado: comandos, archivos, termina
 | | |
 | --- | --- |
 | Escribe | En su carpeta, en un `/tmp` propio y en los turnos de `heavy-turn` |
-| Git | Todo lo de siempre, en un git propio dentro de su carpeta. [Si es un worktree](#worktrees), lee tu repo y no puede cambiarlo |
+| Git | Todo lo de siempre, si el `.git` está en su carpeta. Si es un worktree, [edita pero no commitea](#worktrees) |
 | Lee | El resto, sin poder cambiarlo |
-| No ve | Otras sesiones, ni casi nada de lo que empieza con punto en tu carpeta personal, donde suelen estar las claves |
+| No ve | Otras sesiones, ni casi nada de lo que empieza con punto en tu carpeta personal, donde suelen estar las claves. Los clones del Balancer sí, solo para leer |
 | Usa | GitHub y las cuentas de Claude Code, Codex y OpenCode de esa máquina. Se quitan en Ajustes: rearma las jaulas y corta lo que corre |
 | No usa | `sudo`, Docker, systemd, tmux, claves de SSH, otros procesos, ni ninguna otra máquina |
 | Cachés (npm, pip, cargo…) | Lee las tuyas. Lo que baja queda en la sesión |
@@ -34,25 +34,19 @@ Necesita Linux con `bubblewrap`. En Ubuntu 24.04 un administrador tiene que carg
 
 ## Worktrees
 
-Al encerrar una sesión cuya carpeta es un worktree, el plugin le da ahí un git propio, con su rama, sus stashes y lo que no commiteó. Lee los commits de tu repo, y **en tu repo no se escribe nada**. La carpeta queda igual de usable sin la jaula, y no hay nada que deshacer.
+La Jaula no escribe en ningún `.git`. Un clon en la carpeta de la sesión anda entero, también uno hecho con `git clone --shared`.
 
-- **Los commits de la sesión están solo en su carpeta** hasta que los sube. Pedile que suba su rama seguido.
-- **Mergear en local** pide traerlos. Desde tu repo: `git pull /ruta/de/la/carpeta su-rama`. Un `git merge su-rama` dice que no hay nada nuevo.
-- **Antes de borrar la carpeta,** mirá qué falta subir:
+En un worktree, el `.git` es el de otro repo y queda afuera: la sesión edita los archivos, pero no puede commitear. Lo mismo pasa si trabaja en una subcarpeta de un repo. Al encender una máquina, Ajustes dice cuántas sesiones están así. El agente lee por qué, y tiene dos salidas:
 
-  ```sh
-  cd /ruta/de/la/carpeta
-  git status --short && git stash list
-  git log --oneline --branches --not --remotes
-  git push -u origin HEAD
-  ```
+- **Que le abras el repo.** Lo pide con `ask_to_open`. Con ese permiso, un error suyo puede borrar las ramas y los commits de ahí.
+- **Seguir en un clon propio.** Lo arma él en `clon`, dentro de su carpeta, con un comando que recibe. Lleva su rama, sus commits y los archivos como están. Lo que había preparado con `git add` se prepara de nuevo. La carpeta original no cambia, salvo por `clon`.
 
-  Sin remoto, desde tu repo: `git fetch /ruta/de/la/carpeta su-rama:rescate`.
-- **`git worktree remove` se niega.** Borrá la carpeta y después corré `git worktree prune` en tu repo.
-- **Los submódulos que ya estaban bajados** no se pueden cambiar desde la jaula. Si no tienen nada sin subir, borrá su carpeta y corré `git submodule update --init`.
-- **Con los worktrees del Balancer ([#174](https://github.com/ram4-dev/r4_piroam/pull/174)) no se usa todavía:** no reconoce una carpeta con git propio y la toma por otro repo.
-- **Si la carpeta queda sin `.git`,** la máquina se cortó justo en el cambio. Solo puede pasar donde `mv` no tiene `--exchange` (Ubuntu 24.04, por ejemplo). Se termina solo con el próximo uso de la sesión. A mano: `cd /ruta/de/la/carpeta && mv -T .git.jaula .git`.
-- **Si se borra tu repo,** la sesión se queda sin los commits que leía de ahí, como cualquier worktree. Los suyos sin subir los guarda ella.
+Otros casos:
+
+- **El clon copia el repo entero,** así que ocupa lo mismo.
+- **Un merge o un rebase a medias, y los stashes anteriores al último,** no pasan al clon. Siguen en el repo.
+- **Un clon que lee objetos de una carpeta oculta** no anda hasta que le abras esa carpeta para leer. Los del Balancer ya se ven.
+- **Las sesiones que el Balancer abre hoy con un repo** empiezan en un worktree, así que les pasa lo de arriba. Lo cambia [#178](https://github.com/ram4-dev/r4_piroam/issues/178).
 
 ## Permitir algo más
 
@@ -70,7 +64,8 @@ La pantalla de Ajustes también lo dice.
 
 - **Servicios de `localhost`.** Al entrar se cierran los puertos que otros programas ya tenían abiertos. Un servicio que arranque después queda al alcance. Un puerto cerrado lo está también hacia otros equipos: si hace falta, se permite. Pide `python3` y Linux 6.7.
 - **Trampas en su carpeta.** Puede dejar ahí un gancho o un ajuste de git. Corre afuera si usás git en esa carpeta desde tu terminal.
-- **Su carpeta y sus cuentas.** Puede borrar lo suyo, con los commits que no subió, y hacer en GitHub lo que la cuenta permita.
+- **Su carpeta y sus cuentas.** Puede borrar lo suyo, con los commits que no subió, y hacer en GitHub lo que la cuenta permita. Conviene que suba su rama seguido.
+- **Un repo que le abras.** Con permiso para escribir en su `.git`, puede borrar ramas y commits.
 - **Claves en carpetas que se ven.** Un `.env` o una clave que no estén en una carpeta con punto se pueden leer.
 - **Programas que escuchan en un socket de una carpeta que se ve.** Docker, systemd, tmux y ssh-agent usan `/run`, `/tmp` o carpetas con punto, que la jaula no muestra. Si a uno le elegiste otro lugar, se puede llegar a él.
 - **Otras sesiones.** Puede pedirle algo a una sin jaula. Un collie enjaulado puede abrir sesiones en máquinas apagadas.

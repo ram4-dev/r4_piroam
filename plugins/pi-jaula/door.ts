@@ -12,7 +12,11 @@ const PATIENCE_MS = 90_000;
 const RAW = 'stty raw -echo 2>/dev/null; exec /bin/sh -c "$@" 2>/dev/null';
 const IN = /JAULA-IN (\d+) (empty|full)/;
 const SHUT = /JAULA-SHUT (\S+) (none|ports)/;
+const REPO = /JAULA-REPO ([^\r\n]+)/g;
 const SAID = /JAULA-NO (\S+) ([^\r\n]*)\r?\n/;
+
+/** The .git of others that the script told of. */
+export const reposIn = (said: string): string[] => [...said.matchAll(REPO)].map(([, repo]) => repo!.trim());
 
 export class NoCage extends Error {
 	readonly trouble: Trouble;
@@ -31,7 +35,6 @@ export function wordsOf(why: string, detail: string): string {
 		folder: `the session's folder isn't there: ${detail}`,
 		wide: `the session's folder holds the whole home folder: ${detail}. Move the session to a folder of its own`,
 		terminals: "the machine's connection has no pi-env to go through",
-		git: `the worktree in its folder couldn't be given a git of its own; nothing in it changed: ${detail}`,
 		disk: `there is no room left on the machine's disk, for ${detail}`,
 		offline: `the machine doesn't answer: ${detail}`,
 	};
@@ -64,6 +67,7 @@ export type Inside = {
 	readonly inode: string;
 	readonly how: string;
 	readonly shut: readonly number[] | null;
+	readonly repo: string;
 };
 
 const LETTER = { read: "r", write: "w", port: "p" } as const;
@@ -112,6 +116,7 @@ export async function enter(
 			const [, inode = "", how = ""] = IN.exec(before) ?? [];
 			const [, ports = "", what] = SHUT.exec(before) ?? [];
 			inside({
+				repo: reposIn(before)[0] ?? "",
 				inode,
 				how,
 				shut:

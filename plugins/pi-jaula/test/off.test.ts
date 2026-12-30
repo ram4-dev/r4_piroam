@@ -149,10 +149,9 @@ it(
 );
 
 it(
-	"the only session in a worktree: rm -rf of the home folder, and its commits come out as the README says",
+	"a session in a worktree edits, reads why it can't commit, and a person's leave lets it; nothing else there changes",
 	options,
 	async () => {
-		await w.turnOn(box);
 		const repo = madeUp(join(HOME, "tienda"));
 		git("init", "-q", repo);
 		writeFileSync(join(repo, "a"), "a\n");
@@ -162,35 +161,37 @@ it(
 		git("-C", repo, "worktree", "add", "-q", "-b", "sola", at);
 		const before = bytesOf(repo);
 		const s = await w.session("sola", box, [
-			bash("echo b > b; git add b; git commit -qm suyo"),
 			"ok",
-			bash("echo c > c; git add c; echo d > d"),
+			script(
+				"const { output } = await tools.bash({ command: 'echo b > b; echo mas >> a; git add b' }).catch((error) => ({ output: String(error) })); return await tools.write({ path: 'dijo', content: output })",
+			),
 			"ok",
-			bash('test -n "$HOME" && rm -rf "$HOME"'),
+			bash('test -n "$HOME" && find "$HOME" -name .git -exec rm -rf {} +; rm -rf /run/jaula/repo'),
+			"ok",
+			bash("git add -A; git commit -qm permitido"),
 			"ok",
 		]);
-		await w.turn(s);
-		await w.turn(s);
-		assert.deepEqual(bytesOf(repo), before);
-		// To the person's repository, by hand, and to a branch of another name.
-		git("-C", repo, "fetch", "-q", at, "sola:rescate");
-		assert.equal(git("-C", repo, "log", "--format=%s", "rescate"), "suyo\nsin subir\n");
-		const after = bytesOf(repo);
-		// Out of the cage nothing is lost: what isn't committed, neither.
-		const status = git("-C", at, "status", "--short");
-		assert.equal(status, "A  c\n?? d\n");
-		await w.turnOn(box, false);
-		await eventually("it is out", async () => (await w.location(s))?.machine === box, 20_000);
-		assert.equal(git("-C", at, "status", "--short"), status);
-		git("-C", at, "commit", "-qm", "afuera");
-		assert.equal(git("-C", at, "log", "--format=%s"), "afuera\nsuyo\nsin subir\n");
+		// Told before the machine is turned on, and to its agents before they begin.
+		const outside = () => w.jaula((edit, ctx) => edit.outside({ machine: box as never }, ctx));
+		assert.equal(await outside(), 1);
 		await w.turnOn(box);
 		await w.turn(s);
-		assert.deepEqual(readdirSync(at), []);
-		assert.deepEqual(bytesOf(repo), after);
-		assert.deepEqual(changed(), []);
-		git("-C", repo, "pull", "-q", "--no-rebase", repo, "rescate");
+		assert.equal((await w.now(s)).repo, join(repo, ".git"));
+		await w.turn(s);
+		assert.equal(read(join(at, "b")), "b\n");
+		assert.match(read(join(at, "dijo")), /ask_to_open[\s\S]*git clone/);
+		await w.turn(s);
+		assert.deepEqual(bytesOf(repo), before);
+		await w.allow(s, join(repo, ".git"), "write");
+		// Its own link to it went with the mistake above, and only that.
+		writeFileSync(join(at, ".git"), `gitdir: ${repo}/.git/worktrees/sola\n`);
+		await w.turn(s);
+		assert.equal(git("-C", repo, "log", "--format=%s", "sola"), "permitido\nsin subir\n");
+		assert.equal(git("-C", repo, "status", "--short"), "");
 		await w.turnOn(box, false);
+		await eventually("it is out", async () => (await w.location(s))?.machine === box, 20_000);
+		assert.equal(git("-C", at, "status", "--short"), "");
+		assert.deepEqual(changed(), []);
 	},
 );
 
@@ -267,62 +268,40 @@ it("says at once what can't be opened, and counts whose cage couldn't be made", 
 	assert.equal(existsSync(join(HOME, "suelta-rota")), false);
 });
 
-const removeSession = (session: SessionId) =>
-	w.as(w.owner, async (ctx) =>
-		withTicks(await ctx.get(Workspace, { workspace: w.pi }), "move")!.removeWorkspace(
-			{ workspace: session as never },
-			ctx,
-		),
-	);
-
-for (const [how, packs, out] of [
-	["its session deleted", true, removeSession],
-	["its session deleted", false, removeSession],
-	["the machine turned off", true, () => w.turnOn(box, false)],
-] as const)
-	it(
-		`a finished task cleaned up${packs ? ", with git gc" : ""}, and ${how}: the repository stays byte by byte`,
-		options,
-		async () => {
-			await w.turnOn(box);
-			const name = `tarea-${how.length}-${packs}`;
-			const repo = madeUp(join(HOME, `repo-${name}`));
-			const commit = (text: string) => {
-				writeFileSync(join(repo, "a"), text);
-				git("-C", repo, "add", "a");
-				git("-C", repo, "commit", "-qm", text);
-			};
-			git("init", "-q", repo);
-			commit("base");
-			git("-C", repo, "branch", "de-la-persona");
-			const at = madeUp(join(SCRATCH, name));
-			git("-C", repo, "worktree", "add", "-q", "-b", name, at);
-			const s = await w.session(
-				name,
-				box,
-				[bash("echo b > b; git add b; git commit -qm trabajo"), "ok", bash("true"), "ok"],
-				at,
-			);
-			await w.turn(s);
-			// Its commits are in its folder: they are brought by hand.
-			git("-C", repo, "pull", "-q", "--no-rebase", "--no-ff", "--no-edit", at, name);
-			commit("persona 1");
-			commit("persona 2");
-			if (packs) git("-C", repo, "gc", "-q");
-			rmSync(madeUp(at), { recursive: true });
-			git("-C", repo, "worktree", "prune");
-			git("-C", repo, "branch", "-q", "-D", name, "de-la-persona");
-			const before = bytesOf(repo);
-			await w.turn(s);
-			await pause(12_000);
-			assert.deepEqual(bytesOf(repo), before, "while it works");
-			await out(s);
-			await pause(8_000);
-			assert.deepEqual(bytesOf(repo), before);
-			assert.equal(
-				git("-C", repo, "log", "--format=%s", "-3"),
-				`persona 2\npersona 1\nMerge branch '${name}' of ${at}\n`,
-			);
-			assert.equal(git("-C", repo, "status", "--short"), "");
-		},
-	);
+it(
+	"a finished task cleaned up, and its session deleted: the person's repository stays byte by byte",
+	options,
+	async () => {
+		await w.turnOn(box);
+		const repo = madeUp(join(HOME, "tarea"));
+		const commit = (text: string) => {
+			writeFileSync(join(repo, "a"), text);
+			git("-C", repo, "add", "a");
+			git("-C", repo, "commit", "-qm", text);
+		};
+		git("init", "-q", repo);
+		commit("base");
+		const at = madeUp(join(SCRATCH, "tarea"));
+		git("-C", repo, "worktree", "add", "-q", "-b", "tarea", at);
+		const s = await w.session("tarea", box, [bash("echo b > b"), "ok", bash("true"), "ok"], at);
+		await w.turn(s);
+		git("-C", at, "add", "b");
+		git("-C", at, "commit", "-qm", "trabajo");
+		git("-C", repo, "merge", "-q", "--no-ff", "-m", "merge", "tarea");
+		commit("persona");
+		git("-C", repo, "gc", "-q");
+		git("-C", repo, "worktree", "remove", at);
+		git("-C", repo, "branch", "-q", "-d", "tarea");
+		const before = bytesOf(repo);
+		await w.turn(s);
+		await w.as(w.owner, async (ctx) =>
+			withTicks(await ctx.get(Workspace, { workspace: w.pi }), "move")!.removeWorkspace(
+				{ workspace: s as never },
+				ctx,
+			),
+		);
+		await eventually("its cage is gone", () => !existsSync(join(HOME, ".local/share/pi/jaula", s)));
+		await pause(6_000);
+		assert.deepEqual(bytesOf(repo), before);
+	},
+);

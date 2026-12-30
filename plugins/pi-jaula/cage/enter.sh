@@ -2,10 +2,12 @@
 #   enter.sh run <id> <folder> <want> <accounts> [grant...] -- <guard> <pi-env args...>
 #   enter.sh end <id> [forget | unless <want>]   stops the cage; `forget` also deletes what it kept
 #   enter.sh shut <id>            closes to others the accounts' files, which a session may have opened
+#   enter.sh look <id> <folder...>   says which go by a .git outside of them
 #   enter.sh check                says whether cages can be made here
 # A grant is r:<path>, w:<path> or p:<port>. `want` names what the cage was asked to be: another one replaces it.
 # On trouble it prints `JAULA-NO <why> <detail>` and nothing runs. Else, before pi-env's own, `JAULA-IN <folder's inode>
 # <empty|full>`: a folder made anew in its place, as a worktree that comes later is, needs a cage made anew.
+# `JAULA-REPO <.git>`, before it: the folder goes by a .git that is outside, so git only reads there.
 set -u
 umask 077
 no() { printf 'JAULA-NO %s %s\n' "$1" "$2"; exit 3; }
@@ -49,112 +51,30 @@ LOGINS=".claude/.credentials.json .codex/auth.json .local/share/opencode/auth.js
 # A `chmod -R` inside reaches the file itself.
 shut() { for f in $LOGINS; do [ ! -f "$home/$f" ] || [ -z "$(find "$home/$f" -perm /077 2>/dev/null)" ] || chmod go-rwx -- "$home/$f"; done; }
 
-# Sets `behind`, the .git of the repository that the folder $1 is a worktree of, and `admin`, the worktree's own part of
-# it: only when that repository says so too, so that nobody gets one by asking. Empty for none.
-tree() {
-	behind= admin=
-	[ -f "$1/.git" ] || return 0
-	g=$(sed -n '1s/^gitdir: //p' "$1/.git")
-	case $g in /*) ;; *) g=$1/$g ;; esac
-	g=$(realpath -- "$g" 2>/dev/null) && [ -f "$g/commondir" ] && [ -f "$g/gitdir" ] || return 0
-	c=$(cat "$g/commondir"); case $c in /*) ;; *) c=$g/$c ;; esac
-	c=$(realpath -- "$c" 2>/dev/null) || return 0
-	t=$(cat "$g/gitdir"); case $t in /*) ;; *) t=$g/$t ;; esac
-	[ "${g%/*}" = "$c/worktrees" ] && [ "$(realpath -- "$t" 2>/dev/null)" = "$1/.git" ] || return 0
-	[ -f "$c/HEAD" ] && [ -d "$c/objects" ] || return 0
-	case $home/ in "$c"/*) return 0 ;; esac
-	behind=$c admin=$g
+# Sets `repo`, the .git that the folder $1 goes by when it is outside of it: of a worktree, or of a folder above. Empty for
+# none. Only told: what a session wrote in its own .git opens nothing to it.
+outer() {
+	repo= d=$1
+	while [ ! -e "$d/.git" ]; do d=${d%/*}; case $home/ in "$d"/*) return 0 ;; esac; done
+	if [ -d "$d/.git" ]; then [ "$d" = "$1" ] || repo=$d/.git; return 0; fi
+	g=$(sed -n '1s/^gitdir: //p' "$d/.git")
+	case $g in /*) ;; *) g=$d/$g ;; esac
+	g=$(realpath -- "$g" 2>/dev/null) || return 0
+	c=$g
+	if [ -f "$g/commondir" ]; then
+		c=$(cat "$g/commondir"); case $c in /*) ;; *) c=$g/$c ;; esac
+		c=$(realpath -- "$c" 2>/dev/null) || return 0
+	fi
+	case $c/ in "$1"/*) ;; *) [ ! -f "$c/HEAD" ] || [ ! -d "$c/objects" ] || repo=$c ;; esac
 }
-# --- A git of its own. A worktree writes in its repository's .git, which others use. So the session's folder gets one that is
-# only its own, in the place of the file `.git`, and reads the objects of the other. Nothing is written in that repository.
-# The folder works the same without a cage, so nothing is ever undone.
-
-# What must not have changed while it was copied: the branch, the stash and the index, which a git outside may be writing.
-state() {
-	{ git -C "$1" symbolic-ref -q HEAD; git -C "$1" rev-parse -q --verify HEAD; git -C "$1" rev-parse -q --verify refs/stash
-		cksum <"$admin/index"; ls "$admin"; } 2>/dev/null | cksum
-}
-# Makes it in $2, for the worktree $1. Its last line is what tells that it is whole.
-build() {
-	# While it is made, and if it is cut, git shows it to nobody.
-	mkdir "$2"; echo '*' >"$2/.gitignore"; mkdir -p "$2/objects/pack" "$2/objects/info" "$2/refs" "$2/info"
-	# A question with no for an answer ends in 1; anything else is a failure, and nothing is made.
-	format=$(git -C "$1" config extensions.refstorage) || [ $? = 1 ]
-	for p in "$admin"/*; do
-		case ${p##*/} in commondir | gitdir | locked | modules | reftable | *.lock) continue ;; esac
-		[ "${p##*/}:$format" = refs:reftable ] || cp -R -- "$p" "$2/"
+if [ "$what" = look ]; then
+	for folder; do
+		folder=$(realpath -- "$folder" 2>/dev/null) || continue
+		outer "$folder"
+		[ -z "$repo" ] || printf 'JAULA-REPO %s\n' "$repo"
 	done
-	branch=$(git -C "$1" symbolic-ref -q HEAD) || [ $? = 1 ]
-	if [ -n "$branch" ]; then printf 'ref: %s\n' "$branch"; else git -C "$1" rev-parse HEAD; fi >"$2/HEAD"
-	for p in shallow hooks info/exclude info/attributes info/grafts config; do [ ! -e "$behind/$p" ] || cp -R -- "$behind/$p" "$2/$p"; done
-	echo /.git.jaula >>"$2/info/exclude"
-	git config -f "$2/config" core.bare false
-	for p in core.worktree extensions.refstorage; do git config -f "$2/config" --unset-all "$p" || [ $? = 5 ]; done
-	git -C "$1" for-each-ref --format='%(objectname) %(refname) %(symref)' >"$2/all"
-	awk '$3 == "" && $2 !~ /^refs\/(bisect|worktree|rewritten)\// {print $1, $2}' "$2/all" >"$2/packed-refs"
-	awk '$3 != "" {print $2, $3}' "$2/all" >"$2/links"
-	while read -r p q; do mkdir -p "$2/${p%/*}"; printf 'ref: %s\n' "$q" >"$2/$p"; done <"$2/links"
-	for p in $branch refs/stash; do
-		[ ! -f "$behind/logs/$p" ] || { mkdir -p "$2/logs/${p%/*}"; cp -- "$behind/logs/$p" "$2/logs/$p"; }
-	done
-	# Its own branches, the stash and what is staged stay with it, whatever that repository deletes one day: all that its
-	# main branch lacks.
-	main=
-	for p in HEAD main master; do [ -n "$main" ] || main=$(git -C "$1" rev-parse -q --verify "refs/remotes/origin/$p^{commit}") || [ $? = 1 ]; done
-	if grep -q ' refs/stash ' "$2/all"; then git -C "$1" reflog show --format=%H refs/stash; fi >"$2/stashed"
-	{
-		git -C "$1" rev-parse -q --verify 'HEAD^{commit}' || [ $? = 1 ]
-		awk '$2 ~ /^refs\/heads\// {print $1}' "$2/all"
-		cat "$2/stashed"
-		[ -z "$main" ] || printf -- '--not\n%s\n' "$main"
-	} >"$2/tips"
-	GIT_NO_LAZY_FETCH=1 git -C "$1" pack-objects -q --revs --indexed-objects --missing=allow-any --non-empty --window=0 "$2/objects/pack/pack" <"$2/tips" >/dev/null
-	# There the stash is kept in the log, which is in tables.
-	[ "$format" != reftable ] || tac "$2/stashed" | while read -r p; do
-		GIT_ALTERNATE_OBJECT_DIRECTORIES=$behind/objects git --git-dir="$2" -c core.hooksPath=/dev/null -c user.name=jaula -c user.email=jaula@localhost \
-			stash store -m "$(git -C "$1" log -1 --format=%s "$p")" "$p"
-	done
-	rm -f -- "$2/all" "$2/links" "$2/tips" "$2/stashed"
-	printf '%s\n' "$behind/objects" >"$2/objects/info/alternates"
-}
-# Cut at any point, what there was stays whole: the next time goes on, or begins again.
-own_git() {
-	new=$1/.git.jaula
-	[ -e "$1/.git" ] || [ ! -s "$new/objects/info/alternates" ] || mv -T -- "$new" "$1/.git" || no git "$1"
-	[ ! -d "$1/.git" ] || rm -f -- "$1/.git/worktree" "$1/.git/.gitignore"
-	rm -rf -- "$new"
-	tree "$1"
-	[ -n "$behind" ] || return 0
-	command -v git >/dev/null 2>&1 || no program git
-	tries=0
-	while :; do
-		was=$(state "$1")
-		said=$( (set -e; build "$1" "$new") 2>&1); code=$?
-		if [ $code = 0 ]; then
-			[ "$(state "$1")" != "$was" ] || break
-			said="another git is at work in $1"
-		fi
-		rm -rf -- "$new"
-		case $said in *'No space left'* | *'quota exceeded'*) no disk "$1" ;; esac
-		tries=$((tries + 1)); [ $tries -lt 5 ] || no git "$(printf %s "$said" | tr '\n' ' ' | tail -c 300)"
-		sleep 0.5
-	done
-	sync -f "$new" 2>/dev/null
-	mv -T --exchange -- "$new" "$1/.git" 2>/dev/null || { mv -- "$1/.git" "$new/worktree" && mv -T -- "$new" "$1/.git"; } ||
-		{ mv -- "$new/worktree" "$1/.git"; no git "$1"; }
-	rm -rf -- "$new" "$1/.git/worktree" "$1/.git/.gitignore"
-}
-# The objects that a git of its own reads elsewhere, by folder, and those that they read in turn.
-lent() {
-	[ -f "$1/info/alternates" ] && [ "$2" -lt 5 ] || return 0
-	while read -r o; do
-		o=$(realpath -- "$o" 2>/dev/null) && [ "${o##*/}" = objects ] && [ -f "${o%/*}/HEAD" ] || continue
-		case $o/ in "$folder"/*) continue ;; esac
-		printf '%s\n' "$o"
-		[ ! -d "${o%/*}/lfs" ] || printf '%s\n' "${o%/*}/lfs"
-		(lent "$o" $(($2 + 1)))
-	done <"$1/info/alternates"
-}
+	exit 0
+fi
 
 if [ "$what" = shut ]; then
 	shut
@@ -190,8 +110,6 @@ case $home/ in "$folder"/*) no wide "$folder" ;; esac
 [ "$folder" != / ] || no wide "$folder"
 case $folder/ in "$root"/*) no wide "$folder" ;; esac
 
-# One that came to be a worktree since: the cage doesn't have what its git will read.
-tree "$folder"; [ -z "$behind" ] || stop
 logins() { for f in $LOGINS; do stat -c %i -- "$home/$f" 2>/dev/null || echo 0; done | tr '\n' ,; }
 if up; then
 	if [ "$have" != "$want" ] || [ "$was" != "$(stat -c %i -- "$folder")" ]; then stop
@@ -200,7 +118,7 @@ if up; then
 fi
 
 shut
-own_git "$folder"
+outer "$folder"
 
 # pi-env itself: whoever started this.
 exe=/proc/$PPID/exe
@@ -229,10 +147,11 @@ if ! up; then
 		see() { for p; do [ ! -e "$home/$p" ] || printf '%s\n' "$home/$p"; done; }
 		{
 			for p in "$home"/*; do [ ! -e "$p" ] || printf '%s\n' "$p"; done
+			# Among them the Balancer's clones, whose objects a session's own clone reads.
 			see .agents .bash_logout .inputrc .editorconfig .gitconfig .gitignore .gitignore_global .config/git .bun .rustup .nvm .volta .asdf \
 				.deno .npm-global .opencode .pyenv .rbenv .sdkman .tool-versions .vimrc .cargo/bin .cargo/env .cargo/config.toml .local/bin .local/lib \
 				.local/share/claude .local/share/uv .local/share/mise .local/share/fnm .local/share/vite-plus .local/share/pipx \
-				.local/share/man .local/share/bash-completion .local/share/fonts .local/share/pi-antigravity
+				.local/share/pi/ram4.balancer/repos .local/share/man .local/share/bash-completion .local/share/fonts .local/share/pi-antigravity
 			# A program linked there from a folder that doesn't show: that file alone.
 			for p in "$home"/.local/bin/*; do
 				[ -L "$p" ] && q=$(realpath -- "$p" 2>/dev/null) && [ -f "$q" ] || continue
@@ -278,8 +197,6 @@ if ! up; then
 
 		up=$home/.local/share/pi/uploads/$id; mkdir -p "$up"
 		set -- "$@" --bind "$up" "$up"
-		lent "$folder/.git/objects" 0 >"$at/lent"
-		while IFS= read -r p; do set -- "$@" --ro-bind "$p" "$p"; done <"$at/lent"
 		while IFS= read -r p; do
 			q=$(realpath -- "${p#?:}" 2>/dev/null) || continue
 			[ "$q" != / ] || continue
@@ -310,6 +227,7 @@ if ! up; then
 	printf '%s %s %s %s %s\n' "$pid" "$start" "$want" "$(logins)" "$inode" >"$at/cage"
 fi
 full=full; [ -n "$(ls -A -- "$folder" 2>/dev/null)" ] || full=empty
+[ -z "$repo" ] || printf 'JAULA-REPO %s\n' "$repo"
 printf 'JAULA-IN %s %s\n' "$(stat -c %i -- "$folder")" "$full"
 
 set -- /run/jaula/pi-env "$@"

@@ -23,10 +23,9 @@ Un gancho antes de `bash` no alcanzaba: los archivos, las terminales y los arnes
 | Se cierra cada máquina con un permiso propio de la sesión | Ocultarla no alcanza: quien abrió la sesión puede volver a mostrarla |
 | Los puertos se cierran por número, con Landlock | Corta los servicios de la máquina sin cortar la red. No distingue `localhost` de otro equipo |
 | Las cuentas de Claude Code y Codex se pueden escribir | Renuevan su clave solas. De solo lectura, la primera renovación dejaría la cuenta afuera en toda la máquina |
-| Un worktree recibe un `.git` propio en la carpeta de la sesión, que lee los objetos del otro repo con `alternates` | Compartir el `.git` obligaba a dejar escribir en él: tres intentos de protegerlo o reponerlo fallaron. Así el repo de la persona no se escribe nunca |
-| Solo si ese repo reconoce al worktree | Si no, bastaba escribir otro nombre en `.git` para leerlo |
-| Se arma al lado y se cambia de un solo paso (`mv --exchange`) | Cortado en cualquier punto, queda lo de antes o lo nuevo. Con un `mv` viejo hay un instante sin `.git`, que se termina solo la próxima vez |
-| Se queda con los objetos de sus ramas, sus stashes y lo preparado | La persona puede borrar la rama y correr `git gc --prune=now` |
+| No escribe en ningún `.git` | Compartirlo, reponerlo o convertir el worktree en un clon fallaron: cada uno podía perder trabajo. Lo que está afuera de la carpeta se lee, y nada más |
+| En un worktree, la salida la elige y la corre el agente | Un clon nuevo al lado no toca lo que había: si falla, no se perdió nada |
+| Los clones del Balancer se ven siempre | Los clones de las sesiones leen objetos de ahí. No se sigue lo que diga `alternates`: lo escribe la sesión, y podría pedir cualquier carpeta |
 | Lo que se tapa, se tapa por carpeta; ningún archivo suelto | Un archivo que se reemplaza deja de estar tapado |
 | Cambiar las cuentas rearma las jaulas | Si no, una cuenta quitada seguía adentro |
 | Apagar o quitar el plugin suelta a las sesiones | Si no, quedaban en una máquina que ya no existía |
