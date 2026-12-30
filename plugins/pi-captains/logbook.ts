@@ -526,7 +526,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 				const undo = (session: SessionId) =>
 					runtime.value.host.root(async (root) => {
 						const undone = await Promise.allSettled([
-							archive(home, session, root),
+							archiveNew(home, session, root),
 							root.get(CrewPosts, {}).then((posts) => posts.drop({ session }, root)),
 							work?.giveBack(session, root),
 							parcels.drop(session, root),
@@ -848,8 +848,18 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					const { home, captain } = lead();
 					await asServer(async (root) => {
 						await crewMember(home, captain, session, root);
-						await parcels.drop(session, root);
-						await (await root.get(SessionControl, { session })).stop({}, root);
+						const stop = async (own: Root) =>
+							(await own.get(SessionControl, { session })).stop({}, own).then(() => undefined);
+						if (!(await parcels.drop(session, root))) return stop(root);
+						// It didn't have it yet, so it has nothing to report on. It may be slow to answer that it isn't at work.
+						const stopped = { session, outcome: "stopped", text: STOPPED, at: epochNow() } as const;
+						await value.update((book) => {
+							book.reports = [...book.reports.filter((each) => each.session !== session), stopped];
+							return book;
+						}, root);
+						await inTime((context) => runtime.value.host.root(stop, context), root).catch(() =>
+							root.abortSignal?.throwIfAborted(),
+						);
 					}, ctx);
 					return null;
 				},
@@ -985,6 +995,18 @@ async function archive(home: WorkspaceId, session: SessionId, root: Root): Promi
 	await withTicks(place, "move")!.archiveWorkspace({ workspace: session, archived: true }, root);
 }
 
+/** One just made: Pi archives none that it is still making, for a moment after it is there. */
+async function archiveNew(home: WorkspaceId, session: SessionId, root: Root): Promise<void> {
+	for (let tries = 0; ; tries++) {
+		try {
+			return await archive(home, session, root);
+		} catch (error) {
+			if (tries >= 100) throw error;
+			await new Promise((resolve) => setTimeout(resolve, 300));
+		}
+	}
+}
+
 /** Each repository once, as a captain is made with them. */
 function linkedTo(repos: readonly string[]) {
 	const once = repos.filter((repo, at) => repos.findIndex((each) => sameRepo(each, repo)) === at);
@@ -1047,6 +1069,8 @@ export async function nameOf(home: WorkspaceId, root: Root): Promise<string> {
 	return (await until((await root.get(Workspace, { workspace: home })).info, () => true, root)).name;
 }
 
+const STOPPED = "My run was stopped before it ended.";
+
 function reportText(outcome: Report["outcome"], text: string): string {
 	switch (outcome) {
 		case "answered":
@@ -1054,7 +1078,7 @@ function reportText(outcome: Report["outcome"], text: string): string {
 		case "failed":
 			return `My run failed and is not going on by itself: ${cut(text, SENT_REPORT)}`;
 		case "stopped":
-			return "My run was stopped before it ended.";
+			return STOPPED;
 	}
 }
 

@@ -49,10 +49,13 @@ async function starts(name: string, script: string[]): Promise<SessionId> {
 	const pi = await asServer(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx));
 	const provider = await testModelProvider(t, { workspace: pi, by: owner, script, name }, context);
 	const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
-	return as(
+	const session = await as(
 		one,
 		async (book, ctx) => (await book.start({ name, brief: "Work.", model, call: `signs-${++calls}` }, ctx)).session,
 	);
+	const has = async () => (await crew(one)).find((each) => each.session === session)?.lastEntryAt != null;
+	await when(has, "it has its brief");
+	return session;
 }
 /** In a command that ends once `free` is called. */
 async function inCommand(name: string) {

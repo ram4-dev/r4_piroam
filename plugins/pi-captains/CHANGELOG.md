@@ -6,6 +6,7 @@
 - Until then `list_crew` shows it as working, what the collie tells it waits its turn behind the brief, and `stop_crew` or `release` withdraws it.
 - One that waited in the queue gets its worktree at once: it was begun only after its brief had arrived.
 - A call to `start` that is cut off leaves nothing if its session was not being made yet. From there on it is opened whole, and the collie, who got no answer, is told which it is. It used to be archived with its folder and its worktree left behind.
+- One whose start fails right after it was made is archived: Pi refused, as it was still making it, and it stayed there, empty.
 - What waits to be sent is kept apart: nothing kept before changes.
 
 ## [0.26.0]

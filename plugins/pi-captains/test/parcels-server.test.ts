@@ -129,6 +129,28 @@ it("tells of one that never arrives, and keeps quiet of one its collie let go", 
 	assert.equal(more.length, 0);
 });
 
+it("withdraws what a session it stops didn't have yet", async () => {
+	await hold();
+	const { session } = await start("Stopped");
+	await as(world.one, (book, ctx) => book.stopCrew({ session }, ctx));
+	await free();
+	const [row] = await crew(world.one);
+	assert.deepEqual([row?.state, row?.report?.outcome], ["idle", "stopped"]);
+	assert.equal((await has(session, "Brief of Stopped.")).length, 0);
+});
+
+it("undoes one whose machine failed once it was made", async () => {
+	await machine("taller");
+	placer.says = { machine: machines.get("taller")!, folder: world.folder };
+	placer.after = () => Promise.reject(new Error("no more room"));
+	const asked = { name: "Undone", brief: "Work.", call: "undone" };
+	await assert.rejects(
+		as(world.one, (book, ctx) => book.startOrWait(asked, ctx)),
+		/no more room/,
+	);
+	await when(async () => (await crew(world.one)).length === 0, "nothing is left of it");
+});
+
 it("leaves nothing of a call cut off before the session is made, and all of one cut off after", async () => {
 	await machine("taller");
 	placer.says = { machine: machines.get("taller")!, folder: world.folder };

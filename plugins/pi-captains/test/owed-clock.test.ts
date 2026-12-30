@@ -80,8 +80,10 @@ it("keeps no collie waiting for the sessions of another", async () => {
 			return worker?.status === "running" ? worker.pid : undefined;
 		};
 		const works = async () =>
-			(await as(one, (book, ctx) => book.listCrew({}, ctx))).find((each) => each.session === session)?.state;
-		for (let tries = 0; (await works()) !== "working" && tries < 300; tries++) await pause(100);
+			(await as(one, (book, ctx) => book.listCrew({}, ctx))).some(
+				(each) => each.session === session && each.lastEntryAt !== null && each.state === "working",
+			);
+		for (let tries = 0; !(await works()) && tries < 300; tries++) await pause(100);
 		await pause(1_000);
 		const first = await pidOf();
 		process.kill(first!, "SIGKILL");

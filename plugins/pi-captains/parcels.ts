@@ -113,11 +113,12 @@ export function parcelsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof Logboo
 		post,
 		/** Whether something is still on its way to `session`. */
 		waits: (session: SessionId) => value.value.value.some(({ to }) => to === session),
-		/** What is on its way to `session` goes no further. */
-		drop: async (session: SessionId, ctx: Root): Promise<void> => {
-			if (!value.value.value.some(({ to }) => to === session)) return;
+		/** What is on its way to `session` goes no further; whether there was anything. */
+		drop: async (session: SessionId, ctx: Root): Promise<boolean> => {
+			if (!value.value.value.some(({ to }) => to === session)) return false;
 			await value.update((all) => all.filter(({ to }) => to !== session), ctx);
 			leave?.(thing, session);
+			return true;
 		},
 	};
 }
