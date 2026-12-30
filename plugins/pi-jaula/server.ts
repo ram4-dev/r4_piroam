@@ -153,8 +153,22 @@ export default defineFacet((host, self) => {
 			await ways.start();
 			relay = ways;
 			ctx.abortSignal?.addEventListener("abort", () => void ways.end(), { once: true });
+			const { value } = runtime;
+			ctx.abortSignal?.addEventListener(
+				"abort",
+				() => {
+					// Turned off, and not just made anew or stopped with Pi.
+					if (value.excluded().includes(jaulaPlugin.name as never))
+						void mine
+							.leave(BACKGROUND_CONTEXT)
+							.catch((error) =>
+								reportError("jaula: sessions are left in their cages", error, BACKGROUND_CONTEXT),
+							);
+				},
+				{ once: true },
+			);
 			void runtime.value.host
-				.root((root) => mine.run(root as Root), ctx)
+				.root((root) => mine.run(root as Root, running), ctx)
 				.catch((error) => {
 					if (ctx.abortSignal?.aborted !== true) reportError("jaula: nobody looks after the cages", error, ctx);
 				});
@@ -237,6 +251,10 @@ export default defineFacet((host, self) => {
 					await ours().fresh(session);
 					if (relay === undefined) throw invalid("args", "jaula: still starting");
 					return { ...relay.ticketOf(session), name: ours().nameOf(session) };
+				},
+				check: async (asked) => {
+					own();
+					return done(ours().check(session, asked));
 				},
 				asked: async ({ request }) => {
 					own();

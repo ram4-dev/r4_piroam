@@ -50,17 +50,19 @@ import {
 	Opening,
 	type View,
 } from "./contract.ts";
-import { act, enter, NoCage, nameOf, type Plan } from "./door.ts";
+import { act, enter, mendedIn, NoCage, nameOf, type Plan } from "./door.ts";
 import { HOUR_MS, Lines, soon } from "./limits.ts";
 import { messages } from "./messages.ts";
 import { unknownPlugins } from "./paths.ts";
 import { jaulaPlugin } from "./plugin.ts";
-import { Roles, type Root } from "./roles.ts";
+import { Roles, type Root, type Seen } from "./roles.ts";
 import { type CageRow, type MachineRow, NOTHING, type Seal, Store, type Write } from "./store.ts";
 import { refusalOf } from "./words.ts";
 
 /** How often a session at work is looked at again: a machine may have come since. */
 const LOOK_MS = 30_000;
+/** How long after its last use a session counts as no longer at work. */
+const QUIET_MS = 5_000;
 const FINE = { why: "", detail: "" } as const;
 const NO_SHELL = /[\n\0]/;
 
@@ -75,8 +77,10 @@ export class Keeper {
 	readonly #closed = new Map<string, { ports: number[]; can: boolean }>();
 	/** The folder that was empty when its session's cage was made: a worktree may be put in its place. */
 	readonly #empty = new Map<string, string>();
-	/** The sessions in a worktree: the repository behind it is others' too. */
-	readonly #trees = new Set<string>();
+	/** Those that aren't as it was decided yet. */
+	readonly #owed = new Set<string>();
+	/** When each cage was used last, and when what it may harm was kept last. */
+	readonly #used = new Map<string, { at: number; kept: number }>();
 	readonly #following = new Set<string>();
 	/** The sessions being moved into their cage: their folder is known, and no machine is asked for it. */
 	readonly placing = new Set<string>();
@@ -236,6 +240,13 @@ export class Keeper {
 			loose: cages
 				.filter(({ cage }) => cage === "")
 				.map(({ session, name, who, at }) => ({ session: session as SessionId, name, who, at: at as EpochMs })),
+			troubled: cages
+				.filter(({ cage, why }) => cage !== "" && why !== "")
+				.map(({ session, name, why, detail }) => ({
+					session: session as SessionId,
+					name,
+					trouble: { why, detail },
+				})),
 			unknown: unknownPlugins(
 				this.#runtime()
 					.plugins.rows()
@@ -272,13 +283,18 @@ export class Keeper {
 		if (row !== undefined && row.cage !== "") {
 			if (this.#machines.get(row.machine)?.on !== true) return this.#release(row, ctx);
 			const things = await ctx.get(Things, {});
-			if ((await things.answerOf(server(workspace, row.cage as string as ThingId), ctx)) !== null)
-				return this.#seal(session, row.cage, ctx);
+			if ((await things.answerOf(server(workspace, row.cage as string as ThingId), ctx)) !== null) {
+				await this.#seal(session, row.cage, ctx);
+				// Halfway, if this was cut before.
+				return this.#move(session, row.machine, row.cage, ctx);
+			}
 			// Someone deleted it, maybe its own agents, who may in their session: it gets another.
 			const next = { ...row, cage: await this.#makeCage(session, this.#machines.get(row.machine)!.name, ctx) };
 			await this.#write({ cages: [next] }, ctx);
 			await this.#seal(session, next.cage, ctx);
-			return this.#move(session, row.cage, next.cage, ctx);
+			await this.#move(session, row.cage, next.cage, ctx);
+			// On the machine itself: the plugin was off for a while, and let it out.
+			return this.#move(session, row.machine, next.cage, ctx);
 		}
 		const on = [...this.#machines.values()].filter((each) => each.on);
 		if (row !== undefined || on.length === 0) {
@@ -348,7 +364,8 @@ export class Keeper {
 		this.#looked.set(session, Date.now());
 		const still: string[] = [];
 		for (const seen of await this.#roles.machines(session, ctx)) {
-			if ((seen.machine as string) === cage) continue;
+			// One of its own from before is about to be removed, and lets nobody in.
+			if ((seen.machine as string) === cage || seen.kind === Cage.name) continue;
 			await this.#close(session, seen, ctx);
 			// An Admin of a place above passes any role: only a person can take that away.
 			if (await this.#roles.may(session, seen.machine, ctx)) still.push(seen.name);
@@ -360,25 +377,32 @@ export class Keeper {
 		if (why !== row.why || detail !== row.detail) await this.#write({ cages: [{ ...row, why, detail }] }, ctx);
 	}
 
-	async #close(session: SessionId, seen: { machine: ThingId; place: WorkspaceId; name: string }, ctx: Root) {
+	async #close(session: SessionId, seen: Seen, ctx: Root) {
 		if (!(await this.#roles.may(session, seen.machine, ctx))) return;
 		const seal = await this.#roles.close(session, seen, ctx);
 		if (!this.#seals.has(`${session} ${seen.machine}`)) await this.#write({ seals: [seal] }, ctx);
 	}
 
-	/** Gives back the machines that were closed to `session`, and no other. */
-	async #unseal(session: string, ctx: Root): Promise<void> {
+	/** Gives back the machines that were closed to `session`, and no other; `first`: the one it can't do without. */
+	async #unseal(session: string, ctx: Root, first = ""): Promise<void> {
 		const mine = [...this.#seals.values()].filter((seal) => seal.session === session);
-		for (const seal of mine) {
-			await this.#roles.open(seal, ctx);
-			await this.#write({ unsealed: [{ session, machine: seal.machine }] }, ctx);
-		}
+		const failed: unknown[] = [];
+		// One that can't be given back keeps none of the others: it is tried again (`run`).
+		for (const seal of mine)
+			try {
+				await this.#roles.open(seal, ctx);
+				await this.#write({ unsealed: [{ session, machine: seal.machine }] }, ctx);
+			} catch (error) {
+				if (seal.machine === first) throw error;
+				failed.push(error);
+			}
+		if (failed.length > 0) reportError("jaula: a machine isn't given back yet", failed[0], ctx);
 	}
 
 	/** Lets one out: it goes on in the same folder of the machine. `loose`: a person said so of it alone. */
 	async #release(row: CageRow, ctx: Root, loose?: { who: string }): Promise<void> {
 		const session = row.session as SessionId;
-		await this.#unseal(session, ctx);
+		await this.#unseal(session, ctx, row.machine);
 		await this.#move(session, row.cage, row.machine, ctx);
 		if (loose === undefined) await this.#write({ uncaged: [session] }, ctx);
 		else await this.#write({ cages: [{ ...row, cage: "" as CageId, who: loose.who, at: Date.now() }] }, ctx);
@@ -404,11 +428,18 @@ export class Keeper {
 	}
 
 	/** Stops the cage of `row` on its machine; `forget` deletes what it kept there; `unless`: but one with that name. */
-	async #end(row: CageRow, ...how: readonly string[]): Promise<void> {
+	#end = (row: CageRow, ...how: readonly string[]): Promise<void> => this.#act(row, ["end", row.session, ...how]);
+
+	/** One of the script's acts about `row`; a repository that it put back is told. */
+	async #act(row: CageRow, args: readonly string[]): Promise<void> {
 		await this.#runtime().host.root(async (ctx) => {
-			const host = await this.#hostOf(row, ctx as Root);
-			await act(host, ["end", row.session, ...how], ctx);
+			const said = await act(await this.#hostOf(row, ctx as Root), args, ctx);
+			await this.#mended(row, mendedIn(said), ctx as Root);
 		}, this.live);
+	}
+
+	async #mended({ name }: CageRow, what: string | undefined, ctx: Root): Promise<void> {
+		if (what !== undefined) await this.#write({ notes: [{ act: "mended", who: "", name, what }] }, ctx);
 	}
 
 	/** Work nobody waits for; tried a few times, as the machine may be away. */
@@ -457,8 +488,16 @@ export class Keeper {
 			? running
 			: [...this.#cages.values()].flatMap((row) => (row.machine === machine ? [row.session] : []));
 		const sealed = on ? [] : [...this.#seals.values()].map(({ session }) => session);
-		for (const session of new Set<string>([...about, ...sealed]))
-			void this.settle(session as SessionId).catch((error) => reportError("jaula: a session", error, this.live));
+		for (const session of new Set<string>([...about, ...sealed])) this.#sure(session);
+	}
+
+	/** Settles `session` in its own time: one that can't be now is tried until it is (`run`), and holds up no other. */
+	#sure(session: string): void {
+		this.#owed.add(session);
+		void this.settle(session as SessionId).then(
+			() => this.#owed.delete(session),
+			(error) => reportError("jaula: a session waits for another try", error, this.live),
+		);
 	}
 
 	#turn = (machine: MachineId, on: boolean, who: string): Promise<void> =>
@@ -514,10 +553,20 @@ export class Keeper {
 			...{ id, session: lasts === "machine" ? "" : session, name: row.name, machine: row.machine, what, mode },
 			...{ at: now as EpochMs, until: lasts === "hour" ? now + HOUR_MS : 0, who, why },
 		};
-		const note = { act: "allowed" as const, who, name: row.name, what: `${mode} ${what} (${lasts})` };
+		const name = lasts === "machine" ? machine.name : row.name;
+		const note = { act: "allowed" as const, who, name, what: `${mode} ${what} (${lasts})` };
 		await this.#write({ grants: [grant], notes: [note] }, ctx);
 		await this.#renew(row, ctx);
 	}
+
+	/** Refuses in words what couldn't be opened to `session`. */
+	check = (session: string, { what, mode }: { what: string; mode: Mode }): Promise<void> =>
+		this.#for(session, async (ctx) => {
+			const row = this.cageOf(session);
+			const machine = row === undefined ? undefined : this.machineOf(row);
+			if (row === undefined || machine === undefined) throw invalid("args", "jaula: the session isn't in a cage");
+			await this.#checked(what, mode, row, machine, ctx);
+		});
 
 	/** What may be opened, as its machine spells it. */
 	async #checked(what: string, mode: Mode, row: CageRow, machine: MachineRow, ctx: Root): Promise<string> {
@@ -526,7 +575,7 @@ export class Keeper {
 				throw invalid("args", `jaula: ${what} is no port`, { message: messages.message("noPort", what) });
 			return String(Number(what));
 		}
-		if (/^\d/.test(what) || NO_SHELL.test(what))
+		if (!/^(\/|~(\/|$))/.test(what) || NO_SHELL.test(what))
 			throw invalid("args", `jaula: ${what} is no full path`, { message: messages.message("noPath", what) });
 		const host = await this.#hostOf(row, ctx);
 		const real = await host.env.canonicalPath(what, ctx);
@@ -554,7 +603,9 @@ export class Keeper {
 		if (!this.#grants.has(grant.id)) return;
 		const note = {
 			...{ act: who === "" ? ("ended" as const) : ("takenBack" as const), who },
-			...{ name: grant.name, what: `${grant.mode} ${grant.what}` },
+			...(grant.session === ""
+				? { name: this.#machines.get(grant.machine)?.name ?? "", what: `${grant.mode} ${grant.what} (machine)` }
+				: { name: grant.name, what: `${grant.mode} ${grant.what}` }),
 		};
 		await this.#write({ ungranted: [grant.id], notes: [note] }, ctx);
 		for (const row of this.#cages.values())
@@ -656,6 +707,8 @@ export class Keeper {
 					ctx,
 				).catch(async (error) => {
 					reportError("jaula: what a person opened can't be opened", error, ctx);
+					const name = this.#cages.get(session)?.name ?? "";
+					await this.#write({ notes: [{ act: "failed", who: "", name, what: `${mode} ${what}` }] }, ctx);
 				});
 			}
 		}
@@ -701,11 +754,13 @@ export class Keeper {
 			if (row === undefined) throw new NoCage("offline", "the session has no cage now");
 			try {
 				const host = await this.#hostOf(row, ctx as Root);
-				const transport = await enter(host, this.#planOf(row), token, events, ({ inode, how, shut }) => {
+				const transport = await enter(host, this.#planOf(row), token, events, ({ inode, how, shut, mended }) => {
 					if (how === "empty") this.#empty.set(session, inode);
 					else this.#empty.delete(session);
-					if (how === "tree") this.#trees.add(session);
-					else this.#trees.delete(session);
+					if (mended !== undefined)
+						this.#later("a repository was put back", () =>
+							this.#for(session, (own) => this.#mended(row, mended, own)),
+						);
 					this.#closed.set(session, { ports: [...(shut ?? [])], can: shut !== null });
 					this.#changed();
 				});
@@ -754,33 +809,76 @@ export class Keeper {
 
 	/** Called at each use of a cage: a machine that came since is closed too. */
 	look(session: string): void {
-		if (Date.now() - (this.#looked.get(session) ?? 0) < LOOK_MS) return;
-		this.#looked.set(session, Date.now());
-		void this.settle(session as SessionId).catch((error) => reportError("jaula: a session", error, this.live));
-		const row = this.cageOf(session);
-		if (row === undefined || !this.#trees.has(session)) return;
-		// Its repository as it is now, in case the session deletes it by mistake.
-		void this.#runtime()
-			.host.root(
-				async (ctx) => act(await this.#hostOf(row, ctx as Root), ["save", session, row.folder], ctx),
-				this.live,
-			)
-			.catch((error) => reportError("jaula: a repository isn't kept", error, this.live));
+		const now = Date.now();
+		this.#used.set(session, { at: now, kept: this.#used.get(session)?.kept ?? now });
+		if (now - (this.#looked.get(session) ?? 0) < LOOK_MS) return;
+		this.#looked.set(session, now);
+		this.#sure(session);
 	}
 
-	/** Until `root` ends: takes back what was opened for a while, once it is over. */
-	async run(root: Root): Promise<void> {
+	/**
+	 * Keeps what the sessions at work could harm outside their cages, or mends it: every so often, and once more when one
+	 * stops working, as nobody else may come after it.
+	 */
+	async #keepAll(): Promise<void> {
+		const now = Date.now();
+		for (const [session, { at, kept }] of [...this.#used]) {
+			const quiet = now - at >= QUIET_MS;
+			if (!quiet && now - kept < LOOK_MS) continue;
+			const row = this.cageOf(session);
+			if (quiet || row === undefined) this.#used.delete(session);
+			else this.#used.set(session, { at, kept: now });
+			if (row !== undefined)
+				await this.#act(row, ["save", session]).catch((error) =>
+					reportError("jaula: a repository isn't kept", error, this.live),
+				);
+		}
+	}
+
+	/** Until `root` ends: takes back what was opened for a while, once it is over, and goes on with what was left. */
+	async run(root: Root, running: () => readonly SessionId[]): Promise<void> {
 		await this.open(root);
 		this.followAll();
 		this.#changed();
-		while (root.abortSignal?.aborted !== true) {
+		// Those at work while this plugin was off.
+		if ([...this.#machines.values()].some(({ on }) => on)) for (const session of running()) this.#sure(session);
+		const left = () =>
+			[...this.#cages.values()]
+				.filter(({ cage, machine }) => cage !== "" && this.#machines.get(machine)?.on !== true)
+				.map(({ session }) => session);
+		for (const session of left()) this.#sure(session);
+		for (let turn = 1; root.abortSignal?.aborted !== true; turn++) {
 			for (const grant of [...this.#grants.values()])
 				if (grant.until !== 0 && grant.until <= Date.now())
 					await this.#for(grant.session, (ctx) => this.#takeBack(grant, "", ctx)).catch((error) =>
 						reportError("jaula: what was opened isn't closed", error, root),
 					);
+			await this.#keepAll();
+			if (turn % 4 === 0) for (const session of new Set([...this.#owed, ...left()])) this.#sure(session);
 			await soon(5_000, root);
 		}
+	}
+
+	/**
+	 * This plugin was turned off: its cages go with it, so every session goes back to its machine as if no person had shut
+	 * any in. What was decided stays kept, for when it is turned on again.
+	 */
+	async leave(context: Context): Promise<void> {
+		this.live = context;
+		this.#store = { write: async () => this.#log } as never;
+		await Promise.all(
+			[...this.#cages.values()]
+				.filter(({ cage }) => cage !== "")
+				.map((row) =>
+					this.#for(row.session, (ctx) => this.#release(row, ctx)).catch((error) =>
+						reportError("jaula: a session is left in its cage", error, context),
+					),
+				),
+		);
+		for (const session of new Set([...this.#seals.values()].map((seal) => seal.session)))
+			await this.#for(session, (ctx) => this.#unseal(session, ctx)).catch((error) =>
+				reportError("jaula: a machine isn't given back", error, context),
+			);
 	}
 }
 

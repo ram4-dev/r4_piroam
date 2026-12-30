@@ -24,6 +24,8 @@ export const DOORS = [
 	"LocalExecutionEnv",
 	"createCodingTools",
 	"ForwardCarriers",
+	"new Connection",
+	"piEnvDaemons",
 ] as const;
 export type Door = (typeof DOORS)[number];
 
@@ -75,6 +77,7 @@ export const PI: Readonly<Record<string, Read>> = {
 			"openTerminal",
 			"NodeExecutionEnv",
 			"LocalExecutionEnv",
+			"piEnvDaemons",
 		],
 	},
 	files: {
@@ -128,6 +131,8 @@ export const PI: Readonly<Record<string, Read>> = {
 			"node:fs",
 			"openProcess",
 			"ForwardCarriers",
+			"new Connection",
+			"piEnvDaemons",
 		],
 	},
 	runner: {
@@ -158,7 +163,7 @@ export const PI: Readonly<Record<string, Read>> = {
 	ssh: {
 		how: "none",
 		why: "lends its machines; ssh runs with fixed arguments",
-		doors: ["MachineHosts", "MachineEnvs", "node:child_process", "node:fs", "openProcess"],
+		doors: ["MachineHosts", "MachineEnvs", "node:child_process", "node:fs", "openProcess", "piEnvDaemons"],
 	},
 	terminals: {
 		how: "caged",

@@ -1,11 +1,13 @@
 # Puts pi-env inside a session's cage, making the cage first if it isn't up. Runs on the machine, as a child of pi-env.
 #   enter.sh run <id> <folder> <want> <accounts> [grant...] -- <guard> <pi-env args...>
 #   enter.sh end <id> [forget | unless <want>]   stops the cage; `forget` also deletes what it kept
-#   enter.sh save <id> <folder>   keeps a copy of the .git behind the session's worktree
+#   enter.sh save <id>            keeps a copy of what the session may write of the repository behind its worktree, or puts
+#                                 it back; and closes to others the accounts' files
 #   enter.sh check                says whether cages can be made here
 # A grant is r:<path>, w:<path> or p:<port>. `want` names what the cage was asked to be: another one replaces it.
 # On trouble it prints `JAULA-NO <why> <detail>` and nothing runs. Else, before pi-env's own, `JAULA-IN <folder's inode>
-# <empty|full|tree>`: a folder made anew in its place, as a worktree that comes later is, needs a cage made anew.
+# <empty|full>`: a folder made anew in its place, as a worktree that comes later is, needs a cage made anew.
+# `JAULA-MENDED <repository>`, whatever was asked: a session had emptied it, and it was put back.
 set -u
 umask 077
 no() { printf 'JAULA-NO %s %s\n' "$1" "$2"; exit 3; }
@@ -44,16 +46,10 @@ fi
 id=$1; shift
 case $id in '' | *[!0-9a-zA-Z-]*) no id "$id" ;; esac
 at=$root/$id
-if [ "$what" = end ]; then
-	[ -d "$at" ] || exit 0
-	exec 9>"$at/lock"
-	flock -w 20 9 || no busy "$id"
-	# One made since, as it is wanted now, stays.
-	if [ "${1:-}" != unless ] || { up && [ "$have" != "$2" ]; }; then stop; fi
-	# Only ever this folder of ours, by its whole name.
-	[ "${1:-}" != forget ] || case $at in "$home/.local/share/pi/jaula/$id") chmod -R u+rwX -- "$at" 2>/dev/null; rm -rf -- "$at" ;; esac
-	exit 0
-fi
+# The accounts' files are bound one by one, so a program outside that replaces one leaves the cage with the old one.
+LOGINS=".claude/.credentials.json .codex/auth.json .local/share/opencode/auth.json .gemini/oauth_creds.json"
+# A `chmod -R` inside reaches the file itself.
+shut() { for f in $LOGINS; do [ ! -f "$home/$f" ] || [ -z "$(find "$home/$f" -perm /077 2>/dev/null)" ] || chmod go-rwx -- "$home/$f"; done; }
 
 # A worktree writes in its repository's .git: only when that repository says so too, so that nobody gets one by asking.
 # Sets `behind`, that .git, and `admin`, the worktree's own part of it; empty for none.
@@ -62,56 +58,96 @@ tree() {
 	[ -f "$1/.git" ] || return 0
 	g=$(sed -n '1s/^gitdir: //p' "$1/.git")
 	case $g in /*) ;; *) g=$1/$g ;; esac
-	# As it was when nothing was lost: what a session deleted by mistake is put back.
-	[ -f "${g%/worktrees/*}/HEAD" ] || back "${g%/worktrees/*}" "$g"
-	g=$(realpath -- "$g" 2>/dev/null) && c=$(realpath -- "$g/$(cat "$g/commondir" 2>/dev/null)" 2>/dev/null) || return 0
-	[ "${g%/*}" = "$c/worktrees" ] && [ "$(realpath -- "$(cat "$g/gitdir")" 2>/dev/null)" = "$1/.git" ] || return 0
+	g=$(realpath -- "$g" 2>/dev/null) && [ -f "$g/commondir" ] && [ -f "$g/gitdir" ] || return 0
+	c=$(cat "$g/commondir"); case $c in /*) ;; *) c=$g/$c ;; esac
+	c=$(realpath -- "$c" 2>/dev/null) || return 0
+	t=$(cat "$g/gitdir"); case $t in /*) ;; *) t=$g/$t ;; esac
+	[ "${g%/*}" = "$c/worktrees" ] && [ "$(realpath -- "$t" 2>/dev/null)" = "$1/.git" ] || return 0
 	[ -f "$c/HEAD" ] && [ -d "$c/objects" ] || return 0
 	case $home/ in "$c"/*) return 0 ;; esac
 	behind=$c admin=$g
 }
-saved() { printf '%s/git/%s' "$root" "$(printf %s "$1" | cksum | tr ' ' -)"; }
-# Several sessions write in one .git, and any may delete it by mistake, with the others' commits. Its objects are never
-# changed once written, so links to them cost nothing and stay.
-save() {
-	kept=$(saved "$1")
+# The one the cage was made with, as noted then: out of the session's reach.
+noted() {
+	behind= admin=
+	[ ! -f "$at/tree" ] || { read -r behind && read -r admin; } <"$at/tree"
+	[ -n "$behind" ] && [ -n "$admin" ] && [ -d "$behind" ] && [ -f "$behind/HEAD" ] || behind= admin=
+}
+# What a session can't write of that .git: settings, what runs by itself, and what is of other folders.
+FIXED="HEAD config config.worktree hooks info modules index worktrees"
+# Whether $1 lost what git never takes away, or the branch that this worktree is on, which the copy $2 has.
+emptied() {
+	[ -d "$1/objects/pack" ] || return 0
+	if [ -d "$2/reftable" ]; then [ -s "$1/reftable/tables.list" ] && return 1; return 0; fi
+	[ -d "$1/refs/heads" ] || return 0
+	[ -s "$1/packed-refs" ] || [ ! -s "$2/packed-refs" ] || return 0
+	b=$(sed -n '1s/^ref: \(refs\/heads\/.*\)/\1/p' "$admin/HEAD" 2>/dev/null)
+	[ -n "$b" ] && [ -f "$2/$b" ] && [ ! -f "$1/$b" ] && ! grep -qsF " $b" "$1/packed-refs"
+}
+# Links where they can be, else copies of up to a gigabyte: a repository on another disk.
+link() {
+	[ -d "$1" ] && mkdir -p "$2" || return 0
+	if [ "$(stat -c %d -- "$1")" = "$(stat -c %d -- "$2")" ]; then cp -Rln -- "$1/." "$2/"
+	elif [ "$(du -sm -- "$1" | cut -f1)" -lt 1024 ]; then cp -Rn -- "$1/." "$2/"; fi 2>/dev/null
+}
+# Keeps a copy of those parts, or puts them back. Objects never change once written: links to them cost nothing.
+keep() {
+	[ -n "$behind" ] || return 0
 	mkdir -p "$root/git" || return 0
-	(
-		flock -n 8 || exit 0
-		[ -f "$1/HEAD" ] && [ -d "$1/objects/pack" ] || exit 0
+	# The worktree's own part: a few files.
+	mended=
+	if [ -f "$at/admin/HEAD" ] && [ "$(cat "$at/admin/of" 2>/dev/null)" = "$admin" ] && { [ ! -s "$admin/HEAD" ] || [ ! -s "$admin/commondir" ] || [ ! -s "$admin/gitdir" ]; }; then
+		mkdir -p "$admin" && for f in HEAD commondir gitdir index ORIG_HEAD logs; do [ ! -e "$at/admin/$f" ] || [ -e "$admin/$f" ] || cp -R -- "$at/admin/$f" "$admin/$f"; done
+		mended=1
+	elif [ -s "$admin/HEAD" ]; then
+		rm -rf -- "$at/admin.new"; mkdir "$at/admin.new" && printf '%s\n' "$admin" >"$at/admin.new/of"
+		for f in HEAD commondir gitdir index ORIG_HEAD logs; do [ ! -e "$admin/$f" ] || cp -R -- "$admin/$f" "$at/admin.new/$f" 2>/dev/null; done
+		rm -rf -- "$at/admin" && mv -- "$at/admin.new" "$at/admin"
+	fi
+	kept=$root/git/$(printf %s "$behind" | cksum | tr ' ' -)
+	exec 8>"$kept.lock"
+	flock -w 20 8 || return 0
+	if [ "$(cat "$kept/of" 2>/dev/null)" = "$behind" ] && emptied "$behind" "$kept"; then
+		for p in objects lfs; do link "$kept/$p" "$behind/$p"; done
+		for p in refs logs reftable; do [ ! -d "$kept/$p" ] || { mkdir -p "$behind/$p" && cp -Rn -- "$kept/$p/." "$behind/$p/"; } 2>/dev/null; done
+		[ -s "$behind/packed-refs" ] || [ ! -s "$kept/packed-refs" ] || cp -- "$kept/packed-refs" "$behind/packed-refs"
+		mended=1
+	elif [ -d "$behind/objects/pack" ]; then
 		# Anew each day, or what git packed again would never leave the disk.
 		[ -z "$(find "$kept/day" -mmin +1440 2>/dev/null)" ] || rm -rf -- "$kept"
-		mkdir -p "$kept"
-		[ -e "$kept/day" ] || : >"$kept/day"
-		printf '%s\n' "$1" >"$kept/of"
-		cp -Rln -- "$1/objects" "$kept/" 2>/dev/null
-		rm -rf -- "$kept/refs.new"
-		cp -R -- "$1/refs" "$kept/refs.new" 2>/dev/null && rm -rf -- "$kept/refs" && mv -- "$kept/refs.new" "$kept/refs"
-		for f in HEAD config packed-refs shallow; do [ ! -f "$1/$f" ] || { cp -- "$1/$f" "$kept/$f.new" && mv -f -- "$kept/$f.new" "$kept/$f"; }; done
-	) 8>"$kept.lock"
-}
-back() {
-	kept=$(saved "$1")
-	[ -d "$1" ] && [ "$(cat "$kept/of" 2>/dev/null)" = "$1" ] && [ -f "$kept/HEAD" ] || return 0
-	# Only where the repository still knows its worktree: that part was never writable from a cage.
-	[ -f "$2/commondir" ] || return 0
-	(
-		flock -w 30 8 || exit 0
-		[ ! -f "$1/HEAD" ] || exit 0
-		cp -Rln -- "$kept/objects" "$1/" 2>/dev/null
-		cp -Rn -- "$kept/refs" "$1/" 2>/dev/null
-		for f in config packed-refs shallow HEAD; do [ ! -f "$kept/$f" ] || cp -n -- "$kept/$f" "$1/$f"; done
-	) 8>"$kept.lock"
+		mkdir -p "$kept" && { [ -e "$kept/day" ] || : >"$kept/day"; } && printf '%s\n' "$behind" >"$kept/of"
+		for p in objects lfs; do link "$behind/$p" "$kept/$p"; done
+		for p in refs logs reftable; do
+			[ -d "$behind/$p" ] || continue
+			rm -rf -- "$kept/$p.new"
+			cp -R -- "$behind/$p" "$kept/$p.new" 2>/dev/null && rm -rf -- "$kept/$p" && mv -- "$kept/$p.new" "$kept/$p"
+		done
+		if [ -s "$behind/packed-refs" ]; then cp -- "$behind/packed-refs" "$kept/packed-refs.new" && mv -- "$kept/packed-refs.new" "$kept/packed-refs"
+		else rm -f -- "$kept/packed-refs"; fi
+	fi
+	exec 8>&-
+	[ -z "$mended" ] || printf 'JAULA-MENDED %s\n' "$behind"
 }
 if [ "$what" = save ]; then
-	folder=$(realpath -- "$1" 2>/dev/null) || exit 0
-	tree "$folder"
-	[ -z "$behind" ] || save "$behind"
+	[ -d "$at" ] || exit 0
+	noted; keep; shut
+	exit 0
+fi
+
+if [ "$what" = end ]; then
+	[ -d "$at" ] || exit 0
+	exec 9>"$at/lock"
+	flock -w 20 9 || no busy "$id"
+	# One made since, as it is wanted now, stays.
+	if [ "${1:-}" != unless ] || { up && [ "$have" != "$2" ]; }; then stop; fi
+	noted; keep; shut
+	# Only ever this folder of ours, by its whole name.
+	[ "${1:-}" != forget ] || case $at in "$home/.local/share/pi/jaula/$id") chmod -R u+rwX -- "$at" 2>/dev/null; rm -rf -- "$at" ;; esac
 	exit 0
 fi
 
 asked=$1 want=$2 accounts=$3; shift 3
-mkdir -p "$at" "$root/bin" || no disk "$root"
+{ mkdir -p "$at" "$root/bin" && echo x >"$at/room" && [ -s "$at/room" ]; } 2>/dev/null || no disk "$home"
 exec 9>"$at/lock"
 flock -w 40 9 || no busy "$id"
 : >"$at/grants"; ports=
@@ -127,8 +163,6 @@ case $home/ in "$folder"/*) no wide "$folder" ;; esac
 [ "$folder" != / ] || no wide "$folder"
 case $folder/ in "$root"/*) no wide "$folder" ;; esac
 
-# The accounts' files are bound one by one, so a program outside that replaces one leaves the cage with the old one.
-LOGINS=".claude/.credentials.json .codex/auth.json .local/share/opencode/auth.json .gemini/oauth_creds.json"
 logins() { for f in $LOGINS; do stat -c %i -- "$home/$f" 2>/dev/null || echo 0; done | tr '\n' ,; }
 if up; then
 	if [ "$have" != "$want" ] || [ "$was" != "$(stat -c %i -- "$folder")" ]; then stop
@@ -136,8 +170,10 @@ if up; then
 	fi
 fi
 
+# What the last one lost is put back before anybody looks.
+noted; keep; shut
 tree "$folder"
-[ -z "$behind" ] || save "$behind"
+keep
 
 # pi-env itself: whoever started this.
 exe=/proc/$PPID/exe
@@ -148,8 +184,9 @@ if ! up; then
 	bin=$root/bin/$(stat -Lc '%s-%Y' "$exe")
 	if [ ! -x "$bin" ]; then cp -- "$exe" "$bin.$$" && chmod 700 "$bin.$$" && mv -f -- "$bin.$$" "$bin" || no disk "$bin"; fi
 	mkdir -p "$at/tmp" "$at/run" "$at/home" "$at/cache"
+	if [ -n "$behind" ]; then printf '%s\n%s\n' "$behind" "$admin" >"$at/tree"; else rm -f -- "$at/tree"; fi
 	rm -f -- "$at/run/up" "$at/status"
-	touch "$at/run/pi-env"
+	touch "$at/run/pi-env" "$at/run/lock"
 
 	make() { # $1: whether caches are read from the shared ones
 		shared=$1
@@ -159,7 +196,7 @@ if ! up; then
 		[ ! -d /run/lock/heavy-turn ] || set -- "$@" --bind /run/lock/heavy-turn /run/lock/heavy-turn
 		# Inside, root looks like nobody, and ssh refuses the files its configuration includes.
 		[ ! -d /etc/ssh/ssh_config.d ] || set -- "$@" --tmpfs /etc/ssh/ssh_config.d
-		set -- "$@" --bind "$at/run" /run/jaula --ro-bind "$bin" /run/jaula/pi-env --tmpfs "$home"
+		set -- "$@" --bind "$at/run" /run/jaula --ro-bind "$bin" /run/jaula/pi-env --ro-bind "$at/lock" /run/jaula/lock --tmpfs "$home"
 
 		see() { for p; do [ ! -e "$home/$p" ] || printf '%s\n' "$home/$p"; done; }
 		{
@@ -223,10 +260,6 @@ if ! up; then
 		} >"$at/masked"
 		while IFS= read -r p; do set -- "$@" --ro-bind /dev/null "$p"; done <"$at/masked"
 
-		if [ -n "$behind" ]; then
-			set -- "$@" --bind "$behind" "$behind" --ro-bind "$behind/worktrees" "$behind/worktrees" --bind "$admin" "$admin"
-			[ ! -d "$behind/hooks" ] || set -- "$@" --ro-bind "$behind/hooks" "$behind/hooks"
-		fi
 		up=$home/.local/share/pi/uploads/$id; mkdir -p "$up"
 		set -- "$@" --bind "$up" "$up"
 		while IFS= read -r p; do
@@ -236,10 +269,24 @@ if ! up; then
 			case $q/ in "$root"/*) continue ;; esac
 			case $p in w:*) set -- "$@" --bind "$q" "$q" ;; r:*) set -- "$@" --ro-bind "$q" "$q" ;; esac
 		done <"$at/grants"
-		set -- "$@" --bind "$folder" "$folder" --remount-ro "$home"
+		set -- "$@" --bind "$folder" "$folder"
+		# The repository behind a worktree is out of the way of whoever deletes a home folder: there it is read only.
+		if [ -n "$behind" ]; then
+			r=/run/jaula/repo
+			mkdir -p "$at/run/repo" "$behind/logs" "$behind/hooks" "$behind/info"
+			printf 'gitdir: %s/worktrees/%s\n' "$r" "${admin##*/}" >"$at/gitfile"
+			set -- "$@" --bind "$behind" "$r"
+			for p in $FIXED; do [ ! -e "$behind/$p" ] || set -- "$@" --ro-bind "$behind/$p" "$r/$p"; done
+			set -- "$@" --bind "$admin" "$r/worktrees/${admin##*/}" --ro-bind "$at/gitfile" "$folder/.git"
+		fi
+		set -- "$@" --remount-ro "$home"
 		set -- "$@" --unshare-user --disable-userns --unshare-pid --unshare-ipc --unshare-uts --chdir / --clearenv --setenv PATH /usr/bin:/bin
-		# It outlives the connection that made it, and goes when nothing ran in it for a while.
-		setsid bwrap --json-status-fd 3 "$@" -- /bin/sh -c 'echo up >/run/jaula/up; while sleep 1800; do set -- /proc/[0-9]*; [ $# -gt 3 ] || exit 0; done' \
+		# It outlives the connection that made it, and goes when only bwrap and the shell that watches are left. Whoever
+		# is on their way in has the lock until they are counted.
+		setsid bwrap --json-status-fd 3 "$@" -- /bin/sh -c 'echo up >/run/jaula/up; while sleep '"${JAULA_IDLE:-1800}"'; do
+			exec 9</run/jaula/lock; flock -n 9 || continue
+			set -- /proc/[0-9]*; [ $# -gt 2 ] || exit 0
+			exec 9<&-; done' \
 			3>"$at/status" </dev/null >"$at/log" 2>&1 9>&- &
 		made=$!
 		n=0
@@ -253,9 +300,7 @@ if ! up; then
 	[ -n "$start" ] || no bwrap "$(tr '\n' ' ' <"$at/log" | cut -c1-300)"
 	printf '%s %s %s %s %s\n' "$pid" "$start" "$want" "$(logins)" "$inode" >"$at/cage"
 fi
-exec 9>&-
 full=full; [ -n "$(ls -A -- "$folder" 2>/dev/null)" ] || full=empty
-[ -z "$behind" ] || full=tree
 printf 'JAULA-IN %s %s\n' "$(stat -c %i -- "$folder")" "$full"
 
 set -- /run/jaula/pi-env "$@"
@@ -265,4 +310,4 @@ for v in LANG LANGUAGE LC_ALL LC_CTYPE TZ http_proxy https_proxy no_proxy HTTP_P
 done
 shell=/bin/sh; [ ! -x /bin/bash ] || shell=/bin/bash
 set -- "HOME=$home" "PATH=$PATH" "USER=$(id -un)" "LOGNAME=$(id -un)" "SHELL=$shell" "TMPDIR=/tmp" "JAULA=1" "$@"
-exec nsenter -U --preserve-credentials -m -p -i -u -t "$pid" -- /bin/sh -c 'cd "$1" 2>/dev/null || cd /; shift; exec setpriv --no-new-privs env -i "$@"' sh "$folder" "$@"
+exec nsenter -U --preserve-credentials -m -p -i -u -t "$pid" -- /bin/sh -c 'flock -u 9; exec 9>&-; cd "$1" 2>/dev/null || cd /; shift; exec setpriv --no-new-privs env -i "$@"' sh "$folder" "$@"

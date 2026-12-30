@@ -2,14 +2,15 @@
 // from outside. Everything aims at the made-up home folder (`world.ts`), and this process's HOME is that folder.
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { after, before, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { Connection, openTerminal, piEnvDaemons, RemoteExecutionEnv } from "@earendil-works/pi-roam/v1/server";
 import { keptTerminals, type MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
-import { act, enter, type Inside, NoCage, type Plan } from "../door.ts";
+import { act, enter, type Inside, mendedIn, NoCage, type Plan } from "../door.ts";
+import { whyOf } from "../notice.ts";
 import { changed, furnish, HOME, madeUp, pause, read, SCRATCH, SKIP } from "./world.ts";
 
 const skip = SKIP;
@@ -19,14 +20,18 @@ let host: MachineHost;
 const open: Connection[] = [];
 const things: ChildProcess[] = [];
 
+function hostOf(connection: Connection): MachineHost {
+	const env = new RemoteExecutionEnv({ connection, id: "base", cwd: "/" });
+	return { env, terminals: keptTerminals(connection), home: HOME } as never as MachineHost;
+}
+
 before(() => {
 	process.env.HOME = HOME;
 	mkdirSync(HOME, { recursive: true });
 	furnish();
 	process.env.SECRET_OF_PI = "made-up";
 	base = new Connection({ command: [piEnvDaemons().local!] });
-	const env = new RemoteExecutionEnv({ connection: base, id: "base", cwd: "/" });
-	host = { env, terminals: keptTerminals(base), home: HOME } as never;
+	host = hostOf(base);
 });
 after(async () => {
 	for (const child of things) child.kill("SIGKILL");
@@ -37,6 +42,7 @@ after(async () => {
 	rmSync(dirname(madeUp(HOME)), { recursive: true, force: true });
 });
 
+const SHUT_IN = { on: "taller", folder: "/x", grants: [], closed: [], closes: true } as never;
 const plans = new Set<string>();
 const planOf = (session: string, more: Partial<Plan> = {}): Plan => {
 	const folder = join(SCRATCH, session);
@@ -45,9 +51,9 @@ const planOf = (session: string, more: Partial<Plan> = {}): Plan => {
 	return { session, folder, accounts: { github: true, agents: true }, grants: [], round: 0, ...more };
 };
 const seen: Inside[] = [];
-const into = (plan: Plan): Connection => {
+const into = (plan: Plan, on = host): Connection => {
 	const connection = new Connection({
-		transport: (token, events) => enter(host, plan, token, events, (at) => void seen.push(at)),
+		transport: (token, events) => enter(on, plan, token, events, (at) => void seen.push(at)),
 	});
 	open.push(connection);
 	return connection;
@@ -308,7 +314,8 @@ it(
 		git("-C", seed, "add", "a");
 		git("-C", seed, "commit", "-qm", "a");
 		git("-C", seed, "push", "-q", clone, "HEAD:refs/heads/main");
-		const plan = planOf("seis");
+		// The place it pushes to, which here is a folder.
+		const plan = planOf("seis", { grants: [{ what: origin, mode: "write" }] });
 		rmSync(madeUp(plan.folder), { recursive: true });
 		git("--git-dir", clone, "worktree", "add", "-q", "-b", "seis", plan.folder, "main");
 		git("--git-dir", clone, "worktree", "add", "-q", "-b", "ajena", join(SCRATCH, "ajena"), "main");
@@ -321,28 +328,46 @@ it(
 		);
 		assert.deepEqual([did.code, did.out], [0, "2"]);
 		assert.equal(git("--git-dir", clone, "log", "--format=%s", "-1", "seis").trim(), "b");
-		assert.match((await run(cage, plan, `echo x > ${clone}/hooks/post-commit`)).out, /Read-only/);
-		assert.match((await run(cage, plan, `echo x > ${clone}/worktrees/ajena/HEAD`)).out, /Read-only/);
-		assert.equal(seen.at(-1)?.how, "tree");
+		// What other folders and the person's own git go by stays as it is, by either of its two paths.
+		for (const at of [clone, "/run/jaula/repo"])
+			for (const file of ["hooks/post-commit", "worktrees/ajena/HEAD", "config", "info/attributes"])
+				assert.match(
+					(await run(cage, plan, `echo x > ${at}/${file}`)).out,
+					/Read-only|No such file/,
+					`${at}/${file}`,
+				);
+		assert.match(whyOf((await run(cage, plan, "git config a.b c")).out, SHUT_IN) ?? "", /can't be changed/);
 		assert.notEqual((await run(cage, plan, `ls ${join(SCRATCH, "ajena")}`)).code, 0);
-		// The accident this is for, with a repository that is others' too: it comes back, with what they had committed.
+		git("--git-dir", clone, "remote", "add", "origin", origin);
+		const pushed = await run(
+			cage,
+			plan,
+			"git push -q origin seis; git branch -d otra; git pack-refs --all; git gc -q; git status",
+		);
+		assert.equal(pushed.code, 0, pushed.out);
+		assert.equal(git("--git-dir", origin, "log", "--format=%s", "-1", "seis").trim(), "b");
+		// The accident this is for: alone, and the worktree's own files go too.
+		const before = git("--git-dir", clone, "for-each-ref");
+		await run(cage, plan, 'rm -rf "$HOME"');
+		assert.equal(existsSync(join(plan.folder, "b")), false);
+		assert.equal(git("--git-dir", clone, "for-each-ref"), before);
+		git("--git-dir", clone, "fsck", "--strict");
+		assert.equal((await run(cage, plan, "git checkout -q . && git log --oneline | wc -l; cat b")).out, "2\nb");
+		// By its other path it can be emptied: it comes back, with what others had committed, whoever comes next.
 		writeFileSync(join(SCRATCH, "ajena/c"), "c\n");
 		git("-C", join(SCRATCH, "ajena"), "add", "c");
 		git("-C", join(SCRATCH, "ajena"), "commit", "-qm", "ajeno");
-		await act(host, ["save", "seis", plan.folder], context);
-		await run(cage, plan, 'rm -rf "$HOME"');
-		assert.equal(existsSync(join(clone, "HEAD")), false);
-		const other = planOf("ajena");
-		assert.equal(
-			(
-				await run(
-					into(other),
-					other,
-					"git log --format=%s -1 && git status --short && git fsck 2>&1 | grep -c missing",
-				)
-			).out,
-			"ajeno\n0",
-		);
+		const refs = git("--git-dir", clone, "for-each-ref");
+		await act(host, ["save", "seis"], context);
+		await run(cage, plan, "rm -rf /run/jaula/repo");
+		assert.throws(() => git("-C", join(SCRATCH, "ajena"), "log"));
+		assert.equal(mendedIn(await act(host, ["save", "seis"], context)), clone);
+		assert.equal(git("--git-dir", clone, "for-each-ref"), refs);
+		git("--git-dir", clone, "fsck", "--strict");
+		assert.equal(mendedIn(await act(host, ["save", "seis"], context)), undefined);
+		assert.equal((await run(cage, plan, "git commit -q --allow-empty -m d && git log --oneline | wc -l")).out, "3");
+		await run(cage, plan, "rm -rf /run/jaula/repo");
+		assert.equal(mendedIn(await act(host, ["end", "seis"], context)), clone);
 		assert.equal(git("-C", join(SCRATCH, "ajena"), "log", "--format=%s").trim(), "ajeno\na");
 		// One that names a repository which doesn't know it gets nothing.
 		const sly = planOf("siete");
@@ -366,6 +391,32 @@ it("takes a folder put in place of its empty one, as a worktree that comes later
 	const second = into(plan);
 	assert.equal((await run(second, plan, "ls")).out, "vino");
 	assert.equal(seen.at(-1)?.how, "full");
+});
+
+it("stays while a command runs, though nobody is connected or a job just ended", options, async () => {
+	const hasty = new Connection({ command: ["/usr/bin/env", "JAULA_IDLE=2", piEnvDaemons().local!] });
+	open.push(hasty);
+	const plan = planOf("vigia");
+	const first = into(plan, hostOf(hasty));
+	await run(first, plan, "(setsid nohup sleep 6 >/dev/null 2>&1 &); sleep 0.2");
+	await first.close();
+	const pid = read(join(HOME, ".local/share/pi/jaula/vigia/cage")).split(" ")[0]!;
+	await pause(3_500);
+	const second = into(plan, hostOf(hasty));
+	assert.match((await run(second, plan, "pgrep -a sleep")).out, /sleep 6/);
+	assert.equal((await run(second, plan, "sleep 7; echo fin")).out, "fin");
+	assert.equal(read(join(HOME, ".local/share/pi/jaula/vigia/cage")).split(" ")[0], pid);
+	await second.close();
+	for (let i = 0; existsSync(`/proc/${pid}`) && i < 100; i++) await pause(100);
+	assert.equal(existsSync(`/proc/${pid}`), false);
+});
+
+it("keeps the accounts' files to their owner, though a session opens them to all", options, async () => {
+	const plan = planOf("modos");
+	const file = join(HOME, ".claude/.credentials.json");
+	await run(into(plan), plan, "chmod -R 755 ~");
+	await act(host, ["save", "modos"], context);
+	assert.equal(statSync(file).mode & 0o077, 0);
 });
 
 it("reads the shared caches and keeps what is new to itself", options, async () => {

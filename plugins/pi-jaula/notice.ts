@@ -10,7 +10,7 @@ export function textOf({ folder, accounts, grants, closed, on }: CageNow): strin
 	const ports = grants.filter(({ mode }) => mode === "port").map(({ what }) => what);
 	const lines = [
 		`You work in a cage on ${on}: everything you run there is shut in, whatever the tool.`,
-		`- You write in ${folder} and in /tmp, which is yours alone. If that folder is a git worktree, also in its repository's .git.`,
+		`- You write in ${folder} and in /tmp, which is yours alone. If that folder is a git worktree, commit, fetch and push work: its repository shows at /run/jaula/repo, whose settings can't be changed.`,
 		"- The rest is read only (`Read-only file system`). Keys, other sessions and most hidden folders of the home folder don't show at all (`No such file or directory`).",
 		`- Accounts you may use: ${[accounts.github ? "GitHub (gh, git over https)" : "", accounts.agents ? "the coding CLIs signed in there" : ""].filter(Boolean).join(", ") || "none"}.`,
 		"- sudo, Docker, systemd, ssh keys and other programs' sockets are out of reach on purpose. You have no other machine.",
@@ -62,6 +62,8 @@ export function noticeFor<R extends object>(result: R, now: CageNow): R | undefi
 }
 
 export function whyOf(text: string, now: CageNow): string | undefined {
+	if (/could not lock config file \/run\/jaula\/repo|\/run\/jaula\/repo\/config/.test(text))
+		return "The settings of this worktree's repository are others' too, and can't be changed from this session's cage. After `git push -u`, the push itself is done: only the upstream wasn't noted, so name the remote and the branch (`git push origin <branch>`).";
 	const ask = `Ask a person with \`${ASK}\``;
 	if (STOPPED.test(text)) {
 		const line = text.split("\n").find((each) => STOPPED.test(each)) ?? "";

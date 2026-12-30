@@ -34,8 +34,8 @@ export const LASTS = ["hour", "session", "machine"] as const;
 export const Lasts = oneOf(...LASTS);
 export type Lasts = Static<typeof Lasts>;
 
-/** A full path, or a port. */
-export const What = str({ min: 1, max: 1_000, pattern: "^(/[^\\n\\u0000]*|~(/[^\\n\\u0000]*)?|[0-9]{1,5})$" });
+/** A full path, or a port: the server says in words what is wrong with another. */
+export const What = str({ min: 1, max: 1_000 });
 
 export const Grant = obj({
 	id: str(),
@@ -56,7 +56,18 @@ export const Grant = obj({
 });
 export type Grant = Static<typeof Grant>;
 
-export const ACTS = ["on", "off", "allowed", "takenBack", "ended", "free", "shut", "accounts"] as const;
+export const ACTS = [
+	"on",
+	"off",
+	"allowed",
+	"takenBack",
+	"ended",
+	"free",
+	"shut",
+	"accounts",
+	"failed",
+	"mended",
+] as const;
 export const LogRow = obj({
 	id: str(),
 	at: EpochMs,
@@ -83,7 +94,7 @@ export const MachineNow = obj({
 	name: str(),
 	on: bool(),
 	accounts: Accounts,
-	/** Its sessions that are shut in. */
+	/** Its sessions that are shut in; where it is off, those that couldn't be let out yet. */
 	sessions: int(),
 	trouble: Trouble,
 	/** Whether what listens on the machine can be closed to them (it takes python3). */
@@ -91,6 +102,8 @@ export const MachineNow = obj({
 });
 export type MachineNow = Static<typeof MachineNow>;
 
+/** One whose cage couldn't be made, or that can get out of it. */
+export const Troubled = obj({ session: SessionId, name: str(), trouble: Trouble });
 /** One that a person let out. */
 export const Loose = obj({ session: SessionId, name: str(), who: str(), at: EpochMs });
 
@@ -98,12 +111,13 @@ export const View = obj({
 	machines: arr(MachineNow),
 	grants: arr(Grant),
 	loose: arr(Loose),
+	troubled: arr(Troubled),
 	/** The plugins of this Pi that nobody looked at: any may reach a machine without going through a cage. */
 	unknown: arr(str()),
 	log: arr(LogRow),
 });
 export type View = Static<typeof View>;
-export const EMPTY: View = { machines: [], grants: [], loose: [], unknown: [], log: [] };
+export const EMPTY: View = { machines: [], grants: [], loose: [], troubled: [], unknown: [], log: [] };
 
 export const Jaula = jaulaPlugin.thing("jaula", {
 	version: 1,
@@ -161,6 +175,8 @@ export const Cage = jaulaPlugin.thing("cage", {
 		again: method(obj({})),
 		/** For the session's own agents: the way in. */
 		ready: method(obj({}), Ticket),
+		/** For the session's own agents: refuses in words what couldn't be opened, before a person is asked. */
+		check: method(obj({ what: What, mode: Mode })),
 		/** For the session's own agents: that they asked for something, so that the answer is done. */
 		asked: method(obj({ request: str<RequestId>({ min: 1, max: 200 }) })),
 	},
@@ -172,7 +188,12 @@ export const Cage = jaulaPlugin.thing("cage", {
 			gives: ["see", "allow", "takeBack", "free", "again"],
 			atLeast: admin,
 		},
-		reach: { label: messages.message("tickReach"), for: "agents", gives: ["now", "ready", "asked"], atLeast: viewer },
+		reach: {
+			label: messages.message("tickReach"),
+			for: "agents",
+			gives: ["now", "ready", "check", "asked"],
+			atLeast: viewer,
+		},
 	},
 	input: obj({}),
 });
@@ -187,11 +208,12 @@ export const Opening = jaulaPlugin.request("opening", {
 	raisedBy: "agents",
 	workerRaise: true,
 	title: messages.message("askTitle"),
-	describe: ({ what, mode, on }) => `${mode} ${what} (${on})`,
+	// In no language: the form says it in the reader's.
+	describe: ({ what, on }) => `${what} (${on})`,
 	lasts: 24 * 60 * 60 * 1000,
 	toAgent: (outcome) =>
 		outcome.kind === "resolved"
-			? "A person opened it. The cage was made again with it, so what you had left running in it ended: start it again if you need it."
+			? "A person said yes. If it could be opened, your cage lists it from now on. The cage was made again with it, so what you had left running in it ended: start it again if you need it."
 			: outcome.kind === "declined"
 				? `A person said no${outcome.why === undefined ? "" : `: ${outcome.why}`}. Go on without it, or say in your answer what can't be done.`
 				: undefined,

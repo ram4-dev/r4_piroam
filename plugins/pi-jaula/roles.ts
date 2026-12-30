@@ -4,6 +4,7 @@
 
 import {
 	type Ctx,
+	callerKeyOf,
 	type PersonId,
 	type PiRoamPrincipal,
 	Request,
@@ -22,7 +23,12 @@ import { callerKey, type ServerRuntime, Things } from "@earendil-works/pi-roam/v
 import type { Seal } from "./store.ts";
 
 export type Root = Ctx<PiRoamPrincipal>;
-export type Seen = { readonly machine: ThingId; readonly place: WorkspaceId; readonly name: string };
+export type Seen = {
+	readonly machine: ThingId;
+	readonly place: WorkspaceId;
+	readonly name: string;
+	readonly kind: string;
+};
 const PLACE = "" as ThingId;
 
 export class Roles {
@@ -41,7 +47,12 @@ export class Roles {
 		const workspace = session as string as WorkspaceId;
 		const { list } = await ctx.get(ThingsList, { workspace, kind: Machine.name, from: "" });
 		const { rows } = await until(list, () => true, ctx);
-		return rows.map((row) => ({ machine: row.thing, place: row.from ?? workspace, name: row.name }));
+		return rows.map((row) => ({
+			machine: row.thing,
+			place: row.from ?? workspace,
+			name: row.name,
+			kind: row.kind as string,
+		}));
 	}
 
 	/** Whether the agents of `session` may work on `machine` now, by Pi's own answer. */
@@ -70,6 +81,9 @@ export class Roles {
 		const party = { kind: "agent", session: session as SessionId } as const;
 		const thing = machine as ThingId;
 		return this.#asOwner(async (own) => {
+			// One that is gone took its roles with it.
+			const asked = { workspace: place as WorkspaceId, thing, callerKey: callerKeyOf({ kind: "server" }) };
+			if ((await (await own.get(Things, {})).answerOf(asked, own)) === null) return;
 			const share = withTicks(await own.get(Workspace, { workspace: place as WorkspaceId }), "share");
 			if (share === undefined) return;
 			if (had === "") await share.unsetRole({ party, thing }, own);

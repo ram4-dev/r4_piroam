@@ -1,0 +1,184 @@
+{
+	"version": "1.11.0",
+	"pi": {
+		"backup": {
+			"reachMachine": 2,
+			"MachineConnections": 2,
+			"node:fs": 5,
+			"NodeExecutionEnv": 8
+		},
+		"coding": {
+			"placedLocation": 2
+		},
+		"debug": {
+			"node:fs": 1
+		},
+		"environments": {
+			"reachMachine": 7,
+			"MachineConnections": 13,
+			"MachineHosts": 11,
+			"MachineEnvs": 7,
+			"MachineProcesses": 10,
+			"MachineFetches": 6,
+			"MachineUploads": 6,
+			"machineScratch": 3,
+			"machineHome": 1,
+			"machineFetch": 1,
+			"placedLocation": 1,
+			"node:child_process": 1,
+			"node:fs": 1,
+			"openProcess": 9,
+			"openTerminal": 3,
+			"NodeExecutionEnv": 9,
+			"LocalExecutionEnv": 8,
+			"piEnvDaemons": 5
+		},
+		"files": {
+			"reachMachine": 2,
+			"MachineConnections": 9
+		},
+		"harness": {
+			"createCodingTools": 1
+		},
+		"html-widgets": {
+			"node:child_process": 1,
+			"node:fs": 1
+		},
+		"mcp": {
+			"MachineConnections": 5,
+			"MachineProcesses": 3,
+			"MachineFetches": 3,
+			"machineFetch": 6,
+			"placedLocation": 3
+		},
+		"model-tools": {
+			"MachineUploads": 4
+		},
+		"ports": {
+			"ForwardCarriers": 7
+		},
+		"prompt": {
+			"MachineConnections": 6,
+			"NodeExecutionEnv": 4
+		},
+		"providers": {
+			"node:fs": 1
+		},
+		"radius": {
+			"MachineConnections": 5,
+			"MachineHosts": 3,
+			"MachineEnvs": 4,
+			"node:child_process": 1,
+			"node:fs": 1,
+			"openProcess": 6,
+			"ForwardCarriers": 6,
+			"new Connection": 1,
+			"piEnvDaemons": 2
+		},
+		"runner": {
+			"node:child_process": 1,
+			"node:fs": 1
+		},
+		"search": {
+			"node:fs": 1
+		},
+		"secrets": {
+			"node:child_process": 1,
+			"node:fs": 4
+		},
+		"sessions": {
+			"machineScratch": 3,
+			"placedLocation": 9
+		},
+		"shell-env": {
+			"node:child_process": 2,
+			"node:fs": 3
+		},
+		"ssh": {
+			"MachineHosts": 3,
+			"MachineEnvs": 4,
+			"node:child_process": 6,
+			"node:fs": 11,
+			"openProcess": 6,
+			"piEnvDaemons": 11
+		},
+		"terminals": {
+			"reachMachine": 5,
+			"MachineConnections": 4,
+			"node:fs": 1,
+			"openTerminal": 2
+		},
+		"tools": {
+			"createCodingTools": 3
+		},
+		"translations": {
+			"node:child_process": 1,
+			"openTerminal": 7
+		},
+		"vcs": {
+			"reachMachine": 2,
+			"MachineConnections": 2
+		}
+	},
+	"ours": {
+		"pi-antigravity": {
+			"reachMachine": 2,
+			"MachineConnections": 2,
+			"MachineProcesses": 2,
+			"node:child_process": 1,
+			"node:fs": 1
+		},
+		"pi-automations": {
+			"node:child_process": 2,
+			"node:fs": 2
+		},
+		"pi-balancer": {
+			"reachMachine": 3,
+			"MachineConnections": 2,
+			"placedLocation": 2,
+			"node:fs": 2
+		},
+		"pi-battle": {
+			"node:fs": 1
+		},
+		"pi-captains": {
+			"reachMachine": 2,
+			"MachineConnections": 2,
+			"placedLocation": 4,
+			"node:fs": 1
+		},
+		"pi-dictado": {
+			"reachMachine": 2,
+			"MachineConnections": 2
+		},
+		"pi-feed": {
+			"node:fs": 4
+		},
+		"pi-github-prs": {
+			"node:child_process": 1
+		},
+		"pi-inbox": {
+			"node:fs": 1
+		},
+		"pi-limits": {
+			"reachMachine": 2,
+			"MachineConnections": 2
+		},
+		"pi-machine-usage": {
+			"reachMachine": 2,
+			"MachineConnections": 2
+		},
+		"pi-mail": {
+			"node:fs": 8
+		},
+		"pi-server-access": {
+			"node:fs": 1
+		},
+		"pi-web": {
+			"ForwardCarriers": 2
+		},
+		"pi-whatsapp": {
+			"node:fs": 5
+		}
+	}
+}

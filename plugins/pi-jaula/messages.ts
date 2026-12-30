@@ -1,5 +1,14 @@
 import { jaulaPlugin } from "./plugin.ts";
 
+const isToday = (at: number) => new Date(at).toDateString() === new Date().toDateString();
+/** In the language of the words around it, whatever the browser's is. */
+const clock = (language: string, at: number) =>
+	new Intl.DateTimeFormat(language, {
+		...(isToday(at) ? {} : { day: "numeric", month: "short" }),
+		...{ hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
+	}).format(at);
+const el = (at: number) => (isToday(at) ? (new Date(at).getHours() === 1 ? "la" : "las") : "el");
+
 export const messages = jaulaPlugin.messages({
 	en: {
 		title: "Cage",
@@ -34,7 +43,7 @@ export const messages = jaulaPlugin.messages({
 		openedNone: "Nothing: sessions have only their own folders.",
 		everySession: (a: string) => `every session of ${a}`,
 		oneSession: (a: string) => `only ${a}`,
-		until: (a: string) => `until ${a}`,
+		until: (at: number) => `until ${clock("en", at)}`,
 		always: "until you take it back",
 		takeBack: "Take back",
 		loose: "Let out by a person",
@@ -51,14 +60,15 @@ export const messages = jaulaPlugin.messages({
 			"It can leave a git hook or setting there. It runs outside if you use git in that folder from a terminal of yours. Look at the changes in Pi instead.",
 		holeOwn: "Its own folder and its accounts",
 		holeOwnNote: "It can delete its folder, and do on GitHub whatever the sign-in allows. Push often.",
-		holeKeys: "Keys in the folders that are seen",
+		holeKeys: "Keys that can be seen",
 		holeKeysNote:
 			".env files and keys are hidden up to four folders deep. Deeper ones, or with other names, can be read.",
 		holeOthers: "Other sessions",
 		holeOthersNote:
 			"It can write to other sessions' agents, and one without a cage may do what it asks. A collie in a cage can open sessions on machines that are off.",
-		holeAdmin: "Agents that administer a place",
-		holeAdminNote: "No role closes a machine to them. They are told below as “can get out”.",
+		holeAdmin: "Agents that administer",
+		holeAdminNote:
+			"No role closes a machine to an agent that administers a place above. This page tells of them as “Can get out”.",
 		holeKernel: "A fault in Linux",
 		holeKernelNote: "For code you don't trust, use a virtual machine.",
 		unknown: "Plugins nobody checked",
@@ -108,7 +118,7 @@ export const messages = jaulaPlugin.messages({
 		addWarning: "Opening something makes the cage again. What the session left running in it ends.",
 		open: "Open",
 		letOut: "Let this session out",
-		letOutNote: "It works with all of your account's rights, until you shut it in again.",
+		letOutNote: "It works with all of your account's rights, until you shut it in again in Settings → Jaula.",
 		letOutSure: "Let it out?",
 		again: "Make the cage again",
 		againNote: "Ends what runs in it. Use it if a sign-in changed, or if something got stuck.",
@@ -124,9 +134,29 @@ export const messages = jaulaPlugin.messages({
 		askSecret: "This looks like a place for keys. The session could read them and send them out.",
 		no: "Don't open",
 		close: "Close",
+		moment: (at: number) => clock("en", at),
+		stillIn: (a: string) => `Off. Sessions still in their cage: ${a}. It keeps trying to let them out.`,
+		troubled: "Need attention",
+		failed: (a: string, b: string) => `Couldn't ${b} for ${a}, though it was allowed: it isn't there`,
+		mended: (a: string, b: string) => `“${a}” had emptied the repository ${b}: it was put back`,
+		mendedTitle: "A repository was put back",
+		mendedNote:
+			"A session deleted what several share. What was committed in its last half minute of work may be missing: look at its log.",
+		troubleDisk: (_a: string) => "There is no room left on the machine's disk. Free some and try again.",
+		takeBackSure: "Take it back?",
+		takeBackNote: "The cage is made again without it. What the session left running in it ends.",
+		takeBackAll: "The cages of every session of the machine are made again without it. What they left running ends.",
+		holeRepo: "A shared repository",
+		holeRepoNote:
+			"In a worktree, a session can still empty the branches and commits of its repository, which others use, if it deletes what is in /run. They are put back by themselves, but for the last half minute, and the log tells.",
+		holeRoom: "Memory, disk and turns",
+		holeRoomNote:
+			"A cage has no limits of its own. It can also delete the turns that heavy-turn keeps for the whole machine: they are made again, but two heavy jobs may run at once.",
+		isPort: (a: string) => `${a} is a port: choose “Port” in “To”.`,
 		someone: "Someone",
-		noPort: (a: string) => `${a} is no port.`,
-		noPath: (a: string) => `${a} is no full path.`,
+		noPort: (a: string) => `“${a}” is no port: it is a number from 1 to 65535.`,
+		noPath: (a: string) =>
+			`“${a}” is no full path. Write it from the start, like /home/you/project, or a port's number.`,
 		notThere: (a: string, b: string) => `${a} isn't on ${b}.`,
 		tooWide: (a: string) => `${a} holds your whole home folder. Open the folder that is needed.`,
 	},
@@ -163,7 +193,7 @@ export const messages = jaulaPlugin.messages({
 		openedNone: "Nada: las sesiones solo tienen sus carpetas.",
 		everySession: (a: string) => `todas las sesiones de ${a}`,
 		oneSession: (a: string) => `solo ${a}`,
-		until: (a: string) => `hasta las ${a}`,
+		until: (at: number) => `hasta ${el(at)} ${clock("es", at)}`,
 		always: "hasta que lo quites",
 		takeBack: "Quitar",
 		loose: "Sueltas porque alguien lo eligió",
@@ -180,14 +210,15 @@ export const messages = jaulaPlugin.messages({
 			"Puede dejar ahí un gancho o un ajuste de git. Corre afuera si usás git en esa carpeta desde tu terminal. Mirá los cambios en Pi.",
 		holeOwn: "Su carpeta y sus cuentas",
 		holeOwnNote: "Puede borrar su carpeta, y hacer en GitHub todo lo que permita la cuenta. Conviene subir seguido.",
-		holeKeys: "Claves en las carpetas que se ven",
+		holeKeys: "Claves que se ven",
 		holeKeysNote:
 			"Los .env y las claves se tapan hasta cuatro carpetas de profundidad. Más adentro, o con otro nombre, se pueden leer.",
 		holeOthers: "Otras sesiones",
 		holeOthersNote:
 			"Puede escribirles a los agentes de otras sesiones, y una sin jaula quizás haga lo que pide. Un collie enjaulado puede abrir sesiones en máquinas apagadas.",
-		holeAdmin: "Agentes que administran un lugar",
-		holeAdminNote: "Ningún permiso les cierra una máquina. Se avisa como «Puede salir».",
+		holeAdmin: "Agentes administradores",
+		holeAdminNote:
+			"A un agente que administra un lugar de más arriba, ningún permiso le cierra una máquina. Esta página lo avisa como «Puede salir».",
 		holeKernel: "Una falla de Linux",
 		holeKernelNote: "Para código en el que no confiás, usá una máquina virtual.",
 		unknown: "Plugins que nadie revisó",
@@ -237,7 +268,7 @@ export const messages = jaulaPlugin.messages({
 		addWarning: "Al abrir algo se vuelve a armar la jaula. Lo que la sesión dejó corriendo ahí se corta.",
 		open: "Abrir",
 		letOut: "Soltar esta sesión",
-		letOutNote: "Trabaja con todos los permisos de tu usuario, hasta que la vuelvas a encerrar.",
+		letOutNote: "Trabaja con todos los permisos de tu usuario, hasta que la vuelvas a encerrar en Ajustes → Jaula.",
 		letOutSure: "¿Soltarla?",
 		again: "Volver a armar la jaula",
 		againNote: "Corta lo que corre adentro. Sirve si cambió una cuenta o si algo quedó trabado.",
@@ -253,9 +284,30 @@ export const messages = jaulaPlugin.messages({
 		askSecret: "Parece un lugar de claves. La sesión podría leerlas y mandarlas afuera.",
 		no: "No abrir",
 		close: "Cerrar",
+		moment: (at: number) => clock("es", at),
+		stillIn: (a: string) => `Apagada. Sesiones que siguen encerradas: ${a}. Se sigue intentando soltarlas.`,
+		troubled: "Necesitan atención",
+		failed: (a: string, b: string) => `No se pudo abrir a ${a}, aunque se permitió, ${b}: ya no está`,
+		mended: (a: string, b: string) => `«${a}» había vaciado el repo ${b}: se repuso`,
+		mendedTitle: "Se repuso un repo",
+		mendedNote:
+			"Una sesión borró lo que varias comparten. Puede faltar lo que se commiteó en su último medio minuto de trabajo: conviene mirar el historial.",
+		troubleDisk: (_a: string) => "No queda lugar en el disco de la máquina. Liberá espacio y probá de nuevo.",
+		takeBackSure: "¿Quitarlo?",
+		takeBackNote: "Se vuelve a armar la jaula sin eso. Lo que la sesión dejó corriendo ahí se corta.",
+		takeBackAll:
+			"Se vuelven a armar sin eso las jaulas de todas las sesiones de la máquina. Lo que dejaron corriendo se corta.",
+		holeRepo: "Un repo compartido",
+		holeRepoNote:
+			"En un worktree, una sesión todavía puede vaciar las ramas y los commits de su repo, que usan otras, si borra lo que hay en /run. Se reponen solos, salvo el último medio minuto, y queda en el registro.",
+		holeRoom: "Memoria, disco y turnos",
+		holeRoomNote:
+			"La jaula no tiene topes propios. También puede borrar los turnos que heavy-turn guarda para toda la máquina: se rehacen, pero podrían correr dos trabajos pesados a la vez.",
+		isPort: (a: string) => `${a} es un puerto: elegí «Puerto» en «Para».`,
 		someone: "Alguien",
-		noPort: (a: string) => `${a} no es un puerto.`,
-		noPath: (a: string) => `${a} no es una ruta completa.`,
+		noPort: (a: string) => `«${a}» no es un puerto: es un número del 1 al 65535.`,
+		noPath: (a: string) =>
+			`«${a}» no es una ruta completa. Escribila desde el principio, como /home/vos/proyecto, o el número de un puerto.`,
 		notThere: (a: string, b: string) => `${a} no está en ${b}.`,
 		tooWide: (a: string) => `${a} contiene toda tu carpeta personal. Abrí solo la carpeta que hace falta.`,
 	},

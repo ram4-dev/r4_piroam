@@ -61,6 +61,10 @@ export default defineFacet((host, self) => {
 					structuredOutputSchema: obj({ request: str(), status: str() }),
 					execute: async ({ what, mode, why }, api, context) => {
 						const bound = withRequestInvocation(api, context);
+						// What can't be opened is said now, to whoever can ask for something else.
+						await chord(async (ctx) => {
+							await withTicks(cage.ref, "reach")?.check({ what, mode }, ctx);
+						}, context);
 						const input = { what, mode, on: now()?.on ?? "" };
 						const { request, status } = await raiseAsAgents(Opening, { input, why }, bound);
 						await chord(async (ctx) => {

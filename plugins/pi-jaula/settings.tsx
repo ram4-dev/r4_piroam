@@ -20,9 +20,10 @@ import {
 import { useState } from "react";
 import type { Jaula, MachineNow } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { grantNote, grantTitle, logLine, troubleOf, when } from "./words.ts";
+import { Opened, Wrapped } from "./opened.tsx";
+import { logLine, troubleOf } from "./words.ts";
 
-const HOLES = ["Ports", "Git", "Own", "Keys", "Others", "Admin", "Kernel"] as const;
+const HOLES = ["Ports", "Git", "Own", "Keys", "Others", "Repo", "Admin", "Room", "Kernel"] as const;
 
 export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaula>) {
 	const { t } = useMessages(messages);
@@ -32,14 +33,24 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 	const [asking, setAsking] = useState<MachineNow>();
 	const [chosen, setChosen] = useState<string>();
 	if (view === undefined) return null;
-	const { machines, grants, loose, unknown, log } = view;
+	const { machines, grants, loose, troubled, unknown, log } = view;
 	const nameOf = (id: string) => machines.find(({ machine }) => machine === id)?.name ?? id;
 	const open = machines.filter(({ on, closesPorts }) => on && !closesPorts).map(({ name }) => name);
 	const accounts = machines.find(({ machine }) => machine === chosen);
+	const mended = log.find(({ act, at }) => act === "mended" && Date.now() - at < 24 * 3_600_000);
 	return (
 		<Stack align="stretch" data-jaula-settings="" gap="small">
 			<RowNote>{t("note")}</RowNote>
 			<ErrorLine text={action.error} />
+			{mended === undefined ? null : (
+				<Notice.Root data-jaula-mended="" live={false} semantic="warning">
+					<Notice.Icon />
+					<Notice.Trigger>{t("mendedTitle")}</Notice.Trigger>
+					<Notice.Detail>
+						<Wrapped>{logLine(mended, t)}.</Wrapped> {t("mendedNote")}
+					</Notice.Detail>
+				</Notice.Root>
+			)}
 			<RowHeading>{t("machines")}</RowHeading>
 			{machines.length === 0 ? <RowNote>{t("noMachines")}</RowNote> : null}
 			<RowList>
@@ -47,7 +58,14 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 					<SwitchRow
 						checked={row.on}
 						data={{ "data-jaula-machine": row.machine }}
-						description={troubleOf(row.trouble, t) || (row.on ? t("onNote", String(row.sessions)) : t("offNote"))}
+						description={
+							troubleOf(row.trouble, t) ||
+							(row.on
+								? t("onNote", String(row.sessions))
+								: row.sessions > 0
+									? t("stillIn", String(row.sessions))
+									: t("offNote"))
+						}
 						disabled={action.pending}
 						key={row.machine}
 						label={row.name}
@@ -70,6 +88,25 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 						/>
 					))}
 			</RowList>
+			{troubled.length === 0 ? null : (
+				<>
+					<RowHeading>{t("troubled")}</RowHeading>
+					<RowList>
+						{troubled.map(({ session, name, trouble }) => (
+							<ValueRow
+								data={{ "data-jaula-troubled": session }}
+								description={
+									<Wrapped>
+										{t(trouble.why === "admin" ? "canGetOut" : "notMade")}. {troubleOf(trouble, t)}
+									</Wrapped>
+								}
+								key={session}
+								label={name}
+							/>
+						))}
+					</RowList>
+				</>
+			)}
 			{loose.length === 0 ? null : (
 				<>
 					<RowHeading>{t("loose")}</RowHeading>
@@ -87,7 +124,7 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 										</Button>
 									)
 								}
-								description={`${t("looseNote", who || t("someone"))} · ${when(at)}`}
+								description={`${t("looseNote", who || t("someone"))} · ${t("moment", at)}`}
 								key={session}
 								label={name}
 							/>
@@ -96,28 +133,11 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 				</>
 			)}
 			<RowHeading>{t("opened")}</RowHeading>
-			{grants.length === 0 ? <RowNote>{t("openedNone")}</RowNote> : null}
-			<RowList>
-				{grants.map((grant) => (
-					<ValueRow
-						control={
-							edit === undefined ? undefined : (
-								<Button
-									data-jaula-take-back={grant.id}
-									disabled={action.pending}
-									hierarchy="secondary"
-									onClick={() => action.run((ctx) => edit.takeBack({ grant: grant.id }, ctx))}
-								>
-									{t("takeBack")}
-								</Button>
-							)
-						}
-						description={grantNote(grant, nameOf(grant.machine), t)}
-						key={grant.id}
-						label={grantTitle(grant, t)}
-					/>
-				))}
-			</RowList>
+			<Opened
+				grants={grants}
+				machineOf={({ machine }) => nameOf(machine)}
+				takeBack={edit === undefined ? undefined : ({ id }, ctx) => edit.takeBack({ grant: id }, ctx)}
+			/>
 			<RowHeading>{t("holes")}</RowHeading>
 			<RowNote>{t("holesNote")}</RowNote>
 			{unknown.length === 0 ? null : (
@@ -146,7 +166,7 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 			{log.length === 0 ? <RowNote>{t("logNone")}</RowNote> : null}
 			<RowList>
 				{log.map((row) => (
-					<ValueRow description={logLine(row, t)} key={row.id} label={when(row.at)} />
+					<ValueRow description={<Wrapped>{logLine(row, t)}</Wrapped>} key={row.id} label={t("moment", row.at)} />
 				))}
 			</RowList>
 			{asking === undefined || edit === undefined ? null : (

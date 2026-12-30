@@ -10,9 +10,13 @@ import type { Accounts, Grant, Trouble } from "./contract.ts";
 const PATIENCE_MS = 90_000;
 /** Raw from the first byte; what the script says goes the same way, before pi-env's. */
 const RAW = 'stty raw -echo 2>/dev/null; exec /bin/sh -c "$@" 2>/dev/null';
-const IN = /JAULA-IN (\d+) (empty|full|tree)/;
+const IN = /JAULA-IN (\d+) (empty|full)/;
 const SHUT = /JAULA-SHUT (\S+) (none|ports)/;
+const MENDED = /JAULA-MENDED ([^\r\n]+)/;
 const SAID = /JAULA-NO (\S+) ([^\r\n]*)\r?\n/;
+
+/** The repository that was put back, if the script said so. */
+export const mendedIn = (said: string): string | undefined => MENDED.exec(said)?.[1]?.trim();
 
 export class NoCage extends Error {
 	readonly trouble: Trouble;
@@ -31,6 +35,7 @@ export function wordsOf(why: string, detail: string): string {
 		folder: `the session's folder isn't there: ${detail}`,
 		wide: `the session's folder holds the whole home folder: ${detail}. Move the session to a folder of its own`,
 		terminals: "the machine's connection has no pi-env to go through",
+		disk: `there is no room left on the machine's disk, for ${detail}`,
 		offline: `the machine doesn't answer: ${detail}`,
 	};
 	return `The session's cage couldn't be made, so nothing runs: ${said[why] ?? `${why} ${detail}`}. A person can let the session out in its Settings.`;
@@ -59,7 +64,12 @@ export function nameOf({ folder, grants, round }: Plan): string {
 }
 
 /** How it is inside: the folder's own number, what is in it, and the ports that were closed (`null`: they couldn't be). */
-export type Inside = { readonly inode: string; readonly how: string; readonly shut: readonly number[] | null };
+export type Inside = {
+	readonly inode: string;
+	readonly how: string;
+	readonly shut: readonly number[] | null;
+	readonly mended?: string | undefined;
+};
 
 const LETTER = { read: "r", write: "w", port: "p" } as const;
 
@@ -107,6 +117,7 @@ export async function enter(
 			const [, inode = "", how = ""] = IN.exec(before) ?? [];
 			const [, ports = "", what] = SHUT.exec(before) ?? [];
 			inside({
+				mended: mendedIn(before),
 				inode,
 				how,
 				shut:
