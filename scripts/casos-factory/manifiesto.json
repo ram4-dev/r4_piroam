@@ -1,0 +1,11 @@
+{
+	"casos": 801,
+	"commits": [
+		"7d5886171006897de15f02ae454e27b668eb0ba4",
+		"c0b5e234251247228e514c034eff093300b41951",
+		"ccca4283a619e228b785d2ce562c83784fd4ff9b"
+	],
+	"piRoam": "1.11.0",
+	"sha256": "9c2d6dbdc7b60de30ae662bb906f4246c5642015af751a43237923b04166ee6e",
+	"version": 1
+}
