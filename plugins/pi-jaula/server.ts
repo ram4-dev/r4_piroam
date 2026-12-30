@@ -5,6 +5,7 @@ import {
 	type FolderPath,
 	forbidden,
 	invalid,
+	plugin,
 	reportError,
 	type SessionId,
 	sessionOf,
@@ -38,6 +39,9 @@ import { jaulaPlugin } from "./plugin.ts";
 import { Relay } from "./relay.ts";
 import type { Root } from "./roles.ts";
 import { serveStore } from "./store.ts";
+
+/** What the plugins that count the sessions of each machine read (`Cages`, in their `contract.server.ts`): copied. */
+type Counted = { on(session: SessionId, machine: MachineId): MachineId | undefined };
 
 /** The files of a cage as one place, whoever reads them: the server or a worker. */
 export const filesOf = (cage: string) => `ram4.jaula:${cage}`;
@@ -109,6 +113,14 @@ export default defineFacet((host, self) => {
 				};
 			},
 		});
+		// A session that is shut in counts on its machine. Without them, or with one from before this, nobody reads it.
+		for (const name of ["ram4.balancer", "ram4.machine-usage"])
+			part.contribute(plugin(name).registry<Counted, readonly Counted[]>("cages", { version: 1 }), {
+				on: (session, machine) => {
+					const row = mine.cageOf(session);
+					return (row?.cage as string | undefined) === machine ? row?.machine : undefined;
+				},
+			});
 		const carriers = part.registry(ForwardCarriers);
 		/** The forwards of a cage are its machine's: the net is the same. */
 		const under = async (

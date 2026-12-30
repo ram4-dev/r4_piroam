@@ -10,3 +10,4 @@
 - No escribe en ningún `.git`. En un worktree la sesión edita y no commitea: lee por qué, y puede pedir el repo o seguir en un clon propio con sus cambios.
 - Al apagar una máquina, o apagar o quitar el plugin, las sesiones vuelven a trabajar como antes, sin que quede ninguna trabada.
 - Viene apagado. Necesita Linux con bubblewrap.
+- Balancer 0.5.0 y Machine usage 0.3.0 cuentan a cada sesión encerrada en su máquina.

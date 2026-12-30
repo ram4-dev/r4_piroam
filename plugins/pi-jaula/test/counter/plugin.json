@@ -1,0 +1,7 @@
+{
+	"name": "ram4.balancer",
+	"version": "0.0.1",
+	"title": "Test counter",
+	"description": "Stands in for the plugin of that name in a test.",
+	"requires": ["pi.environments"]
+}

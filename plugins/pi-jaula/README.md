@@ -46,7 +46,7 @@ Otros casos:
 - **El clon copia el repo entero,** así que ocupa lo mismo.
 - **Un merge o un rebase a medias, y los stashes anteriores al último,** no pasan al clon. Siguen en el repo.
 - **Un clon que lee objetos de una carpeta oculta** no anda hasta que le abras esa carpeta para leer. Los del Balancer ya se ven.
-- **Las sesiones que el Balancer abre hoy con un repo** empiezan en un worktree, así que les pasa lo de arriba. Lo cambia [#178](https://github.com/ram4-dev/r4_piroam/issues/178).
+- **Con un Balancer anterior a 0.5.0,** las sesiones que abre con un repo empiezan en un worktree, así que les pasa lo de arriba.
 
 ## Permitir algo más
 
@@ -80,9 +80,10 @@ La pantalla de Ajustes también lo dice.
 - **Claude Code o Codex piden entrar de nuevo.** Si entraste con otra cuenta desde afuera, usá **Volver a armar la jaula**.
 - **Codex, elegido como modelo con Harnesses,** contesta pero no puede correr comandos: usa su propia jaula, y una no arranca dentro de otra. Claude Code anda.
 - **Chromium con su propio encierro no arranca**, por lo mismo que Codex. Con `--no-sandbox` anda, dentro de la jaula.
-- **Balancer y Machine usage** cuentan las sesiones por máquina, y todavía no reconocen a las enjauladas.
+- **Balancer anterior a 0.5.0 y Machine usage anterior a 0.3.0** no cuentan a las enjauladas en su máquina.
 - **Mover una sesión a otra carpeta** no le da permiso para escribir ahí. Permitila.
 - **Una sesión de otra máquina** no se puede mudar a una encendida: abrí una nueva.
+- **Un collie no abre sesiones en una máquina encendida,** tampoco con el Balancer: ni uno que trabaja en otra máquina ni uno enjaulado la ven. Abrila vos.
 
 ## Cómo está hecho
 
