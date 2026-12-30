@@ -4,8 +4,9 @@
 import type { FolderRow } from "./contract.ts";
 import { type Finished, finishedOf, isOver, isQuiet, type Live, WAIT_MS } from "./finished.ts";
 import type { Facts } from "./look.ts";
-import { isIn } from "./paths.ts";
+import { isIn, parentOf } from "./paths.ts";
 import { type Around, byPath, byRealPath, type Reason, type ReasonKey } from "./rules.ts";
+import { isLate, lateOf, type Read } from "./sources.ts";
 import type { Note } from "./store.ts";
 
 /** What was seen of a folder holds for so long, though Pi knows of no change: anyone may write there. */
@@ -26,11 +27,44 @@ export type Known = {
 	readonly projects: readonly string[] | null;
 	/** Where a session or a project last came, left or changed, and when. */
 	readonly stirs: ReadonlyMap<string, number>;
-	/** When each machine last came, left or was another. */
-	readonly machines: ReadonlyMap<string, number>;
+	/** When each machine last came, left or was another, and when it was last known to be the same; 0: it can't be told. */
+	readonly machines: ReadonlyMap<string, { readonly at: number; readonly checked: number }>;
+	/** How old all of this is. */
+	readonly read: Read;
 };
 
-const storedOf = ({ facts }: Note): Facts | undefined => (facts === "" ? undefined : (JSON.parse(facts) as Facts));
+/** When something last happened, by folder, so that a folder is told of what is inside it, or above, without going over all. */
+export type Index = {
+	readonly at: ReadonlyMap<string, number>;
+	readonly inside: ReadonlyMap<string, number>;
+};
+const above = (path: string): string[] =>
+	path === "/" || !path.startsWith("/") ? [] : [parentOf(path), ...above(parentOf(path))];
+const noted = (events: Iterable<readonly [folder: string, when: number]>): Index => {
+	const [at, inside] = [new Map<string, number>(), new Map<string, number>()];
+	for (const [folder, when] of events) {
+		at.set(folder, Math.max(at.get(folder) ?? 0, when));
+		for (const path of [folder, ...above(folder)]) inside.set(path, Math.max(inside.get(path) ?? 0, when));
+	}
+	return { at, inside };
+};
+export type Indexes = { readonly stirs: Index; readonly work: Index };
+export const indexOf = ({ stirs, live, works, now }: Known): Indexes => ({
+	stirs: noted(stirs),
+	work: noted(
+		[...live].flatMap(([session, { touchedAt, busy }]) =>
+			(works.get(session) ?? []).map(({ folder }) => [folder, busy ? now : touchedAt] as const),
+		),
+	),
+});
+
+const read = new WeakMap<Note, Facts>();
+function storedOf(note: Note): Facts | undefined {
+	if (note.facts === "") return undefined;
+	const facts = read.get(note) ?? (JSON.parse(note.facts) as Facts);
+	read.set(note, facts);
+	return facts;
+}
 
 /** Where every live session but `session` works; `null`: of one it isn't known, so of no folder it can be said. */
 export function othersOf(session: string, { live, works }: Pick<Known, "live" | "works">): Around["others"] {
@@ -45,18 +79,16 @@ export function othersOf(session: string, { live, works }: Pick<Known, "live" | 
 }
 
 /** When something Pi knows of last changed in `folder`, inside it or above it. */
-function stirredAt({ session, machine, folder }: Note, home: string, known: Known): number {
-	let last = known.machines.get(machine) ?? 0;
-	for (const [at, when] of known.stirs) if (isIn(at, folder) || isIn(folder, at)) last = Math.max(last, when);
-	for (const [other, { touchedAt, busy }] of known.live) {
-		if (other === session) continue;
-		// One that works above may write here. In the home, or above it, that says nothing: every folder is under it.
-		const near = (known.works.get(other) ?? []).some(
-			({ folder: at }) => isIn(at, folder) || (isIn(folder, at) && at !== home && isIn(at, home)),
-		);
-		if (near) last = Math.max(last, busy ? known.now : touchedAt);
-	}
-	return last;
+function stirredAt({ machine, folder }: Note, home: string, known: Known, { stirs, work }: Indexes): number {
+	const over = above(folder);
+	// One that works above may write here. In the home, or above it, that says nothing: every folder is under it. What its
+	// own session does counts too.
+	const near = over.filter((at) => at !== home && isIn(at, home));
+	return Math.max(
+		known.machines.get(machine)?.at ?? 0,
+		...[stirs.inside.get(folder) ?? 0, ...over.map((at) => stirs.at.get(at) ?? 0)],
+		...[work.inside.get(folder) ?? 0, ...near.map((at) => work.at.get(at) ?? 0)],
+	);
 }
 
 /**
@@ -64,14 +96,14 @@ function stirredAt({ session, machine, folder }: Note, home: string, known: Know
  * Pi knows of changed there since the look began, its session included. One from a time that hasn't come is of a clock
  * that was wrong; one from before Pi was followed without a break may have missed a change.
  */
-export function holding(note: Note, known: Known): Facts | undefined {
+export function holding(note: Note, known: Known, index = indexOf(known)): Facts | undefined {
 	const facts = storedOf(note);
 	if (facts?.folder !== note.folder) return undefined;
 	const live = known.live.get(note.session);
 	const { lookedAt } = note;
 	const last = Math.max(
 		live === undefined ? note.archivedAt : Math.max(note.since, live.touchedAt),
-		stirredAt(note, facts.home, known),
+		stirredAt(note, facts.home, known, index),
 	);
 	const followed = known.since > 0 && lookedAt >= known.since;
 	const fresh = lookedAt <= known.now && known.now - lookedAt <= SEEN_MS;
@@ -101,17 +133,30 @@ function placeReasons(note: Note, facts: Facts | undefined, known: Known): Reaso
 const finishedNow = (note: Note, known: Known): Finished | undefined =>
 	finishedOf(note, known.live.get(note.session), storedOf(note)?.github?.pulls ?? []);
 
+/** Whether its machine can't be told to be the one that was asked, where it was. */
+const isOther = ({ machine }: Note, { machines, now }: Known): boolean =>
+	isLate("machines", machines.get(machine)?.checked ?? 0, now);
+/** The same, of one that something would be said of otherwise. */
+export function isUnchecked(note: Note, known: Known, index: Indexes): boolean {
+	if (!isOther(note, known) || finishedNow(note, known) === undefined) return false;
+	const facts = holding(note, known, index);
+	return facts !== undefined && facts.real !== null;
+}
+
 /** What is said of the folder of `note`; `undefined`: its session isn't finished, or the folder is gone. */
-export function rowOf(note: Note, known: Known, machine: string): FolderRow | undefined {
+export function rowOf(note: Note, known: Known, machine: string, index = indexOf(known)): FolderRow | undefined {
 	const finished = finishedNow(note, known);
-	const facts = holding(note, known);
-	if (finished === undefined || facts?.gone) return undefined;
+	if (finished === undefined) return undefined;
+	const facts = holding(note, known, index);
+	if (facts?.gone) return undefined;
 	const answer = facts === undefined ? undefined : answerIn(facts, known.now);
 	const place = placeReasons(note, facts, known);
 	// Nobody can archive or restore a deleted one: what to do with it is for a person to say.
 	const sure: Reason[] = [...(note.deleted ? [{ key: "deleted", names: [] } as const] : []), ...(place ?? [])];
 	const inside = [...(facts?.found ?? []), ...(answer?.found ?? [])];
-	const seen = place !== null && facts !== undefined && (facts.found.length > 0 || answer !== undefined);
+	// Whatever was seen, nothing is said to be free by what Pi told some time ago.
+	const told = lateOf(known.read, known.now).length === 0 && (facts?.real == null || !isOther(note, known));
+	const seen = told && place !== null && facts !== undefined && (facts.found.length > 0 || answer !== undefined);
 	const state = !isOver(finished, known.now)
 		? "wait"
 		: sure.length > 0
@@ -126,10 +171,14 @@ export function rowOf(note: Note, known: Known, machine: string): FolderRow | un
 		due: finished.since + WAIT_MS,
 		pulls: (answer?.pulls ?? []).map(({ url }) => url),
 		reasons: state === "keep" ? [...sure, ...inside].map(({ key, names }) => ({ key, names: [...names] })) : [],
-		sizeKb: facts?.sizeKb ?? -1,
-		lookedAt: facts === undefined ? 0 : note.lookedAt,
+		sizeKb: state === "soon" ? -1 : (facts?.sizeKb ?? -1),
+		lookedAt: facts === undefined || state === "soon" ? 0 : note.lookedAt,
 	};
 }
+
+/** A row said before, when nothing can be worked out now: it doesn't say any more that the folder could go. */
+export const unsure = (row: FolderRow): FolderRow =>
+	row.state === "go" ? { ...row, state: "soon", pulls: [], sizeKb: -1, lookedAt: 0 } : row;
 
 export type Again = {
 	/** How long until a folder that was seen is looked at again; less than `SEEN_MS`. */
@@ -144,15 +193,15 @@ export type Again = {
 const UNANSWERED: ReadonlySet<ReasonKey> = new Set(["machine", "failed", "slow", "cut", "unseen"]);
 
 /** What the folder of `note` is due: its machine, GitHub alone, or nothing. */
-export function dueOf(note: Note, known: Known, again: Again): "look" | "ask" | undefined {
+export function dueOf(note: Note, known: Known, again: Again, index = indexOf(known)): "look" | "ask" | undefined {
 	const { now } = known;
 	const live = known.live.get(note.session);
-	if (known.since === 0) return undefined;
+	if (known.since === 0 || lateOf(known.read, now).length > 0) return undefined;
 	if (live === undefined) {
 		const finished = finishedNow(note, known);
 		if (finished === undefined || !isOver(finished, now)) return undefined;
 	} else if (note.made === "other" || !isQuiet(live, now)) return undefined;
-	const facts = holding(note, known);
+	const facts = holding(note, known, index);
 	const place = placeReasons(note, facts, known);
 	// What keeps it by where it is does so whatever it has, and a machine isn't asked about it.
 	if (place === null || (facts === undefined && place.length > 0)) return undefined;

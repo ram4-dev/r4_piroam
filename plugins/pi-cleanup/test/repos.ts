@@ -33,7 +33,8 @@ export function repo(at: string, remote: string | null = URL_AT): string {
 	put(join(at, "a.txt"));
 	put(join(at, ".gitignore"), "node_modules/\n.env\ndist/\n");
 	git(at, "add", ".");
-	git(at, "commit", "-qm", "one");
+	// Of its own: two made in the same second would be the same commit.
+	git(at, "commit", "-qm", at);
 	if (remote !== null) git(at, "remote", "add", "origin", remote);
 	return git(at, "rev-parse", "HEAD");
 }

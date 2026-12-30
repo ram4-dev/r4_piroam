@@ -42,7 +42,7 @@ export function Board(_props: ThingViewProps<typeof DeskKind, readonly []>) {
 				{t("mode")}
 			</p>
 			<p className={styles.words}>{t("intro")}</p>
-			<ErrorLine text={action.error ?? (failing ? t("failing") : undefined)} />
+			<ErrorLine text={action.error ?? (failing.length > 0 ? t("failing", failing) : undefined)} />
 			<div>
 				<div className={styles.top}>
 					{ready && rows.length > 0 ? (

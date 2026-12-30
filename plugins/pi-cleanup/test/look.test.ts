@@ -52,6 +52,19 @@ it("finds nothing against a folder whose commits are on GitHub", async () => {
 	assert.deepEqual(await keys({ ask: fakeGithub({ on: { main: [sha] } }) }), []);
 	assert.deepEqual(await keys(), ["commits"]);
 });
+it("keeps what was brought from a branch that GitHub has no more", async () => {
+	const app = join(folder, "app");
+	const sha = repo(app);
+	git(app, "checkout", "-q", "--detach");
+	git(app, "commit", "-q", "--allow-empty", "-m", "theirs");
+	const theirs = git(app, "rev-parse", "HEAD");
+	git(app, "update-ref", "refs/remotes/origin/theirs", theirs);
+	git(app, "checkout", "-q", "main");
+	assert.deepEqual(await reasonsOf({ ask: fakeGithub({ on: { main: [sha], theirs: [theirs] } }) }), []);
+	assert.deepEqual(await reasonsOf({ ask: fakeGithub({ on: { main: [sha] } }) }), [
+		{ key: "commits", names: ["origin/theirs"] },
+	]);
+});
 it("keeps commits that have nowhere else to be", async () => {
 	repo(join(folder, "app"), null);
 	assert.deepEqual(await keys(), ["noRemote"]);

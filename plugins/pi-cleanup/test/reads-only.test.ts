@@ -77,6 +77,7 @@ const VERBS = [
 	"config",
 	"for-each-ref",
 	"ls-files",
+	"merge-base",
 	"remote",
 	"rev-list",
 	"rev-parse",

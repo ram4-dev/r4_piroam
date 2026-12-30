@@ -41,7 +41,13 @@ export const askGithub: Ask = (path) => {
 	const { XDG_CONFIG_HOME, GH_CONFIG_DIR } = process.env;
 	const env = {
 		...{ PATH: paths.filter(Boolean).join(delimiter), HOME: homedir(), XDG_CONFIG_HOME, GH_CONFIG_DIR },
-		...{ GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1", NO_COLOR: "1" },
+		...{
+			GH_PROMPT_DISABLED: "1",
+			GH_TELEMETRY: "false",
+			DO_NOT_TRACK: "1",
+			GH_NO_UPDATE_NOTIFIER: "1",
+			NO_COLOR: "1",
+		},
 	};
 	const args = ["api", "--hostname", "github.com", "--method", "GET", "--include", "--", path];
 	return new Promise((resolve, reject) => {
@@ -79,11 +85,17 @@ export type Asked = {
 	/** Of a worktree, its branch; its commits are its repo's. */
 	readonly branch: string;
 	readonly tips: Repo["tips"];
+	/** Commits brought from its remotes, by the name each has here (`origin/x`) and the branch it was there. */
+	readonly far: readonly { readonly sha: string; readonly name: string; readonly branch: string }[];
 	readonly remotes: readonly string[];
 };
 /** Without the remotes' addresses, which may carry a password. */
-export const askedOf = ({ branch, tips, remotes }: Repo): Asked => ({
+export const askedOf = ({ branch, tips, far, remotes }: Repo): Asked => ({
 	...{ branch, tips },
+	far: far.map(({ sha, ref }) => {
+		const remote = remotes.find(({ name }) => ref.startsWith(`${name}/`))?.name;
+		return { sha, name: ref, branch: remote === undefined ? "" : ref.slice(remote.length + 1) };
+	}),
 	remotes: [...new Set(remotes.flatMap(({ url }) => repoOf(url) ?? []))],
 });
 
@@ -99,11 +111,30 @@ export function once(ask: Ask): Ask {
 
 const inPath = (branch: string) => branch.split("/").map(encodeURIComponent).join("/");
 
+/** How many pages of branches are read of a repo, of a hundred each. */
+const PAGES = 20;
+/** The commit each branch has on GitHub now. */
+async function headsOf(
+	repo: string,
+	ask: Ask,
+): Promise<{ readonly heads: Map<string, string>; readonly whole: boolean }> {
+	const heads = new Map<string, string>();
+	for (let page = 1; page <= PAGES; page++) {
+		const rows = rowsOf(await ask(`repos/${repo}/branches?per_page=100&page=${page}`));
+		for (const { name, commit } of rows) if (isJson(commit)) heads.set(String(name), String(commit.sha));
+		if (rows.length < 100) return { heads, whole: true };
+	}
+	return { heads, whole: false };
+}
+
 async function isThere(sha: string, branch: string, repo: string, ask: Ask): Promise<boolean> {
 	const about = await ask(`repos/${repo}`);
 	if (!isJson(about)) throw new Unasked("ghRepo", `the account can't see ${repo}`, [repo]);
+	const { heads, whole } = await headsOf(repo, ask);
+	if ([...heads.values()].includes(sha)) return true;
 	const main = String(about.default_branch);
-	for (const base of branch === "" || branch === main ? [main] : [branch, main]) {
+	for (const base of new Set([branch, main])) {
+		if (base === "" || (whole && !heads.has(base))) continue;
 		// The second page has no files, which may be many; `ahead_by` is of the whole.
 		const compared = await ask(`repos/${repo}/compare/${inPath(base)}...${sha}?per_page=1&page=2`);
 		if (isJson(compared) && compared.ahead_by === 0) return true;
@@ -111,10 +142,28 @@ async function isThere(sha: string, branch: string, repo: string, ask: Ask): Pro
 	return rowsOf(await ask(`repos/${repo}/commits/${sha}/pulls`)).some((pull) => typeof pull.merged_at === "string");
 }
 
-/** The branches (`HEAD`: a loose one) with commits that aren't on GitHub nor in a merged pull request. */
-export async function unsaved({ tips, remotes }: Asked, ask: Ask): Promise<string[]> {
-	const branches: string[] = [];
-	for (const { sha, branch } of tips) {
+/** The most commits asked about one by one, once those that are the head of a branch there are known. */
+export const MOST_ASKED = 40;
+
+/**
+ * The branches (`HEAD`: a loose one) with commits that aren't on GitHub nor in a merged pull request, those brought from
+ * there included; `"many"`: there are too many to ask about.
+ */
+export async function unsaved({ tips, far, remotes }: Asked, ask: Ask): Promise<string[] | "many"> {
+	const all = [
+		...tips.map(({ sha, branch }) => ({ sha, branch, name: branch || "HEAD" })),
+		...far.filter(({ sha }) => !tips.some((tip) => tip.sha === sha)),
+	];
+	const known = new Set<string>();
+	for (const remote of remotes) {
+		// One that can't be read is told below, by the first commit that isn't in the others.
+		const { heads } = await headsOf(remote, ask).catch(() => ({ heads: new Map<string, string>() }));
+		for (const sha of heads.values()) known.add(sha);
+	}
+	const left = all.filter(({ sha }) => !known.has(sha));
+	if (remotes.length > 0 && left.length > MOST_ASKED) return "many";
+	const names: string[] = [];
+	for (const { sha, branch, name } of left) {
 		let there = false;
 		let failed: unknown;
 		for (const remote of remotes) {
@@ -127,9 +176,9 @@ export async function unsaved({ tips, remotes }: Asked, ask: Ask): Promise<strin
 		if (there) continue;
 		// One that didn't answer may have it: that isn't known, which is not that it doesn't.
 		if (failed !== undefined) throw failed;
-		branches.push(branch || "HEAD");
+		names.push(name);
 	}
-	return branches;
+	return names;
 }
 
 export type Pull = { readonly url: string; readonly merged: boolean; readonly open: boolean; readonly endedAt: number };

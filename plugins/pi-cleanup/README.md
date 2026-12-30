@@ -38,6 +38,8 @@ El plugin guarda solo lo que vio, con su hora. Qué se haría con cada carpeta l
 | Pi se reinicia, o el plugin se apaga y se enciende | Falta comprobarla |
 | **Alguien escribe ahí por fuera de Pi** | **No se entera** hasta que la vuelve a mirar |
 
+**Lo que cuenta Pi también vence.** Si el plugin no puede leer las sesiones, dónde trabaja cada una, los proyectos, el archivo, las máquinas o sus propias notas, ninguna carpeta queda en «Se borrarían»: dicen que falta comprobarlas, y arriba figura qué no se pudo leer. Lo mismo si lo último que leyó tiene más de 2 minutos, en la lista de sesiones, o de 12, en lo demás. Cuando vuelve a leer todo, mira de nuevo cada carpeta.
+
 Aunque nada cambie, mira cada carpeta cada 6 horas, de a una, y le pregunta a GitHub cada hora. Si no puede, lo que vio vence a las 8 horas, y lo que dijo GitHub, a las 2. Si la máquina o GitHub no respondieron, prueba de nuevo en una hora.
 
 ## Cuándo entra una sesión
@@ -68,7 +70,7 @@ Un script de solo lectura corre en la máquina, en Linux o macOS, con un límite
 - **Hooks y Git LFS:** un repo con hooks propios o con archivos de LFS se conserva.
 - **Repos,** a cualquier profundidad: sin cambios, archivos nuevos, stashes, submódulos ni un rebase a medias.
 - **Archivos ignorados:** solo pasan `node_modules`, `.next`, `.turbo`, `.vite`, `.parcel-cache`, `__pycache__`, `.pytest_cache`, `.mypy_cache` y `.ruff_cache`. Un `.env` o un `dist` la conservan.
-- **Commits:** el de cada rama y el de un HEAD suelto están en GitHub, en su rama, en la principal o en una PR mergeada. En un worktree alcanza con que estén en una rama de su repo.
+- **Commits:** el de cada rama y el de un HEAD suelto están en GitHub, en su rama, en la principal o en una PR mergeada. También los que se trajeron de GitHub, porque allá la rama pudo borrarse o reescribirse. Con más de 2.000 ramas, o más de 40 commits por los que preguntar, se conserva. En un worktree alcanza con que estén en una rama de su repo.
 - **Fuera de los repos:** ningún archivo.
 
 **Mirar un repo no ejecuta nada de lo que diga su configuración.** Git corre sin la del usuario ni la de la máquina, y sin red. Si el repo configura filtros propios, o tiene submódulos, se conserva y no se le pregunta qué cambió.

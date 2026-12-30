@@ -94,7 +94,11 @@ export async function askOf(repos: readonly Asked[], askGithub: Ask, at: number,
 		for (const repo of repos) all.push(...(await pullsOf(repo, asked)));
 		pulls = all;
 		const [lost, alone]: [string[], string[]] = [[], []];
-		for (const repo of repos) (repo.remotes.length > 0 ? lost : alone).push(...(await unsaved(repo, asked)));
+		for (const repo of repos) {
+			const names = await unsaved(repo, asked);
+			if (names === "many") found.push({ key: "many", names: [...repo.remotes] });
+			else (repo.remotes.length > 0 ? lost : alone).push(...names);
+		}
 		if (lost.length > 0) found.push({ key: "commits", names: [...new Set(lost)].slice(0, 6) });
 		if (alone.length > 0) found.push({ key: "noRemote", names: [...new Set(alone)].slice(0, 6) });
 	} catch (error) {

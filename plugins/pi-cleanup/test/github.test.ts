@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { chmodSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { type Ask, askedOf, askGithub, once, pullsOf, repoOf, unsaved } from "../github.ts";
+import { type Ask, askedOf, askGithub, MOST_ASKED, once, pullsOf, repoOf, unsaved } from "../github.ts";
 import type { Repo } from "../script.ts";
 import { fakeGithub } from "./fake-github.ts";
 import { box, put } from "./repos.ts";
@@ -16,6 +16,8 @@ const repo = (...tips: Repo["tips"]): Repo => ({
 		other: false,
 		branch: "",
 		outside: [],
+		far: [],
+		many: false,
 		tips,
 		remotes: [{ name: "origin", url: "git@github.com:acme/app.git" }],
 	},
@@ -71,6 +73,44 @@ describe("a branch's commits", () => {
 	});
 });
 
+describe("commits brought from GitHub, and in no branch here", () => {
+	const B = "b".repeat(40);
+	const with_ = (...far: Repo["far"]) => ({ ...repo({ sha: A, branch: "main" }), far });
+	const old = { sha: B, ref: "origin/fix/é" };
+	it("are there while a branch has them, whatever its name", async () => {
+		assert.deepEqual(await lost(fakeGithub({ on: { main: [A], "fix/é": [B] } }), with_(old)), []);
+		assert.deepEqual(await lost(fakeGithub({ on: { main: [A], "fix/é": ["c", B] } }), with_(old)), []);
+		assert.deepEqual(await lost(fakeGithub({ on: { main: ["c", A, B] } }), with_(old)), []);
+	});
+	it("are nowhere else once their branch is deleted, or written over", async () => {
+		assert.deepEqual(await lost(fakeGithub({ on: { main: [A] } }), with_(old)), ["origin/fix/é"]);
+		assert.deepEqual(await lost(fakeGithub({ on: { main: [A], "fix/é": ["c"] } }), with_(old)), ["origin/fix/é"]);
+		const merged = { head: "fix/é", commits: [B], closed_at: "2026-01-01T00:00:00Z" };
+		const pulls = [{ ...merged, merged_at: "2026-01-01T00:00:00Z" }];
+		assert.deepEqual(await lost(fakeGithub({ on: { main: [A] }, pulls }), with_(old)), []);
+	});
+	it("take one page a hundred branches, and a few questions for those that aren't a head", async () => {
+		const sha = (n: number) => n.toString(16).padStart(40, "0");
+		const names = Array.from({ length: 250 }, (_none, n) => n + 1);
+		const on = Object.fromEntries([["main", [A]], ...names.map((n) => [`b${n}`, [sha(n)]])]);
+		let asked = 0;
+		const real = fakeGithub({ on });
+		const ask = once((path) => {
+			asked++;
+			return real(path);
+		});
+		const far = names.map((n) => ({ sha: sha(n), ref: `origin/b${n}` }));
+		assert.deepEqual(await lost(ask, with_(...far)), []);
+		assert.equal(asked, 3);
+	});
+	it("too many to ask about: that is said", async () => {
+		const far = (count: number) =>
+			Array.from({ length: count }, (_none, n) => ({ sha: `${n}`.padStart(40, "d"), ref: `origin/b${n}` }));
+		assert.equal((await lost(fakeGithub({ on: { main: [A] } }), with_(...far(MOST_ASKED)))).length, MOST_ASKED);
+		assert.equal(await lost(fakeGithub({ on: { main: [A] } }), with_(...far(MOST_ASKED + 1))), "many");
+	});
+});
+
 it("finds a branch's pull requests, but for the main one", async () => {
 	const ask = fakeGithub({
 		pulls: [{ head: "x", commits: [A], merged_at: "2026-01-02T00:00:00Z", closed_at: "2026-01-02T00:00:00Z" }],
@@ -99,7 +139,10 @@ describe("gh, asked for real, over one that is made up", () => {
 		try {
 			put(join(b.at, "out"), out ?? "");
 			if (out !== null) {
-				put(join(b.at, "gh"), `#!/bin/sh\necho "$@" > '${b.at}/asked'\n/bin/cat '${b.at}/out'\nexit ${code}\n`);
+				put(
+					join(b.at, "gh"),
+					`#!/bin/sh\necho "$@" "$GH_TELEMETRY" "$DO_NOT_TRACK" > '${b.at}/asked'\n/bin/cat '${b.at}/out'\nexit ${code}\n`,
+				);
 				chmodSync(join(b.at, "gh"), 0o755);
 			}
 			process.env.PATH = b.at;
@@ -110,7 +153,7 @@ describe("gh, asked for real, over one that is made up", () => {
 			if (out !== null)
 				assert.equal(
 					readFileSync(join(b.at, "asked"), "utf8"),
-					"api --hostname github.com --method GET --include -- repos/acme/app\n",
+					"api --hostname github.com --method GET --include -- repos/acme/app false 1\n",
 				);
 			return answer;
 		} finally {

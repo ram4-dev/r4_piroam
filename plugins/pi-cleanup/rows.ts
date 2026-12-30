@@ -1,6 +1,6 @@
 // All the rows of a selection, live. Pi hands them by pages of 50, and a page only comes to who is watching: so one watch
-// is kept, and asks until it has them all. It tells whether it does. It is opened anew from time to time, so that a watch
-// that went quiet is never what says that nothing is new.
+// is kept, and asks until it has them all. It is opened anew from time to time, so that a watch that went quiet is never
+// what says that nothing is new; the one before is let go only once the new one has them all.
 
 import {
 	type Context,
@@ -18,21 +18,32 @@ type Root = Ctx<PiRoamPrincipal>;
 type Row = Awaited<ReturnType<typeof listOf>>["list"]["value"]["rows"][number];
 type Scope = (fn: (root: Root) => Promise<void>, context: Context) => Promise<unknown>;
 
-const ANEW_MS = 30_000;
 const AGAIN_MS = 1_000;
+const WHOLE_MS = 60_000;
 
 const listOf = (selection: string, screen: string, root: Root) =>
 	root.get(SelectionList, { screen: cleanupPlugin.id(screen), selection, workspace: PI_WORKSPACE });
 
+export type RowsOn = {
+	readonly now: () => number;
+	/** They changed. */
+	readonly heard: () => void;
+	/** They couldn't be read: something may go by unseen until they are. */
+	readonly broke: () => void;
+	/** How often it is opened anew. */
+	readonly anewMs: number;
+};
+
 export class Rows {
 	readonly #selection: string;
-	readonly #heard: () => void;
+	readonly #on: RowsOn;
 	#rows: readonly Row[] = [];
 	#whole = false;
+	#at = 0;
 
-	constructor(selection: string, heard: () => void) {
+	constructor(selection: string, on: RowsOn) {
 		this.#selection = selection;
-		this.#heard = heard;
+		this.#on = on;
 	}
 
 	get rows(): readonly Row[] {
@@ -44,9 +55,22 @@ export class Rows {
 		return this.#whole;
 	}
 
+	/** When they were last read whole; 0: never, or not since that failed. */
+	get at(): number {
+		return this.#at;
+	}
+
+	#fail(error: unknown, context: Context): void {
+		if (over(context)) return;
+		reportError("cleanup: a list of Pi's can't be read whole", error, context);
+		this.#at = 0;
+		this.#on.broke();
+	}
+
 	/** Follows them until `context` ends; `scope` runs work as Pi's server. */
 	async run(scope: Scope, context: Context): Promise<void> {
 		let last: () => void = () => undefined;
+		let slot = 0;
 		for (let turn = 0; !over(context); turn++) {
 			const { context: own, cancel } = withCancel(context);
 			let whole = false;
@@ -56,43 +80,53 @@ export class Rows {
 					new Promise<void>((settle, fail) => {
 						scope(
 							(root) =>
-								this.#follow(turn, root, () => {
+								this.#follow(slot, root, () => {
 									whole = true;
 									settle();
 								}),
 							own,
-						).catch(fail);
+						).then(
+							() => fail(new Error("it ended")),
+							(error) => {
+								fail(error);
+								// It had them all, and follows them no more.
+								if (whole && !over(own)) this.#fail(error, own);
+							},
+						);
 					}),
-					60_000,
+					WHOLE_MS,
 				);
+				last();
+				last = cancel;
+				slot = 1 - slot;
+				this.#at = this.#on.now();
+				this.#on.heard();
 			} catch (error) {
-				if (over(context)) break;
-				reportError("cleanup: a list of Pi's can't be read whole", error, context);
-				this.#whole = false;
-				this.#heard();
+				// The one before goes on: it may still tell of something.
+				this.#fail(error, context);
+				cancel();
 			}
-			// The one before stays until this one has them all.
-			last();
-			last = cancel;
 			// None at all may be a Pi that is still starting: asked again soon, for a while.
-			await soon(whole && (this.#rows.length > 0 || turn > 10) ? ANEW_MS : AGAIN_MS, context);
+			await soon(whole && (this.#rows.length > 0 || turn > 10) ? this.#on.anewMs : AGAIN_MS, context);
 		}
 		last();
 	}
 
-	async #follow(turn: number, root: Root, whole: () => void): Promise<void> {
-		const list = await within("the list", listOf(this.#selection, `rows-${turn % 2}`, root));
+	async #follow(slot: number, root: Root, whole: () => void): Promise<void> {
+		const list = await within("the list", listOf(this.#selection, `rows-${slot}`, root));
 		const watch = await within("the list's watch", list.list.watch(root));
 		let paging = true;
 		const take = () => {
 			if (over(root)) return;
 			const { rows, moreAfter } = watch.value;
-			// While it still pages, what it has is part of what another already told.
-			if (paging && moreAfter && rows.length < this.#rows.length) return;
+			// Not all of them: what there was stays until it is, or until that is known to fail.
+			if (moreAfter) {
+				if (!paging) void page().catch((error) => this.#fail(error, root));
+				return;
+			}
 			this.#rows = rows;
-			this.#whole = !moreAfter;
-			this.#heard();
-			if (!paging && moreAfter) void page().catch(() => undefined);
+			this.#whole = true;
+			this.#on.heard();
 		};
 		const page = async () => {
 			paging = true;

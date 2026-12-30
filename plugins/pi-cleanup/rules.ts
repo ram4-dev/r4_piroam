@@ -43,6 +43,7 @@ export const REASONS = [
 	"hooks",
 	"lfs",
 	"commits",
+	"many",
 	"noRemote",
 	"other",
 	"worktrees",
@@ -192,6 +193,10 @@ export function byContent(folder: string, told: Told): Reason[] {
 	add(
 		"other",
 		those(({ other }) => other),
+	);
+	add(
+		"many",
+		those(({ many }) => many),
 	);
 	add(
 		"worktrees",

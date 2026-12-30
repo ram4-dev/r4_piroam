@@ -4,6 +4,9 @@
 // A line is a key, a tab and a value. Names may have any byte: a line break in one is sent as \001. `@end` is the last
 // line of one that got to the end: without it nothing of the rest counts.
 
+/** With more branches than these, brought ones included, a repo is kept: they aren't gone over. */
+const MOST_REFS = 2_000;
+
 /**
  * A repo at a time: `$@`, the `.git` of each. `ROOT`: the folder looked at. `GIT`: git's full path, or nothing.
  *
@@ -77,6 +80,24 @@ for dot; do
 			g for-each-ref --format='%(objectname) %(refname)' refs/heads refs/stash
 			echo "@rc $?"
 		} | while IFS= read -r each; do line ref "$each"; done
+		# What was brought from a remote may be nowhere else by now. Of those commits, only the ones no other has behind it.
+		shas=$(g for-each-ref --format='%(objectname)' refs/heads refs/remotes | sort -u)
+		if [ "$(printf '%s\\n' "$shas" | wc -l)" -gt ${MOST_REFS} ]; then
+			line many ''
+			line far '@rc 0'
+		elif [ -n "$shas" ]; then
+			# Split on purpose: a commit each.
+			# shellcheck disable=SC2086
+			alone=$(g merge-base --independent $shas) || line far failed
+			{
+				printf '%s\\n' "$alone"
+				echo
+				g for-each-ref --format='%(objectname) %(refname)' refs/remotes
+				echo "@rc $?"
+			} | awk '/^@rc / { print "far\\t" $0; next } $0 == "" { told = 1; next } !told { alone[$1] = 1; next } ($1 in alone) && !said[$1]++ { print "far\\t" $0 }'
+		else
+			line far '@rc 0'
+		fi
 		{
 			g worktree list --porcelain -z
 			printf '@rc %s\\000' "$?"
@@ -198,6 +219,13 @@ export type Repo = {
 	readonly remotes: { readonly name: string; readonly url: string }[];
 	/** What must be somewhere else: a branch's commit, or that of a loose HEAD (`branch` is `""`). */
 	readonly tips: { readonly sha: string; readonly branch: string }[];
+	/**
+	 * What was brought from its remotes and none of `tips`, nor another of these, has behind it: a branch there may have
+	 * been deleted or written over since.
+	 */
+	readonly far: { readonly sha: string; readonly ref: string }[];
+	/** It has too many branches to go over. */
+	many: boolean;
 	/** Its worktrees out of the folder that are there. */
 	readonly outside: string[];
 };
@@ -273,6 +301,8 @@ export function readLook(output: string, folder: string): Told | "cut" | "slow" 
 					branch: "",
 					remotes: [],
 					tips: [],
+					far: [],
+					many: false,
 					outside: [],
 				},
 			};
@@ -295,7 +325,7 @@ export function readLook(output: string, folder: string): Told | "cut" | "slow" 
 /** What is read of a repo before it is known whether each part came whole. */
 const parts = new WeakMap<
 	Repo,
-	{ index?: string; status?: string; refs?: string; worktrees?: string; readonly blocks: string[][] }
+	{ index?: string; status?: string; refs?: string; far?: string; worktrees?: string; readonly blocks: string[][] }
 >();
 const partsOf = (repo: Repo) => {
 	const has = parts.get(repo) ?? { blocks: [[]] };
@@ -327,7 +357,12 @@ function readRepo(repo: Repo, key: string, value: string): void {
 		const [name = "", url = ""] = value.replace(/ \((fetch|push)\)$/, "").split("\t");
 		if (!repo.remotes.some((each) => each.name === name && each.url === url)) repo.remotes.push({ name, url });
 	} else if (key === "tip") repo.tips.push({ sha: value, branch: "" });
-	else if (key === "ref") {
+	else if (key === "many") repo.many = true;
+	else if (key === "far") {
+		if (rc !== undefined) rest.far ??= rc;
+		else if (value === "failed") rest.far = value;
+		else repo.far.push({ sha: value.split(" ")[0]!, ref: value.slice(value.indexOf(" refs/remotes/") + 14) });
+	} else if (key === "ref") {
 		const [, sha = "", ref = ""] = /^(\S*) (.*)$/.exec(value) ?? [];
 		if (rc !== undefined) rest.refs = rc;
 		else if (ref === "refs/stash") repo.stash = true;
@@ -342,12 +377,12 @@ function readRepo(repo: Repo, key: string, value: string): void {
 
 /** Reads its worktrees; one of which a part is missing can't be told about. */
 function settle(repo: Repo, folder: string): void {
-	const { index, status, refs, worktrees, blocks } = partsOf(repo);
+	const { index, status, refs, far, worktrees, blocks } = partsOf(repo);
 	const { kind, tips } = repo;
 	if (kind === "unreadable") return;
 	const asked = status === "0" || repo.filters.length > 0 || repo.modules;
-	const whole = kind !== "clone" || (refs === "0" && worktrees === "0");
-	const known = index === "0" && asked && whole && tips.every(({ sha }) => SHA.test(sha));
+	const whole = kind !== "clone" || (refs === "0" && far === "0" && worktrees === "0");
+	const known = index === "0" && asked && whole && [...tips, ...repo.far].every(({ sha }) => SHA.test(sha));
 	if (!known) repo.kind = "unreadable";
 	for (const lines of blocks) {
 		const head = lines.find((line) => line.startsWith("HEAD "))?.slice(5) ?? "";

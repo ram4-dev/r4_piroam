@@ -28,8 +28,9 @@ import { over, soon, within } from "./limits.ts";
 import { askOf, type Facts, look } from "./look.ts";
 import { madeOf } from "./made.ts";
 import { cleanupPlugin } from "./plugin.ts";
-import { dueOf, holding, type Known, othersOf, rowOf } from "./row.ts";
+import { dueOf, holding, indexOf, isUnchecked, type Known, othersOf, rowOf, SEEN_MS, unsure } from "./row.ts";
 import { Rows } from "./rows.ts";
+import { isLate, LATE_MS, lateOf } from "./sources.ts";
 import { type Note, Store } from "./store.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
@@ -51,6 +52,12 @@ const PACE = {
 	roundMs: 5 * 60_000,
 	/** What happens together is gone over together. */
 	togetherMs: 2_000,
+	/** How often what is said is worked out though nothing was heard, and the soonest it is again when something is. */
+	tickMs: 10_000,
+	saidMs: 1_000,
+	/** How often the lists of sessions and projects are opened anew, and where each works. */
+	listMs: 30_000,
+	placeMs: 5 * 60_000,
 	/** How long until a folder is looked at again, though nothing changed. */
 	againMs: 6 * 60 * 60_000,
 	/** The same of what GitHub says. */
@@ -58,8 +65,8 @@ const PACE = {
 	/** The same, once either didn't answer. */
 	retryMs: 60 * 60_000,
 };
-
-const UNKNOWN_MS = 60_000;
+/** How long each part of a round may take. */
+const PART_MS = 60_000;
 
 export type KeeperParts = {
 	readonly runtime: () => Pick<ServerRuntime, "host">;
@@ -69,7 +76,15 @@ export type KeeperParts = {
 	readonly pace?: Partial<typeof PACE>;
 };
 
-const EMPTY: View = { ready: false, rows: [], live: 0, looking: "", failing: false };
+type MachineSeen = {
+	/** When it last came, left or was another. */
+	readonly at: number;
+	/** When it was last known to be the same; 0: it couldn't be told. */
+	readonly checked: number;
+	readonly status: string;
+	readonly host?: MachineHost;
+};
+const EMPTY: View = { ready: false, rows: [], live: 0, looking: "", failing: [] };
 
 export class Keeper {
 	readonly #parts: KeeperParts;
@@ -79,36 +94,46 @@ export class Keeper {
 	/** Where each live session works, and the folder each place's sessions start in. */
 	readonly #works: Places<Row>;
 	readonly #starts: Places<Row>;
+	#notes: readonly Note[] = [];
 	#projects: readonly string[] = [];
 	#stirs: ReadonlyMap<string, number> = new Map();
-	/** When each machine last came, left or was another, and what it was then. */
-	#machines: ReadonlyMap<string, { readonly at: number; readonly status: string; readonly host?: MachineHost }> =
-		new Map();
-	/** Since when all that Pi tells was followed, and when it last was; 0: not yet. */
+	#machines: ReadonlyMap<string, MachineSeen> = new Map();
+	/** When what is read by rounds last was; 0: never, or it failed since. */
+	#read: Readonly<Record<"archive" | "machines" | "notes", number>> = { archive: 0, machines: 0, notes: 0 };
+	/** Since when nothing that Pi tells went by unseen; 0: not yet, or something may have since. */
 	#since = 0;
-	#knownAt = 0;
 	#root: Root | undefined;
 	/** Where each session was seen and isn't noted yet. */
 	#unnoted: readonly (Place & { readonly session: SessionId; readonly name: string })[] = [];
 	#listeners: readonly (() => void)[] = [];
-	/** When all was last read, and what there was then. */
-	#read = { there: "", at: 0 };
+	/** Those there were when the archive was last read, and when that was. */
+	#whole = { there: "", at: 0 };
 	/** When a person last asked for every folder to be looked at. */
 	#askedAt = 0;
-	#failing: readonly string[] = [];
-	#machineNames = new Map<string, string>();
-	readonly #pokes = { round: () => {}, looks: () => {} };
+	/** The folders can't be gone over, whatever Pi tells. */
+	#stuck = false;
+	#startedAt = 0;
+	#ended = false;
+	#names: ReadonlyMap<string, string> = new Map();
+	readonly #pokes = { round: () => {}, looks: () => {}, say: () => {} };
 	#view: View = EMPTY;
 
 	constructor(parts: KeeperParts) {
 		this.#parts = parts;
 		this.#pace = { ...PACE, ...parts.pace };
-		this.#sessions = new Rows(LiveSessions.name, () => this.#followAll());
-		this.#defaults = new Rows(AllDefaults.name, () => this.#followAll());
-		const stirred = ({ folder }: Place) => {
-			this.#stirs = new Map([...this.#stirs, [folder, this.#now()]]);
+		const broke = () => this.#broke();
+		const now = () => this.#now();
+		const list = { now, broke, heard: () => this.#followAll(), anewMs: this.#pace.listMs };
+		this.#sessions = new Rows(LiveSessions.name, list);
+		this.#defaults = new Rows(AllDefaults.name, list);
+		const on = {
+			...{ now, broke, heard: () => this.#heard(), anewMs: this.#pace.placeMs },
+			stirred: ({ folder }: Place) => {
+				// What was seen before the oldest of these is too old by itself.
+				const recent = [...this.#stirs].filter(([, at]) => this.#now() - at <= SEEN_MS);
+				this.#stirs = new Map([...recent, [folder, this.#now()]]);
+			},
 		};
-		const heard = () => this.#pokes.round();
 		const noted: Follow<Row> = (row, tell, root) => {
 			const session = sessionOf(row.row as WorkspaceId);
 			return followSession(
@@ -120,8 +145,8 @@ export class Keeper {
 				root,
 			);
 		};
-		this.#works = new Places(noted, stirred, heard);
-		this.#starts = new Places(followDefaults, stirred, heard);
+		this.#works = new Places(noted, { ...on, lateMs: LATE_MS.places });
+		this.#starts = new Places(followDefaults, { ...on, lateMs: LATE_MS.projects });
 	}
 
 	get view(): View {
@@ -143,55 +168,97 @@ export class Keeper {
 
 	/** Goes over all now: something changed, or someone looks. */
 	poke(): void {
-		this.#pokes.round();
+		this.#heard();
 	}
 
 	again(): void {
 		this.#askedAt = this.#now();
-		this.#read = { there: "", at: 0 };
+		this.#whole = { there: "", at: 0 };
 		this.#pokes.round();
 		this.#pokes.looks();
 	}
 
 	#now = (): number => this.#parts.now?.() ?? Date.now();
 
-	async run(root: Root): Promise<void> {
-		this.#root = root;
-		this.#knownAt = this.#now();
-		const scope: Parameters<Rows["run"]>[0] = (fn, context) =>
-			this.#parts.runtime().host.root((own) => fn(own as Root), context);
-		await Promise.all([
-			this.#sessions.run(scope, root),
-			this.#defaults.run(scope, root),
-			this.#always("round", () => this.#round(root), root),
-			// Beside it: a folder that takes minutes keeps no new session from being noted.
-			this.#always("looks", () => this.#looks(root), root),
-		]);
+	#heard(): void {
+		this.#pokes.say();
+		this.#pokes.round();
 	}
 
-	async #always(what: "round" | "looks", work: () => Promise<void>, root: Root): Promise<void> {
+	/** Something of what Pi tells couldn't be read: what was seen of any folder until now may have changed unseen. */
+	#broke(): void {
+		this.#since = 0;
+		this.#say();
+	}
+
+	/** One of those that rounds read was. After too long, as after a failure, something may have gone by unseen. */
+	#told(source: "archive" | "machines" | "notes"): void {
+		const [now, before] = [this.#now(), this.#read[source]];
+		if (before > 0 && isLate(source, before, now)) this.#since = 0;
+		this.#read = { ...this.#read, [source]: now };
+	}
+
+	async run(root: Root): Promise<void> {
+		this.#root = root;
+		this.#startedAt = this.#now();
+		const scope: Parameters<Rows["run"]>[0] = (fn, context) =>
+			this.#parts.runtime().host.root((own) => fn(own as Root), context);
+		try {
+			await Promise.all([
+				this.#sessions.run(scope, root),
+				this.#defaults.run(scope, root),
+				this.#always(
+					"round",
+					() => (Object.values(this.#read).includes(0) ? this.#pace.listMs : this.#pace.roundMs),
+					this.#pace.togetherMs,
+					() => this.#round(root),
+					root,
+				),
+				// Beside it: a folder that takes minutes keeps no new session from being noted.
+				this.#always(
+					"looks",
+					() => this.#pace.roundMs,
+					this.#pace.togetherMs,
+					() => this.#looks(root),
+					root,
+				),
+				// By itself, and with no wait in it: whatever hangs or fails, what is said gets old.
+				this.#always(
+					"say",
+					() => this.#pace.tickMs,
+					this.#pace.saidMs,
+					async () => this.#say(),
+					root,
+				),
+			]);
+		} finally {
+			this.#ended = true;
+			this.#say();
+		}
+	}
+
+	async #always(
+		what: "round" | "looks" | "say",
+		everyMs: () => number,
+		togetherMs: number,
+		work: () => Promise<void>,
+		root: Root,
+	): Promise<void> {
 		while (!over(root)) {
 			const poked = new Promise<void>((resolve) => {
 				this.#pokes[what] = resolve;
 			});
 			try {
 				await work();
-				this.#fails(what, false);
+				if (what === "looks") this.#stuck = false;
 			} catch (error) {
 				if (over(root)) return;
 				reportError("cleanup: the sessions' folders were not gone over", error, root);
-				this.#fails(what, true);
+				if (what === "looks") this.#stuck = true;
 			}
-			await Promise.race([poked, soon(this.#pace.roundMs, root)]);
-			await soon(this.#pace.togetherMs, root);
+			await Promise.race([poked, soon(everyMs(), root)]);
+			await soon(togetherMs, root);
 		}
-	}
-
-	#fails(what: string, now: boolean): void {
-		const others = this.#failing.filter((each) => each !== what);
-		this.#failing = now ? [...others, what] : others;
-		const failing = this.#failing.length > 0;
-		if (failing !== this.#view.failing) this.#show({ failing });
 	}
 
 	#live(): ReadonlyMap<SessionId, Live> {
@@ -214,55 +281,111 @@ export class Keeper {
 			if (this.#sessions.whole) this.#works.be(byRow(this.#sessions.rows), scope, root);
 			if (this.#defaults.whole) this.#starts.be(byRow(this.#defaults.rows), scope, root);
 		}
-		this.#pokes.round();
+		this.#heard();
 	}
 
+	/**
+	 * Reads what no follow tells. Each part goes by itself: one that fails or hangs keeps none of the others from being
+	 * read, and is known to have. Nothing of what is said waits for this.
+	 */
 	async #round(root: Root): Promise<void> {
-		// Not all known yet: one that isn't there may only not have been told.
-		if (!this.#sessions.whole || !this.#defaults.whole) return;
-		await this.#noteLive(root);
-		await this.#noteProjects(root);
+		const part = async (source: "archive" | "machines" | "notes", work: () => Promise<void>) => {
+			try {
+				await within(`cleanup: ${source}`, work(), PART_MS);
+				this.#told(source);
+			} catch (error) {
+				if (over(root)) return;
+				reportError(`cleanup: ${source} can't be read`, error, root);
+				this.#read = { ...this.#read, [source]: 0 };
+				this.#broke();
+			}
+		};
+		await part("notes", async () => {
+			await this.#readNotes(root);
+			await this.#noteLive(root);
+			await this.#noteProjects(root);
+			await this.#readNotes(root);
+		});
 		const there = [...this.#sessions.rows, ...this.#defaults.rows]
 			.map(({ row, parent }) => `${row} ${parent}`)
 			.join();
 		const now = this.#now();
-		// Who works or stops is heard of all the time, and moves nothing: all is read when one comes or goes, and at its time.
-		if (there !== this.#read.there || now - this.#read.at >= this.#pace.roundMs) {
-			await this.#noteArchived(root);
-			await this.#reachAgain(root);
-			this.#read = { there, at: now };
+		const { archive, machines } = this.#read;
+		// Who works or stops is heard of all the time, and moves nothing: these are read when one comes or goes, at their
+		// time, and until they can be.
+		const due = there !== this.#whole.there || now - this.#whole.at >= this.#pace.roundMs;
+		if (this.#sessions.whole && (due || archive === 0)) {
+			await part("archive", async () => {
+				await this.#noteArchived(root);
+				await this.#readNotes(root);
+			});
+			this.#whole = { there, at: now };
 		}
-		this.#hearMachines();
-		// From here on nothing that Pi knows of goes by unseen.
-		const all = [...this.#works.all.values(), ...this.#starts.all.values()];
-		const known = all.every((places) => places !== null);
-		if (this.#since === 0 && known) this.#since = now;
-		// One being made isn't known for a moment. For longer, nothing can be said of any folder, and that is told.
-		if (known) this.#knownAt = now;
-		this.#fails("places", now - this.#knownAt > UNKNOWN_MS);
-		await this.#publish(root);
+		await part("machines", async () => {
+			this.#hearMachines();
+			if (due || machines === 0) await this.#reachAgain(root);
+			await this.#nameMachines(root);
+		});
+		// From here on nothing that Pi tells goes by unseen.
+		const { read, works, projects } = this.#known();
+		const known = lateOf(read, this.#now()).length === 0 && projects !== null && ![...works.values()].includes(null);
+		if (this.#since === 0 && known) this.#since = this.#now();
+		this.#say();
 		this.#pokes.looks();
 	}
 
-	async #looks(root: Root): Promise<void> {
-		const store = await root.get(Store, {});
-		while (this.#view.ready && !over(root)) {
-			const { notes } = await store.all({}, root);
+	async #readNotes(root: Root): Promise<void> {
+		this.#notes = (await (await root.get(Store, {})).all({}, root)).notes;
+	}
+
+	/** Works out what is said of each folder, by what is known now and how old that is. It waits for nothing. */
+	#say(): void {
+		try {
+			// Nobody goes over them any more: caught below.
+			if (this.#ended) throw new Error("it ended");
 			const known = this.#known();
+			const { now, read } = known;
+			const index = indexOf(known);
+			const rows = this.#notes.flatMap(
+				(note) => rowOf(note, known, this.#names.get(note.machine) ?? "", index) ?? [],
+			);
+			rows.sort((a, b) => b.sizeKb - a.sizeKb || b.since - a.since);
+			const late = new Set<View["failing"][number]>(lateOf(read, now));
+			if (this.#notes.some((note) => isUnchecked(note, known, index))) late.add("machines");
+			if (this.#stuck) late.add("checks");
+			const ready = this.#view.ready || late.size === 0;
+			// As it starts, all of it is still to be read.
+			const starting = !ready && now - this.#startedAt < PART_MS;
+			this.#show({ ready, rows, live: known.live.size, failing: starting ? [] : [...late] });
+		} catch (error) {
+			if (!this.#ended && this.#root !== undefined && !over(this.#root))
+				reportError("cleanup: what to say of the folders can't be told", error, this.#root);
+			this.#show({ rows: this.#view.rows.map(unsure), failing: ["checks"] });
+		}
+	}
+
+	async #looks(root: Root): Promise<void> {
+		while (!over(root)) {
+			const known = this.#known();
+			const index = indexOf(known);
 			const again = { ...this.#pace, askedAt: this.#askedAt };
-			const [first] = notes.flatMap((note) => {
-				const due = dueOf(note, known, again);
-				return due === undefined ? [] : [{ note, due }];
-			});
+			let first: { note: Note; due: "look" | "ask" } | undefined;
+			for (const note of this.#notes) {
+				const due = dueOf(note, known, again, index);
+				if (due !== undefined) {
+					first = { note, due };
+					break;
+				}
+			}
 			if (first === undefined) return;
-			const { note, due } = first;
-			this.#show({ looking: note.folder });
+			this.#show({ looking: first.note.folder });
 			try {
-				await this.#attend(note, due, root);
+				await this.#attend(first.note, first.due, root);
+				await this.#readNotes(root);
 			} finally {
 				this.#show({ looking: "" });
 			}
-			await this.#publish(root);
+			this.#say();
 		}
 	}
 
@@ -288,10 +411,14 @@ export class Keeper {
 	}
 
 	#known(): Known {
+		const { archive, machines, notes } = this.#read;
+		// Of two, the one that was read longest ago; 0, that one couldn't be, is less than any.
+		const projects = Math.min(this.#defaults.at, this.#starts.at);
 		return {
 			...{ now: this.#now(), since: this.#since, live: this.#live(), works: this.#works.all, stirs: this.#stirs },
+			read: { sessions: this.#sessions.at, places: this.#works.at, projects, archive, machines, notes },
 			projects: [...this.#starts.all.values()].includes(null) ? null : this.#projects,
-			machines: new Map([...this.#machines].map(([machine, { at }]) => [machine, at])),
+			machines: this.#machines,
 		};
 	}
 
@@ -328,40 +455,61 @@ export class Keeper {
 	/** Pi knows that a machine came or left. */
 	#hearMachines(): void {
 		for (const [machine, had] of this.#machines) {
-			const status = String(this.#parts.machines().status(machine as MachineId));
-			if (status !== had.status)
-				this.#machines = new Map([...this.#machines, [machine, { status, at: this.#now() }]]);
+			const status = this.#statusOf(machine);
+			if (status !== had.status) this.#setMachine(machine, { status, at: this.#now(), checked: this.#now() });
 		}
+	}
+
+	#statusOf = (machine: string): string => String(this.#parts.machines().status(machine as MachineId));
+
+	#setMachine(machine: string, seen: MachineSeen): void {
+		this.#machines = new Map([...this.#machines, [machine, seen]]);
 	}
 
 	async #reach(machine: string, root: Root): Promise<MachineHost | undefined> {
 		const things = await root.get(Things, {});
 		const pi = await things.pi({}, root);
-		const status = () => String(this.#parts.machines().status(machine as MachineId));
-		const had = this.#machines.get(machine);
-		if (had === undefined) this.#machines = new Map([...this.#machines, [machine, { at: 0, status: status() }]]);
+		if (!this.#machines.has(machine))
+			this.#setMachine(machine, { at: 0, checked: this.#now(), status: this.#statusOf(machine) });
 		const host = await within(
 			"the machine",
 			reachMachine(things, this.#parts.machines(), pi, machine as ThingId, root),
 			30_000,
 		);
-		const { at, host: before } = this.#machines.get(machine)!;
-		// Another connection may be to another machine: what was seen by the one before is of that one.
-		const another = (before !== undefined && host !== before) || status() !== this.#machines.get(machine)!.status;
-		this.#machines = new Map([
-			...this.#machines,
-			[machine, { at: another ? this.#now() : at, status: status(), ...(host === undefined ? {} : { host }) }],
-		]);
+		const [now, status, had] = [this.#now(), this.#statusOf(machine), this.#machines.get(machine)!];
+		// Another connection may be to another machine, and so may one after a while without a word: what was seen by the one
+		// before is of that one.
+		const another =
+			(had.host !== undefined && host !== had.host) || status !== had.status || isLate("machines", had.checked, now);
+		this.#setMachine(machine, {
+			...{ at: another ? now : had.at, checked: now, status },
+			...(host === undefined ? {} : { host }),
+		});
 		return host;
 	}
 
 	/** Whether each machine whose word is still taken is the one that gave it. */
 	async #reachAgain(root: Root): Promise<void> {
 		const known = this.#known();
-		const { notes } = await (await root.get(Store, {})).all({}, root);
-		const machines = new Set(notes.flatMap((note) => (holding(note, known) === undefined ? [] : [note.machine])));
-		// One that doesn't answer now has its status changed, which is heard of.
-		for (const machine of machines) await this.#reach(machine, root).catch(() => undefined);
+		const index = indexOf(known);
+		const machines = new Set(
+			this.#notes.flatMap((note) => {
+				const facts = holding(note, known, index);
+				return facts === undefined || facts.real === null ? [] : [note.machine];
+			}),
+		);
+		await Promise.all(
+			[...machines].map(async (machine) => {
+				try {
+					await this.#reach(machine, root);
+				} catch (error) {
+					if (over(root)) return;
+					reportError("cleanup: a machine didn't answer", error, root);
+					const had = this.#machines.get(machine);
+					if (had !== undefined) this.#setMachine(machine, { ...had, checked: 0 });
+				}
+			}),
+		);
 	}
 
 	async #noteProjects(root: Root): Promise<void> {
@@ -424,30 +572,21 @@ export class Keeper {
 			"Pi's archive",
 			this.#parts.runtime().host.root((own) => read(own as Root), root, { principal }) as Promise<void>,
 			30_000,
-		).catch((error: unknown) => {
-			if (!over(root)) reportError("cleanup: since when sessions are archived can't be read", error, root);
-		});
+		);
 		return found;
 	}
 
-	async #nameOf(machine: string, root: Root): Promise<string> {
+	async #nameMachines(root: Root): Promise<void> {
 		const things = await root.get(Things, {});
 		const workspace = await things.pi({}, root);
 		const caller = callerKey({ kind: "server" } as never);
-		const answer = await things.answerOf({ workspace, thing: machine as ThingId, callerKey: caller }, root);
-		return answer?.name ?? "";
-	}
-
-	async #publish(root: Root): Promise<void> {
-		const { notes } = await (await root.get(Store, {})).all({}, root);
-		const names = new Map<string, string>();
-		for (const machine of new Set(notes.map((note) => note.machine)))
-			names.set(machine, await this.#nameOf(machine, root).catch(() => this.#machineNames.get(machine) ?? ""));
-		this.#machineNames = names;
-		const known = this.#known();
-		const rows = notes.flatMap((note) => rowOf(note, known, names.get(note.machine) ?? "") ?? []);
-		rows.sort((a, b) => b.sizeKb - a.sizeKb || b.since - a.since);
-		this.#show({ ready: true, rows, live: known.live.size });
+		const names = await Promise.all(
+			[...new Set(this.#notes.map(({ machine }) => machine))].map(async (machine) => {
+				const answer = await things.answerOf({ workspace, thing: machine as ThingId, callerKey: caller }, root);
+				return [machine, answer?.name ?? ""] as const;
+			}),
+		);
+		this.#names = new Map(names);
 	}
 }
 

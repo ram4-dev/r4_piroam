@@ -1,6 +1,7 @@
 import { formatBytes, formatTime, type Messages, type Translator } from "@earendil-works/pi-roam/v1";
 import { cleanupPlugin } from "./plugin.ts";
 import type { ReasonKey } from "./rules.ts";
+import type { Source } from "./sources.ts";
 
 const when = (at: number) =>
 	formatTime(at, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -43,6 +44,7 @@ const REASONS_EN: Record<ReasonKey, string> = {
 	hooks: "It has git hooks of its own",
 	lfs: "It has Git LFS files, which may not be uploaded",
 	commits: "Commits that aren't on GitHub",
+	many: "It has too many branches to check them all",
 	noRemote: "Commits in a repo that isn't on GitHub",
 	other: "Commits only in a tag or another ref",
 	worktrees: "Worktrees elsewhere depend on it",
@@ -82,6 +84,7 @@ const REASONS_ES: Record<ReasonKey, string> = {
 	hooks: "Tiene hooks de git propios",
 	lfs: "Tiene archivos de Git LFS, que pueden no estar subidos",
 	commits: "Commits que no están en GitHub",
+	many: "Tiene demasiadas ramas para comprobarlas todas",
 	noRemote: "Commits en un repo que no está en GitHub",
 	other: "Commits que solo están en un tag u otra referencia",
 	worktrees: "Hay worktrees en otro lado que dependen de ella",
@@ -105,6 +108,20 @@ const PARTS_ES: Record<string, string> = {
 const inWords = (key: ReasonKey, names: Names, parts: Record<string, string>) =>
 	key === "unlooked" ? names.map((name) => parts[name] ?? name) : names;
 
+const SOURCES_EN: Record<Source | "checks", string> = {
+	...{ sessions: "Pi's sessions", places: "where each session works", projects: "projects' folders" },
+	...{ archive: "the archive", machines: "the machines", notes: "this plugin's notes", checks: "the folders" },
+};
+const SOURCES_ES: Record<Source | "checks", string> = {
+	...{
+		sessions: "las sesiones de Pi",
+		places: "dónde trabaja cada sesión",
+		projects: "las carpetas de los proyectos",
+	},
+	...{ archive: "el archivo de sesiones", machines: "las máquinas", notes: "lo que anotó este plugin" },
+	checks: "las carpetas",
+};
+
 export const messages = cleanupPlugin.messages({
 	en: {
 		title: "Cleanup",
@@ -117,7 +134,8 @@ export const messages = cleanupPlugin.messages({
 			count === 0
 				? "Nothing would be deleted now."
 				: `${count === 1 ? "1 folder" : `${count} folders`} would be deleted: ${formatBytes(kb * 1024)}.`,
-		failing: "Not everything could be checked. It tries again by itself in a few minutes.",
+		failing: (what: readonly (Source | "checks")[]) =>
+			`Couldn't read ${list(what.map((each) => SOURCES_EN[each]))}. Until it can, no folder is said to be deleted. It tries again by itself.`,
 		again: "Check again",
 		looking: (folder: string) => `Checking ${folder}`,
 		go: (count: number) => `Would delete (${count})`,
@@ -150,7 +168,8 @@ export const messages = cleanupPlugin.messages({
 			count === 0
 				? "Ahora no se borraría ninguna."
 				: `Se ${count === 1 ? "borraría 1 carpeta" : `borrarían ${count} carpetas`}: ${formatBytes(kb * 1024)}.`,
-		failing: "No se pudo terminar la revisión. Se reintenta sola en unos minutos.",
+		failing: (what: readonly (Source | "checks")[]) =>
+			`No se pudo leer ${list(what.map((each) => SOURCES_ES[each]))}. Hasta que se pueda, no se dice que ninguna carpeta se borraría. Se reintenta sola.`,
 		again: "Comprobar de nuevo",
 		looking: (folder: string) => `Comprobando ${folder}`,
 		go: (count: number) => `Se borrarían (${count})`,

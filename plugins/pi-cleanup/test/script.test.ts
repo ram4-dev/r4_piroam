@@ -189,6 +189,53 @@ it("gives every branch's commit, and that of each loose HEAD, linked worktrees' 
 	git(app, "commit", "-q", "--allow-empty", "-m", "loose too");
 	assert.ok(told(at).repos.some(({ tips }) => tips.some(({ sha }) => sha === git(app, "rev-parse", "HEAD"))));
 });
+describe("what was brought from a remote", () => {
+	/** A clone whose remote had `main`, `old` (behind it) and `gone`, with a commit of its own each. */
+	const brought = () => {
+		const app = join(at, "app");
+		const old = repo(app);
+		git(app, "commit", "-q", "--allow-empty", "-m", "main goes on");
+		git(app, "checkout", "-q", "-b", "gone");
+		git(app, "commit", "-q", "--allow-empty", "-m", "theirs");
+		const gone = git(app, "rev-parse", "HEAD");
+		git(app, "checkout", "-q", "main");
+		git(app, "branch", "-q", "-D", "gone");
+		git(app, "update-ref", "refs/remotes/origin/main", "main");
+		git(app, "update-ref", "refs/remotes/origin/old", old);
+		git(app, "update-ref", "refs/remotes/origin/feature/gone", gone);
+		git(app, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+		return { app, gone };
+	};
+	it("is told of when no branch here has it, and only what none of the others has behind it", () => {
+		const { app, gone } = brought();
+		assert.deepEqual(told(at).repos[0]!.far, [{ sha: gone, ref: "origin/feature/gone" }]);
+		git(app, "branch", "mine", gone);
+		assert.deepEqual(
+			told(at).repos[0]!.far.filter(({ sha }) => sha !== gone),
+			[],
+		);
+		assert.deepEqual(byContent(at, told(at)), []);
+	});
+	it("can't be gone over: the repo is kept", () => {
+		brought();
+		const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+		const path = shim("git", `case " $* " in *" merge-base "*) exit 1 ;; esac\nexec ${real} "$@"`);
+		assert.deepEqual(keys({ path }), ["unreadable"]);
+	});
+	it("is of too many branches: the repo is kept, and it is said", () => {
+		const { app } = brought();
+		const tree = git(app, "rev-parse", "HEAD^{tree}");
+		const lines = Array.from({ length: 2_000 }, (_none, n) =>
+			[
+				`commit refs/remotes/origin/b${n}`,
+				`committer T <t@example.com> ${1_700_000_000 + n} +0000`,
+				...["data 1", "x", `M 040000 ${tree} `, ""],
+			].join("\n"),
+		);
+		execFileSync("git", ["-C", app, "fast-import", "--quiet"], { input: lines.join("\n") });
+		assert.deepEqual(keys(), ["many"]);
+	});
+});
 it("tells of a clone with worktrees elsewhere", () => {
 	repo(join(at, "app"));
 	git(join(at, "app"), "worktree", "add", "-q", join(b.at, "else"), "-b", "other");

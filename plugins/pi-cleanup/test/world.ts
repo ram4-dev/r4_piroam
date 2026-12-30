@@ -139,21 +139,27 @@ export async function over(server: TestServer, owner: PagePerson) {
 		person: (name: string) => person(t, { name, in: [pi], role: "admin" }, context),
 		/** A keeper `ahead` of the clock, until `done`. */
 		keeper: async <A>(
-			{ ahead = 0, ask = fakeGithub({}), machines, now = Date.now, pace = {} }: KeeperHow,
+			{ ahead = 0, ask = fakeGithub({}), machines, now = Date.now, pace = {}, cut }: KeeperHow,
 			done: (keeper: Keeper) => Promise<A>,
 		): Promise<A> => {
 			const runtime = (await t.host.registry(ServerRuntime, context)).value;
 			const real = await t.host.registry(MachineConnections, context);
 			await eventually("the machines", () => real.value !== undefined);
 			const keeper = new Keeper({
-				runtime: () => runtime,
+				runtime: () =>
+					({
+						host: {
+							root: (fn: (ctx: Root) => unknown, ...rest: [never, never]) =>
+								runtime.host.root((ctx) => fn(cutting(ctx, cut)) as never, ...rest),
+						},
+					}) as never,
 				machines: () => machines?.(real.value!) ?? real.value!,
 				ask,
 				now: () => now() + ahead,
-				pace: { roundMs: 300, togetherMs: 20, ...pace },
+				pace: { roundMs: 300, togetherMs: 20, tickMs: 200, saidMs: 20, listMs: 200, placeMs: 300, ...pace },
 			});
 			const { context: own, cancel } = withCancel(context);
-			const running = t.host.root((root) => keeper.run(root as Root), own).catch(() => undefined);
+			const running = t.host.root((root) => keeper.run(cutting(root as Root, cut)), own).catch(() => undefined);
 			try {
 				await eventually("the first round", () => keeper.view.ready);
 				return await done(keeper);
@@ -165,7 +171,23 @@ export async function over(server: TestServer, owner: PagePerson) {
 	};
 	return w;
 }
+/** What of Pi can't be read now, by the contract's name and what it is asked for, and how it goes: it fails, or never answers. */
+export type Cut = (contract: string, params: Readonly<Record<string, unknown>>) => "fails" | "hangs" | undefined;
+function cutting<C extends { get: unknown }>(ctx: C, cut: Cut | undefined): C {
+	if (cut === undefined) return ctx;
+	const get = (ctx.get as (...args: unknown[]) => Promise<unknown>).bind(ctx);
+	Object.defineProperty(ctx, "get", {
+		configurable: true,
+		value: (contract: { name: string }, params: Record<string, unknown>, ...rest: unknown[]) => {
+			const how = cut(contract.name, params);
+			if (how === "fails") return Promise.reject(new Error(`${contract.name} is cut`));
+			return how === "hangs" ? new Promise(() => {}) : get(contract, params, ...rest);
+		},
+	});
+	return ctx;
+}
 type KeeperHow = {
+	cut?: Cut;
 	pace?: { askMs?: number };
 	now?: () => number;
 	ahead?: number;

@@ -4,8 +4,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { type Live, WAIT_MS } from "../finished.ts";
 import type { Facts } from "../look.ts";
-import { type Again, dueOf, type Known, rowOf, SAID_MS, SEEN_MS } from "../row.ts";
+import { type Again, dueOf, type Known, rowOf, SAID_MS, SEEN_MS, unsure } from "../row.ts";
 import type { Reason } from "../rules.ts";
+import { LATE_MS, type Read, SOURCES } from "../sources.ts";
 import type { Note } from "../store.ts";
 import { ID } from "./repos.ts";
 
@@ -29,9 +30,10 @@ const note = (change: Partial<Note> = {}, facts: Partial<Facts> = {}): Note => (
 	...{ archivedAt: ENDED, deleted: false, lookedAt: SEEN, facts: JSON.stringify({ ...FACTS, ...facts }) },
 	...change,
 });
+const READ: Read = { sessions: NOW, places: NOW, projects: NOW, archive: NOW, machines: NOW, notes: NOW };
 const KNOWN: Known = {
 	...{ now: NOW, since: SEEN - MINUTE, live: new Map(), works: new Map(), projects: [] },
-	...{ stirs: new Map(), machines: new Map() },
+	...{ stirs: new Map(), machines: new Map([["m", { at: 0, checked: NOW }]]), read: READ },
 };
 const AGAIN: Again = { againMs: 60 * MINUTE, askMs: 30 * MINUTE, retryMs: 5 * MINUTE, askedAt: 0 };
 const live = (touchedAt: number, busy = false, name = "Nueva"): Live => ({ name, busy, touchedAt });
@@ -117,7 +119,9 @@ describe("its own session", () => {
 		assert.deepEqual(now(mine(ENDED), open({}, { github: none })), [undefined, "", undefined]);
 	});
 	it("is archived after it was looked at", () => {
-		const late = { now: ENDED + WAIT_MS + 1, since: 1 };
+		const then = ENDED + WAIT_MS + 1;
+		const read = Object.fromEntries(SOURCES.map((source) => [source, then])) as Read;
+		const late = { now: then, since: 1, read, machines: new Map([["m", { at: 0, checked: then }]]) };
 		assert.deepEqual(now(late, note({ lookedAt: ENDED })), ["soon", "", "look"]);
 	});
 	it("is written to: it leaves the list, and a day later it has to be looked at again", () => {
@@ -158,8 +162,12 @@ describe("what GitHub said", () => {
 
 describe("its machine", () => {
 	it("goes, comes back or is another: what the one before said is of no use", () => {
-		assert.deepEqual(now({ machines: new Map([["m", SEEN + 1]]) }), ["soon", "", "look"]);
-		assert.deepEqual(now({ machines: new Map([["n", SEEN + 1]]) }), ["go", "", undefined]);
+		assert.deepEqual(now({ machines: new Map([["m", { at: SEEN + 1, checked: NOW }]]) }), ["soon", "", "look"]);
+		assert.deepEqual(now({ machines: new Map([...KNOWN.machines, ["n", { at: SEEN + 1, checked: 0 }]]) }), [
+			"go",
+			"",
+			undefined,
+		]);
 	});
 	it("didn't answer: it is kept, and tried again sooner", () => {
 		const found: Reason[] = [{ key: "machine", names: [] }];
@@ -188,6 +196,30 @@ describe("something Pi doesn't know of", () => {
 	});
 	it("seen of another folder", () => {
 		assert.deepEqual(now({}, note({}, { folder: `${ROOT}/${OTHER}` })), ["soon", "", "look"]);
+	});
+});
+
+describe("what Pi tells", () => {
+	for (const source of SOURCES)
+		it(`${source}: once it can't be read, or is too old, no folder is said to go`, () => {
+			const at = (when: number): Partial<Known> => ({ read: { ...READ, [source]: when } });
+			assert.deepEqual(now(at(NOW - LATE_MS[source])), ["go", "", undefined]);
+			assert.deepEqual(now(at(NOW - LATE_MS[source] - 1)), ["soon", "", undefined], "too old");
+			assert.deepEqual(now(at(0)), ["soon", "", undefined], "it failed");
+			assert.deepEqual(now(at(NOW + 1)), ["soon", "", undefined], "from a time to come");
+		});
+	it("of its machine alone: that it is the one that was asked", () => {
+		const m = (checked: number): Partial<Known> => ({ machines: new Map([["m", { at: 0, checked }]]) });
+		assert.deepEqual(now(m(NOW - LATE_MS.machines)), ["go", "", undefined]);
+		assert.deepEqual(now(m(NOW - LATE_MS.machines - 1))[0], "soon");
+		assert.deepEqual(now(m(0))[0], "soon");
+		assert.deepEqual(now({ machines: new Map() })[0], "soon");
+	});
+	it("nothing can be worked out: what was said before is taken back", () => {
+		const go = rowOf(note(), KNOWN, "")!;
+		assert.deepEqual([go.state, unsure(go).state, unsure(go).lookedAt], ["go", "soon", 0]);
+		const kept = rowOf(note({ deleted: true }), KNOWN, "")!;
+		assert.equal(unsure(kept), kept);
 	});
 });
 

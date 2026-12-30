@@ -17,6 +17,7 @@ import {
 import { messages } from "./messages.ts";
 import { cleanupPlugin } from "./plugin.ts";
 import { REASONS } from "./rules.ts";
+import { SOURCES } from "./sources.ts";
 
 export const DeskView = cleanupPlugin.view("desk");
 export const DeskKind = cleanupPlugin.thing("desk", {
@@ -59,8 +60,8 @@ export const View = obj({
 	live: int(),
 	/** The folder being looked at now; `""`: none. */
 	looking: str(),
-	/** It couldn't go over all of it: it tries again by itself. */
-	failing: bool(),
+	/** What of Pi it can't read, `checks`: the folders themselves. While there is any, no folder is said to go. */
+	failing: arr(oneOf(...SOURCES, "checks")),
 });
 export type View = Static<typeof View>;
 

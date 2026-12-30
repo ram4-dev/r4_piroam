@@ -3,13 +3,15 @@ import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, rmdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, it } from "node:test";
-import type { SessionId } from "@earendil-works/pi-roam/v1";
+import { ArchivedList, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { MachineHost, MachineKeep } from "@earendil-works/pi-roam/v1/server/environments";
-import type { Keeper } from "../keeper.ts";
+import { AgentKind, SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
+import { AllDefaults, type Keeper, LiveSessions } from "../keeper.ts";
+import { SOURCES, type Source } from "../sources.ts";
 import { type Note, Store } from "../store.ts";
 import { fakeGithub } from "./fake-github.ts";
 import { git, put, repo } from "./repos.ts";
-import { DAY, eventually, pause, rowOf, type World, world } from "./world.ts";
+import { type Cut, DAY, eventually, pause, rowOf, type World, world } from "./world.ts";
 
 let w: World;
 before(async () => {
@@ -208,11 +210,7 @@ async function finished(name: string) {
 /** What its row says: `free` when nothing keeps it. */
 const says = (keeper: Keeper, session: SessionId) => {
 	const row = keeper.view.rows.find((each) => each.session === session);
-	return row === undefined
-		? "nothing"
-		: row.lookedAt === 0 && row.reasons.length === 0
-			? "soon"
-			: own(row)!.join() || "free";
+	return row === undefined ? "nothing" : row.state === "soon" ? "soon" : own(row)!.join() || "free";
 };
 const on = (keeper: Keeper, session: SessionId, what: string) =>
 	eventually(`${what}, and not ${says(keeper, session)}`, () => says(keeper, session) === what);
@@ -302,6 +300,115 @@ it("takes the word of a machine only while it is the one that gave it", async ()
 	});
 });
 
+/** How each thing that Pi tells is cut: by the contract it is read from. */
+const CUTS: Record<Source, (contract: string, params: Readonly<Record<string, unknown>>) => boolean> = {
+	sessions: (_contract, { selection }) => selection === LiveSessions.name,
+	places: (contract) => contract === AgentKind.contract.name,
+	projects: (contract) => contract === SessionDefaultsKind.contract.name,
+	archive: (contract) => contract === ArchivedList.name,
+	notes: (contract) => contract === Store.name,
+	// It isn't read from a contract: `reach` below.
+	machines: () => false,
+};
+const cases = [
+	...SOURCES.map((source) => ({ what: source as string, source, isCut: CUTS[source] })),
+	{
+		...{ what: "the list of projects", source: "projects" as const },
+		isCut: (_contract: string, { selection }: Readonly<Record<string, unknown>>) => selection === AllDefaults.name,
+	},
+];
+for (const { what, source, isCut } of cases)
+	for (const how of ["fails", "hangs"] as const)
+		it(`says that no folder could go once ${what} ${how}, and that it can't read it`, async () => {
+			const { session, folder, sha } = await finished(`Sin ${what} ${how}`);
+			await w.noted(await w.session("Viva"));
+			let off = false;
+			let later = 0;
+			let host: MachineHost | undefined;
+			const machines = (real: MachineKeep) =>
+				({
+					status: () => "ready",
+					reach: async (...args: Parameters<MachineKeep["reach"]>) => {
+						if (off && source === "machines") {
+							if (how === "fails") throw new Error("no route");
+							await new Promise(() => {});
+						}
+						host ??= { ...(await real.reach(...args))! };
+						return host;
+					},
+				}) as never as MachineKeep;
+			const cut: Cut = (contract, params) => (off && isCut(contract, params) ? how : undefined);
+			const ask = fakeGithub({ on: { main: [sha] } });
+			await w.keeper({ ...LATER, now: () => Date.now() + later, ask, cut, machines }, async (keeper) => {
+				await on(keeper, session, "free");
+				assert.deepEqual(keeper.view.failing, []);
+				off = true;
+				// One that never answers is told by its age alone: a quarter of an hour goes by.
+				if (how === "hangs") later = 15 * 60_000;
+				// One that never answers keeps the look at its folder waiting, and the row says so all the while.
+				if (how === "hangs" && source === "machines") {
+					await on(keeper, session, "soon");
+					await pause(3_000);
+					assert.equal(says(keeper, session), "soon");
+					return;
+				}
+				await eventually("it is said", () => keeper.view.failing.includes(source));
+				assert.equal(says(keeper, session), "soon");
+				put(join(folder, ".env"));
+				await pause(700);
+				assert.equal(says(keeper, session), "soon", "and it stays so");
+				if (how === "hangs") return;
+				off = false;
+				await on(keeper, session, "loose");
+				await eventually("it reads all again", () => keeper.view.failing.length === 0);
+			});
+		});
+
+it("says so though nothing of Pi answers, nor fails", async () => {
+	const { session, sha } = await finished("Sin nada");
+	let off = false;
+	let later = 0;
+	const cut: Cut = () => (off ? "hangs" : undefined);
+	const ask = fakeGithub({ on: { main: [sha] } });
+	await w.keeper({ ...LATER, now: () => Date.now() + later, ask, cut }, async (keeper) => {
+		await on(keeper, session, "free");
+		off = true;
+		// What was under way ends.
+		await pause(700);
+		later = 15 * 60_000;
+		// Sooner than any wait for an answer is given up.
+		await eventually("it is said", () => says(keeper, session) === "soon", 4_000);
+		assert.deepEqual([...keeper.view.failing].sort(), [...SOURCES].sort());
+	});
+});
+
+it("keeps the follow it has while a new one fails: a session restored meanwhile leaves the list", async () => {
+	const { session, sha } = await finished("Restaurada sin lista");
+	let off = false;
+	const cut: Cut = (contract, params) => (off && CUTS.sessions(contract, params) ? "fails" : undefined);
+	await w.keeper({ ...LATER, ask: fakeGithub({ on: { main: [sha] } }), cut }, async (keeper) => {
+		await on(keeper, session, "free");
+		off = true;
+		await on(keeper, session, "soon");
+		const { live } = keeper.view;
+		await w.archive(session, false);
+		await eventually("it is heard of", () => keeper.view.live === live + 1);
+		await on(keeper, session, "nothing");
+		assert.deepEqual(keeper.view.failing, ["sessions"]);
+	});
+});
+
+it("says that no folder could go once it goes over them no more", async () => {
+	const { session, sha } = await finished("Sin nadie");
+	let gone: Keeper | undefined;
+	await w.keeper({ ...LATER, ask: fakeGithub({ on: { main: [sha] } }) }, async (keeper) => {
+		await on(keeper, session, "free");
+		gone = keeper;
+	});
+	await on(gone!, session, "soon");
+	assert.deepEqual(gone!.view.failing, ["checks"]);
+});
+
 it("says it couldn't go over them all, and that it could once it does", async () => {
 	let down = false;
 	const now = () => {
@@ -309,12 +416,12 @@ it("says it couldn't go over them all, and that it could once it does", async ()
 		return Date.now();
 	};
 	await w.keeper({ now }, async (keeper) => {
-		assert.equal(keeper.view.failing, false);
+		assert.deepEqual(keeper.view.failing, []);
 		down = true;
-		await eventually("it says so", () => keeper.view.failing);
+		await eventually("it says so", () => keeper.view.failing.length > 0);
 		assert.doesNotMatch(JSON.stringify(keeper.view), /words of the code/);
 		down = false;
-		await eventually("it goes on", () => !keeper.view.failing);
+		await eventually("it goes on", () => keeper.view.failing.length === 0);
 	});
 });
 
