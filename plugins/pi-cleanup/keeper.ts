@@ -113,6 +113,8 @@ export class Keeper {
 	/** The folders can't be gone over, whatever Pi tells. */
 	#stuck = false;
 	#startedAt = 0;
+	/** When the machines were last asked whether they are the same. */
+	#reachedAt = 0;
 	#ended = false;
 	#names: ReadonlyMap<string, string> = new Map();
 	readonly #pokes = { round: () => {}, looks: () => {}, say: () => {} };
@@ -209,7 +211,7 @@ export class Keeper {
 				this.#defaults.run(scope, root),
 				this.#always(
 					"round",
-					() => (Object.values(this.#read).includes(0) ? this.#pace.listMs : this.#pace.roundMs),
+					() => (this.#view.failing.length > 0 ? this.#pace.listMs : this.#pace.roundMs),
 					this.#pace.togetherMs,
 					() => this.#round(root),
 					root,
@@ -323,7 +325,9 @@ export class Keeper {
 		}
 		await part("machines", async () => {
 			this.#hearMachines();
-			if (due || machines === 0) await this.#reachAgain(root);
+			// One that can't be told to be the same keeps its folders from being told of: asked sooner than at its time.
+			const unsaid = this.#view.failing.includes("machines") && now - this.#reachedAt >= this.#pace.listMs;
+			if (due || machines === 0 || unsaid) await this.#reachAgain(root);
 			await this.#nameMachines(root);
 		});
 		// From here on nothing that Pi tells goes by unseen.
@@ -490,6 +494,7 @@ export class Keeper {
 
 	/** Whether each machine whose word is still taken is the one that gave it. */
 	async #reachAgain(root: Root): Promise<void> {
+		this.#reachedAt = this.#now();
 		const known = this.#known();
 		const index = indexOf(known);
 		const machines = new Set(

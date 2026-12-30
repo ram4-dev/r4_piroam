@@ -80,7 +80,7 @@ for (const [name, viewport, language, colorScheme] of [
 			};
 			const says = (words: string) => `${q("[data-cleanup]")}.innerText.includes(${JSON.stringify(words)})`;
 			const failing = es
-				? "No se pudo leer las carpetas. Hasta que se pueda, no se dice que ninguna carpeta se borraría."
+				? "No se pudo leer: las carpetas. Mientras tanto, no se dice que ninguna carpeta se borraría."
 				: "Couldn't read the folders. Until it can, no folder is said to be deleted.";
 			await spoil("{");
 			await browser.evaluate(`${q("[data-cleanup-again]")}.click()`);

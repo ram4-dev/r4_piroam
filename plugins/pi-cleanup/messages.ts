@@ -169,7 +169,7 @@ export const messages = cleanupPlugin.messages({
 				? "Ahora no se borraría ninguna."
 				: `Se ${count === 1 ? "borraría 1 carpeta" : `borrarían ${count} carpetas`}: ${formatBytes(kb * 1024)}.`,
 		failing: (what: readonly (Source | "checks")[]) =>
-			`No se pudo leer ${list(what.map((each) => SOURCES_ES[each]))}. Hasta que se pueda, no se dice que ninguna carpeta se borraría. Se reintenta sola.`,
+			`No se pudo leer: ${list(what.map((each) => SOURCES_ES[each]))}. Mientras tanto, no se dice que ninguna carpeta se borraría. Se reintenta sola.`,
 		again: "Comprobar de nuevo",
 		looking: (folder: string) => `Comprobando ${folder}`,
 		go: (count: number) => `Se borrarían (${count})`,
