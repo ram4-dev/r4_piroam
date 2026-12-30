@@ -18,7 +18,7 @@ import { MachineConnections } from "@earendil-works/pi-roam/v1/server/environmen
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { type AutomationPlacer, AutomationPlacers } from "./automations.ts";
 import { CrewPlacers } from "./captains.ts";
-import { type Waiter, Waiters } from "./contract.server.ts";
+import { type Waiter, Waiters, type Worktree, type WorktreeBook, Worktrees } from "./contract.server.ts";
 import {
 	BalancerKind,
 	BusyRules,
@@ -46,7 +46,7 @@ import { type PlaceAsked, Placer, settingsNow, withChanges } from "./placer.ts";
 import { balancerPlugin } from "./plugin.ts";
 import { LOOK_MS, Queue } from "./queue.ts";
 import { SPREAD_MS, startOn } from "./spread.ts";
-import { BalancerStore, inOrder, isUrgent, type Kept, serveStore } from "./store.ts";
+import { BalancerStore, inOrder, isUrgent, type Kept, serveStore, type Tree } from "./store.ts";
 import { BusySessions } from "./taken.ts";
 import { WATCH_MS, watchMachines } from "./watch.ts";
 
@@ -61,6 +61,9 @@ const Configs = balancerPlugin.thingValue(BalancerKind, "config", {
 
 /** On from the start: it does nothing until a machine is let in or excluded. */
 const Spreads = balancerPlugin.thingValue(BalancerKind, "spread", { version: 1, schema: bool(), empty: true });
+
+/** On from the start: it does nothing for a session that names no repo. */
+const TreeSwitches = balancerPlugin.thingValue(BalancerKind, "worktrees", { version: 1, schema: bool(), empty: true });
 
 const Busies = balancerPlugin.thingValue(BalancerKind, "busy", { version: 1, schema: BusyRules, empty: {} });
 
@@ -138,6 +141,7 @@ export default defineFacet((host) => {
 	);
 	const queue = new Queue(placer, () => waiters());
 	host.serve(Waiters, { compose: (table) => table.map(({ value }) => value) });
+	host.serve(Worktrees, { compose: (table) => table[0]?.value });
 	contribute(host, balancerPlugin.id("server"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		const connections = self.registry(MachineConnections);
@@ -225,6 +229,19 @@ export default defineFacet((host) => {
 			);
 		};
 		every(LOOK_MS, "the queue was not looked at", (root) => queue.pass(root));
+		every(LOOK_MS, "the worktrees were not looked at", (root) => placer.trees.pass(root));
+		const pulled: WorktreeBook["pull"] = async (session, repo, pr, root) => {
+			const store = await root.get(BalancerStore, {});
+			const row = await store.tree({ session }, root);
+			if (row?.repo === repo.toLowerCase()) await store.pullTree({ session, pr }, root);
+		};
+		self.contribute(Worktrees, {
+			list: async (root) => (await (await root.get(BalancerStore, {})).trees({}, root)).map(worktreeOf),
+			pull: pulled,
+			forget: async (session, root) => {
+				await (await root.get(BalancerStore, {})).forgetTree({ session }, root);
+			},
+		});
 		every(WATCH_MS, "the machines were not looked at", (root) => watchMachines(placer, root));
 		const leave = async (ticket: string, root: Root) => {
 			await (await root.get(BalancerStore, {})).unqueue({ id: ticket, held: false }, root);
@@ -245,6 +262,7 @@ export default defineFacet((host) => {
 				const all = await (await root.get(BalancerStore, {})).waiting({}, root);
 				return all.filter(({ id }) => tickets.includes(id)).map(({ id }) => id);
 			},
+			pulled,
 		});
 		self.contribute(AutomationQueues, {
 			place: async ({ home, owner, usual, ticket }, make, root) => {
@@ -280,7 +298,7 @@ export default defineFacet((host) => {
 		self.contribute(ErrandPlacers, forPerson);
 	});
 	thingServer(host, BalancerKind, {
-		values: [Configs, Spreads, Busies],
+		values: [Configs, Spreads, Busies, TreeSwitches],
 		accepts: {
 			1: BEFORE_AUTO,
 			2: BEFORE_AUTO,
@@ -291,11 +309,13 @@ export default defineFacet((host) => {
 				state: { file: fileBefore },
 				methods: { open: BEFORE_QUEUE, machines: { args: sameArgs, result: machinesBefore } },
 			},
+			7: { methods: { open: { args: sameArgs } } },
 		},
 		implement: ({ thing, caller, self }) => {
 			const value = Configs.at(self, thing);
 			const spread = Spreads.at(self, thing);
 			const busy = Busies.at(self, thing);
+			const worktrees = TreeSwitches.at(self, thing);
 			const store = self.get(BalancerStore, {});
 			const changes = self.liveQuery(store.changes.all, {}, { first: 200 });
 			const hardware = self.liveQuery(store.hardware.all, {}, { first: 200 });
@@ -322,6 +342,13 @@ export default defineFacet((host) => {
 				file: () => file,
 				spread: () => spread.value,
 				busy: () => busy.value,
+				worktrees: () => worktrees.value,
+				setWorktrees: ({ on }, ctx) => worktrees.update(() => on, ctx),
+				myWorktree: async ({ left }, ctx) => {
+					const by = principal();
+					if (by.kind !== "worker") return null;
+					return asServer((root) => placer.trees.of(by.session, left, root), ctx);
+				},
 				queue: () => waitingNow,
 				moveWaiting: ({ id, to }, ctx) => store.move({ id, to }, ctx),
 				cancelWaiting: ({ id }, ctx) =>
@@ -416,7 +443,7 @@ export default defineFacet((host) => {
 						const info = await until((await root.get(Workspace, { workspace: session! })).info, () => true, root);
 						const placed = await placer.place(
 							{ principal: by, workspace },
-							asked,
+							{ ...asked, name },
 							(location) => makeAs(placer, by, own, location, root),
 							root,
 							waits === false
@@ -447,6 +474,16 @@ function waitingOf(row: Kept, index: number): Waiting {
 	const { repo = null, ramGb = null } = JSON.parse(row.asked) as PlaceAsked;
 	const { id, name, by, why, at } = row;
 	return { id, place: index + 1, why, name, by, repo, ramGb, urgent: isUrgent(row), at, opening: row.machine !== "" };
+}
+
+/** One as others read it; what isn't so yet is `null`, not what was asked for. */
+function worktreeOf({ session, machine, folder, state, repo, clone, branch, commit, main, pr, at }: Tree): Worktree {
+	const ready = <T>(value: T) => (state === "ready" ? value : null);
+	return {
+		...{ session, machine, folder, folderBy: "pi", state, repo, at },
+		...{ clone: ready(clone), branch: ready(branch) || null, commit: ready(commit), main: ready(main) },
+		pr: pr === 0 ? null : pr,
+	};
 }
 
 /** The session whose agents asked for it with this plugin's own tool; `undefined`: another's. */

@@ -52,7 +52,7 @@ import { lines } from "./lines.ts";
 import { FROM_US, unlikeUs } from "./owed.ts";
 import { Oweds, orderCarrier, owedOf, Reviews, shownOwed } from "./owed-desk.ts";
 import { ownerFor } from "./owner.ts";
-import { type Desk, inTime, locationFor, machineOf, machinesHere, usualPlace } from "./places.ts";
+import { type Desk, inTime, locationFor, machineOf, machinesHere, treeOf, usualPlace } from "./places.ts";
 import { captainsPlugin } from "./plugin.ts";
 import { pendingOf } from "./reviews.ts";
 import { conversationsOf, Signs, signsOf, stoppedNow } from "./signs-desk.ts";
@@ -192,7 +192,8 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 			9: { methods: BEFORE_ENTRIES },
 			10: { methods: { ...BEFORE_ENTRIES, ...SAME_QUEUE } },
 			11: { methods: BEFORE_REVIEWS },
-			12: {},
+			12: { methods: { ...SAME_START, ...SAME_QUEUE } },
+			13: { methods: { ...SAME_START, ...SAME_QUEUE } },
 		},
 		making: async ({ thing, workspace, input, by }, ctx) => {
 			const icon = input.icon === undefined ? undefined : iconNamed(input.icon);
@@ -428,7 +429,15 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 						return session;
 					};
 					await queue.value?.place(
-						{ home, owner: at.owner, captain, usual: preset, ...asked, ticket },
+						{
+							home,
+							owner: at.owner,
+							captain,
+							usual: preset,
+							...asked,
+							...treeOf(name, issue, asked.repo),
+							ticket,
+						},
 						open,
 						root,
 					);
@@ -476,7 +485,8 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					let made: SessionId | undefined;
 					try {
 						const { preset } = await usualPlace(home, root);
-						const wanted = { home, owner: at.owner, captain, usual: preset, ...asked };
+						const from = { home, owner: at.owner, captain, usual: preset };
+						const wanted = { ...from, ...asked, ...treeOf(name, issue, asked.repo) };
 						const makeHere = async (location: LocationChoiceInput) => {
 							made = await make(location);
 							return made;
@@ -608,6 +618,11 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					const { session } = caller;
 					if (session !== captain) await asServer((root) => crewMember(home, captain, session, root), ctx);
 					await board.saw(seen, session, ctx);
+					const { what, repo, number } = seen;
+					if (what === "opened" && repo !== null && number !== null)
+						await asServer(async (root) => queue.value?.pulled?.(session, repo, number, root), ctx).catch(
+							(error: unknown) => reportError("collies: a worktree's pull request was not told", error, ctx),
+						);
 					return null;
 				},
 				...pages.members,

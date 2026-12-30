@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.26.0]
+
+- With Balancer 0.4.0, a session started with a `repo` begins in a git worktree of its own: `start` passes on its name and its issue, for the branch, and takes `commit`, `pr` and `worktree: false`. The skill to hand out issues says so.
+- The balancer is told which pull request a flock session opened, to note it with its worktree.
+
 ## [0.25.2]
 
 - On a low phone, where there is no room over the words of a piece in **You** for what is seen or heard of it, it is among them, and is scrolled to: its number, its bars, its button to listen, its picture. With what was not taken there too, they were nowhere.

@@ -1,0 +1,293 @@
+// A worktree of its own for each session opened with a repo: made in the session's empty folder once it is open, beside
+// everything else, so that nobody waits for a clone. The first request of its agents waits for it a moment, and says
+// where it is or why there is none (`tree-prompt.ts`). What each is stays noted for whoever cleans up (`Worktrees`,
+// `contract.server.ts`): nothing is deleted here, but what a try that failed left beside.
+
+import {
+	BACKGROUND_CONTEXT,
+	type Context,
+	type Ctx,
+	epochNow,
+	foldName,
+	type PiRoamPrincipal,
+	reportError,
+	type SessionId,
+} from "@earendil-works/pi-roam/v1";
+import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { Things } from "@earendil-works/pi-roam/v1/server";
+import { type MachineHost, reachMachine, scratchRootOf } from "@earendil-works/pi-roam/v1/server/environments";
+import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
+import type { MyTree, TreeAsked } from "./contract.ts";
+import { inTime, type Server, why } from "./gauge.ts";
+import { lines } from "./lines.ts";
+import { outputOf } from "./measure.ts";
+import { balancerPlugin } from "./plugin.ts";
+import { BalancerStore, type Tree } from "./store.ts";
+import { treeText } from "./tree-prompt.ts";
+import { ADD, FETCH, LOOK } from "./tree-scripts.ts";
+
+type Root = Ctx<PiRoamPrincipal>;
+
+const GITHUB_REPO = /^\w[\w-]*\/[\w.-]+$/;
+/** How long one try may take: the first clone of a large repo, on a slow line. */
+const TRY_MS = 30 * 60_000;
+/** How often one is tried whose machine went away in the middle, and how long after the last time. */
+const TRIES = 5;
+const AGAIN_MS = Number(process.env.RAM4_BALANCER_LOOK_MS ?? 30_000);
+
+/** How long a look at a folder may take; and one not seen is looked at again this often, for a day. */
+const LOOK_MS = 30_000;
+const UNSEEN_MS = Number(process.env.RAM4_BALANCER_LOOK_MS ?? 10 * 60_000);
+const DAY_MS = 24 * 60 * 60_000;
+
+/** How long a session's first request waits for those being opened now, one of which may be it. */
+const OPENING_MS = 15_000;
+
+/** The part of a branch's name that says what it is for: a few words of the session's name. */
+export function slugOf(name: string, issue?: number): string {
+	const words = foldName(name)
+		.split(/[^a-z0-9]+/)
+		.filter((word) => word !== "" && word !== "issue" && word !== String(issue));
+	let slug = "";
+	for (const word of words) {
+		const longer = slug === "" ? word.slice(0, 40) : `${slug}-${word}`;
+		if (longer.length > 40) break;
+		slug = longer;
+	}
+	return slug;
+}
+
+/** The branch a session's work goes on; `""`: none, it looks at a commit that is there. */
+export function branchOf({ role, issue, commit, pr }: TreeAsked, name: string, session: SessionId): string {
+	if (role === "verifier" || commit !== undefined || pr !== undefined) return "";
+	const slug = slugOf(name, issue);
+	const parts = issue === undefined ? [slug, session.slice(-6)] : [`issue-${issue}`, slug];
+	return `agent/${parts.filter((part) => part !== "").join("-")}`;
+}
+
+/** What a script told, by name. */
+const told = (output: string) => {
+	const all = output.split("\n").flatMap((line) => {
+		const [, name, value] = /^@(\w+)\t(.*)$/.exec(line) ?? [];
+		return name === undefined ? [] : [{ name, value: value! }];
+	});
+	const every = (name: string) => all.filter((each) => each.name === name).map(({ value }) => value);
+	return { every, one: (name: string) => every(name)[0] };
+};
+
+/** It was tried and can't be: trying again changes nothing. */
+class NoTree extends Error {}
+
+export class Trees {
+	readonly #server: () => Server;
+	/** One at a time brings a clone up to date; making the worktrees goes side by side. */
+	readonly #line = lines<string>();
+	readonly #going = new Set<SessionId>();
+	/** The sessions being made that will have one. */
+	readonly #opening = new Set<Promise<unknown>>();
+
+	constructor(server: () => Server) {
+		this.#server = server;
+	}
+
+	/** Runs `make`, whose session is to have one: its agents, already asked for work, wait to know of it. */
+	async opening<T>(make: () => Promise<T>): Promise<T> {
+		const making = make();
+		const over = making.catch(() => undefined);
+		this.#opening.add(over);
+		try {
+			return await making;
+		} finally {
+			this.#opening.delete(over);
+		}
+	}
+
+	/** Notes that `session`, just made in its empty `folder`, is to have one, and goes on by itself. */
+	async begin(
+		at: { readonly session: SessionId; readonly machine: MachineId; readonly folder: string },
+		asked: TreeAsked & { readonly repo: string },
+		name: string,
+		root: Root,
+	): Promise<void> {
+		const { repo, commit = "", pr = 0 } = asked;
+		const branch = branchOf(asked, name, at.session);
+		const row = { ...at, repo: repo.toLowerCase(), branch, commit, pr };
+		const added = await (await root.get(BalancerStore, {})).addTree({ row }, root);
+		if (added) this.#go(at.session);
+	}
+
+	/** Goes on with those a cut left halfway, and looks again at the folders it could not see. */
+	async pass(root: Root): Promise<void> {
+		const now = epochNow();
+		for (const { session, state, at, tried } of await (await root.get(BalancerStore, {})).trees(
+			{ open: true },
+			root,
+		)) {
+			const since = Math.abs(now - tried);
+			if (state === "making" ? since >= AGAIN_MS : since >= UNSEEN_MS && Math.abs(now - at) < DAY_MS)
+				this.#go(session);
+		}
+	}
+
+	/** The one of `session`, as its agents are to read it. `left`: they were told it isn't ready, and are to hear. */
+	async of(session: SessionId, left: boolean, root: Root): Promise<MyTree | null> {
+		const store = await root.get(BalancerStore, {});
+		let row = await store.tree({ session }, root);
+		if (row === null) {
+			const late = new Promise((resolve) => setTimeout(resolve, OPENING_MS).unref());
+			await Promise.race([Promise.all(this.#opening), late]);
+			row = await store.tree({ session }, root);
+		}
+		if (row === null) return null;
+		if (left && row.state === "making") row = await store.awaitTree({ session }, root);
+		return row === null ? null : shown(row);
+	}
+
+	#go(session: SessionId): void {
+		if (this.#going.has(session)) return;
+		this.#going.add(session);
+		void this.#server()
+			.host.root((root) => this.#make(session, root as Root), BACKGROUND_CONTEXT)
+			.catch((error: unknown) => reportError("balancer: a worktree was not made", error, BACKGROUND_CONTEXT))
+			.finally(() => this.#going.delete(session));
+	}
+
+	async #make(session: SessionId, root: Root): Promise<void> {
+		const store = await root.get(BalancerStore, {});
+		const row = await store.tryTree({ session }, root);
+		if (row === null) {
+			const unseen = await store.tree({ session }, root);
+			if (unseen?.state === "unknown")
+				await store.endTree({ session, ...(await this.#look(unseen, "", true, root)), how: "later" }, root);
+			return;
+		}
+		let end: TreeEnd;
+		try {
+			end = await inTime(TRY_MS, (context) => this.#on(row, root, context), root);
+		} catch (error) {
+			const answered = error instanceof NoTree;
+			if (!answered && row.tries < TRIES) return void (await store.noteTree({ session, why: why(error) }, root));
+			end = await this.#look(row, why(error), !answered || row.tries > 1, root);
+		}
+		const now = await store.endTree({ session, ...end }, root);
+		if (now?.awaited) await this.#tell(now, root);
+	}
+
+	/**
+	 * What is in the folder now that no more is tried, because of `reason`: a try whose answer was lost may have put its
+	 * worktree there. `close`: one may be at it still, and is stopped.
+	 */
+	async #look(row: Tree, reason: string, close: boolean, root: Root): Promise<TreeEnd> {
+		const { session, machine, folder, repo } = row;
+		try {
+			const { every, one } = await inTime(
+				LOOK_MS,
+				async (context) => {
+					const { host, clones } = await this.#reach(session, machine, root, context);
+					// One that is no repo's name has no clone, and goes into no path.
+					const args = [clones, GITHUB_REPO.test(repo) ? repo : "-", folder, session, close ? "close" : ""];
+					return told(await outputOf(host, LOOK, context, args));
+				},
+				root,
+			);
+			const is = one("is");
+			if (is === "worktree") return seen(every);
+			if (is === "empty") return { state: "none", why: reason };
+			if (is === "other") return { state: "other", why: reason };
+			throw new Error(one("no") ?? "it was cut as it was looked at");
+		} catch (error) {
+			root.abortSignal?.throwIfAborted();
+			return { state: "unknown", why: why(error).replace(/\s+/g, " ").trim().slice(0, 300) };
+		}
+	}
+
+	async #reach(session: SessionId, machine: MachineId, root: Root, context: Context) {
+		const things = await root.get(Things, {});
+		const { keep } = this.#server();
+		const host =
+			(await reachMachine(things, keep, session, machine, context)) ??
+			// Its session was archived or deleted meanwhile; its folder is still there.
+			(await reachMachine(things, keep, await things.pi({}, root), machine, context));
+		if (host === undefined) throw new Error("its machine can't be reached");
+		if (host.platform !== "posix") throw new NoTree("only macOS and Linux machines have them");
+		return { host, clones: cloneRootOf(host) };
+	}
+
+	async #on(row: Tree, root: Root, context: Context): Promise<TreeEnd> {
+		const { session, machine, folder, repo, asked: branch, commit, pr, tries } = row;
+		// Its name goes into paths there.
+		if (!GITHUB_REPO.test(repo)) throw new NoTree(`${repo} is no repository of GitHub`);
+		const { host, clones } = await this.#reach(session, machine, root, context);
+		const run = async (script: string, args: readonly string[]) => {
+			const { every, one } = told(await outputOf(host, script, context, args));
+			const no = one("no");
+			if (no !== undefined) throw new NoTree(no);
+			return { every, one };
+		};
+		const fetched = await this.#line(`${machine} ${repo}`, () =>
+			run(FETCH, [clones, repo, branch, commit, pr === 0 ? "" : String(pr)]),
+		);
+		const making = `${clones}/${repo}.making/${session}.${tries}`;
+		const start = fetched.one("start") ?? stopped("start");
+		const { every } = await run(ADD, [...[clones, repo, folder, making, start, branch], ...fetched.every("taken")]);
+		return { ...seen(every), tip: fetched.one("tip") ?? "" };
+	}
+
+	/** To the agents that were told it was still being made. */
+	async #tell(row: Tree, root: Root): Promise<void> {
+		await (await root.get(SessionControl, { session: row.session })).send(
+			{
+				text: `You were told that a worktree was still being made. ${treeText(shown(row))}`,
+				author: { kind: "plugin", plugin: balancerPlugin.name, name: "Balancer" },
+				requestId: `balancer:tree:${row.session}`,
+				whenBusy: "steer",
+			},
+			root,
+		);
+	}
+}
+
+/** How one ended; what is left out stays as it was noted. */
+type TreeEnd = Pick<Tree, "state" | "why"> & { readonly state: Exclude<Tree["state"], "making"> } & Partial<
+		Pick<Tree, "folder" | "clone" | "commit" | "branch" | "main" | "notes" | "how" | "tip">
+	>;
+
+/** A worktree as it was read in its folder. */
+function seen(every: (name: string) => string[]): TreeEnd {
+	const need = (name: string) => every(name)[0] ?? stopped(name);
+	// The last thing told: without it, the rest may be missing too.
+	const main = need("main");
+	return {
+		...{ state: "ready", why: "", folder: need("folder"), clone: need("base"), main },
+		...{ commit: need("commit"), branch: need("branch") },
+		...{ how: every("made").length > 0 ? "made" : "found", notes: every("note") },
+	};
+}
+
+const stopped = (name: string): never => {
+	throw new Error(`it was cut before its ${name} was known`);
+};
+
+/** Where a machine's clones are: in Pi's data folder there, beside the sessions' own. */
+export const cloneRootOf = (host: Pick<MachineHost, "uploads">) =>
+	`${scratchRootOf(host).replace(/\/[^/]+\/*$/, "")}/ram4.balancer/repos`;
+
+const shown = ({
+	state,
+	repo,
+	folder,
+	branch,
+	asked,
+	wants,
+	wantsPr,
+	tip,
+	how,
+	commit,
+	main,
+	clone,
+	notes,
+	why,
+}: Tree) => ({
+	...{ state, repo, folder, commit, branch, how, wantsBranch: asked, wants, wantsPr, tip },
+	...{ main, clone, notes: [...notes], why },
+});

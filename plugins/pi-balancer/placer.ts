@@ -32,6 +32,7 @@ import {
 	type MachinesNow,
 	NEW_MACHINE,
 	REPO_PATTERN,
+	type TreeAsked,
 	type Wanted,
 } from "./contract.ts";
 import { refresh } from "./file.ts";
@@ -42,20 +43,24 @@ import { lines } from "./lines.ts";
 import type { Heavy, Told } from "./measure.ts";
 import { BalancerStore, type Kept } from "./store.ts";
 import { takenNow, workplaceOf } from "./taken.ts";
+import { Trees } from "./trees.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 
 /** Who asks, and where the session is to be made: the machines are those they may use there. */
 export type Asker = { readonly principal: PiRoamPrincipal; readonly workspace: WorkspaceId };
 
-export type PlaceAsked = Wanted & {
-	/** What its work will need, in GB. */
-	readonly ramGb?: number | undefined;
-	readonly machine?: string | undefined;
-	readonly folder?: string | undefined;
-	/** Where the asker's sessions start, used when its machine is chosen; else a new folder. */
-	readonly usual?: LocationChoiceInput | null | undefined;
-};
+export type PlaceAsked = Wanted &
+	Omit<TreeAsked, "role"> & {
+		/** The session's, for its branch's. */
+		readonly name?: string | undefined;
+		/** What its work will need, in GB. */
+		readonly ramGb?: number | undefined;
+		readonly machine?: string | undefined;
+		readonly folder?: string | undefined;
+		/** Where the asker's sessions start, used when its machine is chosen; else a new folder. */
+		readonly usual?: LocationChoiceInput | null | undefined;
+	};
 
 export type Placed =
 	| {
@@ -137,11 +142,13 @@ export class Placer {
 	readonly #line = lines<"choice">();
 	readonly #resting = new Map<MachineId, number>();
 	readonly #server: () => Server;
+	readonly trees: Trees;
 	/** Whether one that waits goes before those that come now: not while whoever would make it isn't here. */
 	readonly #counts: (row: Kept) => boolean;
 
 	constructor(server: () => Server, counts: (row: Kept) => boolean = () => true) {
 		this.#server = server;
+		this.trees = new Trees(server);
 		this.#counts = counts;
 	}
 
@@ -299,13 +306,9 @@ export class Placer {
 			);
 	}
 
-	async #locationOn(
-		asker: Asker,
-		{ folder, usual }: PlaceAsked,
-		{ ids }: Machine,
-		root: Root,
-	): Promise<LocationChoiceInput> {
+	async #locationOn(asker: Asker, asked: PlaceAsked, { ids }: Machine, root: Root): Promise<LocationChoiceInput> {
 		const machine = ids[0]!;
+		const { folder, usual } = asked;
 		if (folder !== undefined)
 			return {
 				kind: "folder",
@@ -318,7 +321,13 @@ export class Placer {
 					throw new Error(`${noFolder(folder)}${why(error)}`);
 				}),
 			};
+		if (await this.#treeFor(asked, root)) return { kind: "scratch", machine };
 		return usual != null && ids.includes(machineIn(usual)) ? usual : { kind: "scratch", machine };
+	}
+
+	/** Whether the session is to have a worktree of its own, in a new folder: not in one asked for. */
+	async #treeFor({ repo, folder, worktree }: PlaceAsked, root: Root): Promise<boolean> {
+		return repo !== undefined && folder === undefined && worktree !== false && (await settingsNow(root)).worktrees;
 	}
 
 	/** Makes it on `best`, where its place is held under `id`. */
@@ -331,16 +340,37 @@ export class Placer {
 		root: Root,
 	) {
 		const store = await root.get(BalancerStore, {});
-		let session: SessionId;
-		try {
-			session = await make(location);
-		} catch (error) {
-			await this.#giveBack(id);
-			throw error;
-		}
-		await store.made({ id, session }, root);
-		if (asked.role === "architect") await store.lead({ session }, root);
-		const at = await workplaceOf(session, root);
+		const making = async () => {
+			let session: SessionId;
+			try {
+				session = await make(location);
+			} catch (error) {
+				await this.#giveBack(id);
+				throw error;
+			}
+			await store.made({ id, session }, root);
+			if (asked.role === "architect") await store.lead({ session }, root);
+			return { session, at: await workplaceOf(session, root) };
+		};
+		const { repo } = asked;
+		const { session, at } =
+			repo === undefined || location.kind !== "scratch" || !(await this.#treeFor(asked, root))
+				? await making()
+				: await this.trees.opening(async () => {
+						const made = await making();
+						const { session, at } = made;
+						// It is open whatever becomes of this: without it, it is a session in an empty folder.
+						if (at != null)
+							await this.trees
+								.begin(
+									{ session, machine: at.machine, folder: String(at.folder) },
+									{ ...asked, repo },
+									asked.name ?? "",
+									root,
+								)
+								.catch((error: unknown) => reportError("balancer: a worktree was not begun", error, root));
+						return made;
+					});
 		return { session, machine: best.name, folder: at?.folder ?? null };
 	}
 
@@ -559,6 +589,7 @@ type Settings = {
 	readonly file: FileView | null;
 	readonly spread: boolean;
 	readonly busy: BusyRules;
+	readonly worktrees: boolean;
 };
 
 /** What people set, and rstack's file, now. */
@@ -574,5 +605,6 @@ export async function settingsNow(root: Root): Promise<Settings> {
 		file: read.file.value,
 		spread: read.spread.value,
 		busy: read.busy.value,
+		worktrees: read.worktrees.value,
 	};
 }

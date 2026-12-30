@@ -13,6 +13,7 @@ import {
 	json,
 	lit,
 	method,
+	nul,
 	num,
 	obj,
 	oneOf,
@@ -118,6 +119,54 @@ const HardwareTable = balancerPlugin.table("hardware", {
 	key: ["machine"],
 });
 
+/** The worktree of each session made with a repo, kept after the session is deleted: its folder is still there. */
+const TREE = {
+	session: SessionId,
+	machine: str<MachineId>(),
+	/** The session's own, which Pi made empty for it; its real path once `ready`. */
+	folder: str(),
+	/** `owner/name`, in lower case. */
+	repo: str(),
+	/** As its folder was last seen (`contract.server.ts`); `making`: not over; `unknown`: it is looked at again. */
+	state: str<TreeState>(),
+	why: str(),
+	/** The branch wanted, and the one it was given; `""`: at a commit, on none. */
+	asked: str(),
+	branch: str(),
+	/** The commit it began at; before it is ready, the one asked for. */
+	commit: str(),
+	/** The repo's main branch then. */
+	main: str(),
+	/** The clone behind it, its real path; `""` before. */
+	clone: str(),
+	/** The pull request asked for, or the one its session opened; 0: none known. */
+	pr: int(),
+	/** How what is said of it is known: `made` by the try that told, `found` by another, `later`: after it was `unknown`. */
+	how: str<TreeHow>(),
+	/** What was asked for: a commit (`""`: none), a pull request (0: none), and the newest of it, if it was looked up. */
+	wants: str(),
+	wantsPr: int(),
+	tip: str(),
+	/** What isn't in one just made: `lfs`, `submodules`, `branch`. */
+	notes: json(arr(str()), { version: 1 }),
+	at: EpochMs,
+	tries: int(),
+	tried: EpochMs,
+	/** Its agents were told it was still being made: they hear when it is over. */
+	awaited: bool(),
+};
+const TREE_STATES = ["making", "ready", "none", "other", "unknown"] as const;
+type TreeState = (typeof TREE_STATES)[number];
+const TREE_HOWS = ["made", "found", "later"] as const;
+type TreeHow = (typeof TREE_HOWS)[number];
+const TreeTable = balancerPlugin.table("worktrees", { version: 1, columns: TREE, key: ["session"] });
+export const Tree = obj({
+	...{ ...TREE, machine: MachineId, notes: arr(str()) },
+	...{ state: oneOf(...TREE_STATES), how: oneOf(...TREE_HOWS) },
+});
+export type Tree = Static<typeof Tree>;
+const MaybeTree = union([Tree, nul()]);
+
 /** `""`: it answered, with no identity to tell. */
 const Identity = obj({ machine: MachineId, identity: str() });
 
@@ -127,7 +176,7 @@ const NEW_KEPT = {
 };
 
 export const BalancerStore = balancerPlugin.local("store", {
-	version: 4,
+	version: 5,
 	params: {},
 	members: {
 		all: method(obj({}), obj({ holds: arr(Hold), needs: arr(Need), leads: arr(SessionId), changed: arr(MachineId) })),
@@ -185,6 +234,41 @@ export const BalancerStore = balancerPlugin.local("store", {
 		hardware: queries(Hardware, { all: obj({}) }),
 		/** A person said what these are to do. */
 		settle: method(obj({ machines: arr(MachineId) })),
+		/** Notes that a session is to have a worktree; `false`: it was noted before, and stays as it is. */
+		addTree: method(
+			obj({
+				row: obj({
+					...{ session: SessionId, machine: MachineId, folder: str(), repo: str() },
+					...{ branch: str(), commit: str(), pr: int() },
+				}),
+			}),
+			bool(),
+		),
+		tree: method(obj({ session: SessionId }), MaybeTree),
+		/** The oldest first; `open`: only those `making` or `unknown`. */
+		trees: method(obj({ open: opt(bool()) }), arr(Tree)),
+		/** One more try begins; `null`: it is over. */
+		tryTree: method(obj({ session: SessionId }), MaybeTree),
+		/** Nothing came of a try, or of a look, and there will be another. */
+		noteTree: method(obj({ session: SessionId, why: str() })),
+		endTree: method(
+			obj({
+				...{
+					session: SessionId,
+					state: oneOf("ready", "none", "other", "unknown"),
+					why: str(),
+					folder: opt(str()),
+					clone: opt(str()),
+				},
+				...{ commit: opt(str()), branch: opt(str()), main: opt(str()), notes: opt(arr(str())) },
+				...{ how: opt(oneOf(...TREE_HOWS)), tip: opt(str()) },
+			}),
+			MaybeTree,
+		),
+		/** Its agents go on without it for now; answers it as it is. */
+		awaitTree: method(obj({ session: SessionId }), MaybeTree),
+		pullTree: method(obj({ session: SessionId, pr: int() })),
+		forgetTree: method(obj({ session: SessionId })),
 		/** A session deleted for good. */
 		forget: method(obj({ session: SessionId })),
 	},
@@ -227,6 +311,17 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		const changes = self.table(ChangeTable);
 		const hardware = self.table(HardwareTable);
 		const files = self.table(FileTable);
+		const trees = self.table(TreeTable);
+		/** Writes `change` to the worktree of `session`, `null` for none; answers it as it is then. */
+		const changeTree = async (tx: Tx, session: SessionId, change: (row: Tree) => Partial<Tree> | null) => {
+			const found = await tx.get(trees, { session });
+			if (found === undefined) return null;
+			const row = { ...found, notes: [...found.notes] };
+			const changed = change(row);
+			if (changed === null) return null;
+			if (Object.keys(changed).length > 0) tx.update(trees, { session }, changed);
+			return { ...row, ...changed };
+		};
 		return {
 			all: (_args, ctx) =>
 				self.tx(async (tx) => {
@@ -424,6 +519,51 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						for await (const hold of tx.rows(holds, query(HoldTable)))
 							if (hold.machine === machine) dropHold(tx, hold.id);
 					}
+					return null;
+				}, ctx),
+			addTree: ({ row: { branch, ...row } }, ctx) =>
+				self.tx(async (tx) => {
+					if ((await tx.get(trees, { session: row.session })) !== undefined) return false;
+					const since = { at: epochNow(), tries: 0, tried: epochNow(), awaited: false };
+					const empty = { state: "making" as const, why: "", branch: "", main: "", clone: "", notes: [] };
+					const asked = { asked: branch, wants: row.commit, wantsPr: row.pr, tip: "", how: "found" as const };
+					tx.put(trees, { ...row, ...empty, ...since, ...asked });
+					return true;
+				}, ctx),
+			tree: ({ session }, ctx) => self.tx((tx) => changeTree(tx, session, () => ({})), ctx),
+			trees: ({ open = false }, ctx) =>
+				self.tx(async (tx) => {
+					const all: Tree[] = [];
+					for await (const row of tx.rows(trees, query(TreeTable)))
+						if (!open || row.state === "making" || row.state === "unknown")
+							all.push({ ...row, notes: [...row.notes] });
+					return all.sort((a, b) => a.at - b.at);
+				}, ctx),
+			tryTree: ({ session }, ctx) =>
+				self.tx(
+					(tx) =>
+						changeTree(tx, session, ({ state, tries }) =>
+							state === "making" ? { tries: tries + 1, tried: epochNow() } : null,
+						),
+					ctx,
+				),
+			noteTree: ({ session, why }, ctx) =>
+				self.tx(async (tx) => {
+					await changeTree(tx, session, () => ({ why, tried: epochNow() }));
+					return null;
+				}, ctx),
+			endTree: ({ session, ...end }, ctx) =>
+				self.tx((tx) => changeTree(tx, session, () => ({ ...end, tried: epochNow() })), ctx),
+			awaitTree: ({ session }, ctx) =>
+				self.tx((tx) => changeTree(tx, session, ({ state }) => (state === "making" ? { awaited: true } : {})), ctx),
+			pullTree: ({ session, pr }, ctx) =>
+				self.tx(async (tx) => {
+					await changeTree(tx, session, () => ({ pr }));
+					return null;
+				}, ctx),
+			forgetTree: ({ session }, ctx) =>
+				self.tx(async (tx) => {
+					tx.delete(trees, { session });
 					return null;
 				}, ctx),
 			settle: ({ machines }, ctx) =>

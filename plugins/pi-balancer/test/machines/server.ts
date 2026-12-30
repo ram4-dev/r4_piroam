@@ -60,7 +60,11 @@ function saying(machine: string, says: () => Says): NodeExecutionEnv {
 			options?.onOutput?.(says().programs, context, { stream: "stdout" });
 			return { ok: true, value: { exitCode: 0 } };
 		}
-		if (!String(command).includes("@pressure")) return exec(command, options, context);
+		if (!String(command).includes("@pressure")) {
+			if (shared.balancerTestMachines!.how.get(machine) === "fails")
+				return { ok: false, error: new Error("connection refused") } as never;
+			return exec(command, options, context);
+		}
 		const { id, cpuPercent, ramGb, diskGb, pressure, waiting, totalGb, swapGb, swapUsedGb, heavy } = says();
 		const text = `@os
 Linux

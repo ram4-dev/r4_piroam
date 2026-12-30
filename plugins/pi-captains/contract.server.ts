@@ -20,6 +20,13 @@ export type CrewAsked = {
 	readonly repo?: string | undefined;
 	readonly complexity?: "low" | "medium" | "high" | undefined;
 	readonly workerMachine?: string | undefined;
+	/** For the worktree a balancer makes it with a `repo`: the session's name, its GitHub issue in that repo, */
+	readonly name?: string | undefined;
+	readonly issue?: number | undefined;
+	/** what it is to look at, on no branch of its own; and `false`, for none. */
+	readonly commit?: string | undefined;
+	readonly pr?: number | undefined;
+	readonly worktree?: boolean | undefined;
 };
 
 export type CrewPlaced = {
@@ -73,6 +80,8 @@ export type CrewQueue = {
 	leave(ticket: string, root: Ctx<PiRoamPrincipal>): Promise<void>;
 	/** Which of `tickets` are in the queue. */
 	waiting(tickets: readonly string[], root: Ctx<PiRoamPrincipal>): Promise<readonly string[]>;
+	/** `session` opened that pull request of `repo`: noted with its worktree, if it has one of it. */
+	pulled?(session: SessionId, repo: string, pr: number, root: Ctx<PiRoamPrincipal>): Promise<void>;
 };
 
 /** Contributor: a balancer with a queue; consumer: Captains' `startOrWait`. */

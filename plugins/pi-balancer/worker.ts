@@ -8,7 +8,8 @@ import {
 	thingHarness,
 	WORKSPACE_FROM,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { BalancerKind, BUSY, MachinesNow, OPEN_NOW, OpenedNow, WANTED_NOW, Waiting } from "./contract.ts";
+import { BalancerKind, BUSY, MachinesNow, OPEN_V8, OpenedNow, WANTED_NOW, Waiting } from "./contract.ts";
+import { treeTeller } from "./tree-prompt.ts";
 
 /** The rule as written; `machine` as asked. */
 const MACHINE_BUSY = { machine: str({ min: 1, max: 200 }), ...BUSY };
@@ -19,10 +20,30 @@ const ASKED =
 	"`ramGb`: what its work will need, in GB, when that is much (a big build): only a machine it fits in, and kept for it";
 
 export default defineFacet((_host, self) => {
+	/** By the balancer held: another one there knows other sessions. */
+	const tellers = new Map<string, ReturnType<typeof treeTeller>>();
 	thingHarness(self, BalancerKind, (things) => {
 		const thing = things.at(-1)?.thing;
 		if (thing === undefined) return {};
 		return {
+			prompt: [
+				{
+					key: "worktree",
+					render: async (_input, context) => {
+						const tell = tellers.get(thing) ?? treeTeller();
+						tellers.set(thing, tell);
+						return tell({
+							ask: (left) =>
+								chord(
+									async (ctx) =>
+										(await getThingWith(BalancerKind, thing, "use", ctx)).myWorktree({ left }, ctx),
+									context,
+								),
+							stopped: () => context.abortSignal?.throwIfAborted(),
+						});
+					},
+				},
+			],
 			description:
 				"Open a session on the machine with room for it, see the machines, and say when one is too busy to use.",
 			tools: [
@@ -32,15 +53,18 @@ export default defineFacet((_host, self) => {
 						`Makes a session in a workspace (${WORKSPACE_FROM}) as ${agentTool("pi.sessions.session", "make")} does, on the ` +
 						"best machine that can take it now: those the owner let in and you may use there, by priority, then the " +
 						`freest. All optional: ${ASKED}; \`machine\` (an id or a name): only that one, the rules still hold; ` +
-						"`folder`: a full path the machine must have (left out: a new empty one); `model` and `shared` as in " +
-						"`make`. Prefer it to `make` unless the machine is settled. Its own agents wait for a message. Answers " +
+						"`folder`: a full path the machine must have (left out: a new one of its own); `model` and `shared` as in " +
+						"`make`. With `repo` and no `folder`, that folder is a git worktree of it, on a branch of its own made from " +
+						"the main one (`issue`: its number, for the branch's name), or on none for a verifier: at `commit`, or the " +
+						"newest of the pull request `pr`. It opens first; its agents wait for the worktree, and are told where it is " +
+						"or why there is none. `worktree: false`: an empty folder. Prefer it to `make` unless the machine is settled. Its own agents wait for a message. Answers " +
 						'`{ opened: "yes", session, machine, folder, why, discarded }`, or `{ opened: "no", why, discarded }` with ' +
 						"nothing made: no machine may ever take it. Where they only lack room now it waits, and answers " +
 						'`{ opened: "queued", id, place, why, discarded }`: go on with other work, it opens by itself and you get a ' +
 						"message then, or when it can't open or a day went by. Don't ask again for the same one. `priority`: `high` " +
 						"goes before the others, only for what your owner said is urgent; `queue: false`: no waiting, `no` at once. " +
 						MAKER_NOTE,
-					parameters: obj(OPEN_NOW),
+					parameters: obj(OPEN_V8),
 					structuredOutputSchema: OpenedNow,
 					execute: async (args, _api, context) =>
 						answered(

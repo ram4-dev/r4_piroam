@@ -242,7 +242,13 @@ export const PLACE_ASKED = {
 	complexity: opt(oneOf("low", "medium", "high")),
 	workerMachine: opt(str({ min: 1, max: 200 })),
 };
-const PlaceAsked = obj(PLACE_ASKED);
+/** For a balancer that makes a session with a `repo` a worktree of its own (`CrewAsked`). */
+export const TREE_ASKED = {
+	commit: opt(str({ pattern: "^[0-9a-f]{7,40}$" })),
+	pr: opt(int({ min: 1, max: 999_999_999 })),
+	worktree: opt(bool()),
+};
+const PlaceAsked = obj({ ...PLACE_ASKED, ...TREE_ASKED });
 export type PlaceAsked = Static<typeof PlaceAsked>;
 
 /** What `start` answers; `placed`: where a balancer put the session and why, none without one. */
@@ -627,10 +633,16 @@ const LogbookKindV12 = LogbookKindV11.evolve((e) =>
 		.changeTick("read", { gives: [...READ_V9, "waiting", "owed", "owedPast", "reviews"] }),
 );
 /** Version 13: words are looked for in the text of all the pages. */
-export const LogbookKind = LogbookKindV12.evolve((e) =>
+const LogbookKindV13 = LogbookKindV12.evolve((e) =>
 	e
 		.addMethod("findTexts", FindTexts, arr(TextFound))
 		.changeTick("read", { gives: [...READ_V9, "waiting", "owed", "owedPast", "reviews", "findTexts"] }),
+);
+/** Version 14: what a session is to look at, for its worktree. */
+export const LogbookKind = LogbookKindV13.evolve((e) =>
+	e
+		.args("start", obj({ ...STARTS, ...PLACE_ASKED, ...TREE_ASKED, reviews: opt(SessionId) }))
+		.args("startOrWait", obj({ ...STARTS, ...PLACE_ASKED, ...TREE_ASKED, ...ROOM_ASKED, reviews: opt(SessionId) })),
 );
 export type LogbookId = IdOf<typeof LogbookKind>;
 export const LogbookId = str<LogbookId>();

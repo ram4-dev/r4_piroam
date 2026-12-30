@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context, idOf, ThingsList, until } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, idOf, LocaleChoice, ThingsList, until } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import {
 	BROWSER_SKIP,
@@ -17,7 +17,19 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { BalancerKind } from "../contract.ts";
 import { BalancerStore } from "../store.ts";
-import { allow, asOwner, asServer, close, dispatchFile, machine, start, writeDispatch } from "./world.ts";
+import {
+	allow,
+	asOwner,
+	asServer,
+	close,
+	dispatchFile,
+	eventually,
+	machine,
+	owner,
+	start,
+	t,
+	writeDispatch,
+} from "./world.ts";
 
 it(
 	"sets a machine, sees one still open to agents, and shows rstack's file, which decides once it is there",
@@ -50,6 +62,38 @@ it(
 			await browser.wait(`document.querySelector('${row(patio)}') !== null`);
 			await browser.settled("[data-balancer-settings]");
 			await shot("settings");
+			// The worktrees of the sessions with a repo, on until a person turns them off.
+			const trees = "[data-balancer-worktrees]";
+			const words = { en: "A worktree for each session with a repo", es: "Un worktree para cada sesión con repo" };
+			for (const language of ["en", "es"] as const) {
+				await t.host.root(async (ctx) => (await ctx.get(LocaleChoice, {})).choose(language, ctx), context, {
+					principal: owner,
+				});
+				await browser.wait(
+					`document.querySelector("[data-balancer-settings]")?.innerText.includes("${words[language]}")`,
+				);
+				for (const [name, size] of [
+					["desktop", DESKTOP],
+					["phone", PHONE],
+				] as const) {
+					await browser.size(size);
+					for (const scheme of ["light", "dark"] as const) {
+						await browser.colorScheme(scheme);
+						await browser.evaluate(`document.querySelector("${trees}").scrollIntoView({ block: "center" })`);
+						await browser.settled(trees);
+						await shot(`worktrees-${language}-${name}-${scheme}`);
+						assert.ok(await browser.evaluate(`document.body.scrollWidth <= window.innerWidth`));
+					}
+				}
+			}
+			await browser.size(DESKTOP);
+			await browser.colorScheme("light");
+			await t.host.root(async (ctx) => (await ctx.get(LocaleChoice, {})).choose("en", ctx), context, {
+				principal: owner,
+			});
+			await browser.wait(`document.querySelector("[data-balancer-settings]").innerText.includes("${words.en}")`);
+			await browser.click(trees);
+			await eventually("they are off", async () => !(await asOwner(async (edit) => edit.worktrees.value)));
 			// Never, from its sheet: the agents' Work there is told at once.
 			await browser.click(row(patio));
 			await browser.wait(`document.querySelector("[data-balancer-sheet]") !== null`);

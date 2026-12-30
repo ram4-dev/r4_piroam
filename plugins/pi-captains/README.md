@@ -191,6 +191,7 @@ Sin pedir nada, cada sesión abre donde siempre: la máquina y la carpeta del co
 | `issue` | El issue que trabaja: un número de la bitácora o `"owner/repo#57"` de GitHub. El local pasa a «en curso»; en GitHub no cambia nada |
 | `role` | `worker`, `verifier`, `validation` o `architect`. Se anota y se muestra en `list_crew` |
 | `repo`, `complexity`, `workerMachine` | Solo para el balanceador: `owner/nombre`, `low`/`medium`/`high`, y la máquina donde corrió el worker de un verifier |
+| `commit`, `pr`, `worktree` | Solo para el balanceador, que con un `repo` le deja a la sesión un worktree propio: el commit entero o la PR que va a mirar, sin rama; `false`, una carpeta vacía |
 | `ramGb`, `priority` | Solo para el balanceador: los GB que va a necesitar su trabajo, y `high` si es urgente |
 
 Antes de crear nada se comprueba que la máquina exista, que vos y tus agentes puedan trabajar en ella, que responda (hasta 15 segundos) y que la carpeta esté. Si algo falla después, se deshace: la sesión queda archivada y vacía, sin rol anotado, y el issue vuelve a como estaba. Puede quedar una carpeta temporal vacía. Lo que no se deshace solo es un apagado del servidor justo en el medio.
