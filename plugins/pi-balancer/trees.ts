@@ -197,7 +197,7 @@ export class Trees {
 			throw new Error(one("no") ?? "it was cut as it was looked at");
 		} catch (error) {
 			root.abortSignal?.throwIfAborted();
-			return { state: "unknown", why: why(error) };
+			return { state: "unknown", why: why(error).replace(/\s+/g, " ").trim().slice(0, 300) };
 		}
 	}
 
