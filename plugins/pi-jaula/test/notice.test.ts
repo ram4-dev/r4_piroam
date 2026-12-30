@@ -47,16 +47,16 @@ it("tells the agents what they have", () => {
 	assert.doesNotMatch(text, /coding CLIs/);
 });
 
-it("names a cage by its folder and what was opened, whatever the order, and not by its accounts", () => {
+it("names a cage by its folder and what was opened, whatever the order, and its accounts", () => {
 	const plan = { session: "s", folder: "/a", accounts: { github: true, agents: true }, grants: [], round: 0 };
 	const [x, y] = [
 		{ what: "/x", mode: "read" as const },
 		{ what: "/y", mode: "write" as const },
 	];
 	assert.equal(nameOf({ ...plan, grants: [x, y] }), nameOf({ ...plan, grants: [y, x, x] }));
-	assert.equal(nameOf({ ...plan, accounts: { github: false, agents: false } }), nameOf(plan));
 	const names = [
 		plan,
+		{ ...plan, accounts: { github: false, agents: true } },
 		{ ...plan, grants: [x] },
 		{ ...plan, grants: [y] },
 		{ ...plan, round: 1 },

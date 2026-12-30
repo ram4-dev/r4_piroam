@@ -33,7 +33,7 @@ export function Opened({
 }) {
 	const { t } = useMessages(messages);
 	const [chosen, setChosen] = useState<Grant>();
-	const named = ({ mode, what }: Grant) => (mode === "port" ? t("port", what) : what);
+	const named = ({ mode, what }: Grant) => (mode === "port" ? `${t("addPort")} ${what}` : what);
 	return (
 		<>
 			{grants.length === 0 ? <RowNote>{t("openedNone")}</RowNote> : null}

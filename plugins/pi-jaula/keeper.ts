@@ -42,7 +42,6 @@ import {
 	Cage,
 	type CageId,
 	type CageNow,
-	type EmptiedRepo,
 	type Grant,
 	type Lasts,
 	type LogRow,
@@ -51,7 +50,7 @@ import {
 	Opening,
 	type View,
 } from "./contract.ts";
-import { act, type Emptied, emptiedIn, enter, NoCage, nameOf, type Plan } from "./door.ts";
+import { act, enter, NoCage, nameOf, type Plan } from "./door.ts";
 import { HOUR_MS, Lines, soon } from "./limits.ts";
 import { messages } from "./messages.ts";
 import { unknownPlugins } from "./paths.ts";
@@ -80,8 +79,8 @@ export class Keeper {
 	readonly #empty = new Map<string, string>();
 	/** Those that aren't as it was decided yet, and when each is tried again. */
 	readonly #owed = new Map<string, { tries: number; at: number }>();
-	/** When each cage was used last, and when what it may harm was kept last. */
-	readonly #used = new Map<string, { at: number; kept: number }>();
+	/** When each cage was used last. */
+	readonly #used = new Map<string, number>();
 	readonly #following = new Set<string>();
 	/** The sessions being moved into their cage: their folder is known, and no machine is asked for it. */
 	readonly placing = new Set<string>();
@@ -95,7 +94,6 @@ export class Keeper {
 	readonly #seals = new Map<string, Seal>();
 	readonly #grants = new Map<string, Grant>();
 	readonly #asks = new Map<string, string>();
-	readonly #repos = new Map<string, EmptiedRepo>();
 	#log: readonly LogRow[] = [];
 
 	constructor(runtime: () => ServerRuntime, keep: () => MachineKeep) {
@@ -116,7 +114,6 @@ export class Keeper {
 			for (const row of all.seals) this.#seals.set(`${row.session} ${row.machine}`, row);
 			for (const row of all.grants) this.#grants.set(row.id, row);
 			for (const row of all.asks) this.#asks.set(row.request, row.session);
-			for (const row of all.repos) this.#repos.set(`${row.machine} ${row.copy}`, row);
 			this.#log = all.log;
 			this.#root = root;
 		})();
@@ -140,8 +137,6 @@ export class Keeper {
 		for (const { session, machine } of whole.unsealed) this.#seals.delete(`${session} ${machine}`);
 		for (const id of whole.ungranted) this.#grants.delete(id);
 		for (const request of whole.answered) this.#asks.delete(request);
-		for (const { machine, copy } of whole.unrepoed) this.#repos.delete(`${machine} ${copy}`);
-		for (const row of whole.repos) this.#repos.set(`${row.machine} ${row.copy}`, row);
 		for (const row of whole.machines) this.#machines.set(row.machine, row);
 		for (const row of whole.cages) this.#cages.set(row.session, row);
 		for (const row of whole.seals) this.#seals.set(`${row.session} ${row.machine}`, row);
@@ -257,7 +252,6 @@ export class Keeper {
 					name,
 					trouble: { why, detail },
 				})),
-			emptied: [...this.#repos.values()],
 			unknown: unknownPlugins(
 				this.#runtime()
 					.plugins.rows()
@@ -441,46 +435,10 @@ export class Keeper {
 	/** Stops the cage of `row` on its machine; `forget` deletes what it kept there; `unless`: but one with that name. */
 	#end = (row: CageRow, ...how: readonly string[]): Promise<void> => this.#act(row, ["end", row.session, ...how]);
 
-	/** One of the script's acts about `row`; a repository that it found emptied is told. */
+	/** One of the script's acts about `row`. */
 	async #act(row: CageRow, args: readonly string[]): Promise<void> {
-		await this.#runtime().host.root(async (ctx) => {
-			const said = await act(await this.#hostOf(row, ctx as Root), args, ctx);
-			await this.#emptied(row, emptiedIn(said), ctx as Root);
-		}, this.live);
+		await this.#runtime().host.root(async (ctx) => act(await this.#hostOf(row, ctx as Root), args, ctx), this.live);
 	}
-
-	async #emptied({ name, machine }: CageRow, found: Emptied | undefined, ctx: Root): Promise<void> {
-		if (found === undefined || this.#repos.has(`${machine} ${found.copy}`)) return;
-		const { copy, repo, at } = found;
-		await this.#write(
-			{
-				repos: [{ machine, copy, repo, name, at: at as EpochMs }],
-				notes: [{ act: "emptied", who: "", name, what: repo }],
-			},
-			ctx,
-		);
-	}
-
-	/** What a person decided about an emptied repository: to put back what it lacks, or to drop the copy. */
-	settleRepo = (machine: MachineId, copy: string, how: "restore" | "discard", who: string): Promise<void> =>
-		this.#for("", async (ctx) => {
-			const row = this.#repos.get(`${machine} ${copy}`);
-			if (row === undefined) return;
-			const pi = await (await ctx.get(Things, {})).pi({}, ctx);
-			try {
-				await act(await this.#reach(machine, pi, ctx), [how, copy], ctx);
-			} catch (error) {
-				if (!(error instanceof NoCage)) throw error;
-				throw invalid("args", `jaula: ${error.trouble.why} ${error.trouble.detail}`, {
-					message: refusalOf(error.trouble),
-				});
-			}
-			const note = { act: how === "restore" ? ("mended" as const) : ("discarded" as const), who };
-			await this.#write(
-				{ unrepoed: [{ machine, copy }], notes: [{ ...note, name: row.name, what: row.repo }] },
-				ctx,
-			);
-		});
 
 	/** Work nobody waits for; tried a few times, as the machine may be away. */
 	#later(what: string, work: () => Promise<unknown>): void {
@@ -572,6 +530,9 @@ export class Keeper {
 			const what = [accounts.github ? "GitHub" : "", accounts.agents ? "Claude Code, Codex…" : ""].filter(Boolean);
 			const note = { act: "accounts" as const, who, name: row.name, what: what.join(", ") };
 			await this.#write({ machines: [{ ...row, ...accounts }], notes: [note] }, ctx);
+			// What was taken away has to leave the cages that are up too.
+			for (const cage of this.#cages.values())
+				if (cage.cage !== "" && cage.machine === machine) await this.#renew(cage, ctx);
 		});
 
 	/** Opens something to `session`, or to every session of its machine. */
@@ -797,13 +758,9 @@ export class Keeper {
 			if (row === undefined) throw new NoCage("offline", "the session has no cage now");
 			try {
 				const host = await this.#hostOf(row, ctx as Root);
-				const transport = await enter(host, this.#planOf(row), token, events, ({ inode, how, shut, emptied }) => {
+				const transport = await enter(host, this.#planOf(row), token, events, ({ inode, how, shut }) => {
 					if (how === "empty") this.#empty.set(session, inode);
 					else this.#empty.delete(session);
-					if (emptied !== undefined)
-						this.#later("a repository was emptied", () =>
-							this.#for(session, (own) => this.#emptied(row, emptied, own)),
-						);
 					this.#closed.set(session, { ports: [...(shut ?? [])], can: shut !== null });
 					this.#changed();
 				});
@@ -858,27 +815,21 @@ export class Keeper {
 	/** Called at each use of a cage: a machine that came since is closed too. */
 	look(session: string): void {
 		const now = Date.now();
-		this.#used.set(session, { at: now, kept: this.#used.get(session)?.kept ?? now });
+		this.#used.set(session, now);
 		if (now - (this.#looked.get(session) ?? 0) < LOOK_MS) return;
 		this.#looked.set(session, now);
 		this.#sure(session);
 	}
 
-	/**
-	 * Keeps a copy of what the sessions at work could harm outside their cages: every so often, and once more when one
-	 * stops working, as nobody else may come after it.
-	 */
-	async #keepAll(): Promise<void> {
-		const now = Date.now();
-		for (const [session, { at, kept }] of [...this.#used]) {
-			const quiet = now - at >= QUIET_MS;
-			if (!quiet && now - kept < LOOK_MS) continue;
+	/** Once a session stops working: closes to others the accounts' files, which it may have opened. */
+	async #shutAccounts(): Promise<void> {
+		for (const [session, at] of [...this.#used]) {
+			if (Date.now() - at < QUIET_MS) continue;
+			this.#used.delete(session);
 			const row = this.cageOf(session);
-			if (quiet || row === undefined) this.#used.delete(session);
-			else this.#used.set(session, { at, kept: now });
 			if (row !== undefined)
-				await this.#act(row, ["save", session]).catch((error) =>
-					reportError("jaula: a repository isn't kept", error, this.live),
+				await this.#act(row, ["shut", session]).catch((error) =>
+					reportError("jaula: the accounts' files aren't closed", error, this.live),
 				);
 		}
 	}
@@ -901,7 +852,7 @@ export class Keeper {
 					await this.#for(grant.session, (ctx) => this.#takeBack(grant, "", ctx)).catch((error) =>
 						reportError("jaula: what was opened isn't closed", error, root),
 					);
-			await this.#keepAll();
+			await this.#shutAccounts();
 			for (const session of new Set([...this.#owed.keys(), ...left()]))
 				if (turn % 4 === 0 && (this.#owed.get(session)?.at ?? 0) <= Date.now()) this.#sure(session);
 			await soon(5_000, root);

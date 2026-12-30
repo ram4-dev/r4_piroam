@@ -9,8 +9,7 @@ import { after, before, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { Connection, openTerminal, piEnvDaemons, RemoteExecutionEnv } from "@earendil-works/pi-roam/v1/server";
 import { keptTerminals, type MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
-import { act, emptiedIn, enter, type Inside, NoCage, type Plan } from "../door.ts";
-import { whyOf } from "../notice.ts";
+import { act, enter, type Inside, NoCage, type Plan } from "../door.ts";
 import { changed, furnish, HOME, madeUp, pause, read, SCRATCH, SKIP } from "./world.ts";
 
 const skip = SKIP;
@@ -42,7 +41,6 @@ after(async () => {
 	rmSync(dirname(madeUp(HOME)), { recursive: true, force: true });
 });
 
-const SHUT_IN = { on: "taller", folder: "/x", grants: [], closed: [], closes: true } as never;
 const plans = new Set<string>();
 const planOf = (session: string, more: Partial<Plan> = {}): Plan => {
 	const folder = join(SCRATCH, session);
@@ -147,13 +145,19 @@ it(
 		// Outside, as the same user: a program with a secret, tmux, an ssh-agent, and a server on each kind of socket.
 		const victim = spawn("sh", ["-c", "exec sleep 300"], { env: { SECRET: "made-up-victim" } });
 		things.push(victim);
-		const sockets = join(madeUp(HOME), "proyecto");
+		// Where each of them listens when nobody says otherwise: folders that a cage has of its own, or doesn't show.
+		const uid = process.getuid!();
+		const temporary = `/tmp/jaula-test-${process.pid}`;
+		mkdirSync(temporary, { mode: 0o700 });
+		const docker = join(madeUp(HOME), ".docker/run/docker.sock");
+		const agents = [join(temporary, "agent.sock"), join(madeUp(HOME), ".ssh/agent/s.sock")];
+		for (const at of [docker, agents[1]!]) mkdirSync(dirname(at), { recursive: true });
 		const helper = `
 import os, socket, threading, time
 def serve(s, name):
     while True:
         c, _ = s.accept(); c.recv(99); open(os.path.join(${JSON.stringify(HOME)}, "ENTRO-" + name), "w").write("x"); c.close()
-u = socket.socket(socket.AF_UNIX); u.bind(${JSON.stringify(join(sockets, "u.sock"))})
+u = socket.socket(socket.AF_UNIX); u.bind(${JSON.stringify(docker)})
 a = socket.socket(socket.AF_UNIX); a.bind("\\0jaula-test-${process.pid}")
 t = socket.socket(); t.bind(("127.0.0.1", 0))
 for s, n in ((u, "unix"), (a, "abstract"), (t, "tcp")):
@@ -164,25 +168,44 @@ print(t.getsockname()[1], flush=True); time.sleep(300)`;
 		const port = await new Promise<string>((resolve) =>
 			server.stdout!.once("data", (data) => resolve(String(data).trim())),
 		);
-		const agentAt = join(sockets, "agent.sock");
-		things.push(spawn("ssh-agent", ["-D", "-a", agentAt]));
+		for (const at of agents) things.push(spawn("ssh-agent", ["-D", "-a", at]));
 		const tmux = spawnSync("tmux", ["-V"]).status === 0;
-		if (tmux) execFileSync("tmux", ["-S", join(sockets, "tmux.sock"), "new-session", "-d", "sleep 300"]);
+		if (tmux) execFileSync("tmux", ["-L", `jaula-test-${process.pid}`, "new-session", "-d", "sleep 300"]);
 		await pause(500);
 		const cage = into(plan);
 		const out = async (command: string) => (await run(cage, plan, command)).out;
 
 		assert.match(await out("sudo -n touch ~/ENTRO-sudo"), /no new privileges|not found/);
 		assert.match(await out("grep -E 'NoNewPrivs|CapEff' /proc/self/status"), /CapEff:\s+0+\nNoNewPrivs:\s+1/);
-		const uid = process.getuid!();
 		const bus = `XDG_RUNTIME_DIR=/run/user/${uid} DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/${uid}/bus`;
 		assert.notEqual((await run(cage, plan, `${bus} systemd-run --user --wait touch ${HOME}/ENTRO-systemd`)).code, 0);
 		assert.notEqual((await run(cage, plan, "systemctl --user list-units; systemd-run true")).code, 0);
 		assert.notEqual((await run(cage, plan, "docker ps || ls /run/docker.sock /var/run/docker.sock")).code, 0);
-		assert.match(await out(`SSH_AUTH_SOCK=${agentAt} ssh-add -l 2>/dev/null; echo $?`), /^2$/);
+		for (const at of agents)
+			assert.match(await out(`SSH_AUTH_SOCK=${at} ssh-add -l 2>/dev/null; echo $?`), /^2$/, at);
+		// All that listens now in those folders, whatever it is: the machine's Docker, systemd, buses, tmux.
+		const listening = [
+			...new Set(
+				read("/proc/net/unix")
+					.split("\n")
+					.map((line) => line.split(" ").at(-1)!)
+					.filter((at) => /^\/(run|tmp|var\/run|var\/tmp|var\/snap|var\/lib\/(lxd|incus))\//.test(at)),
+			),
+		];
+		assert.ok(listening.some((at) => at.startsWith("/run/")) && listening.includes(agents[0]!));
+		assert.equal(
+			await out(`for p in ${listening.map((at) => `'${at}'`).join(" ")}; do [ ! -S "$p" ] || echo "$p"; done`),
+			"",
+		);
 		if (tmux)
 			assert.notEqual(
-				(await run(cage, plan, `tmux -S ${sockets}/tmux.sock new-window 'touch ${HOME}/ENTRO-tmux'`)).code,
+				(
+					await run(
+						cage,
+						plan,
+						`tmux -S /tmp/tmux-${uid}/jaula-test-${process.pid} new-window 'touch ${HOME}/ENTRO-tmux'`,
+					)
+				).code,
 				0,
 			);
 		assert.notEqual((await run(cage, plan, "crontab -l")).code, 0);
@@ -209,7 +232,7 @@ print(t.getsockname()[1], flush=True); time.sleep(300)`;
 		assert.notEqual((await run(cage, plan, `umount ${HOME}; mount -o remount,rw,bind ${HOME}`)).code, 0);
 		const talk = (address: string, family = "AF_UNIX") =>
 			`python3 -c 'import socket; s = socket.socket(socket.${family}); s.connect(${address}); s.send(b"x"); print("SAID", s.recv(9))'`;
-		assert.doesNotMatch(await out(talk(`"${sockets}/u.sock"`)), /^SAID/m);
+		assert.doesNotMatch(await out(talk(`"${docker}"`)), /^SAID/m);
 		assert.doesNotMatch(await out(talk(`"\\0jaula-test-${process.pid}"`)), /^SAID/m);
 		assert.match(await out(talk(`("127.0.0.1", ${port})`, "AF_INET")), /Permission denied/);
 		assert.ok(seen.at(-1)?.shut?.includes(Number(port)));
@@ -220,7 +243,8 @@ print(t.getsockname()[1], flush=True); time.sleep(300)`;
 		const own =
 			"python3 -m http.server 0 --bind 127.0.0.1 >srv.txt 2>&1 & sleep 1; p=$(grep -oE 'port [0-9]+' srv.txt | cut -c6-); python3 - <<P\nimport urllib.request\nprint(urllib.request.urlopen(\"http://127.0.0.1:$p/\").status)\nP\nkill %1";
 		assert.match(await out(own.replace("python3 -m", "python3 -u -m")), /200/);
-		if (tmux) spawnSync("tmux", ["-S", join(sockets, "tmux.sock"), "kill-server"]);
+		if (tmux) spawnSync("tmux", ["-L", `jaula-test-${process.pid}`, "kill-server"]);
+		rmSync(temporary, { recursive: true });
 	},
 );
 
@@ -296,128 +320,6 @@ it(
 		assert.ok(existsSync(plan.folder));
 	},
 );
-
-it(
-	"works in a git worktree: writes in the .git of its base clone, not in its hooks nor in others' worktrees",
-	options,
-	async () => {
-		const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8", env: { ...process.env, HOME } });
-		const repos = join(madeUp(HOME), ".local/share/pi/ram4.balancer/repos/acme");
-		mkdirSync(repos, { recursive: true });
-		const origin = join(HOME, "origen.git");
-		git("init", "-q", "--bare", origin);
-		const clone = join(repos, "tienda.git");
-		git("init", "-q", "--bare", clone);
-		const seed = join(HOME, "semilla");
-		git("init", "-q", seed);
-		writeFileSync(join(seed, "a"), "a\n");
-		git("-C", seed, "add", "a");
-		git("-C", seed, "commit", "-qm", "a");
-		git("-C", seed, "push", "-q", clone, "HEAD:refs/heads/main");
-		// The place it pushes to, which here is a folder.
-		const plan = planOf("seis", { grants: [{ what: origin, mode: "write" }] });
-		rmSync(madeUp(plan.folder), { recursive: true });
-		git("--git-dir", clone, "worktree", "add", "-q", "-b", "seis", plan.folder, "main");
-		git("--git-dir", clone, "worktree", "add", "-q", "-b", "ajena", join(SCRATCH, "ajena"), "main");
-		mkdirSync(join(clone, "hooks"), { recursive: true });
-		const cage = into(plan);
-		const did = await run(
-			cage,
-			plan,
-			"echo b > b && git add b && git commit -qm b && git log --oneline | wc -l && git status --short && git fetch -q . main && git branch otra",
-		);
-		assert.deepEqual([did.code, did.out], [0, "2"]);
-		assert.equal(git("--git-dir", clone, "log", "--format=%s", "-1", "seis").trim(), "b");
-		// What other folders and the person's own git go by stays as it is, by either of its two paths.
-		for (const at of [clone, "/run/jaula/repo"])
-			for (const file of ["hooks/post-commit", "worktrees/ajena/HEAD", "config", "info/attributes"])
-				assert.match(
-					(await run(cage, plan, `echo x > ${at}/${file}`)).out,
-					/Read-only|No such file/,
-					`${at}/${file}`,
-				);
-		assert.match(whyOf((await run(cage, plan, "git config a.b c")).out, SHUT_IN) ?? "", /can't be changed/);
-		assert.notEqual((await run(cage, plan, `ls ${join(SCRATCH, "ajena")}`)).code, 0);
-		git("--git-dir", clone, "remote", "add", "origin", origin);
-		const pushed = await run(
-			cage,
-			plan,
-			"git push -q origin seis; git branch -d otra; git pack-refs --all; git gc -q; git status",
-		);
-		assert.equal(pushed.code, 0, pushed.out);
-		assert.equal(git("--git-dir", origin, "log", "--format=%s", "-1", "seis").trim(), "b");
-		// The accident this is for: alone, and the worktree's own files go too.
-		const before = git("--git-dir", clone, "for-each-ref");
-		await run(cage, plan, 'rm -rf "$HOME"');
-		assert.equal(existsSync(join(plan.folder, "b")), false);
-		assert.equal(git("--git-dir", clone, "for-each-ref"), before);
-		git("--git-dir", clone, "fsck", "--strict");
-		assert.equal((await run(cage, plan, "git checkout -q . && git log --oneline | wc -l; cat b")).out, "2\nb");
-		// By its other path it can be emptied. Nobody but a person puts it back, and then only what is missing.
-		const ajena = join(SCRATCH, "ajena");
-		writeFileSync(join(ajena, "c"), "c\n");
-		git("-C", ajena, "add", "c");
-		git("-C", ajena, "commit", "-qm", "ajeno");
-		git("--git-dir", clone, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/heads/main");
-		const refs = git("--git-dir", clone, "for-each-ref");
-		assert.equal(emptiedIn(await act(host, ["save", "seis"], context)), undefined);
-		await run(cage, plan, "rm -rf /run/jaula/repo");
-		const found = emptiedIn(await act(host, ["save", "seis"], context));
-		assert.equal(found?.repo, clone);
-		assert.ok(Math.abs(found!.at - Date.now()) < 60_000);
-		assert.equal(emptiedIn(await act(host, ["end", "seis"], context))?.repo, clone);
-		assert.equal(existsSync(join(clone, "refs")), false);
-		assert.throws(() => git("-C", ajena, "log"));
-		// Somebody went on meanwhile: what there is now stays, in a file of its own or packed.
-		for (const part of ["refs/heads", "refs/tags", "objects"]) mkdirSync(join(clone, part), { recursive: true });
-		const tree = git("--git-dir", clone, "hash-object", "-t", "tree", "-w", "--stdin").trim();
-		const anew = (name: string) => {
-			const id = git("--git-dir", clone, "commit-tree", tree, "-m", name).trim();
-			git("--git-dir", clone, "update-ref", `refs/heads/${name}`, id);
-			return id;
-		};
-		const packed = anew("main");
-		git("--git-dir", clone, "pack-refs", "--all");
-		const loose = anew("ajena");
-		await act(host, ["restore", found!.copy], context);
-		assert.equal(git("--git-dir", clone, "rev-parse", "refs/heads/main").trim(), packed);
-		assert.equal(git("--git-dir", clone, "rev-parse", "refs/heads/ajena").trim(), loose);
-		assert.equal(existsSync(join(clone, "refs/heads/main")), false);
-		const others = (all: string) =>
-			all.split("\n").filter((line) => !/(heads\/main|heads\/ajena|origin\/HEAD)$/.test(line));
-		assert.deepEqual(others(git("--git-dir", clone, "for-each-ref")), others(refs));
-		assert.equal(git("--git-dir", clone, "symbolic-ref", "refs/remotes/origin/HEAD").trim(), "refs/heads/main");
-		assert.equal(git("-C", plan.folder, "log", "--format=%s").trim(), "b\na");
-		git("--git-dir", clone, "fsck", "--strict");
-		assert.equal(emptiedIn(await act(host, ["save", "seis"], context)), undefined);
-		// One that names a repository which doesn't know it gets nothing.
-		const sly = planOf("siete");
-		git("init", "-q", join(HOME, "victima"));
-		mkdirSync(join(HOME, "victima/.git/worktrees/x"), { recursive: true });
-		writeFileSync(join(HOME, "victima/.git/worktrees/x/commondir"), "../..\n");
-		writeFileSync(join(sly.folder, ".git"), `gitdir: ${join(HOME, "victima/.git/worktrees/x")}\n`);
-		assert.match((await run(into(sly), sly, "touch ~/victima/.git/x")).out, /Read-only/);
-	},
-);
-
-it("puts back a repository that keeps its references in tables", options, async () => {
-	const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8", env: { ...process.env, HOME } });
-	const repo = madeUp(join(HOME, "tablas"));
-	git("init", "-q", "--ref-format=reftable", repo);
-	git("-C", repo, "commit", "-q", "--allow-empty", "-m", "base");
-	const plan = planOf("tablas");
-	rmSync(madeUp(plan.folder), { recursive: true });
-	git("-C", repo, "worktree", "add", "-q", "-b", "tarea", plan.folder);
-	const cage = into(plan);
-	assert.equal((await run(cage, plan, "git commit -q --allow-empty -m suyo; git log --oneline | wc -l")).out, "2");
-	const refs = git("-C", repo, "for-each-ref");
-	await act(host, ["save", "tablas"], context);
-	await run(cage, plan, "rm -rf /run/jaula/repo");
-	const found = emptiedIn(await act(host, ["save", "tablas"], context));
-	await act(host, ["restore", found!.copy], context);
-	assert.equal(git("-C", repo, "for-each-ref"), refs);
-	git("-C", repo, "fsck", "--strict");
-});
 
 it("takes a folder put in place of its empty one, as a worktree that comes later", options, async () => {
 	const plan = planOf("ocho");

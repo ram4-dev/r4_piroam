@@ -2,7 +2,7 @@
 // turned off in Plugins. And what a session breaks by accident, seen from Pi. Nobody may be left stuck, or let out.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { cp } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, it } from "node:test";
@@ -15,7 +15,20 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ControlPlugins } from "@earendil-works/pi-roam/v1/control";
 import { testServer } from "@earendil-works/pi-roam/v1/testing";
-import { bash, eventually, HOME, madeUp, pause, read, SCRATCH, SKIP, script, type World, world } from "./world.ts";
+import {
+	bash,
+	changed,
+	eventually,
+	HOME,
+	madeUp,
+	pause,
+	read,
+	SCRATCH,
+	SKIP,
+	script,
+	type World,
+	world,
+} from "./world.ts";
 
 const options = { skip: SKIP };
 let w: World;
@@ -42,6 +55,17 @@ const flip = async (on: boolean) => {
 };
 const git = (...args: string[]) =>
 	execFileSync("git", args, { encoding: "utf8", env: { ...process.env, HOME: madeUp(HOME) } });
+/** Every byte of what a repository goes by. */
+const bytesOf = (repo: string): Record<string, string> => {
+	const all: Record<string, string> = {};
+	const walk = (at: string) => {
+		if (!existsSync(at)) return;
+		if (statSync(at).isDirectory()) for (const name of readdirSync(at)) walk(join(at, name));
+		else all[at] = readFileSync(at, "base64");
+	};
+	for (const part of ["."]) walk(join(repo, ".git", part));
+	return all;
+};
 /** A session that says each time that it worked, and tries to leave its folder. */
 const worker = (name: string) =>
 	w.session(
@@ -125,7 +149,7 @@ it(
 );
 
 it(
-	"rm -rf of the home folder leaves the repository behind a worktree whole; emptied by its other path, it is told, and put back when a person says so",
+	"the only session in a worktree: rm -rf of the home folder, and its commits come out as the README says",
 	options,
 	async () => {
 		await w.turnOn(box);
@@ -136,46 +160,59 @@ it(
 		git("-C", repo, "commit", "-qm", "sin subir");
 		const at = madeUp(join(SCRATCH, "sola"));
 		git("-C", repo, "worktree", "add", "-q", "-b", "sola", at);
+		const before = bytesOf(repo);
 		const s = await w.session("sola", box, [
 			bash("echo b > b; git add b; git commit -qm suyo"),
 			"ok",
+			bash("echo c > c; git add c; echo d > d"),
+			"ok",
 			bash('test -n "$HOME" && rm -rf "$HOME"'),
-			"ok",
-			bash("git checkout -q . && git log --oneline | wc -l > cuantos"),
-			"ok",
-			bash("rm -rf /run/jaula/repo"),
 			"ok",
 		]);
 		await w.turn(s);
-		const refs = git("-C", repo, "for-each-ref");
 		await w.turn(s);
-		assert.equal(existsSync(join(at, "b")), false);
-		assert.equal(git("-C", repo, "for-each-ref"), refs);
-		git("-C", repo, "fsck", "--strict");
+		assert.deepEqual(bytesOf(repo), before);
+		// To the person's repository, by hand, and to a branch of another name.
+		git("-C", repo, "fetch", "-q", at, "sola:rescate");
+		assert.equal(git("-C", repo, "log", "--format=%s", "rescate"), "suyo\nsin subir\n");
+		const after = bytesOf(repo);
+		// Out of the cage nothing is lost: what isn't committed, neither.
+		const status = git("-C", at, "status", "--short");
+		assert.equal(status, "A  c\n?? d\n");
+		await w.turnOn(box, false);
+		await eventually("it is out", async () => (await w.location(s))?.machine === box, 20_000);
+		assert.equal(git("-C", at, "status", "--short"), status);
+		git("-C", at, "commit", "-qm", "afuera");
+		assert.equal(git("-C", at, "log", "--format=%s"), "afuera\nsuyo\nsin subir\n");
+		await w.turnOn(box);
 		await w.turn(s);
-		assert.equal(read(join(at, "cuantos")).trim(), "2");
-		await pause(11_000);
-		await w.turn(s);
-		// The only session, and nobody touches it again: it is told, and nothing else is done.
-		await eventually("it is told", async () => (await w.view()).emptied.length === 1, 30_000);
-		const [found] = (await w.view()).emptied;
-		assert.deepEqual([found?.repo, found?.name], [join(repo, ".git"), "sola"]);
-		await pause(6_000);
-		assert.equal(existsSync(join(repo, ".git/refs")), false);
-		await assert.rejects(
-			w.jaula((edit, ctx) => edit.restore({ machine: found!.machine, copy: found!.copy }, ctx), {
-				kind: "worker",
-				session: s,
-			}),
-		);
-		await w.jaula((edit, ctx) => edit.restore({ machine: found!.machine, copy: found!.copy }, ctx));
-		assert.deepEqual([(await w.view()).emptied, (await w.view()).log[0]?.act], [[], "mended"]);
-		assert.equal(git("-C", repo, "for-each-ref"), refs);
-		git("-C", repo, "fsck", "--strict");
-		assert.equal(git("-C", at, "log", "--format=%s"), "suyo\nsin subir\n");
+		assert.deepEqual(readdirSync(at), []);
+		assert.deepEqual(bytesOf(repo), after);
+		assert.deepEqual(changed(), []);
+		git("-C", repo, "pull", "-q", "--no-rebase", repo, "rescate");
 		await w.turnOn(box, false);
 	},
 );
+
+it("an account that is taken away leaves the cages that are up", options, async () => {
+	await w.turnOn(box);
+	const look = bash("cat ~/.config/gh/hosts.yml > visto 2>&1; (setsid nohup sleep 300 >/dev/null 2>&1 &)");
+	const s = await w.session("cuentas", box, [look, "ok", look, "ok", look, "ok"]);
+	const seen = async () => {
+		await w.turn(s);
+		return /MADE-UP-GH/.test(read(join(SCRATCH, "cuentas/visto")));
+	};
+	const set = (github: boolean) =>
+		w.jaula((edit, ctx) => edit.setAccounts({ machine: box as never, accounts: { github, agents: true } }, ctx));
+	assert.equal(await seen(), true);
+	const pid = read(join(HOME, ".local/share/pi/jaula", s, "cage")).split(" ")[0]!;
+	await set(false);
+	await eventually("its cage is over", () => !existsSync(`/proc/${pid}`), 20_000);
+	assert.equal(await seen(), false);
+	await set(true);
+	assert.equal(await seen(), true);
+	await w.turnOn(box, false);
+});
 
 it("made anew many times while its agent works, it is never told as one that can't be made", options, async () => {
 	await w.turnOn(box);
@@ -217,7 +254,6 @@ it("says at once what can't be opened, and counts whose cage couldn't be made", 
 	const before = (await w.view()).machines.find(({ machine }) => (machine as string) === box)!.sessions;
 	assert.ok(before > 0);
 	const broken = await w.session("rota", box, [bash("touch ~/suelta-rota"), "ok"]);
-	const { rmSync } = await import("node:fs");
 	rmSync(madeUp(join(SCRATCH, "rota")), { recursive: true });
 	await w.turn(broken);
 	const view = await w.view();
@@ -231,17 +267,6 @@ it("says at once what can't be opened, and counts whose cage couldn't be made", 
 	assert.equal(existsSync(join(HOME, "suelta-rota")), false);
 });
 
-/** Every byte of what a repository goes by. */
-const bytesOf = (repo: string): Record<string, string> => {
-	const all: Record<string, string> = {};
-	const walk = (at: string) => {
-		if (!existsSync(at)) return;
-		if (statSync(at).isDirectory()) for (const name of readdirSync(at)) walk(join(at, name));
-		else all[at] = readFileSync(at, "base64");
-	};
-	for (const part of ["HEAD", "config", "packed-refs", "refs", "logs", "worktrees"]) walk(join(repo, ".git", part));
-	return all;
-};
 const removeSession = (session: SessionId) =>
 	w.as(w.owner, async (ctx) =>
 		withTicks(await ctx.get(Workspace, { workspace: w.pi }), "move")!.removeWorkspace(
@@ -294,8 +319,10 @@ for (const [how, packs, out] of [
 			await out(s);
 			await pause(8_000);
 			assert.deepEqual(bytesOf(repo), before);
-			assert.equal(git("-C", repo, "log", "--format=%s", "-3"), "persona 2\npersona 1\nmerge\n");
+			assert.equal(
+				git("-C", repo, "log", "--format=%s", "-3"),
+				`persona 2\npersona 1\nMerge branch '${name}' of ${at}\n`,
+			);
 			assert.equal(git("-C", repo, "status", "--short"), "");
-			assert.deepEqual((await w.view()).emptied, []);
 		},
 	);

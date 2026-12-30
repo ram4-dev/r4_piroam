@@ -27,6 +27,7 @@ export function SecretNotice() {
 export function OpeningForm({
 	input,
 	failed,
+	mine,
 	canAnswer,
 	pending,
 	answer,
@@ -40,6 +41,7 @@ export function OpeningForm({
 			{mode !== "port" && isSecret(what) ? <SecretNotice /> : null}
 			{canAnswer ? <RowNote>{t("askWarning")}</RowNote> : null}
 			{failed ? <ErrorLine text={t("notSaved")} /> : null}
+			{!canAnswer && mine ? <RowNote>{t("answered", lastsOf(mine.lasts, on, t))}</RowNote> : null}
 			{canAnswer ? (
 				<Stack align="stretch" gap="xSmall">
 					{LASTS.map((lasts) => (

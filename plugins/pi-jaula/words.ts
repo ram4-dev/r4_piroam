@@ -13,8 +13,7 @@ const TROUBLES = {
 	folder: "troubleFolder",
 	wide: "troubleWide",
 	disk: "troubleDisk",
-	gone: "repoGone",
-	git: "repoGit",
+	git: "troubleGit",
 	offline: "troubleOffline",
 } as const;
 
@@ -36,7 +35,7 @@ export function refusalOf({ why, detail }: Trouble) {
 const MODE_WORDS = { read: "addRead", write: "addWrite" } as const;
 /** Short: a path as long as they come goes in the note, which wraps. */
 export const grantTitle = ({ mode, what }: Grant, t: T): string =>
-	mode === "port" ? t("port", what) : t(MODE_WORDS[mode]);
+	mode === "port" ? `${t("addPort")} ${what}` : t(MODE_WORDS[mode]);
 
 export function grantNote(grant: Grant, machine: string, t: T): string {
 	const whose = grant.session === "" ? t("everySession", machine) : t("oneSession", grant.name);
@@ -56,8 +55,6 @@ export function logLine({ act, who, name, what }: LogRow, t: T): string {
 	if (act === "on" || act === "off" || act === "free") return t(act, name, by);
 	if (act === "shut") return t("shutLog", name, by);
 	if (act === "accounts") return t("accountsLog", name, by, what || t("none"));
-	if (act === "emptied") return t("emptied", name, what);
-	if (act === "mended" || act === "discarded") return t(act, what, by);
 	const [, mode, thing, scope] = /^(read|write|port) (.*?)(?: \((hour|session|machine)\))?$/s.exec(what) ?? [];
 	const opened = mode === undefined ? what : t(mode === "port" ? "usePort" : (mode as "read" | "write"), thing ?? "");
 	const whose = scope === "machine" ? t("everySession", name) : name;

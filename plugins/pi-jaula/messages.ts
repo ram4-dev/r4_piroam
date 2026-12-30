@@ -19,7 +19,7 @@ export const messages = jaulaPlugin.messages({
 		tickOpen: "Open things to it, or let the session out",
 		tickReach: "Work in it",
 		askTitle: "Open something to a session",
-		note: "On a machine that is on, each session writes only in its own folder. It reads the rest, but not keys or other sessions. A mistake can't reach your home folder. It is no defence against someone who attacks on purpose.",
+		note: "On a machine that is on, each session writes only in its own folder. It reads the rest, but not other sessions nor hidden folders, where keys usually are. A mistake can't reach your home folder. It is no defence against someone who attacks on purpose.",
 		machines: "Machines",
 		noMachines: "No machines here.",
 		onNote: (a: string) => `Sessions shut in: ${a}`,
@@ -29,7 +29,6 @@ export const messages = jaulaPlugin.messages({
 		githubNote: "gh, and git over https. Sessions can read the sign-in.",
 		agents: "Claude Code, Codex and OpenCode",
 		agentsNote: "Their sign-ins, which sessions can read and renew.",
-		accountsWhen: "This counts for cages made from now on.",
 		turnOn: "Turn on",
 		confirmOn: (a: string) => `Shut in the sessions of ${a}?`,
 		confirmOnNote:
@@ -62,7 +61,7 @@ export const messages = jaulaPlugin.messages({
 		holeOwnNote: "It can delete its folder, and do on GitHub whatever the sign-in allows. Push often.",
 		holeKeys: "Keys that can be seen",
 		holeKeysNote:
-			".env files and keys are hidden up to four folders deep. Deeper ones, or with other names, can be read.",
+			"Folders whose name begins with a dot are hidden, but for a few. A .env or a key in any other folder can be read. A program that listens on a socket there can be reached.",
 		holeOthers: "Other sessions",
 		holeOthersNote:
 			"It can write to other sessions' agents, and one without a cage may do what it asks. A collie in a cage can open sessions on machines that are off.",
@@ -85,7 +84,6 @@ export const messages = jaulaPlugin.messages({
 		accountsLog: (a: string, b: string, c: string) => `${b} changed the accounts of ${a}: ${c}`,
 		read: (a: string) => `read ${a}`,
 		write: (a: string) => `write in ${a}`,
-		port: (a: string) => `port ${a}`,
 		hour: "For an hour",
 		session: "For this session",
 		machine: (a: string) => `For every session of ${a}`,
@@ -139,34 +137,18 @@ export const messages = jaulaPlugin.messages({
 		stillIn: (a: string) => `Off. Sessions still in their cage: ${a}. It keeps trying to let them out.`,
 		troubled: "Need attention",
 		failed: (a: string, b: string) => `${a} was allowed to ${b}, but it isn't there any more: nothing was opened`,
-		mended: (a: string, b: string) => `${b} put back what the repository ${a} lacked`,
 		troubleDisk: (_a: string) => "There is no room left on the machine's disk. Free some and try again.",
 		takeBackSure: (a: string) => `Take back ${a}?`,
 		takeBackNote: "The cage is made again without it. What the session left running in it ends.",
 		takeBackAll: "The cages of every session of the machine are made again without it. What they left running ends.",
-		holeRepo: "A shared repository",
+		holeRepo: "Work not pushed",
 		holeRepoNote:
-			"In a worktree, a session can still empty the branches and commits of its repository, which others use, if it deletes what is in /run. A copy is kept while it works, and this page tells: you decide whether to put it back. Up to the last half minute may be missing.",
+			"A worktree gets a git of its own, so your repository can't be harmed. Its commits stay in the session's folder until they are pushed: deleting the folder deletes them.",
 		holeRoom: "Memory, disk and turns",
 		holeRoomNote:
 			"A cage has no limits of its own. It can also delete the turns that heavy-turn keeps for the whole machine: they are made again, but two heavy jobs may run at once.",
 		isPort: (a: string) => `${a} is a port: choose “Port” in “To”.`,
 		usePort: (a: string) => `use port ${a}`,
-		emptied: (a: string, b: string) =>
-			`The repository ${b} was found without its branches or commits, after “${a}” worked in it`,
-		discarded: (a: string, b: string) => `${b} dropped the copy of the repository ${a}`,
-		emptiedTitle: "A repository lost its branches or commits",
-		emptiedNote: (a: string, b: string, c: number) =>
-			`${a}, after “${b}” worked in it. There is a copy from ${clock("en", c)}. Nothing was changed in the repository.`,
-		restore: "Put back",
-		restoreSure: "Put back what is missing?",
-		restoreNote: (a: string) =>
-			`Adds to ${a} the branches and commits of the copy that it lacks. What it has now stays as it is. A branch you deleted since may come back.`,
-		discard: "Drop the copy",
-		discardSure: "Drop the copy?",
-		discardNote: (a: string) => `${a} stays as it is now. What was only in the copy is lost.`,
-		repoGone: (a: string) => `The repository isn't there any more: ${a}`,
-		repoGit: (a: string) => `git can't read the repository: ${a}`,
 		takeBackThis: (a: string) => `Take back: ${a}`,
 		addWarningAll:
 			"The cages of every session of the machine are made again: what any of them left running in it ends.",
@@ -177,6 +159,15 @@ export const messages = jaulaPlugin.messages({
 		removing: "Before removing the plugin",
 		removingNote:
 			"Turned off or removed in Plugins, it lets every session out. Removed with Pi stopped, it can't: turn its machines off here first.",
+		troubleGit: (a: string) =>
+			`The worktree in its folder couldn't be given a git of its own. Nothing in it changed. It said: ${a}`,
+		accountsAsk: (a: string) => `Change the accounts of ${a}?`,
+		accountsAskNote:
+			"The cages of all its sessions are made again: what they left running in them ends. From then on they have only the accounts you leave on.",
+		accountsAct: "Change",
+		shutThis: (a: string) => `Shut in ${a}`,
+		accountsAre: (a: string) => `They will be: ${a}.`,
+		answered: (a: string) => `Opened: ${a}`,
 		someone: "Someone",
 		noPort: (a: string) => `“${a}” is no port: it is a number from 1 to 65535.`,
 		noPath: (a: string) =>
@@ -193,7 +184,7 @@ export const messages = jaulaPlugin.messages({
 		tickOpen: "Abrirle cosas, o soltar la sesión",
 		tickReach: "Trabajar adentro",
 		askTitle: "Abrirle algo a una sesión",
-		note: "En una máquina encendida, cada sesión escribe solo en su carpeta. El resto lo lee, menos las claves y las otras sesiones. Un error no llega a tu carpeta personal. No defiende de alguien que ataca a propósito.",
+		note: "En una máquina encendida, cada sesión escribe solo en su carpeta. El resto lo lee, menos las otras sesiones y las carpetas ocultas, donde suelen estar las claves. Un error no llega a tu carpeta personal. No defiende de alguien que ataca a propósito.",
 		machines: "Máquinas",
 		noMachines: "Acá no hay máquinas.",
 		onNote: (a: string) => `Sesiones encerradas: ${a}`,
@@ -203,7 +194,6 @@ export const messages = jaulaPlugin.messages({
 		githubNote: "gh, y git por https. Las sesiones pueden leer la clave.",
 		agents: "Claude Code, Codex y OpenCode",
 		agentsNote: "Sus cuentas: las sesiones pueden leerlas y renovarlas.",
-		accountsWhen: "Vale para las jaulas que se armen desde ahora.",
 		turnOn: "Encender",
 		confirmOn: (a: string) => `¿Encerrar las sesiones de ${a}?`,
 		confirmOnNote:
@@ -236,7 +226,7 @@ export const messages = jaulaPlugin.messages({
 		holeOwnNote: "Puede borrar su carpeta, y hacer en GitHub todo lo que permita la cuenta. Conviene subir seguido.",
 		holeKeys: "Claves que se ven",
 		holeKeysNote:
-			"Los .env y las claves se tapan hasta cuatro carpetas de profundidad. Más adentro, o con otro nombre, se pueden leer.",
+			"Las carpetas que empiezan con punto no se ven, salvo unas pocas. Un .env o una clave en cualquier otra se puede leer. A un programa que escuche ahí en un socket se puede llegar.",
 		holeOthers: "Otras sesiones",
 		holeOthersNote:
 			"Puede escribirles a los agentes de otras sesiones, y una sin jaula quizás haga lo que pide. Un collie enjaulado puede abrir sesiones en máquinas apagadas.",
@@ -259,7 +249,6 @@ export const messages = jaulaPlugin.messages({
 		accountsLog: (a: string, b: string, c: string) => `${b} cambió las cuentas de ${a}: ${c}`,
 		read: (a: string) => `leer ${a}`,
 		write: (a: string) => `escribir en ${a}`,
-		port: (a: string) => `puerto ${a}`,
 		hour: "Por una hora",
 		session: "Para esta sesión",
 		machine: (a: string) => `Para todas las sesiones de ${a}`,
@@ -313,34 +302,19 @@ export const messages = jaulaPlugin.messages({
 		stillIn: (a: string) => `Apagada. Sesiones que siguen encerradas: ${a}. Se sigue intentando soltarlas.`,
 		troubled: "Necesitan atención",
 		failed: (a: string, b: string) => `Se le permitió a ${a} ${b}, pero ya no está: no se abrió nada`,
-		mended: (a: string, b: string) => `${b} repuso lo que le faltaba al repo ${a}`,
 		troubleDisk: (_a: string) => "No queda lugar en el disco de la máquina. Liberá espacio y probá de nuevo.",
 		takeBackSure: (a: string) => `¿Quitar ${a}?`,
 		takeBackNote: "Se vuelve a armar la jaula sin eso. Lo que la sesión dejó corriendo ahí se corta.",
 		takeBackAll:
 			"Se vuelven a armar sin eso las jaulas de todas las sesiones de la máquina. Lo que dejaron corriendo se corta.",
-		holeRepo: "Un repo compartido",
+		holeRepo: "Trabajo sin subir",
 		holeRepoNote:
-			"En un worktree, una sesión todavía puede vaciar las ramas y los commits de su repo, que usan otras, si borra lo que hay en /run. Mientras trabaja se guarda una copia, y esta página avisa: vos decidís si reponerla. Puede faltar hasta el último medio minuto.",
+			"Un worktree recibe un git propio, así que tu repo no se puede dañar. Sus commits quedan en la carpeta de la sesión hasta que se suben: si se borra la carpeta, se van con ella.",
 		holeRoom: "Memoria, disco y turnos",
 		holeRoomNote:
 			"La jaula no tiene topes propios. También puede borrar los turnos que heavy-turn guarda para toda la máquina: se rehacen, pero podrían correr dos trabajos pesados a la vez.",
 		isPort: (a: string) => `${a} es un puerto: elegí «Puerto» en «Para».`,
 		usePort: (a: string) => `usar el puerto ${a}`,
-		emptied: (a: string, b: string) => `El repo ${b} apareció sin sus ramas o commits, después de trabajar «${a}»`,
-		discarded: (a: string, b: string) => `${b} descartó la copia del repo ${a}`,
-		emptiedTitle: "Un repo perdió sus ramas o commits",
-		emptiedNote: (a: string, b: string, c: number) =>
-			`${a}, después de trabajar «${b}». Hay una copia ${isToday(c) ? `de ${el(c)}` : "del"} ${clock("es", c)}. En el repo no se cambió nada.`,
-		restore: "Reponer",
-		restoreSure: "¿Reponer lo que falta?",
-		restoreNote: (a: string) =>
-			`Le agrega a ${a} las ramas y los commits de la copia que le faltan. Lo que tiene ahora queda como está. Puede volver una rama que hayas borrado después.`,
-		discard: "Descartar",
-		discardSure: "¿Descartar la copia?",
-		discardNote: (a: string) => `${a} queda como está ahora. Lo que estaba solo en la copia se pierde.`,
-		repoGone: (a: string) => `El repo ya no está: ${a}`,
-		repoGit: (a: string) => `git no puede leer el repo: ${a}`,
 		takeBackThis: (a: string) => `Quitar: ${a}`,
 		addWarningAll:
 			"Se vuelven a armar las jaulas de todas las sesiones de la máquina: lo que cualquiera dejó corriendo ahí se corta.",
@@ -351,6 +325,15 @@ export const messages = jaulaPlugin.messages({
 		removing: "Antes de quitar el plugin",
 		removingNote:
 			"Si lo apagás o lo quitás desde Plugins, suelta a todas las sesiones. Con Pi detenido no puede: antes, apagá acá las máquinas.",
+		troubleGit: (a: string) =>
+			`No se le pudo dar un git propio al worktree de su carpeta. Ahí no cambió nada. Dijo: ${a}`,
+		accountsAsk: (a: string) => `¿Cambiar las cuentas de ${a}?`,
+		accountsAskNote:
+			"Se vuelven a armar las jaulas de todas sus sesiones: lo que dejaron corriendo ahí se corta. Desde ahí tienen solo las cuentas que dejes prendidas.",
+		accountsAct: "Cambiar",
+		shutThis: (a: string) => `Encerrar ${a}`,
+		accountsAre: (a: string) => `Van a ser: ${a}.`,
+		answered: (a: string) => `Abierto: ${a}`,
 		someone: "Alguien",
 		noPort: (a: string) => `«${a}» no es un puerto: es un número del 1 al 65535.`,
 		noPath: (a: string) =>

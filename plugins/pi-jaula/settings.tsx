@@ -20,7 +20,7 @@ import {
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
-import type { EmptiedRepo, Jaula, MachineNow } from "./contract.ts";
+import type { Jaula, MachineNow } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { Opened, Whole, Wrapped } from "./opened.tsx";
 import { logLine, troubleOf } from "./words.ts";
@@ -33,43 +33,19 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 	const edit = readOnly ? undefined : held.can.edit;
 	const action = useAction(held);
 	const [asking, setAsking] = useState<MachineNow>();
+	const [changing, setChanging] = useState<MachineNow>();
 	const [chosen, setChosen] = useState<string>();
-	const [repo, setRepo] = useState<EmptiedRepo & { how: "restore" | "discard" }>();
 	const links = useLinks();
 	if (view === undefined) return null;
-	const { machines, grants, loose, troubled, emptied, unknown, log } = view;
+	const { machines, grants, loose, troubled, unknown, log } = view;
 	const nameOf = (id: string) => machines.find(({ machine }) => machine === id)?.name ?? id;
 	const open = machines.filter(({ on, closesPorts }) => on && !closesPorts).map(({ name }) => name);
+	const accountsOf = ({ github, agents }: MachineNow["accounts"]) =>
+		[github ? "GitHub" : "", agents ? "Claude Code, Codex…" : ""].filter(Boolean).join(", ") || t("none");
 	const accounts = machines.find(({ machine }) => machine === chosen);
 	return (
 		<Stack align="stretch" data-jaula-settings="" gap="small">
 			<RowNote>{t("note")}</RowNote>
-			<ErrorLine text={action.error} />
-			{emptied.map((repo) => (
-				<Notice.Root
-					data-jaula-emptied={repo.repo}
-					key={`${repo.machine} ${repo.copy}`}
-					live={false}
-					open
-					semantic="warning"
-				>
-					<Notice.Icon />
-					<Notice.Title>{t("emptiedTitle")}</Notice.Title>
-					{edit === undefined ? null : (
-						<Notice.Actions>
-							<Notice.Action data-jaula-restore="" onClick={() => setRepo({ ...repo, how: "restore" })}>
-								{t("restore")}
-							</Notice.Action>
-							<Notice.Action data-jaula-discard="" onClick={() => setRepo({ ...repo, how: "discard" })}>
-								{t("discard")}
-							</Notice.Action>
-						</Notice.Actions>
-					)}
-					<Notice.Detail>
-						<Wrapped>{t("emptiedNote", `${nameOf(repo.machine)}: ${repo.repo}`, repo.name, repo.at)}</Wrapped>
-					</Notice.Detail>
-				</Notice.Root>
-			))}
 			<RowHeading>{t("machines")}</RowHeading>
 			{machines.length === 0 ? <RowNote>{t("noMachines")}</RowNote> : null}
 			<RowList>
@@ -99,11 +75,7 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 							key={row.machine}
 							label={t("accounts", row.name)}
 							onChoose={() => setChosen(row.machine)}
-							value={
-								[row.accounts.github ? "GitHub" : "", row.accounts.agents ? "Claude Code, Codex…" : ""]
-									.filter(Boolean)
-									.join(", ") || t("none")
-							}
+							value={accountsOf(row.accounts)}
 						/>
 					))}
 			</RowList>
@@ -136,6 +108,7 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 								control={
 									edit === undefined ? undefined : (
 										<Button
+											aria-label={t("shutThis", name)}
 											disabled={action.pending}
 											hierarchy="secondary"
 											onClick={() => action.run((ctx) => edit.shut({ session }, ctx))}
@@ -150,6 +123,7 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 							/>
 						))}
 					</RowList>
+					<ErrorLine text={action.error} />
 				</>
 			)}
 			<RowHeading>{t("opened")}</RowHeading>
@@ -201,24 +175,24 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 					title={t(asking.on ? "confirmOff" : "confirmOn", asking.name)}
 				/>
 			)}
-			{repo === undefined || edit === undefined ? null : (
+			{changing === undefined || edit === undefined ? null : (
 				<ConfirmSheet
-					act={t(repo.how)}
-					danger={repo.how === "discard"}
-					data={{ "data-jaula-confirm-repo": "" }}
-					onClose={() => setRepo(undefined)}
-					onConfirm={(ctx) => edit[repo.how]({ machine: repo.machine, copy: repo.copy }, ctx)}
-					text={t(`${repo.how}Note`, repo.repo)}
-					title={t(`${repo.how}Sure`)}
+					act={t("accountsAct")}
+					danger={false}
+					data={{ "data-jaula-confirm-accounts": "" }}
+					onClose={() => setChanging(undefined)}
+					onConfirm={(ctx) => edit.setAccounts({ machine: changing.machine, accounts: changing.accounts }, ctx)}
+					text={`${t("accountsAskNote")} ${t("accountsAre", accountsOf(changing.accounts))}`}
+					title={t("accountsAsk", changing.name)}
 				/>
 			)}
 			{accounts === undefined ? null : (
 				<RowSheet
 					data={{ "data-jaula-accounts-sheet": "" }}
 					Icon={LockIcon}
-					line={t("accountsWhen")}
+					line={accounts.name}
 					onClose={() => setChosen(undefined)}
-					title={t("accounts", accounts.name)}
+					title={t("usedAccounts")}
 				>
 					{() => (
 						<RowList>
@@ -233,16 +207,10 @@ export function JaulaSettings({ held, readOnly }: ThingSettingsProps<typeof Jaul
 									onChange={
 										edit === undefined
 											? undefined
-											: (on) =>
-													action.run((ctx) =>
-														edit.setAccounts(
-															{
-																machine: accounts.machine,
-																accounts: { ...accounts.accounts, [which]: on },
-															},
-															ctx,
-														),
-													)
+											: (on) => {
+													setChanging({ ...accounts, accounts: { ...accounts.accounts, [which]: on } });
+													setChosen(undefined);
+												}
 									}
 								/>
 							))}
