@@ -22,7 +22,7 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
-import { SessionControl, SessionDefaultsKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { ids, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
 import { boxesNow } from "./machines/contract.ts";
 import {
