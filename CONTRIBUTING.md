@@ -74,6 +74,10 @@ npm test
 
 Si cambiás cómo guarda o recibe sus notas un collie, medí si trabaja mejor o peor con [evals/collie-memory](evals/collie-memory/README.md). Gastan cupo de un modelo: no corren en el CI.
 
+## Lo que RStack Factory supone del SDK
+
+Si cambia la versión de Pi Roam, corré [pruebas/factory-sdk](pruebas/factory-sdk/README.md): mata servidores de prueba y dice si lo que la factory da por cierto sigue valiendo. El modelo es simulado. No corre en el CI ni con los tests de ningún plugin.
+
 ## La PR
 
 El CI corre el comando de la raíz e instala todos los plugins en un Pi vacío (`node scripts/install.mjs ../pi-roam/node_modules/.bin/pi-roam`). No corre sus tests, así que contá en la descripción:
