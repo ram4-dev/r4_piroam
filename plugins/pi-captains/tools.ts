@@ -52,7 +52,7 @@ export function captainTools(
 				"message. Answers `{ session }`. With the Balancer plugin set up, it chooses the machine: leave `machine` out and " +
 				"give `role`, `repo` (`owner/name`), `complexity` and, for a verifier, `workerMachine` (where its worker ran, " +
 				"from `list_crew`), and `ramGb`, what its work will need, when that is much (a big build); the answer's `placed` " +
-				"says where, why and what was left out. With `repo` and no `folder`, the session starts in a git worktree of its own: " +
+				"says where, why and what was left out. With `repo` and no `folder`, the session starts in a git clone of its own: " +
 				"on a new branch from the main one, or on none for a verifier, at `commit` (all its 40 characters) or the newest of " +
 				"the pull request `pr`, so give one. It is told so: the brief needn't say to clone or branch. `worktree: false`: an " +
 				"empty folder. When no machine has room now it waits in a queue: the answer is " +

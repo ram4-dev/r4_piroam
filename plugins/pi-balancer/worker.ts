@@ -54,9 +54,9 @@ export default defineFacet((_host, self) => {
 						"best machine that can take it now: those the owner let in and you may use there, by priority, then the " +
 						`freest. All optional: ${ASKED}; \`machine\` (an id or a name): only that one, the rules still hold; ` +
 						"`folder`: a full path the machine must have (left out: a new one of its own); `model` and `shared` as in " +
-						"`make`. With `repo` and no `folder`, that folder is a git worktree of it, on a branch of its own made from " +
+						"`make`. With `repo` and no `folder`, that folder is a git clone of it, on a branch of its own made from " +
 						"the main one (`issue`: its number, for the branch's name), or on none for a verifier: at `commit`, or the " +
-						"newest of the pull request `pr`. It opens first; its agents wait for the worktree, and are told where it is " +
+						"newest of the pull request `pr`. It opens first; its agents wait for it, and are told where it is " +
 						"or why there is none. `worktree: false`: an empty folder. Prefer it to `make` unless the machine is settled. Its own agents wait for a message. Answers " +
 						'`{ opened: "yes", session, machine, folder, why, discarded }`, or `{ opened: "no", why, discarded }` with ' +
 						"nothing made: no machine may ever take it. Where they only lack room now it waits, and answers " +

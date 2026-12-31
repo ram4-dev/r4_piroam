@@ -106,13 +106,14 @@ for dot; do
 		if [ -z "$branch" ] && [ -z "$(g for-each-ref --contains "$head" refs/heads)" ]; then line tip "$head"; fi
 	fi
 	if [ "$kind" = clone ]; then
+		# pi-mend: the program that Balancer leaves in what it makes.
 		if ls -A "$all/hooks" 2>/dev/null | grep -qv '[.]sample$'; then line hooks ''; fi
 		lfs=
 		if [ -n "$(ls -A "$all/lfs/objects" 2>/dev/null)" ]; then
 			line lfs ''
 			lfs=lfs
 		fi
-		known "$all" "$each_has config description packed-refs shallow" "objects refs logs hooks info branches worktrees modules rebase-merge rebase-apply $lfs"
+		known "$all" "$each_has config description packed-refs shallow pi-mend" "objects refs logs hooks info branches worktrees modules rebase-merge rebase-apply $lfs"
 		known "$all/info" 'exclude refs' ''
 		if [ -d "$all/branches" ]; then known "$all/branches" '' ''; fi
 		known "$all/objects/info" 'alternates commit-graph packs' 'commit-graphs'

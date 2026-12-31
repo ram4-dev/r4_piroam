@@ -18,6 +18,7 @@ import { type MachineId, Machines } from "@earendil-works/pi-roam/v1/environment
 import { callerOfPrincipal, givesTo, ServerRuntime, serveSelections, Things } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections, type MachineKeep, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
 import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
+import { type Cage, Cages } from "./contract.server.ts";
 import { Usage } from "./contract.ts";
 import { Monitor } from "./monitor.ts";
 import { usagePlugin } from "./plugin.ts";
@@ -28,6 +29,8 @@ type Server = { readonly host: Pick<Host<PiRoamPrincipal>, "root">; readonly kee
 
 export default defineFacet((host) => {
 	serveSelections(host, [Working]);
+	host.serve(Cages, { compose: (table) => table.map(({ value }) => value) });
+	let cages: () => readonly Cage[] = () => [];
 	let server: (() => Server) | undefined;
 	const now = () => {
 		if (server === undefined) throw invalid("args", "machine usage: still starting");
@@ -47,6 +50,8 @@ export default defineFacet((host) => {
 	contribute(host, usagePlugin.id("server"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		const connections = self.registry(MachineConnections);
+		const shut = self.registry(Cages);
+		cages = () => shut.value ?? [];
 		server = () => ({ host: runtime.value.host, keep: connections.value });
 		self.open(
 			async () => undefined,
@@ -102,7 +107,17 @@ export default defineFacet((host) => {
 				},
 				sessions: async ({ machine }, ctx) => {
 					mine(machine);
-					return now().host.root((root) => workingOn(workspace, machine, root, principal), ctx, { principal });
+					return now().host.root(
+						(root) =>
+							workingOn(workspace, machine, root, principal, {
+								cages: cages(),
+								machines: seen.value.map((each) => each.machine),
+							}),
+						ctx,
+						{
+							principal,
+						},
+					);
 				},
 			};
 		},

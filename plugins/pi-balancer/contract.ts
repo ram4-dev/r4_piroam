@@ -495,7 +495,7 @@ export const MyTree = obj({
 	main: str(),
 	/** The clone behind it. */
 	clone: str(),
-	/** What isn't in one just made: `lfs`, `submodules`, `branch`. */
+	/** What isn't in one just made: `lfs`, `submodules`, `branch`. And `own`: it has a git of its own, no worktree. */
 	notes: arr(str()),
 	/** Why there is none. */
 	why: str(),

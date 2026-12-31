@@ -1,5 +1,9 @@
 # Cambios
 
+## [0.3.0]
+
+- Una sesión encerrada por otro plugin cuenta en la máquina donde está, si ese plugin lo dice (`Cages`, en `contract.server.ts`).
+
 ## [0.2.0]
 
 - Las máquinas pasan de la barra lateral a la de arriba: un par de columnas por cada una, su CPU y su memoria, y un signo rojo si a alguna le falta algo.

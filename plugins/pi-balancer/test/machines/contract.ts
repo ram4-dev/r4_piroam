@@ -36,6 +36,8 @@ export type TestMachines = {
 	says: Map<string, Says>;
 	/** The machines where no folder is found. */
 	noFolder: Set<string>;
+	/** A script with this in it finds the link cut. */
+	cut?: string;
 	/** The measures taken, by machine. */
 	asked: string[];
 };

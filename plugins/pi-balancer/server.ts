@@ -18,7 +18,7 @@ import { MachineConnections } from "@earendil-works/pi-roam/v1/server/environmen
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { type AutomationPlacer, AutomationPlacers } from "./automations.ts";
 import { CrewPlacers } from "./captains.ts";
-import { type Waiter, Waiters, type Worktree, type WorktreeBook, Worktrees } from "./contract.server.ts";
+import { Cages, type Waiter, Waiters, type Worktree, type WorktreeBook, Worktrees } from "./contract.server.ts";
 import {
 	BalancerKind,
 	BusyRules,
@@ -47,7 +47,7 @@ import { balancerPlugin } from "./plugin.ts";
 import { LOOK_MS, Queue } from "./queue.ts";
 import { SPREAD_MS, startOn } from "./spread.ts";
 import { BalancerStore, inOrder, isUrgent, type Kept, serveStore, type Tree } from "./store.ts";
-import { BusySessions } from "./taken.ts";
+import { BusySessions, readCages } from "./taken.ts";
 import { WATCH_MS, watchMachines } from "./watch.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
@@ -141,6 +141,7 @@ export default defineFacet((host) => {
 	);
 	const queue = new Queue(placer, () => waiters());
 	host.serve(Waiters, { compose: (table) => table.map(({ value }) => value) });
+	host.serve(Cages, { compose: (table) => table.map(({ value }) => value) });
 	host.serve(Worktrees, { compose: (table) => table[0]?.value });
 	contribute(host, balancerPlugin.id("server"), (self) => {
 		const runtime = self.registry(ServerRuntime);
@@ -148,6 +149,8 @@ export default defineFacet((host) => {
 		serveRequestTypes(self, [Strained]);
 		const waiting = self.registry(Waiters);
 		waiters = () => waiting.value ?? [];
+		const shut = self.registry(Cages);
+		readCages(() => shut.value ?? []);
 		self.contribute(Waiters, ownWaiter(placer));
 		server = () => ({ host: runtime.value.host, keep: connections.value, home: runtime.value.home });
 		const reread = (context: Context) =>

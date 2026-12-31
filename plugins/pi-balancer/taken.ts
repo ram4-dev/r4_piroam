@@ -5,13 +5,16 @@
 import {
 	attention,
 	type Ctx,
+	callerKeyOf,
 	epochNow,
 	idOf,
 	PI_WORKSPACE,
 	type PiRoamPrincipal,
+	reportError,
 	SelectionList,
 	type SessionId,
 	sessionOf,
+	type ThingId,
 	ThingsList,
 	until,
 	type WorkspaceId,
@@ -19,6 +22,7 @@ import {
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentKind, SessionWorkspace, type SessionSummary as Summary } from "@earendil-works/pi-roam/v1/sessions";
+import type { Cage } from "./contract.server.ts";
 import { balancerPlugin } from "./plugin.ts";
 import { BalancerStore } from "./store.ts";
 
@@ -139,10 +143,49 @@ async function overOf(sessions: readonly SessionId[], root: Root): Promise<reado
 	});
 }
 
-/** Where a session's main conversation works now; `null`: nowhere. */
+/** When each last didn't tell: noted once, and again only after it did well for a while. */
+const failed = new Map<Cage, number>();
+const WELL_MS = 10 * 60_000;
+/** The machine one says; one that fails, or says one that isn't here, holds up nobody: that session counts where it is. */
+async function saidBy(cage: Cage, session: SessionId, machine: MachineId, root: Root): Promise<MachineId | undefined> {
+	try {
+		const on: unknown = cage.on(session, machine);
+		if (on == null) return undefined;
+		const known =
+			typeof on === "string" &&
+			on !== "" &&
+			(await (
+				await root.get(Things, {})
+			).answerOf(
+				{ workspace: session, thing: on as string as ThingId, callerKey: callerKeyOf({ kind: "server" }) },
+				root,
+			)) !== null;
+		if (!known) throw new Error("what it says is no machine here");
+		return on as string as MachineId;
+	} catch (error) {
+		root.abortSignal?.throwIfAborted();
+		const now = Date.now();
+		if (now - (failed.get(cage) ?? 0) > WELL_MS)
+			reportError("balancer: where a session is shut in was not told", error, root);
+		failed.set(cage, now);
+		return undefined;
+	}
+}
+
+let cages: () => readonly Cage[] = () => [];
+/** Where the sessions shut in are, read at each count. */
+export const readCages = (read: typeof cages): void => {
+	cages = read;
+};
+
+/** Where a session's main conversation works now, on which of Pi's machines; `null`: nowhere. */
 export async function workplaceOf(session: SessionId, root: Root) {
 	const { list } = await root.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "here" });
 	const { rows } = await until(list, (all) => all.rows.length > 0, root);
 	const agent = await root.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, rows[0]!)! });
-	return agent.location.value;
+	const at = agent.location.value;
+	if (at === null) return null;
+	const said = await Promise.all(cages().map((cage) => saidBy(cage, session, at.machine, root)));
+	const on = said.find((each) => each !== undefined);
+	return { ...at, machine: on ?? at.machine };
 }

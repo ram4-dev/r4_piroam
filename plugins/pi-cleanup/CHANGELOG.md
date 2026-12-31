@@ -1,5 +1,9 @@
 # Cambios
 
+## [0.1.1]
+
+- Reconoce el programa que Balancer 0.5.0 deja en el git de cada sesión (`.git/pi-mend`): no hace falta conservar una carpeta por él.
+
 ## [0.1.0]
 
 - Una lista de las carpetas de sesiones terminadas: cuáles se podrían borrar, cuánto ocupan y qué conserva a las demás.

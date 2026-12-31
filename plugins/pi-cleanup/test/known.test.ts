@@ -5,7 +5,9 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { askedOf, unsaved } from "../github.ts";
 import { byContent } from "../rules.ts";
+import { asking, fakeGithub } from "./fake-github.ts";
 import { box, git, ID, put, repo, told, URL_AT } from "./repos.ts";
 
 let b: Awaited<ReturnType<typeof box>>;
@@ -289,5 +291,24 @@ describe("a clone with a .git of its own that reads the objects of another, as B
 		put(join(at, "a.txt"), "aside\n");
 		git(at, "stash", "-q");
 		assert.deepEqual(keys(), ["stash"]);
+	});
+	it("isn't kept by the program that Balancer leaves in it, and is by one that was cut and by what wasn't pushed", async () => {
+		const sha = made();
+		const theirs = git(at, "rev-parse", "origin/theirs");
+		put(join(at, ".git", "pi-mend"), "#!/bin/sh\n");
+		/** With `mine` and `main` on GitHub at that commit, and the branch that was brought from there. */
+		const unpushed = async () => {
+			const hub = asking(fakeGithub({ on: { main: [sha], mine: [sha], theirs: [theirs, sha] } }));
+			return (await unsaved(askedOf(told(at).repos[0]!), hub)).names;
+		};
+		assert.deepEqual(found(), []);
+		assert.deepEqual(await unpushed(), []);
+		git(at, "commit", "-q", "--allow-empty", "-m", "not pushed");
+		assert.deepEqual(await unpushed(), ["mine"]);
+		git(at, "reset", "-q", "--hard", sha);
+		assert.deepEqual(await unpushed(), []);
+		// Where it brings the history to, before any of it goes in.
+		mkdirSync(join(at, ".git", "pi-mend.d", "new"), { recursive: true });
+		assert.deepEqual(strange(), [".git/pi-mend.d"]);
 	});
 });

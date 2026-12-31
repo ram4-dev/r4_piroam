@@ -44,11 +44,6 @@ it("just made: where it is, what the try that made it saw to, and what was asked
 			`${MADE}the branch \`agent/x-2\`, at the commit aaaaaaa1. The branch is new, from the newest commit of \`main\`. \`agent/x\` was there already: it is someone else's.${WORK}`,
 		],
 		[
-			"worker",
-			{ notes: ["branch"] },
-			`${NONE} The branch asked for was \`agent/x\`. No branch could be made for it: make your own.${WORK}`,
-		],
-		[
 			"verifier, nothing given",
 			{},
 			`${NONE} No commit nor pull request was asked for. So that is the newest commit of \`main\`.${WORK}`,
@@ -140,12 +135,12 @@ it("seen later, after it was not known: what is there, whatever was asked for", 
 			[
 				asked,
 				{ how, state: "none" },
-				"This session's folder, /s/1, was empty when it was looked at: there is no worktree of acme/tienda in it, and none will be made. If you need the repository, get it yourself, and say in your answer that you had to.",
+				"This session's folder, /s/1, was empty when it was looked at: there is no copy of acme/tienda in it, and none will be made. If you need the repository, get it yourself, and say in your answer that you had to.",
 			],
 			[
 				asked,
 				{ how, state: "other" },
-				"This session's folder, /s/1, had something in it when it was looked at, but no worktree of acme/tienda made for this session, and none will be made. If you put it there, go on with it.",
+				"This session's folder, /s/1, had something in it when it was looked at, but no copy of acme/tienda made for this session, and none will be made. If you put it there, go on with it.",
 			],
 		]);
 });
@@ -157,24 +152,24 @@ it("not there, or not yet: why, whatever was asked for", () => {
 			[
 				asked,
 				{ state: "making", how: "found" },
-				"A git worktree of acme/tienda is still being made for this session in /s/1. Don't write there nor clone it yourself. Do what doesn't need it, or `sleep 60` and look again, without ending your turn: you are told as soon as it is there, or if it can't be.",
+				"A copy of acme/tienda is still being made for this session in /s/1. Don't write there nor clone it yourself. Do what doesn't need it, or `sleep 60` and look again, without ending your turn: you are told as soon as it is there, or if it can't be.",
 			],
 			[
 				asked,
 				{ state: "none", how: "found", why },
-				"No worktree of acme/tienda could be made in this session's folder, /s/1: there is no disk space left there. The folder was empty when it was looked at. If you need the repository, get it yourself, and say in your answer that you had to.",
+				"No copy of acme/tienda could be made in this session's folder, /s/1: there is no disk space left there. The folder was empty when it was looked at. If you need the repository, get it yourself, and say in your answer that you had to.",
 			],
 			[
 				asked,
 				{ state: "other", how: "found", why },
-				"No worktree of acme/tienda could be made in this session's folder, /s/1: there is no disk space left there. What is in the folder was left as it was. If you need the repository and that isn't it, get it in another folder, and say in your answer that you had to.",
+				"No copy of acme/tienda could be made in this session's folder, /s/1: there is no disk space left there. What is in the folder was left as it was. If you need the repository and that isn't it, get it in another folder, and say in your answer that you had to.",
 			],
 		]);
 });
 
 it("not known: that it isn't, and what was asked for", () => {
 	const said = (asked: string) =>
-		`It is not known whether there is a worktree of acme/tienda in this session's folder, /s/1: it could not be looked at (no answer in 30 s). ${asked}Look before you do anything there: \`git -C "/s/1" status\`. If there is a worktree, see its branch and its commit yourself. If the folder is empty and you need the repository, get it yourself, and say in your answer that you had to.`;
+		`It is not known whether there is a copy of acme/tienda in this session's folder, /s/1: it could not be looked at (no answer in 30 s). ${asked}Look before you do anything there: \`git -C "/s/1" status\`. If there is one, see its branch and its commit yourself. If the folder is empty and you need the repository, get it yourself, and say in your answer that you had to.`;
 	const now = { state: "unknown", how: "found", why: "no answer in 30 s" } as const;
 	table([
 		["worker", now, said("It was asked for a new branch `agent/x`. ")],
@@ -182,5 +177,32 @@ it("not known: that it isn't, and what was asked for", () => {
 		["commit", now, said("It was asked for the commit aaaaaaa. ")],
 		["pull request", now, said("It was asked for the pull request 7. ")],
 		["commit and pull request", now, said("It was asked for the commit aaaaaaa and the pull request 7. ")],
+	]);
+});
+
+it("one with a git of its own: that its commits are only there, and what to do when git fails", () => {
+	const OWN = ` Work there; don't clone the repository again. What you commit is only in this folder until you push it: push often. If a push is refused because someone else has that branch on GitHub, rename yours (\`git branch -m\`) and push that, never force. Older commits are read from /c.git, as other sessions do: never write there nor delete it. If git fails with \`bad object\`, \`unable to read\`, \`invalid sha1 pointer\`, \`Failed to traverse parents\` or \`unable to normalize alternate object path\`, run \`sh .git/pi-mend\` in this folder, and do what it says.`;
+	const notes = ["own"];
+	table([
+		[
+			"worker",
+			{ notes, branch: "agent/x" },
+			`This session's folder, /s/1, is a git clone of acme/tienda, made for it on the branch \`agent/x\`, at the commit aaaaaaa1. The branch is new, from the newest commit of \`main\`.${OWN}`,
+		],
+		[
+			"commit",
+			{ notes },
+			`This session's folder, /s/1, is a git clone of acme/tienda, made for it on no branch, at the commit aaaaaaa1. You were opened to look at the commit aaaaaaa. It is at that one.${OWN}`,
+		],
+		[
+			"pull request",
+			{ notes, how: "found" },
+			`This session's folder, /s/1, is a git clone of acme/tienda. It was on no branch, at the commit aaaaaaa1, when it was looked at. You were opened to look at the pull request 7. The newest commit of the pull request 7 was aaaaaaa1 when it was looked up. It is at that one.${OWN}`,
+		],
+		[
+			"worker",
+			{ notes, how: "later", branch: "mine" },
+			`This session's folder, /s/1, is a git clone of acme/tienda. It was on the branch \`mine\`, at the commit aaaaaaa1, when it was looked at.${OWN}`,
+		],
 	]);
 });
