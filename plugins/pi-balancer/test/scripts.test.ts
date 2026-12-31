@@ -10,6 +10,7 @@ import {
 	readdirSync,
 	readFileSync,
 	realpathSync,
+	renameSync,
 	rmSync,
 	statSync,
 	symlinkSync,
@@ -466,6 +467,113 @@ it("asks for others each time when many are gone from GitHub, so one that is the
 	// Each has 20 chances in 26.
 	for (let times = 0; times < 15 && !reads(); times++) await mend(readers);
 	assert.ok(reads());
+});
+
+/** The two commands that the README and the agents have for a folder whose clone is damaged. */
+const letGo = (folder: string, commit: string) => {
+	renameSync(join(folder, ".git/objects/info/alternates"), join(folder, ".git/alternates.antes"));
+	git(folder, "fetch", "-q", "--refetch", "origin", commit);
+};
+const DAMAGES = [
+	["commit", "deleted"],
+	["commit", "empty"],
+	["tree", "deleted"],
+	["tree", "empty"],
+	["file", "deleted"],
+	["file", "empty"],
+	["file", "garbage"],
+] as const;
+for (const [what, how] of DAMAGES)
+	for (const packed of [false, true])
+		it(`a session gets on by itself with a ${what} ${how} in the clone${packed ? ", in a pack" : ""}`, async () => {
+			const bare = world.bare("acme/tienda");
+			await fetchIt();
+			if (packed) git(base(), "config", "fetch.unpackLimit", "1");
+			const commit = world.commit("acme/tienda", { "README.md": "p1\n", "new.ts": "new\n" }, "pull");
+			git(bare, "update-ref", "refs/pull/7/head", commit);
+			await make("looks", { pr: "7" });
+			await make("works", { commit });
+
+			const works = folderOf("works");
+			git(works, "switch", "-q", "-c", "mine");
+			writeFileSync(join(works, "mine.ts"), "mine\n");
+			git(works, "add", ".");
+			git(works, "commit", "-qm", "mine");
+			writeFileSync(join(works, "mine.ts"), "stashed\n");
+			git(works, "stash", "-q");
+			writeFileSync(join(works, "loose.ts"), "loose\n");
+			// The pull request is forced: only by its number is that commit still had.
+			world.commit("acme/tienda", { "README.md": "p2\n" }, "pull");
+			git(bare, "update-ref", "refs/pull/7/head", "pull");
+
+			const object = git(bare, "rev-parse", { commit, tree: `${commit}^{tree}`, file: `${commit}:new.ts` }[what]);
+			let at = join(base(), "objects", object.slice(0, 2), object.slice(2));
+			let from = 0;
+			if (packed) {
+				const pack = join(base(), "objects/pack");
+				for (const name of readdirSync(pack).filter((each) => each.endsWith(".idx"))) {
+					const line = git(base(), "verify-pack", "-v", join(pack, name))
+						.split("\n")
+						.find((each) => each.startsWith(object));
+					if (line === undefined) continue;
+					at = join(pack, name.replace(/idx$/, "pack"));
+					from = Number(line.split(/\s+/)[4]);
+				}
+			}
+			assert.ok(existsSync(at));
+			execFileSync("chmod", ["u+w", at]);
+			if (how === "deleted") rmSync(at);
+			else if (how === "empty") writeFileSync(at, "");
+			else {
+				const bytes = readFileSync(at);
+				bytes.fill("garbage!", from, from + 8);
+				writeFileSync(at, bytes);
+			}
+			const left = execFileSync("find", [base(), "-type", "f", "-printf", "%P %s %T@\n"], { encoding: "utf8" });
+			const failing = ["looks", "works"].filter((name) => {
+				try {
+					git(folderOf(name), "fsck");
+					return false;
+				} catch {
+					return true;
+				}
+			});
+			assert.deepEqual(failing, ["looks", "works"]);
+
+			for (const name of failing) letGo(folderOf(name), commit);
+			assert.equal(git(folderOf("looks"), "status", "--porcelain"), "");
+			assert.equal(git(works, "status", "--porcelain"), "?? loose.ts");
+			assert.match(git(works, "stash", "show", "-p"), /stashed/);
+			// All they do goes on, and with no clone at all.
+			for (const name of failing) {
+				const folder = folderOf(name);
+				git(folder, "log", "-p");
+				git(folder, "commit", "-q", "--allow-empty", "-m", "after");
+				git(folder, "gc", "-q", "--prune=now");
+				git(folder, "push", "-q", "-f", "origin", `HEAD:refs/heads/${name}`);
+				git(folder, "fetch", "-q", "origin");
+			}
+			assert.equal(
+				execFileSync("find", [base(), "-type", "f", "-printf", "%P %s %T@\n"], { encoding: "utf8" }),
+				left,
+				"the clone is as it was",
+			);
+			renameSync(base(), `${base()}.gone`);
+			for (const name of failing) git(folderOf(name), "fsck");
+			assert.equal(git(folderOf("looks"), "rev-parse", "HEAD~1"), commit);
+			assert.equal(git(works, "show", "HEAD:mine.ts"), "mine");
+		});
+
+it("a session goes back as it was when it can't be brought a copy", async () => {
+	const { commit } = await make("one", { branch: "agent/x" });
+	const folder = folderOf("one");
+	const alternates = join(folder, ".git/objects/info/alternates");
+	const before = readFileSync(alternates, "utf8");
+	renameSync(world.bare("acme/tienda"), `${world.bare("acme/tienda")}-gone`);
+	assert.throws(() => letGo(folder, commit![0]!), /does not appear to be a git repository|not found/);
+	renameSync(join(folder, ".git/alternates.antes"), alternates);
+	assert.equal(readFileSync(alternates, "utf8"), before);
+	git(folder, "fsck");
 });
 
 it("says so where git is too old for a clone it can't keep safe, and leaves the clone as it was", async () => {

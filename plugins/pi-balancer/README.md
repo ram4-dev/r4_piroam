@@ -125,31 +125,22 @@ rm -r ram4.balancer/repos/acme/tienda.git
 
 **Si se borró,** se rehace en la próxima apertura de ese repo en esa máquina. Cada apertura le trae además los commits que les faltan a las sesiones que siguen existiendo. Lo que GitHub no dio esa vez, lo pide en la siguiente. **Tiene dos límites:** pide de a 20 commits cuando alguno ya no está en GitHub, y mira los últimos 200 de cada sesión.
 
-**Si git deja de andar en una sesión,** al clon le falta algo o está dañado. Se nota por uno de estos errores: `bad object`, `unable to read tree`, `unable to read`, `Failed to traverse parents`, `unable to normalize alternate object path` o `did not send all necessary objects`. Los archivos y los commits de la sesión siguen en su carpeta. En este orden:
+**Si git deja de andar en una sesión,** al clon le falta algo o está dañado. Se nota por uno de estos errores: `bad object`, `unable to read`, `unable to read tree`, `Failed to traverse parents`, `unable to normalize alternate object path` o `did not send all necessary objects`. Los archivos y los commits de la sesión siguen en su carpeta.
 
-1. En la carpeta de la sesión, con el commit entero donde empezó, que el agente conoce, o con el que nombre el error:
+Se arregla ahí mismo, dándole su propia copia de la historia. No toca el clon ni a las otras sesiones, así que el agente lo hace solo:
 
-   ```sh
-   git fetch origin <commit>
-   ```
+```sh
+mv .git/objects/info/alternates .git/alternates.antes
+git fetch --refetch origin <commit>
+```
 
-2. Si no alcanza o git sigue quejándose, mirá el clon. Las líneas `dangling` no son un problema:
+- **El commit** es donde empezó la sesión, entero; el agente lo conoce. Si después git nombra otro, repetí solo el segundo comando con ese.
+- **Cuesta** bajar la historia una vez y guardarla en esa carpeta: con django, unos 22 segundos y 243 MB.
+- **Pide git 2.36 o posterior.**
+- **Si la bajada falla,** porque no hay red o el commit ya no está en GitHub, se vuelve atrás con `mv .git/alternates.antes .git/objects/info/alternates`. El agente avisa a su collie o a la persona.
+- **Encerrada por la Jaula** anda igual, porque todo pasa en su carpeta.
 
-   ```sh
-   cd ~/.local/share/pi/ram4.balancer/repos/acme
-   git --git-dir=tienda.git fsck
-   ```
-
-3. Si marca algo (`missing`, `error`, `corrupt`), cambiale el nombre y abrí otra sesión de ese repo. El clon se rehace sin borrar nada, con lo que leen las sesiones. Antes, comprobá que no haya worktrees de 0.4.0, porque los rompe: solo tiene que salir la línea «(bare)».
-
-   ```sh
-   git --git-dir=tienda.git worktree list
-   mv tienda.git tienda.git.roto
-   ```
-
-El agente hace los dos primeros pasos y avisa. El tercero es tuyo, porque el clon es de todas las sesiones. Lo que ya no esté en GitHub no se puede traer.
-
-**Si las sesiones nuevas quedan vacías** y dicen un error de git, seguí desde el paso 2. Puede ser también un candado viejo (`main.lock`, `packed-refs.lock`): mirá con `pgrep -a git` que ningún git esté trabajando ahí y borrá ese archivo.
+**Si las sesiones nuevas quedan vacías** y dicen un error de git, el dañado es el clon mismo. Puede ser un candado viejo (`main.lock`, `packed-refs.lock`): mirá con `pgrep -a git` que ningún git esté trabajando ahí y borrá ese archivo. Si es otra cosa, `git --git-dir=ram4.balancer/repos/acme/tienda.git fsck` dice qué falta; las líneas `dangling` no son un problema. Para rehacerlo, seguí los pasos de achicarlo. **Mientras alguna sesión lo use, no lo borres ni le cambies el nombre:** primero dale a cada una su propia copia, como arriba.
 
 **El balanceador no borra carpetas de sesiones ni clones.** Anota qué carpeta es de qué sesión, para que otro plugin las limpie: `Worktrees`, en `contract.server.ts`. Cómo está hecho y por qué: [DESIGN.md](DESIGN.md).
 
