@@ -14,6 +14,7 @@ import {
 	obj,
 	oneOf,
 	type RequestId,
+	Server,
 	SessionId,
 	type Static,
 	str,
@@ -197,6 +198,15 @@ export const Cage = jaulaPlugin.thing("cage", {
 	input: obj({}),
 });
 export type CageId = IdOf<typeof Cage>;
+
+/** Whether a person let `session` out of its cage, on a machine that is on: its chat tells whoever reads it. */
+export const Out = jaulaPlugin.remote("out", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { out: bool() },
+});
 
 /** An agent asks a person to open something of the machine to its session. */
 export const Opening = jaulaPlugin.request("opening", {
