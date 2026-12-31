@@ -351,7 +351,9 @@ describe("a session opened with a repo", () => {
 			assert.equal((await settled(session)).state, "ready");
 			await eventually("it is noted", async () => seen.some((line) => line.includes("connection lost")));
 			assert.deepEqual(
-				seen.filter((line) => line.includes("connection lost")).map((line) => line.replace(/^\S+ /, "")),
+				seen
+					.filter((line) => line.includes("connection lost"))
+					.map((line) => line.split("\n")[0]!.replace(/^\S+ /, "")),
 				[
 					"balancer: what older sessions read was not brought to their clone; the next opening tries again: Error: connection lost",
 				],
