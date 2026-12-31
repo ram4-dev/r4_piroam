@@ -2,7 +2,9 @@ import { contribute, defineFacet, forbidden, plugin } from "@earendil-works/pi-r
 
 /** What the test says: a folder of this device's to work in, `full`, or `off` (not set up). */
 type Says = { folder: string; machine: string } | "full" | "off" | "queue";
-const shared = globalThis as { captainsTestPlacer?: { says: Says; asked: unknown[] } };
+/** `before` and `after`: what the queue waits for, before it makes the session and once it is made. */
+type Waits = { before?: () => Promise<void>; after?: () => Promise<void> };
+const shared = globalThis as { captainsTestPlacer?: { says: Says; asked: unknown[] } & Waits };
 type Placer = {
 	place(asked: unknown, make: (location: unknown) => Promise<unknown>): Promise<unknown>;
 };
@@ -26,10 +28,12 @@ export default defineFacet((host) => {
 		});
 		self.contribute(plugin("ram4.captains").registry<Queue, Queue | undefined>("crew-queue", { version: 1 }), {
 			place: async (_asked, make) => {
-				const { says } = shared.captainsTestPlacer!;
+				const { says, before, after } = shared.captainsTestPlacer!;
 				if (says === "queue") return { queued: { place: 1, why: "no room" } };
 				if (typeof says === "string") return null;
+				await before?.();
 				await make({ kind: "folder", location: says });
+				await after?.();
 				return { machine: "Chosen", why: "its turn came", discarded: [] };
 			},
 			cancel: async () => {},

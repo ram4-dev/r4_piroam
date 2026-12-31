@@ -219,9 +219,12 @@ describe("a captain", () => {
 		const { session } = await asAgents(captain, async (ctx) =>
 			(await work(captain, ctx)).start({ name: "Slow", brief: "Take long.", call: "1" }, ctx),
 		);
-		const state = async () =>
-			(await asAgents(captain, async (ctx) => (await work(captain, ctx)).readCrew({ session }, ctx))).state;
-		for (let tries = 0; (await state()) !== "working"; tries++) {
+		// At work, and not only with its brief on its way.
+		const began = async () =>
+			(await asAgents(captain, async (ctx) => (await work(captain, ctx)).listCrew({}, ctx))).some(
+				(each) => each.session === session && each.lastEntryAt !== null && each.state === "working",
+			);
+		for (let tries = 0; !(await began()); tries++) {
 			assert.ok(tries < 100, "the crew session works");
 			await new Promise((resolve) => setTimeout(resolve, 100));
 		}

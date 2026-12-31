@@ -126,7 +126,7 @@ export const askedAgain = (id: string) => void doors.set(id, Date.now());
 export const stillAsked = (id: string) => Date.now() - (doors.get(id) ?? began) < DOOR_MS;
 
 export const openedText = (name: string, session: SessionId, machine: string, note: string) =>
-	`"${name}" waited for a machine and is open now on ${machine}: session ${session}. It has its brief and is at work.${note}`;
+	`"${name}" waited for a machine and is open now on ${machine}: session ${session}. Its brief goes to it by itself.${note}`;
 export const endedText = (name: string, how: "expired" | "cancelled" | "refused", why: string) =>
 	`"${name}" waited for a machine and was not opened. ${
 		how === "cancelled"

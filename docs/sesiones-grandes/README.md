@@ -98,6 +98,22 @@ segundos, con dos tercios de esas esperas juntas en 20 minutos. La peor racha, d
 en swap y sin traer páginas de memoria: era el disco saturado, no el swap del servidor. El swap creció después, dentro
 del mismo rato. SQLite corre en ese hilo, así que cualquier espera del disco frena a todo el servidor.
 
+## Si abrir una sesión tarda minutos
+
+Con el respaldo de Pi encendido, cada sesión nueva se copia entera al empezar, y hasta que esa copia termina no puede
+guardar nada: ni sus ajustes ni su primer mensaje. La copia espera a que suban los datos del servidor, que con un
+destino lento o un servidor que escribe mucho tarda minutos. Es de Pi: [la cadena, con sus líneas](upstream/respaldo.md).
+
+Se reconoce porque el registro dice `the settings not ready` y el proceso de la sesión no usa CPU ni escribe. Para verlo,
+con el usuario de Pi y mientras se abre una:
+
+```sh
+sh mirar-apertura.sh > apertura.txt
+```
+
+Anota cada segundo en qué esperan el servidor y las sesiones nuevas. Dura 10 minutos y solo lee. En un contenedor que
+muestra otra hora de arranque, la edad sale mal y aparecen todas las sesiones.
+
 ## Los arreglos
 
 | Falla | 1.10.0 | 1.11.0 | 1.12.0 |

@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.27.0]
+
+- **`start` answers as soon as the session exists.** It used to wait until Pi took the session's brief, which took minutes with Pi's backup on. The brief is kept and goes to it by itself, once, also after a restart. If the session hasn't it in 10 minutes the collie is told, and again as it arrives; also when it never does: the session was archived, or two hours went by.
+- Until then `list_crew` shows it as working, and what the collie tells it waits its turn behind the brief.
+- `stop_crew` and `release` answer at once and take the brief back, also from Pi's own queue and after a restart: before its first request the session asks whether what it has was taken back, and if so it waits there to be stopped. The brief may still be read in its conversation. Limits: with no answer from the server in a minute the session goes on; one moved out of the flock is no more the collie's to stop, and it is told so; and what a person writes to a session while it waits to be stopped is stopped with it, as Pi's own Stop does.
+- The collie is told only what is known: that a message is late, that it is being taken back, and, once the session answered, whether it had worked on it. Of a session it released, that is known only if somebody restores it.
+- A brief on its way is looked at every minute, whoever was to carry it: it goes on when a collie put away is restored, and nothing stays on its way with nobody told. The two hours count only while Pi is on and the collie isn't put away.
+- Nothing takes it for a session at rest meanwhile: the work it is to review stays in review, no message says that it gives no signs, and none that it may be released. Those clocks begin as it has its brief.
+- One that waited in the queue gets its worktree at once: it was begun only after its brief had arrived.
+- A call to `start` that is cut off leaves nothing if its session was not being made yet. From there on it is opened whole, and the collie, who got no answer, is told which it is. It used to be archived with its folder and its worktree left behind.
+- One whose start fails right after it was made is archived: Pi refused, as it was still making it, and it stayed there, empty.
+- What waits to be sent is kept apart: nothing kept before changes.
+
 ## [0.26.0]
 
 - With Balancer 0.4.0, a session started with a `repo` begins in a git worktree of its own: `start` passes on its name and its issue, for the branch, and takes `commit`, `pr` and `worktree: false`. The skill to hand out issues says so.

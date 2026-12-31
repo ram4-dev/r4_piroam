@@ -22,6 +22,7 @@ import { LogbookKind, type Outcome } from "./contract.ts";
 import { lines } from "./lines.ts";
 import { Books, nameOf, sessionsIn } from "./logbook.ts";
 import { MINUTE } from "./minute.ts";
+import { onItsWay } from "./on-its-way.ts";
 import { AGAIN_MOST, againText, dueNow, firstLines, fitting, isWanted } from "./owed.ts";
 import {
 	type Attend,
@@ -116,6 +117,7 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 	const runtime = self.registry(ServerRuntime);
 	const turns = Reviews.at(self, thing);
 	const you = self.get(YouStore, {});
+	const isOnItsWay = onItsWay(self, thing);
 	const pendings = Pendings.at(self, thing);
 	const reviewing = () => turns.value.value.reviews;
 	/** Ends the reviews `over` says; nothing is written where there is none. */
@@ -226,8 +228,10 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 			]),
 		);
 		const own = here.get(captain);
-		const works = (session: SessionId) => ["working", "needs-you"].includes(here.get(session)?.attention ?? "none");
-		const busy = works(captain);
+		const shows = (session: SessionId) => ["working", "needs-you"].includes(here.get(session)?.attention ?? "none");
+		// To Pi one whose work is on its way is at rest.
+		const works = (session: SessionId) => shows(session) || isOnItsWay(session);
+		const busy = shows(captain);
 		const stopped = own !== undefined && stoppedNow(own);
 		const mail =
 			written.length === 0 || own === undefined
@@ -594,6 +598,32 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 				all.orders = [...all.orders.filter((each) => each.session !== session), { session, order }].slice(-200);
 				return all;
 			}, ctx),
+		/** `session` has now what was on its way to it: what waits for it counts from here. */
+		began: async (session: SessionId, ctx: Root): Promise<void> => {
+			const since = epochNow();
+			if (reviewing().some(({ by }) => by === session))
+				await turns.update((all) => {
+					for (const each of all.reviews) if (each.by === session) each.since = since;
+					return all;
+				}, ctx);
+			const waits = ({ state, on }: OwedKept) => state === "session" && on === session;
+			if (value.value.value.rows.some(waits))
+				await change((all) => {
+					for (const row of all.rows) if (waits(row)) row.since = since;
+				}, ctx);
+			poke();
+		},
+		/** `session` won't have it: what waited for it goes back to the collie. */
+		neverBegan: async (session: SessionId, ctx: Root): Promise<void> => {
+			await endReviews(({ by }) => by === session, ctx);
+			const now = epochNow();
+			const waits = ({ state, on }: OwedKept) => state === "session" && on === session;
+			if (value.value.value.rows.some(waits))
+				await change((all) => {
+					for (const row of all.rows) if (waits(row)) comeBack(row, now, true);
+				}, ctx);
+			poke();
+		},
 		/** `session` was given work: nobody reviews what it had done any more. */
 		wentOn: (session: SessionId, ctx: Root) => endReviews((each) => each.session === session, ctx),
 		look: ({ home, now }: { readonly home: WorkspaceId; readonly now: EpochMs }, ctx: Root) =>

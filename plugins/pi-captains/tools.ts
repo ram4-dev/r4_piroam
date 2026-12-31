@@ -49,7 +49,7 @@ export function captainTools(
 				"you set it. `machine` (an id, or a name only one has) and `folder` (a full path there) only when it should work elsewhere than where your sessions start; a machine alone is a new empty folder on it, or " +
 				"your usual folder on your usual machine. `role`: what it is for, shown by `list_crew`. Refused, with nothing " +
 				"made, when the flock is full or the machine or folder can't be used. Its final answer comes to you as a " +
-				"message. Answers `{ session }`. With the Balancer plugin set up, it chooses the machine: leave `machine` out and " +
+				"message. Answers `{ session }` as soon as it exists: its brief goes to it by itself, and you get a message if that takes long or can't be. With the Balancer plugin set up, it chooses the machine: leave `machine` out and " +
 				"give `role`, `repo` (`owner/name`), `complexity` and, for a verifier, `workerMachine` (where its worker ran, " +
 				"from `list_crew`), and `ramGb`, what its work will need, when that is much (a big build); the answer's `placed` " +
 				"says where, why and what was left out. With `repo` and no `folder`, the session starts in a git worktree of its own: " +

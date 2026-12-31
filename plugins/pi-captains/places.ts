@@ -48,7 +48,7 @@ const REACH_MS = 15_000;
 /** Runs `work` for at most `most`; what goes on after that is left alone. */
 export async function inTime<T>(
 	work: (context: Context) => Promise<T>,
-	root: Root,
+	root: Context,
 	most: number = REACH_MS,
 ): Promise<T> {
 	const signal = AbortSignal.timeout(most);

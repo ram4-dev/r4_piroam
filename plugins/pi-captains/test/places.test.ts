@@ -101,23 +101,23 @@ it("is what the captain's own tools do", async () => {
 	assert.deepEqual({ name, role, at }, { name: "Login", role: "worker", at: "taller" });
 });
 
-it("undoes a start stopped before its brief was sent: no session, its issue as it was", async () => {
+it("does whole a start cut off once its session is made: on its issue, and its collie knows of it", async () => {
 	const { id: issue } = await as(one, (book, ctx) => book.issue({ title: "Login", status: "review" }, ctx));
-	const before = await issues();
 	const { context: stoppable, cancel } = withCancel(context);
 	const starting = t.host.root(
 		async (ctx) => (await workOf(one, ctx)).start({ name: "Half", brief: "Work.", issue, call: "half" }, ctx),
 		stoppable,
 		{ principal: { kind: "worker", session: one.captain } },
 	);
-	const ended = assert.rejects(starting);
-	// Its session is made and on the issue: the brief waits for the session's worker to start.
-	while ((await issues())[0]!.status !== "doing") await new Promise((resolve) => setTimeout(resolve, 5));
-	assert.equal((await crew(one)).length, 1);
+	const ended = starting.catch(() => undefined);
+	while ((await crew(one)).length === 0) await new Promise((resolve) => setTimeout(resolve, 2));
 	cancel(new Error("stopped"));
 	await ended;
-	while ((await crew(one)).length > 0) await new Promise((resolve) => setTimeout(resolve, 20));
-	assert.deepEqual(await issues(), before);
+	while ((await issues())[0]!.status !== "doing") await new Promise((resolve) => setTimeout(resolve, 20));
+	const [row, ...others] = await crew(one);
+	assert.equal(others.length, 0);
+	assert.equal((await issues())[0]!.session, row!.session);
+	while ((await crew(one))[0]!.report === null) await new Promise((resolve) => setTimeout(resolve, 50));
 });
 
 const REF = "ram4-dev/app#7";
@@ -142,26 +142,6 @@ it("starts one with everything on an issue of GitHub, and writes nothing there",
 		assert.deepEqual((await tracker()).work, [{ ref: REF, session }]);
 		assert.deepEqual(await posts(), [{ session, role: "worker" }]);
 
-		// A second one fails half way: the first is on the issue again, and nothing is left of the second.
-		const { context: stoppable, cancel } = withCancel(context);
-		const starting = t.host.root(
-			async (ctx) =>
-				(await workOf(one, ctx)).start(
-					{ name: "Half", brief: "Work.", call: "half", ...asked, role: "verifier" },
-					ctx,
-				),
-			stoppable,
-			{ principal: { kind: "worker", session: one.captain } },
-		);
-		const ended = assert.rejects(starting);
-		while ((await tracker()).work[0]!.session === session) await new Promise((resolve) => setTimeout(resolve, 5));
-		assert.equal((await posts()).length, 2);
-		cancel(new Error("stopped"));
-		await ended;
-		while ((await crew(one)).length > 1) await new Promise((resolve) => setTimeout(resolve, 20));
-		while ((await posts()).length > 1) await new Promise((resolve) => setTimeout(resolve, 20));
-		while ((await tracker()).work[0]!.session !== session) await new Promise((resolve) => setTimeout(resolve, 20));
-		assert.deepEqual(await posts(), [{ session, role: "worker" }]);
 		assert.deepEqual(github.writes(), []);
 	} finally {
 		github.close();
