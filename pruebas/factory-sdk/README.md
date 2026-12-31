@@ -159,7 +159,7 @@ Con el Pi de prueba [fuera del repo](../../CONTRIBUTING.md#preparar-el-entorno),
 rm -rf node_modules && npm install --ignore-scripts --no-package-lock
 ln -s "$(cd ../../../pi-roam/node_modules/@earendil-works && pwd)" node_modules/@earendil-works
 npm run check
-npm test                          # la corta: todo, pocas veces; unos 7 minutos
+npm test                          # la corta: todo, pocas veces; unos 5 minutos
 npm run larga -- arranque         # una tanda larga; sin nombre, las lista
 npm run informe                   # las tablas, desde resultados/
 ```
