@@ -27,6 +27,7 @@ Balancer 0.4.0 hacía worktrees del clon base. Escribían todos ahí, así que u
 
 - **A cambio,** lo que la sesión no subió está solo en su carpeta: quien la limpie tiene que mirarlo antes.
 - **Los nombres de rama** ya no chocan en el clon. Los reparte el registro, que ve las sesiones de todas las máquinas, más las ramas que hay en GitHub en ese momento. Sin red no hay repo, así que nunca se elige a ciegas.
+- **Si el clon se daña,** cada sesión se arregla sola con el programa que lleva en `.git/pi-mend`. Baja todo aparte, en `.git/pi-mend.d`, y lo comprueba ahí contra lo que la sesión necesita. Hasta que está entero no toca nada, así que una falla no tiene qué deshacer. Después entran los objetos, se corrigen las referencias a GitHub que quedarían apuntando a nada, y al final, en un solo paso, sale `alternates`. No usa `--refetch`: git se apoyaría en lo dañado, y esas mismas referencias lo hacen fallar.
 - **Las que ya tenían un worktree** siguen igual: no se convierten.
 
 ## Cuándo se crea

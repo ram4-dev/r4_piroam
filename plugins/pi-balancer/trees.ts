@@ -22,6 +22,7 @@ import type { MyTree, TreeAsked } from "./contract.ts";
 import { inTime, type Server, why } from "./gauge.ts";
 import { lines } from "./lines.ts";
 import { outputOf } from "./measure.ts";
+import { OWN } from "./own-script.ts";
 import { balancerPlugin } from "./plugin.ts";
 import { BalancerStore, type Tree } from "./store.ts";
 import { treeText } from "./tree-prompt.ts";
@@ -304,7 +305,7 @@ export class Trees {
 		const start = fetched.one("start") ?? stopped("start");
 		const store = await root.get(BalancerStore, {});
 		const given = await store.nameTree({ session, taken: fetched.every("taken") }, root);
-		const { every } = await run(ADD, [clones, repo, folder, making, start, given]);
+		const { every } = await run(ADD, [clones, repo, folder, making, start, given, OWN]);
 		return { ...seen(every), tip: fetched.one("tip") ?? "" };
 	}
 

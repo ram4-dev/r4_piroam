@@ -196,13 +196,13 @@ tell main "$main"
 
 /**
  * Makes the session's repository beside and moves it into its empty folder: that is the last it does, so one going on
- * late changes nothing in a folder that has something. `root repo folder making start branch`; `making` is `sign`, `.`
+ * late changes nothing in a folder that has something. `root repo folder making start branch mend`; `making` is `sign`, `.`
  * and the number of the try, on the disk of the folder: moving is then one step; `branch` empty: none. Answers as `LOOK`
- * does of one that is there. When this very try put it there, also `@made`, and a `@note` for what isn't in it: `lfs`,
+ * does of one that is there; `mend` is the program left in its `.git` (`own-script.ts`). When this very try put it there, also `@made`, and a `@note` for what isn't in it: `lfs`,
  * `submodules`.
  */
 export const ADD = sh`${COMMON}${REPORT}
-root=$1 repo=$2 folder=$3 making=$4 start=$5 branch=$6
+root=$1 repo=$2 folder=$3 making=$4 start=$5 branch=$6 mend=$7
 base="$root/$repo.git"
 behind=$(cd "$base" && pwd -P) || no "its clone is gone"
 sign="\${making%.*}"
@@ -233,7 +233,7 @@ else
 	# person's settings say of new repositories.
 	put() {
 		GIT_DEFAULT_HASH=sha1 GIT_DEFAULT_REF_FORMAT=files git init -q --template= "$making" &&
-			echo "$base/objects" >"$making/.git/objects/info/alternates" &&
+			echo "$base/objects" >"$making/.git/objects/info/alternates" && printf '%s' "$mend" >"$making/.git/pi-mend" &&
 			refs=$(b for-each-ref --format='%(objectname) %(refname)' refs/remotes/origin refs/tags) &&
 			printf '%s\n' "$refs" | grep -v ' refs/remotes/origin/HEAD$' >"$making/.git/packed-refs" &&
 			m config remote.origin.url "$(b config --local --get remote.origin.url)" &&

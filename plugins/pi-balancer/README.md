@@ -125,22 +125,15 @@ rm -r ram4.balancer/repos/acme/tienda.git
 
 **Si se borró,** se rehace en la próxima apertura de ese repo en esa máquina. Cada apertura le trae además los commits que les faltan a las sesiones que siguen existiendo. Lo que GitHub no dio esa vez, lo pide en la siguiente. **Tiene dos límites:** pide de a 20 commits cuando alguno ya no está en GitHub, y mira los últimos 200 de cada sesión.
 
-**Si git deja de andar en una sesión,** al clon le falta algo o está dañado. Se nota por uno de estos errores: `bad object`, `unable to read`, `unable to read tree`, `Failed to traverse parents`, `unable to normalize alternate object path` o `did not send all necessary objects`. Los archivos y los commits de la sesión siguen en su carpeta.
-
-Se arregla ahí mismo, dándole su propia copia de la historia. No toca el clon ni a las otras sesiones, así que el agente lo hace solo:
+**Si git deja de andar en una sesión,** al clon le falta algo o está dañado. Se nota por uno de estos errores: `bad object`, `unable to read`, `invalid sha1 pointer`, `Failed to traverse parents` o `unable to normalize alternate object path`. En la carpeta de la sesión:
 
 ```sh
-mv .git/objects/info/alternates .git/alternates.antes
-git fetch --refetch origin <commit>
+sh .git/pi-mend
 ```
 
-- **El commit** es donde empezó la sesión, entero; el agente lo conoce. Si después git nombra otro, repetí solo el segundo comando con ese.
-- **Cuesta** bajar la historia una vez y guardarla en esa carpeta: con django, unos 22 segundos y 243 MB.
-- **Pide git 2.36 o posterior.**
-- **Si la bajada falla,** porque no hay red o el commit ya no está en GitHub, se vuelve atrás con `mv .git/alternates.antes .git/objects/info/alternates`. El agente avisa a su collie o a la persona.
-- **Encerrada por la Jaula** anda igual, porque todo pasa en su carpeta.
+Baja toda la historia de GitHub a esa carpeta, que deja de leer el clon, y dice cómo le fue. El agente lo corre solo, también encerrado por la Jaula. No toca el clon, las otras sesiones ni el trabajo. Si algo falta o se corta, la carpeta queda como estaba. Con django tarda medio minuto y ocupa unos 240 MB.
 
-**Si las sesiones nuevas quedan vacías** y dicen un error de git, el dañado es el clon mismo. Puede ser un candado viejo (`main.lock`, `packed-refs.lock`): mirá con `pgrep -a git` que ningún git esté trabajando ahí y borrá ese archivo. Si es otra cosa, `git --git-dir=ram4.balancer/repos/acme/tienda.git fsck` dice qué falta; las líneas `dangling` no son un problema. Para rehacerlo, seguí los pasos de achicarlo. **Mientras alguna sesión lo use, no lo borres ni le cambies el nombre:** primero dale a cada una su propia copia, como arriba.
+**Si las sesiones nuevas quedan vacías** y dicen un error de git, el dañado es el clon mismo. Puede ser un candado viejo (`main.lock`, `packed-refs.lock`): mirá con `pgrep -a git` que ningún git esté trabajando ahí y borrá ese archivo. Si es otra cosa, `git --git-dir=ram4.balancer/repos/acme/tienda.git fsck` dice qué falta; las líneas `dangling` no son un problema. Para rehacerlo, seguí los pasos de achicarlo. **Mientras alguna sesión lo use, no lo borres ni le cambies el nombre:** primero corré `pi-mend` en cada una.
 
 **El balanceador no borra carpetas de sesiones ni clones.** Anota qué carpeta es de qué sesión, para que otro plugin las limpie: `Worktrees`, en `contract.server.ts`. Cómo está hecho y por qué: [DESIGN.md](DESIGN.md).
 

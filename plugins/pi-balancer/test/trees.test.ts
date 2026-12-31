@@ -20,6 +20,7 @@ import { BACKGROUND_CONTEXT as context, type SessionId, uuidv7, withTicks } from
 import { AgentConversation, ROOT_MAIN, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { Worktrees } from "../contract.server.ts";
 import { type BalancerKind, BalancerKindV7, type MyTree } from "../contract.ts";
+import { OWN } from "../own-script.ts";
 import { BalancerStore } from "../store.ts";
 import { treeTeller, treeText } from "../tree-prompt.ts";
 import { ADD } from "../tree-scripts.ts";
@@ -425,7 +426,7 @@ describe("a session opened with a repo", () => {
 		const clones = `${folder}/ram4.balancer/repos`;
 		const start = world.git(world.bare("acme/tienda"), "rev-parse", "main");
 		const making = `${folder}/scratch/.ram4.balancer/${session}.2`;
-		execFileSync("sh", ["-c", ADD, "sh", clones, "acme/tienda", at!, making, start, "agent/issue-6-uno"], {
+		execFileSync("sh", ["-c", ADD, "sh", clones, "acme/tienda", at!, making, start, "agent/issue-6-uno", OWN], {
 			env: process.env,
 		});
 		world.git(at!, "switch", "-q", "-c", "mine");
