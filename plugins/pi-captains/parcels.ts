@@ -21,19 +21,21 @@ import {
 	obj,
 	type PiRoamPrincipal,
 	reportError,
+	SelectionList,
 	type Self,
 	SessionId,
 	type Static,
 	sessionOf,
 	str,
 	union,
+	untilAborted,
 	WorkspaceId,
 	withCancel,
 } from "@earendil-works/pi-roam/v1";
-import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { homes, logbookOf, pause } from "./board-clock.ts";
-import type { LogbookKind } from "./contract.ts";
+import { Captains, type LogbookKind } from "./contract.ts";
 import { Books, isStopped, nameOf, sessionsIn } from "./logbook.ts";
 import { MINUTE } from "./minute.ts";
 import { onItsWay, Parcel, Parcels } from "./on-its-way.ts";
@@ -297,6 +299,9 @@ export function serveParcels(host: FacetHost<PiRoamPrincipal>): void {
 		self.onLive(async (ctx) => {
 			/** Those being carried, by collie and session. */
 			const going = new Map<string, { again: boolean; cancel: (reason: Error) => void }>();
+			/** Something could not be carried or looked at: it is looked at again sooner. */
+			let isSoon = false;
+			let poked = Promise.withResolvers<void>();
 			const asServer: AsServer = (work, context) => runtime.value.host.root(work, context);
 			const carry = (thing: string, to: SessionId): void => {
 				const key = `${thing} ${to}`;
@@ -311,8 +316,9 @@ export function serveParcels(host: FacetHost<PiRoamPrincipal>): void {
 				going.set(key, mine);
 				void asServer((root) => carryAll(thing, to, asServer, root), context)
 					.catch((error: unknown) => {
-						if (context.abortSignal?.aborted !== true)
-							reportError("collies: what was on its way to a session was not carried", error, ctx);
+						if (context.abortSignal?.aborted === true) return;
+						isSoon = true;
+						reportError("collies: what was on its way to a session was not carried", error, ctx);
 					})
 					.finally(() => {
 						cancel();
@@ -329,24 +335,49 @@ export function serveParcels(host: FacetHost<PiRoamPrincipal>): void {
 			};
 			const [mine, its] = [wake, leave];
 			try {
+				void asServer((root) => whenBack(() => poked.resolve(), root), ctx).catch((error: unknown) => {
+					if (ctx.abortSignal?.aborted !== true)
+						reportError("collies: a collie that is restored is seen at the next look", error, ctx);
+				});
 				// What was on its way as Pi stopped goes on; and what nobody carries, for whatever reason, is carried again.
 				for (let last = epochNow(), fails = 0; ctx.abortSignal?.aborted !== true; ) {
 					const now = epochNow();
 					// A server that stood still, or a clock put right, is no time on its way.
 					const ms = Math.max(0, Math.min(now - last, 2 * LOOK_MS));
 					last = now;
+					isSoon = false;
+					poked = Promise.withResolvers<void>();
 					try {
 						await inTime(
-							(context) => asServer((root) => lookAll(ms, carry, asServer, root), context),
+							(context) =>
+								asServer(
+									(root) =>
+										lookAll(
+											ms,
+											carry,
+											() => {
+												isSoon = true;
+											},
+											asServer,
+											root,
+										),
+									context,
+								),
 							ctx,
 							10 * LOOK_MS,
 						);
 						fails = 0;
 					} catch (error) {
 						ctx.abortSignal?.throwIfAborted();
+						isSoon = true;
 						if (fails++ === 0) reportError("collies: what was on its way could not be looked for", error, ctx);
 					}
-					await pause(LOOK_MS, ctx);
+					// In steps: one that fails meanwhile is not left for the whole of it.
+					for (let step = 0; step < 6 && !(isSoon && step > 0); step++) {
+						const back = poked.promise.then(() => true);
+						if (await Promise.race([back, pause(LOOK_MS / 6, ctx).then(() => false)])) break;
+						ctx.abortSignal?.throwIfAborted();
+					}
 				}
 			} finally {
 				if (wake === mine) wake = undefined;
@@ -356,10 +387,32 @@ export function serveParcels(host: FacetHost<PiRoamPrincipal>): void {
 	});
 }
 
+/** Calls `back` as soon as a collie is there that wasn't: made, or restored. */
+async function whenBack(back: () => void, root: Root): Promise<void> {
+	const pi = await (await root.get(Things, {})).pi({}, root);
+	const screen = captainsPlugin.id("parcel-watch");
+	const { list } = await root.get(SelectionList, { screen, selection: Captains.name, workspace: pi });
+	const watch = await list.watch(root);
+	const here = () => new Set<string>(list.value.rows.map(({ row }) => row));
+	let before = here();
+	try {
+		watch.start(async () => {
+			const now = here();
+			const isBack = [...now].some((each) => !before.has(each));
+			before = now;
+			if (isBack) back();
+		});
+		await untilAborted(root);
+	} finally {
+		await watch.stop();
+	}
+}
+
 /** Every collie that isn't put away: one that can't be looked at keeps no other waiting. */
 async function lookAll(
 	ms: number,
 	carry: (thing: string, to: SessionId) => void,
+	failed: () => void,
 	asServer: AsServer,
 	root: Root,
 ): Promise<void> {
@@ -376,6 +429,7 @@ async function lookAll(
 				root,
 			).catch((error: unknown) => {
 				root.abortSignal?.throwIfAborted();
+				failed();
 				reportError("collies: what a collie has on its way could not be looked at", error, root);
 			}),
 		),

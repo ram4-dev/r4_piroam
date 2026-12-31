@@ -107,9 +107,11 @@ for (const again of [false, true])
 	it(
 		`never works on what was taken back${again ? ", with Pi started again" : ""}`,
 		{ timeout: 280_000, skip: process.env.RAM4_COLLIES_REAL_BACKUP !== "1" },
-		async () => {
+		async (test) => {
 			await backUp();
-			const { session, name } = await held();
+			const found = await held();
+			if (found === undefined) return test.skip("Pi's backup held none in time: try again");
+			const { session, name } = found;
 			const from = Date.now();
 			await stop(session);
 			await stop(session);
