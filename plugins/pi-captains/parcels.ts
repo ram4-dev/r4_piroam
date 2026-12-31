@@ -6,6 +6,7 @@
 import {
 	allow,
 	arr,
+	bool,
 	type Context,
 	type Ctx,
 	constant,
@@ -40,9 +41,10 @@ import { Books, isStopped, nameOf, sessionsIn } from "./logbook.ts";
 import { MINUTE } from "./minute.ts";
 import { onItsWay, Parcel, Parcels } from "./on-its-way.ts";
 import { owedOf } from "./owed-desk.ts";
+import { PARCEL_TEXTS } from "./parcel-texts.ts";
 import { inTime } from "./places.ts";
 import { captainsPlugin } from "./plugin.ts";
-import { Recall, RecallDesk, Recalled } from "./recall-contract.ts";
+import { RecallDesk, Recalled } from "./recall-contract.ts";
 import { signsOf } from "./signs-desk.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
@@ -63,12 +65,12 @@ const ParcelDesk = captainsPlugin.local("parcel-desk", {
 		next: method(obj({ to: SessionId }), union([Due, nul()])),
 		/** Pi has it, `began` being when it was first sent. */
 		arrived: method(obj({ id: str(), began: EpochMs })),
-		/** It won't arrive: neither do those after it to the same session. */
-		lost: method(obj({ id: str(), why: str() })),
+		/** Its session is no more in the flock: neither do those after it go. */
+		gone: method(obj({ id: str() })),
 		/** One to a collie that is stopped waits until somebody wrote to it. */
 		hold: method(obj({ id: str() })),
-		/** What became of those taken back. */
-		taken: method(obj({ id: str(), all: arr(Recall) })),
+		/** The session has nothing more of what was taken back; `worked`: it did something of it before. */
+		taken: method(obj({ id: str(), worked: bool() })),
 	},
 });
 
@@ -85,8 +87,6 @@ const LOOK_MS = MINUTE;
 
 let wake: ((thing: string, to: SessionId) => void) | undefined;
 let leave: ((thing: string, to: SessionId) => void) | undefined;
-
-const start = (text: string) => JSON.stringify(text.length <= 120 ? text : `${text.slice(0, 120)}…`);
 
 /** The id Pi keeps one of collie `captain` under. */
 const keptAs = (captain: SessionId, id: string) => `inputs:agent:${captain}:${id}`;
@@ -117,12 +117,12 @@ export function parcelsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof Logboo
 		 * What is on its way to `session` goes no further; whether there was anything. Pi may have taken it in this very
 		 * moment and say so later: it is taken back there too, and until then the session begins nothing with it.
 		 */
-		drop: async (session: SessionId, ctx: Root): Promise<boolean> => {
+		drop: async (session: SessionId, ctx: Root, stops = false): Promise<boolean> => {
 			let some = false;
 			await value.update((all) => {
 				const its = all.filter(({ to, takes }) => to === session && takes === undefined);
 				some = its.length > 0;
-				return some ? withRecall(all, session, book.value.value.captain, "collie") : all;
+				return some ? withRecall(all, session, book.value.value.captain, { by: "collie", stops }) : all;
 			}, ctx);
 			if (!some) return false;
 			leave?.(thing, session);
@@ -133,10 +133,15 @@ export function parcelsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof Logboo
 }
 
 /**
- * `all` with nothing on its way to `session` but one that takes back what was: `by` its collie, which stops the session
- * whatever it does, or by itself.
+ * `all` with nothing on its way to `session` but one that takes back what was: `by` its collie, who hears of it only what
+ * it doesn't take for granted, or by this plugin, which said that more would come.
  */
-function withRecall(all: readonly Parcel[], session: SessionId, captain: SessionId | null, by: Parcel["by"]): Parcel[] {
+function withRecall(
+	all: readonly Parcel[],
+	session: SessionId,
+	captain: SessionId | null,
+	{ by, stops = false }: { readonly by: Parcel["by"]; readonly stops?: boolean },
+): Parcel[] {
 	const its = all.filter(({ to }) => to === session);
 	const ids = its.flatMap(({ id, takes }) => takes ?? (captain === null ? [] : [keptAs(captain, id)]));
 	const others = all.filter(({ to }) => to !== session);
@@ -144,7 +149,7 @@ function withRecall(all: readonly Parcel[], session: SessionId, captain: Session
 	if (first === undefined) return others;
 	const recall: Parcel = {
 		...{ id: `recall:${first.id}`, to: session, name: first.name, text: first.text, by },
-		...{ whenBusy: "followUp", at: epochNow(), ran: 0, late: by === "plugin", takes: ids },
+		...{ whenBusy: "followUp", at: epochNow(), ran: 0, late: by === "plugin", takes: ids, stops },
 	};
 	return [...others, recall];
 }
@@ -184,38 +189,56 @@ export function serveParcels(host: FacetHost<PiRoamPrincipal>): void {
 			const news = since === undefined ? {} : { news: { session: about.to, since } };
 			await parcels.post({ id, to: captain, name: "", text, by: "plugin", whenBusy: "followUp", ...news }, ctx);
 		};
-		const lost = async (one: Parcel, why: string, ctx: Root) => {
-			const { captain } = book.value.value;
-			// What is for the collie itself is kept for when it can be told.
-			if (one.to === captain) {
-				await owed.holdNote(one.id, one.text, ctx);
-				return remove(one.id, ctx);
-			}
-			await tell(
-				one,
-				"lost",
-				`"${one.name}" (session ${one.to}) hasn't got your message, ${start(one.text)}: ${why}. It is sent no more, and the ` +
-					"session won't work on it if Pi gives it that after all: release it and start another if it is still needed.",
-				ctx,
-			);
-			await owed.neverBegan(one.to, ctx);
-			await value.update((all) => withRecall(all, one.to, captain, "plugin"), ctx);
-			leave?.(thing, one.to);
-			wake?.(thing, one.to);
+		/** What is for the collie itself is kept for when it can be told. */
+		const keep = async (one: Parcel, ctx: Root) => {
+			await owed.holdNote(one.id, one.text, ctx);
+			return remove(one.id, ctx);
+		};
+		/** Nothing more goes to `session`: what it was sent is taken back. */
+		const recall = async (session: SessionId, ctx: Root) => {
+			await owed.neverBegan(session, ctx);
+			await value.update((all) => withRecall(all, session, book.value.value.captain, { by: "plugin" }), ctx);
+			leave?.(thing, session);
+			wake?.(thing, session);
+		};
+		const givenUp = async (one: Parcel, ctx: Root) => {
+			if (one.to === book.value.value.captain) return keep(one, ctx);
+			await tell(one, "givenUp", PARCEL_TEXTS.givenUp(one, Math.round(LOST_MS / MINUTE / 60)), ctx);
+			await recall(one.to, ctx);
 			return null;
 		};
 		const late = async (one: Parcel, ctx: Root) => {
-			const text =
-				one.takes === undefined
-					? `is open, but hasn't taken your message yet, ${start(one.text)}: Pi is slow to start it. It is still being sent, ` +
-						"so don't send it again nor start another session for it. You are told when it has it, or if it can't be given."
-					: `was told to leave your message, ${start(one.text)}, and hasn't answered yet: Pi is slow to start it. It won't ` +
-						"work on it. What you tell it now waits until it answers.";
-			await tell(one, "late", `"${one.name}" (session ${one.to}) ${text}`, ctx);
+			const text = one.takes === undefined ? PARCEL_TEXTS.late(one) : PARCEL_TEXTS.unanswered(one);
+			await tell(one, "late", text, ctx);
 			await value.update((all) => {
 				for (const each of all) if (each.id === one.id) each.late = true;
 				return all;
 			}, ctx);
+		};
+		/** Where a session is that is no more in the flock. */
+		const whereIs = async (session: SessionId, ctx: Root): Promise<"archived" | "deleted" | "moved"> => {
+			const [line] = await (await ctx.get(Things, {})).archivedOf({ workspaces: [session] }, ctx);
+			return line === undefined ? "deleted" : line.archived ? "archived" : "moved";
+		};
+		/** `session` left the flock with something on its way to it, or being taken back. */
+		const gone = async (session: SessionId, ctx: Root) => {
+			const one = value.value.value.find(({ to }) => to === session);
+			if (one === undefined) return null;
+			const where = await whereIs(session, ctx);
+			// Let go by the collie itself, or told already: it is asked again if it is restored.
+			if (where === "archived" && one.takes !== undefined) return null;
+			// One the collie took it back from does nothing once it is deleted: no news.
+			if (where !== "deleted" || one.takes === undefined || one.by === "plugin")
+				await tell(one, where, PARCEL_TEXTS[where](one), ctx);
+			if (where === "archived") {
+				await recall(session, ctx);
+				return null;
+			}
+			// Where it is now it is somebody else's: no more this collie's to stop.
+			await owed.neverBegan(session, ctx);
+			await value.update((all) => all.filter(({ to }) => to !== session), ctx);
+			leave?.(thing, session);
+			return null;
 		};
 		return {
 			look: async ({ ms }, ctx) => {
@@ -224,6 +247,8 @@ export function serveParcels(host: FacetHost<PiRoamPrincipal>): void {
 				const here = new Set<string>((await sessionsIn(home, ctx)).map(({ workspace }) => workspace));
 				// What was taken back from a session put away waits, for one day it may be restored.
 				const rests = ({ to, takes }: Parcel) => takes !== undefined && !here.has(to);
+				for (const { to } of value.value.value.filter(rests))
+					if ((await whereIs(to, ctx)) !== "archived") await gone(to, ctx);
 				const isOver = (each: Parcel) => rests(each) && epochNow() - each.at > KEPT_MS;
 				if (value.value.value.some(isOver)) await value.update((all) => all.filter((each) => !isOver(each)), ctx);
 				// Written only while something hangs on it.
@@ -235,8 +260,7 @@ export function serveParcels(host: FacetHost<PiRoamPrincipal>): void {
 					}, ctx);
 				for (const one of [...value.value.value]) {
 					if (find(one.id) === undefined) continue;
-					if (one.ran > LOST_MS && one.takes === undefined)
-						await lost(one, `Pi didn't take it in ${Math.round(LOST_MS / MINUTE / 60)} hours`, ctx);
+					if (one.ran > LOST_MS && one.takes === undefined) await givenUp(one, ctx);
 					else if (one.ran > LATE_MS && !one.late) await late(one, ctx);
 				}
 				return [...new Set(value.value.value.filter((each) => !rests(each)).map(({ to }) => to))];
@@ -261,36 +285,24 @@ export function serveParcels(host: FacetHost<PiRoamPrincipal>): void {
 					await owed.began(one.to, ctx);
 				}
 				if (one.late && reportedSince(one.to, began) === undefined)
-					await tell(
-						one,
-						"arrived",
-						`"${one.name}" (session ${one.to}) has now the message that was late, ${start(one.text)}, and goes on with it.`,
-						ctx,
-						began,
-					);
+					await tell(one, "arrived", PARCEL_TEXTS.arrived(one), ctx, began);
 				return remove(id, ctx);
 			},
-			lost: async ({ id, why }, ctx) => {
+			gone: async ({ id }, ctx) => {
 				const one = find(id);
-				return one === undefined ? null : lost(one, why, ctx);
+				return one === undefined ? null : gone(one.to, ctx);
 			},
-			taken: async ({ id, all }, ctx) => {
+			taken: async ({ id, worked }, ctx) => {
 				const one = find(id);
 				if (one === undefined) return null;
-				if (all.some(({ became }) => became === "done"))
-					await tell(
-						one,
-						"done",
-						`"${one.name}" (session ${one.to}) had your message all the same, ${start(one.text)}, and worked on it before it ` +
-							"could be taken back: look at what it did before you give that work to another.",
-						ctx,
-					);
+				if (worked) await tell(one, "worked", PARCEL_TEXTS.worked(one), ctx);
+				// Taken back by its collie, and at once, that goes without saying.
+				else if (one.late) await tell(one, "takenBack", PARCEL_TEXTS.takenBack(one), ctx);
 				return remove(id, ctx);
 			},
 			hold: async ({ id }, ctx) => {
 				const one = find(id);
-				if (one !== undefined) await owed.holdNote(id, one.text, ctx);
-				return remove(id, ctx);
+				return one === undefined ? null : keep(one, ctx);
 			},
 		};
 	});
@@ -453,7 +465,7 @@ async function carryAll(thing: string, to: SessionId, asServer: AsServer, root: 
 			// With no collie here either all of it was put away: kept, and looked at again once it is back. What is to be taken
 			// back stays too: the session may be restored, and asks before it begins.
 			if (parcel.takes === undefined && rows.some((each) => sessionOf(each.workspace) === captain))
-				await desk.lost({ id, why: "it was archived, or it left your flock" }, root);
+				await desk.gone({ id }, root);
 			return;
 		}
 		if (to === captain && (await isStopped(home, captain, root))) {
@@ -463,8 +475,8 @@ async function carryAll(thing: string, to: SessionId, asServer: AsServer, root: 
 		if (first?.id !== id) first = { id, began: epochNow() };
 		try {
 			if (parcel.takes !== undefined) {
-				const all = await inTime((context) => asServer((own) => take(parcel, own), context), root, TRY_MS);
-				await desk.taken({ id, all }, root);
+				const worked = await inTime((context) => asServer((own) => take(parcel, own), context), root, TRY_MS);
+				await desk.taken({ id, worked }, root);
 				fails = 0;
 				continue;
 			}
@@ -480,12 +492,14 @@ async function carryAll(thing: string, to: SessionId, asServer: AsServer, root: 
 	}
 }
 
-/** Takes back what Pi may have of it already, and stops the session if it is at it. */
-async function take({ to, takes = [], by }: Parcel, root: Root): Promise<Recall[]> {
-	const all = await (await root.get(RecallDesk, { session: to })).takeBack({ ids: [...takes] }, root);
-	if (by === "collie" || all.some(({ became }) => became === "runs"))
+/** Takes back what Pi may have of it already, and stops the session if it is at it; whether it did something of it. */
+async function take({ to, takes = [], stops }: Parcel, root: Root): Promise<boolean> {
+	const desk = await root.get(RecallDesk, { session: to });
+	const ids = [...takes];
+	const before = await desk.takeBack({ ids }, root);
+	if (stops === true || before.some(({ runs }) => runs))
 		await (await root.get(SessionControl, { session: to })).stop({}, root);
-	return [...all];
+	return (await desk.takeBack({ ids }, root)).some(({ worked }) => worked);
 }
 
 async function give({ parcel, home, captain }: Static<typeof Due>, root: Root): Promise<void> {

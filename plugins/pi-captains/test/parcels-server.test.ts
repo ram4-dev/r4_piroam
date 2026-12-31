@@ -75,6 +75,9 @@ const said = async (session: SessionId): Promise<string[]> => {
 	return items.map((item) => JSON.stringify(item));
 };
 const has = async (session: SessionId, text: string) => (await said(session)).filter((each) => each.includes(text));
+/** What `session` said or did. */
+const answers = async (session: SessionId) =>
+	(await has(session, '"kind":"pi.assistant"')).filter((each) => !each.includes('"aborted"'));
 const start = async (name: string, more: { reviews?: SessionId; model?: Static<typeof ModelChoice> } = {}) => {
 	const began = Date.now();
 	const asked = { name, brief: `Brief of ${name}.`, call: `call-${name}`, ...more };
@@ -100,7 +103,7 @@ it("answers as soon as the session exists, and says what is late and that it arr
 		answers: [],
 	});
 	await when(
-		async () => (await has(world.one.captain, "hasn't taken your message yet")).length > 0,
+		async () => (await has(world.one.captain, "Pi hasn't said yet that it has your message")).length > 0,
 		"told it is late",
 	);
 	await as(world.one, (book, ctx) => book.tell({ session, message: "And this too.", call: "more" }, ctx));
@@ -113,7 +116,7 @@ it("answers as soon as the session exists, and says what is late and that it arr
 	const all = (await said(session)).join("\n");
 	assert.equal(all.split("Brief of Slow.").length, 2, "once, however often it was sent");
 	assert.ok(all.indexOf("Brief of Slow.") < all.indexOf("And this too."), "in order");
-	assert.equal((await has(world.one.captain, "hasn't taken your message yet")).length, 1);
+	assert.equal((await has(world.one.captain, "Pi hasn't said yet that it has your message")).length, 1);
 });
 
 it("goes on after a restart, and gives it once", async () => {
@@ -131,9 +134,12 @@ it("tells of one that never arrives, and keeps quiet of one its collie let go", 
 	const [gone, dropped] = [await start("Gone"), await start("Dropped")];
 	await as(world.one, (book, ctx) => book.letGo({ session: dropped.session }, ctx));
 	await archive(gone.session);
-	await when(async () => (await has(world.one.captain, "hasn't got your message")).length > 0, "told it is lost");
-	const [text, ...more] = await has(world.one.captain, "hasn't got your message");
-	assert.match(text!, /Gone.*it was archived/);
+	await when(
+		async () => (await has(world.one.captain, "was archived before Pi said that it had your message")).length > 0,
+		"told it is lost",
+	);
+	const [text, ...more] = await has(world.one.captain, "was archived before Pi said that it had your message");
+	assert.match(text!, /Gone.*may have begun before/);
 	assert.equal(more.length, 0);
 });
 
@@ -271,13 +277,60 @@ it("gives up after two hours with Pi on, says so once, and what comes of it late
 	const { session } = await start("Never");
 	// 36 s of these minutes.
 	await pause(25_000);
-	assert.equal((await has(world.one.captain, "hasn't got your message")).length, 0);
-	await when(async () => (await has(world.one.captain, "hasn't got your message")).length > 0, "told that it gave up");
+	assert.equal((await has(world.one.captain, "hasn't said in 2 hours")).length, 0);
+	await when(async () => (await has(world.one.captain, "hasn't said in 2 hours")).length > 0, "told that it gave up");
 	assert.equal(await stateOf(session), "idle");
 	await free();
 	await pause(6_000);
-	assert.equal((await has(session, '"kind":"pi.assistant"')).filter((each) => !each.includes('"aborted"')).length, 0);
-	assert.equal((await has(world.one.captain, "hasn't got your message")).length, 1);
+	assert.deepEqual(await answers(session), []);
+	assert.equal((await has(world.one.captain, "did nothing of your message")).length, 1, "certain only then");
+	assert.equal((await has(world.one.captain, "hasn't said in 2 hours")).length, 1);
+});
+
+it("says of one moved away only what is known: it may work on it all the same", async () => {
+	await hold("queued");
+	const { session } = await start("Moved");
+	await pause(4_000);
+	const pi = await asServer(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx));
+	await asServer(async (ctx) =>
+		withTicks(await ctx.get(Workspace, { workspace: world.one.home }), "move")!.moveWorkspace(
+			{ workspace: session, to: pi },
+			ctx,
+		),
+	);
+	await when(async () => (await has(world.one.captain, "was moved out of your flock")).length > 0, "it is told");
+	await free();
+	await when(async () => (await answers(session)).length > 0, "nobody there took it back");
+	await pause(2_000);
+	assert.equal((await has(world.one.captain, "was moved out of your flock")).length, 1);
+	assert.equal((await has(world.one.captain, "It is certain now")).length, 0);
+});
+
+it("tells of one deleted", async () => {
+	await hold();
+	const { session } = await start("Deleted");
+	await asServer(async (ctx) =>
+		withTicks(await ctx.get(Workspace, { workspace: world.one.home }), "move")!.removeWorkspace(
+			{ workspace: session },
+			ctx,
+		),
+	);
+	await when(async () => (await has(world.one.captain, "was deleted before Pi said")).length > 0, "it is told");
+});
+
+it("says that what a collie took back is not certain while the session doesn't answer, and then that it is", async () => {
+	await hold("queued");
+	const { session } = await start("Unsure");
+	await pause(1_000);
+	await as(world.one, (book, ctx) => book.stopCrew({ session }, ctx));
+	await when(
+		async () => (await has(world.one.captain, "hasn't answered yet that it leaves your message")).length > 0,
+		"it isn't certain",
+	);
+	assert.equal((await has(world.one.captain, "It is certain now")).length, 0);
+	await free();
+	await when(async () => (await has(world.one.captain, "did nothing of your message")).length > 0, "it is certain");
+	assert.deepEqual(await answers(session), []);
 });
 
 it("undoes one whose machine failed once it was made", async () => {

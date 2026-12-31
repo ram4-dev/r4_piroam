@@ -35,6 +35,8 @@ export const Parcel = obj({
 	late: bool(),
 	/** None to give, but some to take back, by Pi's ids: what its collie withdrew, which Pi may have by then. */
 	takes: opt(arr(str())),
+	/** The session was at something else as its collie stopped it: that is stopped too. */
+	stops: opt(bool()),
 	/** To a collie, of what `session` got: no news any more once it reported since. */
 	news: opt(obj({ session: SessionId, since: EpochMs })),
 });

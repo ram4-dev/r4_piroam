@@ -852,8 +852,10 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 				stopCrew: async ({ session }, ctx) => {
 					const { home, captain } = lead();
 					await asServer(async (root) => {
-						await crewMember(home, captain, session, root);
-						if (!(await parcels.drop(session, root))) {
+						const { presence } = await crewMember(home, captain, session, root);
+						// At something else, a person's word for one, that is stopped too.
+						const works = presence.kind === "present" && presence.attention !== "none";
+						if (!(await parcels.drop(session, root, works))) {
 							// Told so before: what it had is being taken back, and it has nothing else.
 							if (!parcels.isRecalled(session))
 								await (await root.get(SessionControl, { session })).stop({}, root);
