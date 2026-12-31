@@ -28,7 +28,7 @@ Necesita Linux con `bubblewrap`. En Ubuntu 24.04 un administrador tiene que carg
 - **Apagar** las suelta en la misma carpeta, con su trabajo. Se corta lo que habían dejado corriendo adentro. Si alguna no se puede soltar, las demás salen igual y el plugin lo vuelve a intentar.
 - **Apagar o quitar el plugin** en Plugins también las suelta. Si vuelve, quedan encerradas otra vez las de las máquinas que estaban encendidas.
 - **Quitarlo con Pi detenido** las deja trabadas, porque nadie las puede soltar. Antes, apagá sus máquinas en **Ajustes → Jaula**. Si ya pasó, instalalo de nuevo: vuelven a andar.
-- **Soltar una sola:** en los ajustes de la sesión abrí **Equipos**, entrá a **Jaula (tu-máquina)** y elegí **Soltar esta sesión**. Ahí también se abren carpetas y puertos a mano.
+- **Soltar una sola:** en los ajustes de la sesión abrí **Equipos**, entrá a **Jaula (tu-máquina)** y elegí **Soltar esta sesión**. Mientras esté suelta, su chat lo dice. Ahí también se abren carpetas y puertos a mano.
 - **Si la jaula no se puede armar**, no corre nada y la sesión dice por qué. Nunca sigue suelta por su cuenta.
 - **Reiniciar o actualizar Pi** no la abre. Lo que quedó en segundo plano y las terminales siguen; el comando que estaba en marcha se corta, igual que sin jaula.
 
@@ -44,7 +44,8 @@ En un worktree, el `.git` es el de otro repo y queda afuera: la sesión edita lo
 Otros casos:
 
 - **El clon copia el repo entero,** así que ocupa lo mismo.
-- **No lo arma** si el repo incluye ajustes u objetos por una ruta relativa (`include.path`, `alternates`), o si ya hay un `clon`. En el primer caso queda abrirle el repo.
+- **No lo arma** si el repo incluye ajustes u objetos por una ruta relativa (`include.path`, `alternates`), si tiene un repo agregado adentro sin `.gitmodules`, o si ya hay un `clon`. En los primeros casos queda abrirle el repo.
+- **Se puede renombrar o mover,** por ejemplo para armar otro.
 - **Si el repo se clonó con `--filter`,** el clon sigue pidiéndole a su origen lo que falta, igual que antes.
 - **Un clon que lee objetos de una carpeta oculta** no anda hasta que le abras esa carpeta para leer. Los del Balancer ya se ven.
 - **Con un Balancer anterior a 0.5.0,** las sesiones que abre con un repo empiezan en un worktree, así que les pasa lo de arriba.

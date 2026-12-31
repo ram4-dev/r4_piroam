@@ -6,13 +6,16 @@ import { join } from "node:path";
 import { after, before, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
+	type PiRoamPrincipal,
 	Request,
 	RequestInbox,
 	type SessionId,
+	until,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
+import { Out } from "../contract.ts";
 import { ROADS } from "../paths.ts";
 import { boxesNow } from "./machines/contract.ts";
 import {
@@ -304,8 +307,18 @@ it(
 			(await w.view()).loose.map(({ name }) => name),
 			["rota"],
 		);
+		// Its chat tells whoever reads it, and nobody else learns of it.
+		const isOut = (who: PiRoamPrincipal = w.owner) =>
+			w.as(who, async (ctx) => until((await ctx.get(Out, { session: s })).out, () => true, ctx));
+		await eventually("its chat says that it is out", isOut);
+		await assert.rejects(isOut({ kind: "worker", session: s }));
+		await w.turnOn(box, false);
+		await eventually("with the machine off there is no cage to be out of", async () => !(await isOut()));
+		await w.turnOn(box);
+		await eventually("it is out again", isOut);
 		await w.jaula((edit, ctx) => edit.shut({ session: s }, ctx));
 		assert.notEqual(await w.cageOf(s), undefined);
+		await eventually("and says it no more", async () => !(await isOut()));
 		await w.turn(s);
 		assert.equal(existsSync(join(HOME, "salio2")), false);
 	},

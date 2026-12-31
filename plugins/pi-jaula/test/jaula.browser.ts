@@ -312,6 +312,20 @@ it(
 			);
 			await open(jaula);
 			await has(`[data-jaula-machine="${box}"]`);
+			// Let out, its chat says so and how to shut it in again; in a cage it says nothing.
+			const chat = targetPath([w.pi, at], { kind: "workspace", workspace: at });
+			await open(chat);
+			await has("[data-jaula-ask]");
+			await gone("[data-jaula-out]");
+			await w.cage(s, (held, ctx) => held.free({}, ctx));
+			await has("[data-jaula-out]");
+			assert.match(await browser.text("[data-jaula-out]"), /Ajustes → Jaula|Settings → Jaula/);
+			assert.equal(await browser.evaluate(FITS), true);
+			await shot("out");
+			await w.jaula((edit, ctx) => edit.shut({ session: s }, ctx));
+			await gone("[data-jaula-out]");
+			await open(jaula);
+			await has(`[data-jaula-machine="${box}"]`);
 			// An account taken away: what that cuts is said first, and only then it is done.
 			await browser.evaluate(
 				`document.querySelector('[data-jaula-accounts="${box}"]').scrollIntoView({ block: "center" })`,

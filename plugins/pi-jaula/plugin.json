@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "ram4.jaula",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"title": "Jaula",
 	"description": "Each session writes only in its own folder: on the machines a person chooses, everything its agents run is shut in with bubblewrap.",
 	"icon": "lock",
