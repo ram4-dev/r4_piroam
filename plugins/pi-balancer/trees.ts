@@ -167,30 +167,46 @@ export class Trees {
 		this.#going.add(session);
 		void this.#server()
 			.host.root((root) => this.#make(session, root as Root), BACKGROUND_CONTEXT)
-			.catch((error: unknown) => reportError("balancer: a worktree was not made", error, BACKGROUND_CONTEXT))
-			.finally(() => this.#going.delete(session));
+			.catch((error: unknown) => {
+				reportError("balancer: a worktree was not made", error, BACKGROUND_CONTEXT);
+				return undefined;
+			})
+			.finally(() => this.#going.delete(session))
+			.then((made) => made && this.#server().host.root((root) => this.#mend(made, root as Root), BACKGROUND_CONTEXT))
+			// Apart: the session has its copy whatever becomes of this.
+			.catch((error: unknown) =>
+				reportError(
+					"balancer: what older sessions read was not brought to their clone; the next opening tries again",
+					error,
+					BACKGROUND_CONTEXT,
+				),
+			);
 	}
 
-	async #make(session: SessionId, root: Root): Promise<void> {
+	/** Answers the one it made just now. */
+	async #make(session: SessionId, root: Root): Promise<Tree | undefined> {
 		const store = await root.get(BalancerStore, {});
 		const row = await store.tryTree({ session }, root);
 		if (row === null) {
 			const unseen = await store.tree({ session }, root);
 			if (unseen?.state === "unknown")
 				await store.endTree({ session, ...(await this.#look(unseen, "", true, root)), how: "later" }, root);
-			return;
+			return undefined;
 		}
 		let end: TreeEnd;
 		try {
 			end = await inTime(TRY_MS, (context) => this.#on(row, root, context), root);
 		} catch (error) {
 			const answered = error instanceof NoTree;
-			if (!answered && row.tries < TRIES) return void (await store.noteTree({ session, why: why(error) }, root));
+			if (!answered && row.tries < TRIES) {
+				await store.noteTree({ session, why: why(error) }, root);
+				return undefined;
+			}
 			end = await this.#look(row, why(error), !answered || row.tries > 1, root);
 		}
 		const now = await store.endTree({ session, ...end }, root);
 		if (now?.awaited) await this.#tell(now, root);
-		if (end.how === "made") await this.#mend(row, root);
+		return end.how === "made" ? row : undefined;
 	}
 
 	/**

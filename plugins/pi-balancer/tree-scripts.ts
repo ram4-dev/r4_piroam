@@ -333,8 +333,10 @@ lacks() {
 for round in 1 2 3 4; do
 	missing=$(lacks "$@")
 	[ -n "$missing" ] || break
-	# GitHub may not have them all any more: then those it has.
-	bring $missing || for each in $(printf '%s\n' "$missing" | head -20); do bring "$each"; done
+	# GitHub may not have them all any more: then those it has, twenty at a time and not always the same.
+	bring $missing || for each in $(
+		printf '%s\n' "$missing" | awk -v seed="$(date +%s)$$" 'BEGIN { srand(seed) } { print rand(), $0 }' | sort | head -20 | cut -d' ' -f2
+	); do bring "$each"; done
 	[ "$(lacks "$@")" != "$missing" ] || break
 done
 `;

@@ -123,20 +123,33 @@ git --git-dir=ram4.balancer/repos/acme/tienda.git log --oneline --branches --not
 rm -r ram4.balancer/repos/acme/tienda.git
 ```
 
-**Si se borró, o le falta algo que una sesión lee,** git deja de andar en ella, pero sus archivos y sus commits siguen en su carpeta. El error puede no nombrar el clon: `bad object HEAD`, `Failed to traverse parents` o `unable to normalize alternate object path`. En cada apertura de ese repo en esa máquina, el balanceador rehace el clon si no está y le trae los commits que les faltan a las sesiones que siguen existiendo. Lo que GitHub no dio esa vez, lo pide en la siguiente.
+**Si se borró,** se rehace en la próxima apertura de ese repo en esa máquina. Cada apertura le trae además los commits que les faltan a las sesiones que siguen existiendo. Lo que GitHub no dio esa vez, lo pide en la siguiente. **Tiene dos límites:** pide de a 20 commits cuando alguno ya no está en GitHub, y mira los últimos 200 de cada sesión.
 
-Si después de eso git sigue fallando, corré esto en la carpeta de la sesión, con el commit entero donde empezó, que el agente conoce, o con el que nombre el error:
+**Si git deja de andar en una sesión,** al clon le falta algo o está dañado. Se nota por uno de estos errores: `bad object`, `unable to read tree`, `unable to read`, `Failed to traverse parents`, `unable to normalize alternate object path` o `did not send all necessary objects`. Los archivos y los commits de la sesión siguen en su carpeta. En este orden:
 
-```sh
-git fetch origin <commit>
-```
+1. En la carpeta de la sesión, con el commit entero donde empezó, que el agente conoce, o con el que nombre el error:
 
-Lo que ya no esté en GitHub no se puede traer.
+   ```sh
+   git fetch origin <commit>
+   ```
 
-**Si las sesiones nuevas quedan vacías** y dicen un error de git, el clon está dañado:
+2. Si no alcanza o git sigue quejándose, mirá el clon. Las líneas `dangling` no son un problema:
 
-- **Un candado viejo** (`main.lock`, `packed-refs.lock`): mirá con `pgrep -a git` que ningún git esté trabajando ahí y borrá ese archivo.
-- **Falta un archivo:** `git --git-dir=ram4.balancer/repos/acme/tienda.git fsck` dice cuál. Si no hay worktrees de 0.4.0 (paso 2), cambiale el nombre al clon con `mv` y abrí otra sesión: se rehace al lado, sin borrar nada.
+   ```sh
+   cd ~/.local/share/pi/ram4.balancer/repos/acme
+   git --git-dir=tienda.git fsck
+   ```
+
+3. Si marca algo (`missing`, `error`, `corrupt`), cambiale el nombre y abrí otra sesión de ese repo. El clon se rehace sin borrar nada, con lo que leen las sesiones. Antes, comprobá que no haya worktrees de 0.4.0, porque los rompe: solo tiene que salir la línea «(bare)».
+
+   ```sh
+   git --git-dir=tienda.git worktree list
+   mv tienda.git tienda.git.roto
+   ```
+
+El agente hace los dos primeros pasos y avisa. El tercero es tuyo, porque el clon es de todas las sesiones. Lo que ya no esté en GitHub no se puede traer.
+
+**Si las sesiones nuevas quedan vacías** y dicen un error de git, seguí desde el paso 2. Puede ser también un candado viejo (`main.lock`, `packed-refs.lock`): mirá con `pgrep -a git` que ningún git esté trabajando ahí y borrá ese archivo.
 
 **El balanceador no borra carpetas de sesiones ni clones.** Anota qué carpeta es de qué sesión, para que otro plugin las limpie: `Worktrees`, en `contract.server.ts`. Cómo está hecho y por qué: [DESIGN.md](DESIGN.md).
 

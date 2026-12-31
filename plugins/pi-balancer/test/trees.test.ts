@@ -15,7 +15,7 @@ import {
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { BACKGROUND_CONTEXT as context, type SessionId, uuidv7, withTicks } from "@earendil-works/pi-roam/v1";
 import { AgentConversation, ROOT_MAIN, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { Worktrees } from "../contract.server.ts";
@@ -25,6 +25,7 @@ import { treeTeller, treeText } from "../tree-prompt.ts";
 import { ADD } from "../tree-scripts.ts";
 import { branchOf, mayTry } from "../trees.ts";
 import { gitWorld } from "./git-world.ts";
+import { shared } from "./machines/contract.ts";
 import {
 	allow,
 	asAgents,
@@ -337,6 +338,28 @@ describe("a session opened with a repo", () => {
 		process.env.PATH = PATH;
 		assert.equal((await settled((await opened({ repo: "acme/tienda" })).session)).state, "ready");
 		await eventually("it is mended", reads);
+	});
+
+	it("says what it is when the clone can't be mended: the session that opened has its copy", async () => {
+		const first = await opened({ repo: "acme/tienda" });
+		await settled(first.session);
+		const seen: string[] = [];
+		const log = mock.method(console, "error", (...said: unknown[]) => void seen.push(said.map(String).join(" ")));
+		try {
+			shared.balancerTestMachines!.cut = "One brought may tell of another";
+			const { session, folder: at } = await opened({ repo: "acme/tienda" });
+			assert.equal((await settled(session)).state, "ready");
+			await eventually("it is noted", async () => seen.some((line) => line.includes("connection lost")));
+			assert.deepEqual(
+				seen.filter((line) => line.includes("connection lost")).map((line) => line.replace(/^\S+ /, "")),
+				[
+					"balancer: what older sessions read was not brought to their clone; the next opening tries again: Error: connection lost",
+				],
+			);
+			world.git(at!, "fsck");
+		} finally {
+			log.mock.restore();
+		}
 	});
 
 	it("opens however many sessions of the repository are noted, and mends only for those that are there", async () => {

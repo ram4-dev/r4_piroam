@@ -443,6 +443,31 @@ it("brings a clone made anew what each session read in the one before, again unt
 	assert.deepEqual(broken(), []);
 });
 
+it("asks for others each time when many are gone from GitHub, so one that is there comes", async () => {
+	const commit = world.commit("acme/tienda", { "README.md": "theirs\n" }, "theirs");
+	git(world.bare("acme/tienda"), "update-ref", "refs/pull/7/head", commit);
+	git(world.bare("acme/tienda"), "branch", "-D", "theirs");
+	await make("looks", { pr: "7" });
+	const readers: Record<string, string> = { looks: commit };
+	// Before it by their numbers, and more than are asked for at once.
+	for (let at = 10; at < 35; at++) {
+		readers[`gone${at}`] = `${"0".repeat(38)}${at}`;
+		git(folderOf(`gone${at}`), "init", "-q");
+	}
+	rmSync(base(), { recursive: true });
+	await fetchIt();
+	const reads = () => {
+		try {
+			return git(folderOf("looks"), "log", "--format=%H", "-1") === commit;
+		} catch {
+			return false;
+		}
+	};
+	// Each has 20 chances in 26.
+	for (let times = 0; times < 15 && !reads(); times++) await mend(readers);
+	assert.ok(reads());
+});
+
 it("says so where git is too old for a clone it can't keep safe, and leaves the clone as it was", async () => {
 	const bin = join(top, "old");
 	mkdirSync(bin);
