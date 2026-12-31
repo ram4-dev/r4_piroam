@@ -403,6 +403,100 @@ it("refuses to make a clone that wouldn't be the same, and leaves nothing of it"
 	assert.match(await cage(CLONE_COMMAND), /^Made/);
 });
 
+it("leaves nothing of a clone that wasn't made, whatever cut it, nor touches what isn't its own", options, async () => {
+	const { repo } = made("restos");
+	const at = join(SCRATCH, "s-restos");
+	git(repo, "worktree", "add", "-q", "-b", "restos", at);
+	const cage = cageOf(at);
+	// As the module caches of Go are: closed to writing, also to its owner.
+	mkdirSync(join(at, "cache/mod"), { recursive: true });
+	writeFileSync(join(at, "cache/mod/x"), "x");
+	for (const name of ["cache/mod", "cache"]) chmodSync(join(at, name), 0o555);
+	const had = readdirSync(at).sort();
+	const left = () => readdirSync(at).sort();
+	const no = async (command: string, why: RegExp) => {
+		const said = await cage(command);
+		assert.match(said, why);
+		assert.match(said, /No clone was made/);
+		assert.deepEqual(left(), had, said);
+	};
+	/** The clone with a program that does something else first. */
+	const withFake = (name: string, does: string) =>
+		`mkdir -p /tmp/f; printf '%s\\n' '#!/bin/sh' '${does}' 'exec /usr/bin/${name} "$@"' >/tmp/f/${name}; chmod +x /tmp/f/${name}; PATH=/tmp/f:$PATH ${CLONE_COMMAND}; code=$?; rm -r /tmp/f; (exit $code)`;
+	// It fails halfway; somebody is at work in the repository; it is told to end.
+	writeFileSync(join(at, "cerrado"), "x", { mode: 0o000 });
+	had.push("cerrado");
+	had.sort();
+	await no(CLONE_COMMAND, /cerrado[\s\S]*step before/);
+	rmSync(join(at, "cerrado"));
+	had.splice(had.indexOf("cerrado"), 1);
+	await no(withFake("git", '[ "$3" != for-each-ref ] || date +%N'), /didn't come out the same/);
+	await no(withFake("tar", '[ "$1" != -C ] || [ "$3" != -xpf ] || kill -TERM $PPID'), /it was cut/);
+	// Ended at once it can clean nothing: the next one does, and no half of it is ever called `clon`.
+	await cage(withFake("tar", '[ "$3" != -xpf ] || { /usr/bin/tar "$@"; kill -KILL $PPID; exit; }'));
+	assert.deepEqual(left(), [...had, "clon.nuevo"].sort());
+	assert.match(await cage(CLONE_COMMAND), /^Made/);
+	assert.deepEqual(left(), [...had, "clon"].sort());
+	assert.deepEqual(modesOf(join(at, "clon")), modesOf(at));
+	spawnSync("chmod", ["-R", "u+rwX", join(at, "clon")]);
+	rmSync(join(at, "clon"), { recursive: true });
+	// A folder of that name that somebody else made stays.
+	mkdirSync(join(at, "clon.nuevo"));
+	writeFileSync(join(at, "clon.nuevo/mio"), "mio");
+	had.push("clon.nuevo");
+	had.sort();
+	await no(CLONE_COMMAND, /didn't make/);
+	assert.equal(read(join(at, "clon.nuevo/mio")), "mio");
+});
+
+it("says the true reason for a no, and takes a whole path with spaces", options, async () => {
+	const { repo } = made("motivos");
+	const at = join(SCRATCH, "s-motivos");
+	git(repo, "worktree", "add", "-q", "-b", "motivos", at);
+	const cage = cageOf(at);
+	const own = join(HOME, "proyecto", "mis ajustes");
+	writeFileSync(own, "[user]\n\temail = incluida@cuenta.invalid\n");
+	git(repo, "config", "include.path", own);
+	assert.match(await cage(CLONE_COMMAND), /^Made/);
+	assert.equal(await cage("git -C clon config user.email; rm -rf clon"), "incluida@cuenta.invalid");
+	git(repo, "config", "include.path", "mis ajustes/x y");
+	assert.match(await cage(CLONE_COMMAND), /by a path that isn't whole/);
+	git(repo, "config", "--unset", "include.path");
+	// A repository put inside, with no line in .gitmodules.
+	git(at, "init", "-q", "metido");
+	commit(join(at, "metido"), "x");
+	git(at, "add", "metido");
+	assert.match(await cage(CLONE_COMMAND), /without its line in \.gitmodules/);
+	assert.equal(
+		readdirSync(at).some((name) => name.startsWith("clon")),
+		false,
+	);
+});
+
+it("goes on whole under another name, submodules too, and another clone beside it is another", options, async () => {
+	const [outer, inner] = [made("mudanza").repo, made("mudanza-sub").repo];
+	git(outer, "submodule", "-q", "add", `file://${inner}`, "sub");
+	git(outer, "commit", "-qm", "sub");
+	const at = join(SCRATCH, "s-mudanza");
+	git(outer, "worktree", "add", "-q", "-b", "mudanza", at);
+	git(at, "submodule", "-q", "update", "--init");
+	const cage = cageOf(at);
+	assert.match(await cage(CLONE_COMMAND), /^Made/);
+	assert.equal(
+		await cage(
+			"mv clon viejo; cd viejo; git status --short; git -C sub status --short; git submodule status | cut -c1",
+		),
+		"",
+	);
+	assert.match(await cage(CLONE_COMMAND), /^Made/);
+	assert.equal(
+		await cage(
+			"cd viejo/sub && echo 1 > uno && git add uno && git commit -qm uno && cd .. && git commit -qam uno && git status --short; git -C ../clon/sub log --format=%s -1; git -C sub rev-parse --absolute-git-dir",
+		),
+		`sin-subir\n${at}/viejo/.git/modules/sub`,
+	);
+});
+
 it("tells whose folders go by a .git outside, and shows no hidden one that a clone names", options, async () => {
 	const { repo } = made("cuenta");
 	const folders = ["c-normal", "c-arbol", "c-vacia", "c-ajena"].map((name) => join(SCRATCH, name));

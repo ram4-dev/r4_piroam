@@ -2,7 +2,7 @@
 // from outside. Everything aims at the made-up home folder (`world.ts`), and this process's HOME is that folder.
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { after, before, it } from "node:test";
@@ -423,6 +423,24 @@ it("says that the disk is full, and doesn't blame bubblewrap", options, async ()
 			assert.equal(error.trouble.why, "disk", error.message);
 			return true;
 		},
+	);
+});
+
+it("doesn't take another one on its way in for a full disk", options, async () => {
+	const plan = planOf("a-la-vez");
+	const at = join(HOME, ".local/share/pi/jaula/a-la-vez");
+	mkdirSync(at, { recursive: true, mode: 0o700 });
+	// What the other one has written of its own look, and this one can't write now.
+	writeFileSync(join(at, "room"), "", { mode: 0o400 });
+	assert.equal((await run(into(plan), plan, "echo hola")).out, "hola");
+	assert.deepEqual(
+		readdirSync(at).filter((name) => /^room\./.test(name)),
+		[],
+	);
+	const many = await Promise.all([1, 2, 3, 4, 5].map((each) => run(into(plan), plan, `echo ${each}`)));
+	assert.deepEqual(
+		many.map(({ out }) => out),
+		["1", "2", "3", "4", "5"],
 	);
 });
 

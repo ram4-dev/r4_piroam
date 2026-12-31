@@ -1,19 +1,29 @@
 import {
+	type Admission,
+	type AdmitSelf,
+	allow,
 	BACKGROUND_CONTEXT,
+	constant,
 	contribute,
 	defineFacet,
+	deny,
 	type FolderPath,
 	forbidden,
 	invalid,
+	type PiRoamPrincipal,
 	plugin,
 	reportError,
 	type SessionId,
 	sessionOf,
+	type Watchable,
+	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import {
 	Connection,
+	callerOfPrincipal,
 	connectionFetch,
+	givesTo,
 	People,
 	RemoteExecutionEnv,
 	ServerRuntime,
@@ -32,7 +42,7 @@ import {
 } from "@earendil-works/pi-roam/v1/server/environments";
 import { type ForwardCarrier, ForwardCarriers } from "@earendil-works/pi-roam/v1/server/ports";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
-import { Cage, type CageId, EMPTY, Jaula, Opening, type View } from "./contract.ts";
+import { Cage, type CageId, EMPTY, Jaula, Opening, Out, type View } from "./contract.ts";
 import { Keeper } from "./keeper.ts";
 import { LiveSessions } from "./live.ts";
 import { jaulaPlugin } from "./plugin.ts";
@@ -198,6 +208,21 @@ export default defineFacet((host, self) => {
 		return (await (await ctx.get(People, {})).named({ person: caller.person as never }, ctx))?.name || "?";
 	};
 
+	host.serve(
+		Out,
+		({ session }, _principal, _admitted, self) => {
+			const out = self.writable(false);
+			self.onLive(async (ctx) => {
+				const now = () => out.set(ours().isOut(session));
+				const stop = ours().listen(now);
+				ctx.abortSignal?.addEventListener("abort", stop, { once: true });
+				now();
+			});
+			return { out: self.derive([out], ([value]) => value) };
+		},
+		{ admit: admitReader },
+	);
+
 	thingServer(host, Jaula, {
 		implement: ({ caller, self }) => {
 			const view = self.writable<View>(EMPTY);
@@ -304,4 +329,18 @@ class CageEnv extends RemoteExecutionEnv {
 		this.#placing() && path === this.#folder
 			? { ok: true, value: { name: path.split("/").at(-1)!, path, kind: "directory", size: 0, mtimeMs: 0 } }
 			: super.fileInfo(path, context);
+}
+
+/** People let in at the session, as who reads its chat is. */
+function admitReader(
+	{ session }: { readonly session: SessionId },
+	principal: PiRoamPrincipal,
+	self: AdmitSelf,
+): Watchable<Admission<Record<string, never>>> {
+	const workspace = session as string as WorkspaceId;
+	const refused = deny("jaula: people of this session only");
+	if (principal.kind !== "person") return constant(refused);
+	return self.derive([givesTo(self, workspace, callerOfPrincipal(principal))], ([gives]) =>
+		Object.hasOwn(gives, workspace) ? allow({}) : refused,
+	);
 }

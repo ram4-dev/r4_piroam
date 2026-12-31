@@ -152,6 +152,11 @@ export class Keeper {
 		const row = this.#cages.get(session);
 		return row === undefined || row.cage === "" ? undefined : row;
 	};
+	/** Whether a person let it out of a machine that is on. */
+	isOut(session: string): boolean {
+		const row = this.#cages.get(session);
+		return row !== undefined && row.cage === "" && this.#machines.get(row.machine)?.on === true;
+	}
 	sessionOf = (cage: string): string | undefined =>
 		[...this.#cages.values()].find((row) => (row.cage as string) === cage)?.session;
 	machineOf = (row: CageRow): MachineRow | undefined => this.#machines.get(row.machine);

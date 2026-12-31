@@ -188,6 +188,7 @@ export const messages = jaulaPlugin.messages({
 		noCommit: "It can't commit here",
 		noCommitNote: (a: string) =>
 			`It edits its files, but its git is another repository's: ${a}. To let it commit, open that path to it for writing; a mistake of its own could then delete branches and commits there. It can also go on in a clone of its own.`,
+		isOut: "Out of its cage: it works with all of your account's rights. Shut it in again in Settings → Jaula.",
 		someone: "Someone",
 		noPort: (a: string) => `“${a}” is no port: it is a number from 1 to 65535.`,
 		noPath: (a: string) =>
@@ -374,6 +375,7 @@ export const messages = jaulaPlugin.messages({
 		noCommit: "Acá no puede commitear",
 		noCommitNote: (a: string) =>
 			`Edita sus archivos, pero su git es el de otro repo: ${a}. Para que pueda, abrile esa ruta para leer y escribir; un error suyo podría borrar ramas y commits de ahí. También puede seguir en un clon propio.`,
+		isOut: "Fuera de la jaula: trabaja con todos los permisos de tu usuario. Se vuelve a encerrar en Ajustes → Jaula.",
 		someone: "Alguien",
 		noPort: (a: string) => `«${a}» no es un puerto: es un número del 1 al 65535.`,
 		noPath: (a: string) =>

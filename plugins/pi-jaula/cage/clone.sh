@@ -4,17 +4,25 @@
 # whatever fails, the folder and its repository are as they were, and no clone is left.
 set -eu
 clone=$PWD/clon new=$PWD/clon.nuevo
-no() { trap - EXIT; rm -rf -- "$new"; echo "No clone was made, and nothing here changed: $1" >&2; exit 1; }
+# Ours, by the mark in it, or empty as one that was cut at its first step. A folder that is closed to writing goes too.
+clean() {
+	[ -e "$new" ] || [ -L "$new" ] || return 0
+	[ -e "$new/.git/half" ] || { rmdir -- "$new" 2>/dev/null; return; }
+	chmod -R u+rwX -- "$new"; rm -rf -- "$new"
+}
+no() { trap - EXIT HUP INT TERM; clean || :; echo "No clone was made, and nothing here changed: $1" >&2; exit 1; }
 [ ! -e "$clone" ] && [ ! -L "$clone" ] || no "there is a \`clon\` here already. Go on in it, or give it another name first."
-rm -rf -- "$new"
+clean || { echo "No clone was made, and nothing here changed: there is a \`clon.nuevo\` here that this didn't make. Give it another name first." >&2; exit 1; }
 trap 'no "the step before failed; what it said is above."' EXIT
+trap 'no "it was cut. Run it again."' HUP INT TERM
 export GIT_OPTIONAL_LOCKS=0
+tab=$(printf '\t')
 git=$(git rev-parse --path-format=absolute --git-common-dir)
 own=$(git rev-parse --absolute-git-dir)
 top=$(git rev-parse --show-toplevel)
 prefix=$(git rev-parse --show-prefix)
 # What is written from where it lies would mean something else in another place.
-! git config --local --get-regexp '^include' | grep -Eq ' [^/~]' ||
+! git config --local -z --get-regexp '^include' | tr '\0\n' '\n\t' | grep -Eq "^[^$tab]*$tab[^/~]" ||
 	no "the repository's settings include a file by a path that isn't whole (include.path). Ask a person to open the repository, or to write that path whole."
 [ ! -f "$git/objects/info/alternates" ] || ! grep -Eq '^[^/#]' "$git/objects/info/alternates" ||
 	no "the repository borrows objects by a path that isn't whole (objects/info/alternates). Ask a person to open the repository."
@@ -24,10 +32,11 @@ state() {
 	git -C "$1" for-each-ref; git -C "$1" stash list; git -C "$1" ls-files -v
 }
 was=$(state "$top")
-subs=$(git -C "$top" submodule foreach --quiet --recursive 'pwd -P')
+subs=$(git -C "$top" submodule foreach --quiet --recursive 'pwd -P') ||
+	no "git can't tell its submodules, as it says above: one was added without its line in .gitmodules. Ask a person to open the repository."
 
-mkdir -p "$new/.git"
 to=$new/.git
+mkdir -p "$to"; : >"$to/half"
 # The names first and the objects last: what is committed there meanwhile is in one more object, and in no name without it.
 for p in HEAD config packed-refs shallow description refs logs reftable info hooks lfs objects; do
 	[ ! -e "$git/$p" ] || cp -a -- "$git/$p" "$to/$p"
@@ -70,13 +79,14 @@ for sub in $subs; do
 		"$own/modules"/*) at=${from#"$own"/} ;;
 		*) no "the submodule $here keeps its git in $from, which this can't bring. Ask a person to open the repository." ;;
 	esac
-	printf 'gitdir: %s\n' "$clone/.git/$at" >"$new/$here/.git"
-	git config -f "$to/$at/config" core.worktree "$clone/$here"
+	# From one to the other, so that the clone may be moved or given another name.
+	printf 'gitdir: %s\n' "$(realpath --relative-to="$new/$here" "$to/$at")" >"$new/$here/.git"
+	git config -f "$to/$at/config" core.worktree "$(realpath --relative-to="$to/$at" "$new/$here")"
 done
 unset IFS
-mv -T -- "$new" "$clone"
-new=$clone
-is=$(state "$clone")
+is=$(state "$new")
 [ "$is" = "$was" ] || { printf '%s\n' "$was" >/tmp/clon-was; printf '%s\n' "$is" >/tmp/clon-is; no "it didn't come out the same: compare /tmp/clon-was and /tmp/clon-is. If somebody was at work in the repository, run this again; else ask a person to open it."; }
-trap - EXIT
+rm -f -- "$to/half"
+trap - EXIT HUP INT TERM
+mv -T -- "$new" "$clone"
 echo "Made: go on in $clone, and commit and push from there. This folder stays as it was, and is not looked at any more."
