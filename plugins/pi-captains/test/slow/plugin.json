@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ram4.captains-test-slow",
+	"version": "0.0.0",
+	"title": "Slow",
+	"description": "For tests: a place for Pi's backup that takes the server's data as late as the test says.",
+	"requires": ["pi.backup"]
+}

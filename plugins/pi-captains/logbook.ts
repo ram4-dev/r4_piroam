@@ -179,8 +179,6 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 	// A captain's starts one at a time, from the count of its crew to the session made: two at once never both take the
 	// last place.
 	const crewLine = lines<WorkspaceId>();
-	/** Those being stopped with nobody waiting for it: calls it off. */
-	const halting = new Map<SessionId, () => void>();
 	thingServer(host, LogbookKind, {
 		values: [
 			SkillsOff,
@@ -819,10 +817,9 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 							return undefined;
 						});
 						const whenBusy = steer === "now" ? "steer" : "followUp";
-						halting.get(session)?.();
 						// After what is on its way to it still; and one that never had a message may be slow to take it.
 						const isNew = (await conversationsOf(session, root)).lastEntryAt === null;
-						if (parcels.waits(session) || isNew) {
+						if (parcels.waits(session) || parcels.isRecalled(session) || isNew) {
 							const { name } = await crewMember(home, captain, session, root);
 							const parcel = { id: briefId(call), to: session, name, text: message } as const;
 							await parcels.post({ ...parcel, by: "collie", whenBusy }, root);
@@ -844,6 +841,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 						await crewMember(home, captain, session, root);
 						// It hasn't begun: asked now, it would answer only once it has.
 						if (parcels.waits(session)) return { state: "working" as const, answers: [] };
+						if (parcels.isRecalled(session)) return { state: "idle" as const, answers: [] };
 						const read = await (await root.get(SessionControl, { session })).answer(
 							{ entries: entries ?? 20 },
 							root,
@@ -855,9 +853,12 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					const { home, captain } = lead();
 					await asServer(async (root) => {
 						await crewMember(home, captain, session, root);
-						const stop = async (own: Root) =>
-							(await own.get(SessionControl, { session })).stop({}, own).then(() => undefined);
-						if (!(await parcels.drop(session, root))) return stop(root);
+						if (!(await parcels.drop(session, root))) {
+							// Told so before: what it had is being taken back, and it has nothing else.
+							if (!parcels.isRecalled(session))
+								await (await root.get(SessionControl, { session })).stop({}, root);
+							return;
+						}
 						// It didn't have it yet, so it has nothing to report on.
 						const stopped = { session, outcome: "stopped", text: STOPPED, at: epochNow() } as const;
 						await value.update((book) => {
@@ -865,17 +866,6 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 							return book;
 						}, root);
 						await owed.neverBegan(session, root);
-						// Taken in that very moment, it is stopped all the same. It may be long in answering: nobody waits for that,
-						// and it is called off by what the session is told next.
-						const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
-						const off = () => cancel(new Error("collies: it was told something else"));
-						halting.set(session, off);
-						void inTime((most) => runtime.value.host.root(stop, most), context)
-							.catch(() => undefined)
-							.finally(() => {
-								cancel();
-								if (halting.get(session) === off) halting.delete(session);
-							});
 					}, ctx);
 					return null;
 				},

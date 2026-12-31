@@ -56,10 +56,10 @@ const when = async (ready: () => Promise<boolean> | boolean, what: string) => {
 	}
 };
 /** From now on what starts is held; not the collie, at work since before. */
-const hold = async () => {
+const hold = async (how = "") => {
 	await said(world.one.captain);
 	// Its process may sleep and start again meanwhile.
-	await writeFile(file, world.one.captain);
+	await writeFile(file, `${world.one.captain} ${how}`);
 };
 const free = () => rm(file);
 /** All that is in the conversation of `session`, oldest first. */
@@ -131,12 +131,13 @@ it("tells of one that never arrives, and keeps quiet of one its collie let go", 
 	const [gone, dropped] = [await start("Gone"), await start("Dropped")];
 	await as(world.one, (book, ctx) => book.letGo({ session: dropped.session }, ctx));
 	await archive(gone.session);
-	await when(async () => (await has(world.one.captain, "never got your message")).length > 0, "told it is lost");
-	const [text, ...more] = await has(world.one.captain, "never got your message");
+	await when(async () => (await has(world.one.captain, "hasn't got your message")).length > 0, "told it is lost");
+	const [text, ...more] = await has(world.one.captain, "hasn't got your message");
 	assert.match(text!, /Gone.*it was archived/);
 	assert.equal(more.length, 0);
 });
 
+const stateOf = async (session: SessionId) => (await crew(world.one)).find((each) => each.session === session)?.state;
 const pendingOf = async (session: SessionId) =>
 	(await crew(world.one)).find((each) => each.session === session)?.pending?.kind;
 /** One whose report the collie has. */
@@ -213,6 +214,70 @@ it("withdraws what a session it stops didn't have yet", async () => {
 	await when(async () => (await crew(world.one))[0]?.report?.outcome === "answered", "it does what it was told next");
 	assert.equal((await has(session, "Do this instead.")).length, 1);
 	assert.equal((await has(session, "Brief of Stopped.")).length, 0);
+});
+
+for (const again of [false, true])
+	it(`never works on what was taken back once Pi had it queued${again ? ", with Pi started again" : ""}`, async () => {
+		await hold("queued");
+		const { session } = await start("Queued");
+		await pause(4_000);
+		const from = Date.now();
+		for (let times = 0; times < 2; times++) await as(world.one, (book, ctx) => book.stopCrew({ session }, ctx));
+		const read = await as(world.one, async (book, ctx) => ({ ...(await book.readCrew({ session }, ctx)) }));
+		assert.deepEqual(read, { state: "idle", answers: [] });
+		assert.ok(Date.now() - from < 3_000, "each answers at once");
+		// Longer than a stop used to be tried.
+		await pause(again ? 500 : 16_000);
+		await as(world.one, (book, ctx) => book.tell({ session, message: "Do this instead.", call: "instead" }, ctx));
+		await free();
+		if (again) await restart();
+		await when(async () => (await has(session, "Do this instead.")).length > 0, "it has what it was told next");
+		await when(async () => (await crew(world.one))[0]?.report?.outcome === "answered", "and did it");
+		const all = await said(session);
+		const at = all.findIndex((each) => each.includes("Do this instead."));
+		const isAnswer = (each: string) => each.includes('"kind":"pi.assistant"') && !each.includes('"aborted"');
+		assert.deepEqual(all.slice(0, at).filter(isAnswer), [], "it answered nothing before");
+		assert.equal(all.slice(at).filter(isAnswer).length, 1);
+	});
+
+it("goes on by itself once its collie's place is restored, also after Pi started again meanwhile", async () => {
+	const pi = await asServer(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx));
+	const place = (archived: boolean) =>
+		asServer(async (ctx) =>
+			withTicks(await ctx.get(Workspace, { workspace: pi }), "move")!.archiveWorkspace(
+				{ workspace: world.one.home, archived },
+				ctx,
+			),
+		);
+	for (const [name, again] of [
+		["Away", false],
+		["Far", true],
+	] as const) {
+		await hold();
+		const { session } = await start(name);
+		await pause(1_000);
+		await place(true);
+		// Whoever carried it gives up by then.
+		await pause(6_000);
+		if (again) await restart();
+		await free();
+		await place(false);
+		await when(async () => (await has(session, `Brief of ${name}.`)).length > 0, `${name} has its brief`);
+	}
+});
+
+it("gives up after two hours with Pi on, says so once, and what comes of it later is no work", async () => {
+	await hold();
+	const { session } = await start("Never");
+	// 36 s of these minutes.
+	await pause(25_000);
+	assert.equal((await has(world.one.captain, "hasn't got your message")).length, 0);
+	await when(async () => (await has(world.one.captain, "hasn't got your message")).length > 0, "told that it gave up");
+	assert.equal(await stateOf(session), "idle");
+	await free();
+	await pause(6_000);
+	assert.equal((await has(session, '"kind":"pi.assistant"')).filter((each) => !each.includes('"aborted"')).length, 0);
+	assert.equal((await has(world.one.captain, "hasn't got your message")).length, 1);
 });
 
 it("undoes one whose machine failed once it was made", async () => {

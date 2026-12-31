@@ -6,6 +6,7 @@ import {
 	bool,
 	EpochMs,
 	type IdOf,
+	int,
 	obj,
 	oneOf,
 	opt,
@@ -28,8 +29,12 @@ export const Parcel = obj({
 	by: oneOf("collie", "plugin"),
 	whenBusy: oneOf("steer", "followUp"),
 	at: EpochMs,
+	/** For how long it was on its way with Pi on and its collie's place there, in ms. */
+	ran: int(),
 	/** Its collie was told that it is late. */
 	late: bool(),
+	/** None to give, but some to take back, by Pi's ids: what its collie withdrew, which Pi may have by then. */
+	takes: opt(arr(str())),
 	/** To a collie, of what `session` got: no news any more once it reported since. */
 	news: opt(obj({ session: SessionId, since: EpochMs })),
 });
@@ -45,5 +50,5 @@ export const Parcels = captainsPlugin.thingValue(LogbookKind, "parcels", {
 /** Whether something is on its way to a session, as it is at each call. */
 export function onItsWay(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKind>) {
 	const { value } = Parcels.at(self, thing);
-	return (session: SessionId): boolean => value.value.some(({ to }) => to === session);
+	return (session: SessionId): boolean => value.value.some(({ to, takes }) => to === session && takes === undefined);
 }

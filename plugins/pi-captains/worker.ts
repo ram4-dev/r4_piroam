@@ -17,6 +17,7 @@ import { serveEar } from "./ear.ts";
 import { captainMakeTool } from "./make-tool.ts";
 import { captainsPlugin } from "./plugin.ts";
 import { captainPrompt, crewPrompt, githubPrompt } from "./prompt.ts";
+import { recallHook, serveRecall } from "./recall.ts";
 import { ReportTask, reportHooks } from "./reports.ts";
 import { serveSkillList, skillTools } from "./skills.ts";
 import { captainTools } from "./tools.ts";
@@ -33,6 +34,7 @@ export default defineFacet((host, self) => {
 	captainMakeTool(self);
 	serveYouTools(host);
 	serveEar(host);
+	serveRecall(host);
 	host.serve(CaptainToolSets, { compose: (table) => table.map(({ value }) => value) });
 	contribute(host, captainsPlugin.id("harness"), (self) => serveHarness(self, self.registry(CaptainToolSets)));
 	serveSkillList(host);
@@ -131,6 +133,7 @@ function serveHarness(self: FacetSelf, given: RegistryValue<readonly CaptainTool
 			again,
 			hooks: [
 				...reportHooks(session, held.thing, (conversation) => agent.main.value === conversation),
+				recallHook(held.thing, (conversation) => agent.main.value === conversation),
 				...boardHooks(held.thing),
 			],
 			prompt: [{ key: "crew", render: () => crewPrompt(book.value) }],
