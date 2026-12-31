@@ -6,18 +6,22 @@ import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	idOf,
 	type PersonId,
 	type PiRoamPrincipal,
 	type SessionId,
 	sessionOf,
+	ThingsList,
+	until,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { makeThing, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
-import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { owner as machineOwner, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { Attempts, PROBE_MODEL, ProbeModel } from "./sonda/contract.ts";
 
@@ -101,6 +105,21 @@ export async function openWorld(folder: string, { idleMs = 60_000, probe = PROBE
 				const workspace = await own.get(Workspace, { workspace: session as unknown as WorkspaceId });
 				await withTicks(workspace, "rename")!.setName({ name }, own);
 			}),
+		/** Makes `conversation` the session's main one, as its owner can. */
+		setMain: (session: SessionId, conversation: string) =>
+			asOwner(async (own) => {
+				const workspace = session as unknown as WorkspaceId;
+				const { list } = await own.get(ThingsList, { workspace, kind: AgentKind.name, from: "here" });
+				const { rows } = await until(list, (all) => all.rows.length > 0, own);
+				const agent = await own.get(AgentKind.contract, { workspace, thing: idOf(AgentKind, rows[0]!)! });
+				// Cast: a key the session's worker gave.
+				await withTicks(agent, "configure")!.setMain({ conversation: conversation as ConversationKey }, own);
+			}),
+		/** The process of the session's worker now, if one runs. */
+		worker: async (session: SessionId) => {
+			const state = (await t.workers(context))[session];
+			return state !== undefined && "pid" in state ? state.pid : undefined;
+		},
 		on: <T>(session: SessionId, fn: (attempts: Awaited<ReturnType<typeof attemptsOf>>, root: Root) => Promise<T>) =>
 			as(async (root) => fn(await attemptsOf(root, session), root)),
 	};
@@ -109,6 +128,31 @@ const attemptsOf = (root: Root, session: SessionId) => root.get(Attempts, { sess
 export type World = Awaited<ReturnType<typeof openWorld>>;
 
 export const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** The signs of life a `beat` left in `path`: when each was, and how many times it began. */
+export async function beatsOf(path: string) {
+	const lines = async (from: string) => (await readFile(from, "utf8").catch(() => "")).split("\n").filter(Boolean);
+	return { at: (await lines(path)).map(Number), starts: (await lines(`${path}.starts`)).length };
+}
+
+/** How a call ended, once it did: `kind` is `pending` until then. Nothing of it is thrown. */
+export function outcomeOf<T>(call: Promise<T>) {
+	const began = Date.now();
+	const seen: { kind: "pending" | "in" | "refused"; code: string; ms: number; value?: T } = {
+		...{ kind: "pending", code: "", ms: 0 },
+	};
+	const end = (kind: "in" | "refused", code: string) => Object.assign(seen, { kind, code, ms: Date.now() - began });
+	const done = call.then(
+		(value) => {
+			seen.value = value;
+			end("in", "");
+		},
+		(error: { code?: string }) => {
+			end("refused", error.code ?? "unknown");
+		},
+	);
+	return { seen, done };
+}
 
 /** Whether process `pid` is gone. */
 export function gone(pid: number): boolean {
@@ -155,3 +199,19 @@ export const running = (w: World, session: SessionId, attempt: string) =>
 		const known = await lookAt(w, session, attempt);
 		return known.runs && known;
 	});
+
+/**
+ * What a restored session does by itself in 1.5 s, before anyone asks it anything; and how each of `attempts` stands
+ * once nothing of it runs any more.
+ */
+export async function afterRestore(w: World, session: SessionId, attempts: readonly string[]) {
+	await pause(1_500);
+	const alone = (await w.worker(session)) !== undefined;
+	await eventually("idle", async () => !(await w.on(session, (it, root) => it.contents({}, root))).working);
+	const found: Record<string, { status: string; reason: string; placed: number; queued: number }> = {};
+	for (const attempt of attempts) {
+		const { status, reason } = await lookAt(w, session, attempt);
+		found[attempt] = { status, reason, ...(await w.on(session, (it, root) => it.copies({ attempt }, root))) };
+	}
+	return { alone, found };
+}

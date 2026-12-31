@@ -1,5 +1,6 @@
 // On a session's worker: the scripted model, and the attempts, all through the harness's public API.
 
+import { appendFileSync } from "node:fs";
 import {
 	AssistantEntry,
 	allow,
@@ -8,12 +9,13 @@ import {
 	contribute,
 	defineFacet,
 	deny,
+	forbidden,
 	isChordError,
 	type PersonId,
 	type Provider,
 	until,
 } from "@earendil-works/pi-roam/v1";
-import { type ConversationKey, conversationId, inputAuthor } from "@earendil-works/pi-roam/v1/harness";
+import { type ConversationKey, conversationId, conversationKey, inputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import {
 	chord,
 	defineDoc,
@@ -27,6 +29,7 @@ import {
 	hook,
 	InboxDoc,
 	LiveDoc,
+	type SubmissionId,
 	type SubmissionRecord,
 	type TaskId,
 } from "@earendil-works/pi-roam/v1/worker";
@@ -59,6 +62,17 @@ const EndsDoc = defineDoc<{ ends: End[] }>({
 	history: "latest",
 	fork: "initial",
 	initial: () => ({ ends: [] }),
+	checkpointWhen: () => true,
+});
+
+/** Set for good once an adapter is done with the session. */
+const SealDoc = defineDoc<{ sealed: boolean }>({
+	kind: probePlugin.id("seal"),
+	version: 1,
+	scope: "conversation",
+	history: "latest",
+	fork: "initial",
+	initial: () => ({ sealed: false }),
 	checkpointWhen: () => true,
 });
 
@@ -146,6 +160,30 @@ function guessed(all: readonly EntryRecord[], at: number): EntryRecord[] {
 	return all.slice(first, last + 1);
 }
 
+type Beat = Extract<Step, { beat: string }>;
+/** The shell's line for a `beat`: it ends by itself, whatever happens to who started it. */
+function beating({ beat, ms, as }: Beat): string {
+	const loop = `i=0; while [ $i -lt ${Math.ceil(ms / 25)} ]; do date +%s%3N >> ${beat}; sleep 0.02; i=$((i+1)); done`;
+	const begin = `echo 1 >> ${beat}.starts`;
+	if (as === "stubborn") return `${begin}; trap '' TERM INT HUP; ${loop}`;
+	if (as === "loose") return `${begin}; setsid sh -c '${loop}' >/dev/null 2>&1 & sleep ${ms / 1000}`;
+	return `${begin}; ${loop}`;
+}
+/** The same work by the model's answer, which stops as a request does: when it is aborted. */
+function thinking({ beat, ms }: Beat, signal: AbortSignal | undefined): Promise<void> {
+	appendFileSync(`${beat}.starts`, "1\n");
+	return new Promise((resolve) => {
+		const end = () => {
+			clearInterval(each);
+			clearTimeout(limit);
+			resolve();
+		};
+		const each = setInterval(() => appendFileSync(beat, `${Date.now()}\n`), 20);
+		const limit = setTimeout(end, ms);
+		signal?.addEventListener("abort", end);
+	});
+}
+
 function instructed(): Provider {
 	const faux = fauxProvider({ provider: PROBE_PROVIDER, api: "probe" });
 	return {
@@ -154,13 +192,22 @@ function instructed(): Provider {
 			const asked = context.messages.findLast(({ role }) => role === "user");
 			const json = /<<(\{.*?\})>>/.exec(JSON.stringify(asked?.content).replaceAll('\\"', '"'))?.[1];
 			const step = JSON.parse(json ?? '{"say":"ok"}') as Step;
-			const ran = context.messages.at(-1)?.role === "toolResult";
+			// Whatever came after its result, such as a system note: a command cut short isn't asked for again.
+			const last = context.messages.findLastIndex(({ role }) => role === "user");
+			const ran = context.messages.slice(last).some(({ role }) => role === "toolResult");
 			faux.setResponses([
 				async () => {
 					if ("sleep" in step && !ran)
 						return fauxAssistantMessage([fauxToolCall("bash", { command: `sleep ${step.sleep}` })], {
 							stopReason: "toolUse",
 						});
+					if ("beat" in step && !ran) {
+						if (step.as === "model") await thinking(step, options?.signal);
+						else
+							return fauxAssistantMessage([fauxToolCall("bash", { command: beating(step) })], {
+								stopReason: "toolUse",
+							});
+					}
 					const wait = "think" in step ? step.think : "sleep" in step ? step.rest : undefined;
 					if (wait !== undefined)
 						await new Promise<void>((resolve) => {
@@ -211,17 +258,101 @@ export default defineFacet((host, self) => {
 			const opened = async (ctx: Context) => {
 				const open = (await until(harness, (value) => value !== undefined, ctx))!;
 				const known = await until(settings, (value) => value != null, ctx);
-				if (known?.known !== true) throw new Error("no main conversation");
+				if (known?.known !== true) throw forbidden("probe: this session's work ended");
 				return { open, key: known.main };
 			};
+			/** The sends and the seal, one at a time: a session has one worker, so nobody else's come in between. */
+			let line: Promise<unknown> = Promise.resolve();
+			const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
+				const mine = line.then(work, work);
+				line = mine.catch(() => undefined);
+				return mine;
+			};
 			return {
-				send: async ({ attempt, text }, ctx) => {
-					const { open, key } = await opened(ctx);
+				send: async ({ attempt, text, pinned }, ctx) => {
+					const { open, key: main } = await opened(ctx);
+					// Cast: a key this worker gave.
+					const key = (pinned as ConversationKey | undefined) ?? main;
 					const author = { kind: "plugin", plugin: probePlugin.name, name: "RStack Factory" } as const;
 					// In the commit that admits the input: sent again by a later server, it keeps the first one's.
 					const entry = { kind: AttemptEntry.kind, data: { attempt, boot: ctx.incarnation } };
-					await open.submit(key, { text, requestId: attempt, author, entry, whenBusy: "followUp" }, ctx);
-					return (await look(open, key, attempt, ctx)).known;
+					return inTurn(async () => {
+						const known = (await look(open, key, attempt, ctx)).known;
+						const sealed = (await open.durable.snapshot(SealDoc, conversationId(main), ctx))?.sealed === true;
+						if (sealed && known.status === "absent") throw forbidden("probe: this session is sealed");
+						if (sealed) return known;
+						await open.submit(key, { text, requestId: attempt, author, entry, whenBusy: "followUp" }, ctx);
+						return (await look(open, key, attempt, ctx)).known;
+					});
+				},
+				seal: async (_args, ctx) => {
+					const { open, key } = await opened(ctx);
+					const id = conversationId(key);
+					return inTurn(async () => {
+						await open.durable.commit(async (tx) => {
+							(await tx.doc(SealDoc, id)).sealed = true;
+						}, ctx);
+						const did = { stopped: 0, withdrawn: 0, foreign: 0 };
+						// Before the run: its end would let what waits begin.
+						const waiting = (await open.durable.snapshot(InboxDoc, id, ctx))?.items ?? [];
+						for (const item of waiting) {
+							if (!("entry" in item) || item.entry?.kind !== AttemptEntry.kind) continue;
+							// Cast: an input's item has its submission's id.
+							const answer = await open.durable.abortSubmission(item.id as SubmissionId, ctx, id);
+							if (answer === "aborted") did.withdrawn++;
+						}
+						for (;;) {
+							const run = await open.durable.commit(async (tx) => {
+								const live = await tx.doc(LiveDoc, id);
+								if (live.run === undefined) return undefined;
+								let foreign = false;
+								for (const input of live.run.inputs) {
+									const record = await tx.submission(input);
+									const entry = record?.entry === undefined ? undefined : await tx.entry(record.entry);
+									foreign ||= !AttemptEntry.is(entry);
+								}
+								return { task: live.run.taskId, foreign };
+							}, ctx);
+							if (run === undefined) return did;
+							if (run.foreign) return { ...did, foreign: did.foreign + 1 };
+							await open.ready(ctx);
+							if ((await open.durable.abortTask(run.task, ctx)) !== "marked") continue;
+							await open.durable.waitForTask(run.task, ctx);
+							return { ...did, stopped: did.stopped + 1 };
+						}
+					});
+				},
+				copies: async ({ attempt }, ctx) => {
+					const { open } = await opened(ctx);
+					return open.durable.commit(async (tx) => {
+						const found = { placed: 0, queued: 0 };
+						const mine = (data: unknown) =>
+							JSON.stringify(data ?? "").includes(`"attempt":${JSON.stringify(attempt)}`);
+						for (let cursor: Parameters<typeof tx.scanConversations>[2]; ; ) {
+							const conversations = await tx.scanConversations({}, 100, cursor);
+							for (const { id } of conversations.items) {
+								const inbox = await tx.doc(InboxDoc, id);
+								found.queued += inbox.items.filter((item) => "entry" in item && mine(item.entry?.data)).length;
+								for (let at: Parameters<typeof tx.scanEntries>[2]; ; ) {
+									const page = await tx.scanEntries({ conversationId: id, order: "ascending" }, 200, at);
+									found.placed += page.items.filter(
+										(entry) => AttemptEntry.is(entry) && mine(entry.data),
+									).length;
+									if (page.next === undefined) break;
+									at = page.next;
+								}
+							}
+							if (conversations.next === undefined) return found;
+							cursor = conversations.next;
+						}
+					}, ctx);
+				},
+				conversation: async ({ fresh }, ctx) => {
+					const { open, key } = await opened(ctx);
+					if (!fresh) return key;
+					return conversationKey(
+						(await open.durable.createConversation({ ownership: { kind: "ownerless" } }, ctx)).id,
+					);
 				},
 				look: async ({ attempt }, ctx) => {
 					const { open, key } = await opened(ctx);

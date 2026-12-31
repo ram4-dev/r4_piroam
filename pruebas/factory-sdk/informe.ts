@@ -306,4 +306,209 @@ function carrera() {
 	);
 }
 
-if (import.meta.main) for (const print of [arranque, crear, cancelar, ajenas, carrera]) print();
+type Found = Record<string, { status: string; reason: string; placed: number; queued: number }>;
+const share = <T>(mine: T[], test: (row: T) => boolean) => of(mine.filter(test).length, mine.length);
+const worst = (values: (number | null)[]) => {
+	const known = values.filter((value) => value !== null);
+	return known.length === 0 ? "—" : `${at(known, 0.5)} / ${at(known, 0.95)} / ${Math.max(...known)}`;
+};
+/** Something of ours began or went on after the restore: it ended, and not because we stopped it before. */
+const wentOn = (found: Found) => Object.values(found).some(({ status }) => status === "done");
+
+function archivar() {
+	type Send = { kind: string; code: string; ms: number };
+	type Row = {
+		what: string;
+		way: string;
+		sealMs: number;
+		archiveMs: number;
+		wentOnMs: number;
+		workerLeftMs: number | null;
+		runnerSaysMs: number | null;
+		woke: boolean;
+		sends: { during: Send; after: Send };
+		found: { alone: boolean; found: Found };
+	};
+	const all = rows<Row>("archivar");
+	if (all.length > 0) {
+		const groups = [...new Set(all.map(({ what }) => what))].flatMap((what) =>
+			["archivar", "sellar"].map((way) => ({
+				what,
+				way,
+				mine: all.filter((r) => r.what === what && r.way === way),
+			})),
+		);
+		table(
+			"Archivar: hasta cuándo sigue corriendo (ms desde la respuesta: mediana / p95 / máximo)",
+			[
+				"Trabajando en",
+				"Forma",
+				"Veces",
+				"Última señal de vida",
+				"Se fue el worker",
+				"Lo dice el SDK",
+				"Señales después de eso",
+			],
+			groups.map(({ what, way, mine }) => [
+				...[what, way, mine.length, worst(mine.map((r) => r.wentOnMs))],
+				...[worst(mine.map((r) => r.workerLeftMs)), worst(mine.map((r) => r.runnerSaysMs))],
+				mine.filter((r) => r.runnerSaysMs !== null && r.wentOnMs > r.runnerSaysMs).length,
+			]),
+		);
+		table(
+			"Archivar: los envíos nuestros, y qué pasa al restaurar",
+			[
+				"Trabajando en",
+				"Forma",
+				"Durante: entró",
+				"Durante: rechazado",
+				"Después: rechazado",
+				"Despertó archivada",
+				"Restaurada y tocada: algo nuestro siguió",
+			],
+			groups.map(({ what, way, mine }) => [
+				...[what, way, share(mine, (r) => r.sends.during.kind === "in")],
+				...[
+					share(mine, (r) => r.sends.during.kind === "refused"),
+					share(mine, (r) => r.sends.after.kind === "refused"),
+				],
+				...[share(mine, (r) => r.woke), share(mine, (r) => wentOn(r.found.found))],
+			]),
+		);
+		const codes = (which: "during" | "after") =>
+			[...new Set(all.map((r) => r.sends[which].code))].map(
+				(code) => `${code || "entró"} ${all.filter((r) => r.sends[which].code === code).length}`,
+			);
+		const plain = all.filter((r) => r.way === "archivar" && r.sends.during.kind === "in");
+		console.log(
+			`\nDurante: ${codes("during").join(", ")}. Después: ${codes("after").join(", ")}, en ${worst(all.map((r) => r.sends.after.ms))} ms.`,
+		);
+		console.log(
+			`Entraron durante el archivado, sin sellar: ${plain.length}; corrieron al restaurar: ${plain.filter((r) => r.found.found.durante?.status === "done").length}. Más de una copia: ${all.filter((r) => Object.values(r.found.found).some((f) => f.placed + f.queued > 1)).length}. Sellar tarda ${worst(all.filter((r) => r.way === "sellar").map((r) => r.sealMs))} ms; archivar, ${worst(all.map((r) => r.archiveMs))}.`,
+		);
+	}
+	type Dead = {
+		what: string;
+		way: string;
+		atBoot: string;
+		answered: boolean;
+		woke: boolean;
+		whileArchived: { kind: string; code: string };
+		inTheEnd: string;
+		wentOnMs: number;
+		found: { found: Found };
+	};
+	const dead = rows<Dead>("archivar-al-morir");
+	if (dead.length > 0)
+		table(
+			"Archivar con el servidor muriendo",
+			[
+				"Forma",
+				"Al volver",
+				"Veces",
+				"Despertó archivada",
+				"Repetido, archivada: rechazado",
+				"Última señal desde la muerte (ms)",
+				"Al restaurar: algo nuestro siguió",
+			],
+			["archivar", "sellar"].flatMap((way) =>
+				["archived", "live"].map((atBoot) => {
+					const mine = dead.filter((r) => r.way === way && r.atBoot === atBoot);
+					return [
+						...[
+							way,
+							atBoot === "archived" ? "archivada" : "no archivada",
+							mine.length,
+							share(mine, (r) => r.woke),
+						],
+						...[share(mine, (r) => r.whileArchived.kind === "refused"), worst(mine.map((r) => r.wentOnMs))],
+						share(mine, (r) => wentOn(r.found.found)),
+					];
+				}),
+			),
+		);
+	const late = rows<{ way: string; already: string; kind: string; late: { status: string } }>("demorado");
+	if (late.length > 0)
+		table(
+			"Un envío en camino a una archivada, cuando alguien la restaura",
+			["Forma", "Veces", "Ya rechazado antes de restaurar", "Entró"],
+			["archivar", "sellar"].map((way) => {
+				const mine = late.filter((r) => r.way === way);
+				return [
+					way,
+					mine.length,
+					mine.filter((r) => r.already === "refused").length,
+					mine.filter((r) => r.late.status !== "absent").length,
+				];
+			}),
+		);
+	const alone = rows<{ way: string; restored: number[]; restarted: number[] }>("restaurar");
+	if (alone.length > 0)
+		table(
+			"Restaurada y sin que nadie la toque: ¿arranca sola?",
+			["Forma", "Veces", "En 3 s", "Al reiniciar el servidor: sigue lo que corría", "y arranca lo que esperaba"],
+			["archivar", "sellar"].map((way) => {
+				const mine = alone.filter((r) => r.way === way);
+				return [
+					...[way, mine.length, share(mine, (r) => r.restored[0]! > 1 || r.restored[1]! > 0)],
+					...[share(mine, (r) => r.restarted[0]! > 1), share(mine, (r) => r.restarted[1]! > 0)],
+				];
+			}),
+		);
+}
+
+function repetir() {
+	type How = { status: string; reason: string; answer: string };
+	const same = (a: How, b: How) => a.status === b.status && a.reason === b.reason && a.answer === b.answer;
+	type Copies = { placed: number; queued: number };
+	const once = ({ copies }: { copies: Copies }) => copies.placed + copies.queued <= 1;
+	const all = rows<{ what: string; ended: How; again: How[]; copies: Copies; starts: number }>("repetir");
+	const head = ["Veces", "Entró una sola vez", "La repetida dice cómo terminó", "Corrió más de una vez"];
+	if (all.length > 0)
+		table(
+			"Repetir el mismo envío",
+			["Caso", ...head],
+			[...new Set(all.map(({ what }) => what))].sort().map((what) => {
+				const mine = all.filter((r) => r.what === what);
+				return [
+					...[
+						what,
+						mine.length,
+						share(mine, once),
+						share(mine, (r) => r.again.slice(-3).every((a) => same(a, r.ended))),
+					],
+					mine.filter((r) => r.starts > 1).length,
+				];
+			}),
+		);
+	type Dead = { role: string; first: How; ended: How; last: How; end: How | null; copies: Copies; starts: number };
+	const dead = rows<Dead>("repetir-al-morir");
+	if (dead.length > 0)
+		table(
+			"Repetir con el servidor muerto en medio",
+			["Estaba", ...head, "Igual que antes de morir"],
+			[...new Set(dead.map(({ role }) => role))].sort().map((role) => {
+				const mine = dead.filter((r) => r.role === role);
+				const known = mine.filter((r) => r.end !== null);
+				return [
+					...[role, mine.length, share(mine, once), share(mine, (r) => same(r.last, r.ended))],
+					...[
+						mine.filter((r) => r.starts > 1).length,
+						known.length === 0 ? "—" : share(known, (r) => same(r.end!, r.last)),
+					],
+				];
+			}),
+		);
+	const other = rows<{ way: string; same: boolean; copies: Copies }>("repetir-en-otra");
+	if (other.length > 0)
+		table(
+			"Repetir cuando la sesión ya tiene otra conversación principal",
+			["Se repite", "Veces", "Entró una sola vez", "Contestó lo de aquel"],
+			[...new Set(other.map(({ way }) => way))].sort().map((way) => {
+				const mine = other.filter((r) => r.way === way);
+				return [way, mine.length, share(mine, once), share(mine, (r) => r.same)];
+			}),
+		);
+}
+
+if (import.meta.main) for (const print of [arranque, crear, cancelar, ajenas, carrera, archivar, repetir]) print();

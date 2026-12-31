@@ -5,7 +5,7 @@ import { appendFileSync, renameSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT as context, type SessionId } from "@earendil-works/pi-roam/v1";
-import { eventually, openWorld, pause, running, settled } from "./mundo.ts";
+import { afterRestore, beatsOf, eventually, openWorld, outcomeOf, pause, running, settled } from "./mundo.ts";
 import { type CancelAtStart, type Known, type Step, told } from "./sonda/contract.ts";
 
 const bootedAt = Date.now();
@@ -250,7 +250,171 @@ async function cancelar() {
 }
 type Told = { session: string; attempt: string; ms: number; shared?: boolean; known?: Known; error?: string };
 
-const PARTS: Record<string, () => Promise<void>> = { arranque, filo, crear, cancelar };
+type Archived = { what: string; session: SessionId; beat: string; late: string };
+const DYING = { comando: "command", modelo: "model", "en cola": "command" } as const;
+
+/** Three sessions archived as their server dies, each with a send of ours on its way; and what the next server finds. */
+async function archivar() {
+	const [stage, round, way] = args as [string, string, "archivar" | "sellar"];
+	const text = told({ say: "hola" });
+	const close = async (session: SessionId) => {
+		if (way === "sellar") await w.on(session, (it, root) => it.seal({}, root));
+		await w.archive(session);
+	};
+	if (stage === "begin") {
+		const of = await Promise.all(
+			Object.entries(DYING).map(async ([what, as], n): Promise<Archived> => {
+				const session = await w.make(`${what} ${round}`);
+				const beat = file(`beat-${round}-${n}`);
+				const send = (attempt: string, step: string) =>
+					w.on(session, (it, root) => it.send({ attempt, text: step }, root));
+				await send("uno", told({ beat, ms: 4_000, as }));
+				await eventually("a sign of life", async () => (await beatsOf(beat)).at.length > 0);
+				if (what === "en cola") await send("dos", text);
+				return { what, session, beat, late: "tarde" };
+			}),
+		);
+		keep("of.json", of);
+		const answered: string[] = [];
+		for (const { session, late } of of) {
+			void pause(upTo(60)).then(() =>
+				outcomeOf(w.on(session, (it, root) => it.send({ attempt: late, text }, root))),
+			);
+			void close(session).then(() => {
+				answered.push(session);
+				keep("answered.json", answered);
+			});
+		}
+		console.log(`KILL ${upTo(way === "sellar" ? 120 : 60)}`);
+		await pause(60_000);
+	}
+	const killedAt = Number(args[3]);
+	const answered = await kept<string[]>("answered.json", []);
+	await Promise.all(
+		(await kept<Archived[]>("of.json", [])).map(async ({ what, session, beat, late }) => {
+			const atBoot = await w.archived(session);
+			// What an archived one does by itself, with nobody asking for it.
+			if (atBoot === "archived") await pause(2_000);
+			const woke = atBoot === "archived" && (await w.worker(session)) !== undefined;
+			const before = await beatsOf(beat);
+			// Asked for again until it answers, as the host does.
+			await close(session).catch(async (error: unknown) => {
+				if ((await w.archived(session)) !== "archived") throw error;
+			});
+			const again = outcomeOf(w.on(session, (it, root) => it.send({ attempt: late, text }, root)));
+			await Promise.race([again.done, pause(6_000)]);
+			const whileArchived = { ...again.seen, value: undefined };
+			await w.archive(session, false);
+			const restoredAt = Date.now();
+			await afterRestore(w, session, []);
+			// One still on its way when the session came back: it may get in now.
+			await Promise.race([again.done, pause(15_000)]);
+			const inTheEnd = again.seen.kind;
+			const found = await afterRestore(w, session, ["uno", "dos", late]);
+			const after = await beatsOf(beat);
+			row({
+				...{
+					round: Number(round),
+					way,
+					what,
+					atBoot,
+					answered: answered.includes(session),
+					woke,
+					whileArchived,
+					inTheEnd,
+				},
+				/** How long its work went on once its server was dead; what an earlier restart began anew isn't in it. */
+				wentOnMs: (before.at.filter((at) => at < bootedAt).at(-1) ?? killedAt) - killedAt,
+				...{ found, startsBefore: before.starts, starts: after.starts },
+				beatsAfterRestore: after.at.filter((at) => at > restoredAt).length,
+			});
+			await w.archive(session);
+		}),
+	);
+	keep("answered.json", []);
+}
+
+/** What `repetir` leaves at each point when its server dies; the next one sends it all again. */
+async function repetir() {
+	const round = Number(args[0]);
+	type Again = { role: string; session: SessionId; attempt: string; step: Step; beat: string; end?: Known };
+	await Promise.all(
+		(await kept<Again[]>("again.json", [])).map(async ({ role, session, attempt, step, beat, end }) => {
+			const send = () => w.on(session, (it, root) => it.send({ attempt, text: told(step) }, root));
+			// Two at once, as a host that lost its first answer.
+			const [first] = await Promise.all([send(), send()]);
+			const ended = await settled(w, session, attempt);
+			const last = await send();
+			const copies = await w.on(session, (it, root) => it.copies({ attempt }, root));
+			const { starts } = await beatsOf(beat);
+			const how = ({ status, reason, answer }: Known) => ({ status, reason, answer });
+			row({
+				...{ round: round - 1, role, first: how(first), ended: how(ended), last: how(last) },
+				...{ end: end === undefined ? null : how(end), copies, starts },
+			});
+		}),
+	);
+	if (args[1] === "last") return;
+	const roles = [
+		"mandando 1",
+		"mandando 2",
+		"en marcha",
+		"en cola",
+		"terminada",
+		"fallida",
+		"cancelada",
+		"cancelando",
+	];
+	const sessions = await kept<Record<string, SessionId>>("sessions.json", {});
+	for (const role of roles) sessions[role] ??= await w.make(role);
+	keep("sessions.json", sessions);
+	const all: Again[] = roles.map((role, n) => {
+		const beat = file(`beat-${round}-${n}`);
+		const ms = role.startsWith("canc") || role === "en marcha" ? 2_000 : 60;
+		const step: Step =
+			role === "fallida" ? { think: 1, fails: "propia" } : { beat, ms, as: n % 2 === 0 ? "command" : "model" };
+		return { role, session: sessions[role]!, attempt: `${role} ${round}`, step, beat };
+	});
+	keep("again.json", all);
+	const of = (role: string) => all.find((each) => each.role === role)!;
+	const send = ({ session, attempt, step }: Again) =>
+		w.on(session, (it, root) => it.send({ attempt, text: told(step) }, root));
+	const cancel = ({ session, attempt }: Again) =>
+		w.on(session, (it, root) => it.cancel({ attempt, how: "own-task" }, root));
+	await Promise.all(roles.map((role) => w.on(sessions[role]!, (it, root) => it.contents({}, root))));
+	await Promise.all([
+		...["terminada", "fallida"].map(async (role) => {
+			await send(of(role));
+			of(role).end = await settled(w, of(role).session, of(role).attempt);
+		}),
+		(async () => {
+			await send(of("cancelada"));
+			await running(w, of("cancelada").session, of("cancelada").attempt);
+			of("cancelada").end = (await cancel(of("cancelada"))).known;
+		})(),
+		(async () => {
+			const { session } = of("en cola");
+			await w.on(session, (it, root) =>
+				it.foreign({ id: `suyo ${round}`, text: told({ think: 1_500 }), whenBusy: "followUp" }, root),
+			);
+			await send(of("en cola"));
+		})(),
+	]);
+	keep("again.json", all);
+	await Promise.all(
+		["en marcha", "cancelando"].map(async (role) => {
+			await send(of(role));
+			await running(w, of(role).session, of(role).attempt);
+		}),
+	);
+	await pause(upTo(300));
+	for (const role of ["mandando 1", "mandando 2"]) void pause(upTo(40)).then(() => send(of(role)));
+	void pause(upTo(40)).then(() => cancel(of("cancelando")));
+	console.log(`KILL ${upTo(60)}`);
+	await pause(60_000);
+}
+
+const PARTS: Record<string, () => Promise<void>> = { arranque, filo, crear, cancelar, archivar, repetir };
 await PARTS[part]!();
 if (w.t.errors.length > 0) appendFileSync(file("errors.log"), `${JSON.stringify(w.t.errors)}\n`);
 await w.t.stop(context);

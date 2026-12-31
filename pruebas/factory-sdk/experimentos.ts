@@ -4,7 +4,19 @@ import { appendFileSync } from "node:fs";
 import { appendFile, cp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT as context, type SessionId } from "@earendil-works/pi-roam/v1";
-import { eventually, gone, openWorld, PROBE, pause, running, settled, type World } from "./mundo.ts";
+import {
+	afterRestore,
+	beatsOf,
+	eventually,
+	gone,
+	openWorld,
+	outcomeOf,
+	PROBE,
+	pause,
+	running,
+	settled,
+	type World,
+} from "./mundo.ts";
 import { child, ownFolder } from "./proceso.ts";
 import { HOW, type Known, type Step, told } from "./sonda/contract.ts";
 
@@ -112,7 +124,7 @@ export async function cancelarAlArrancar(times: number, take: Take) {
 async function onSessions(
 	name: string,
 	times: number,
-	each: (w: World, session: SessionId, n: number) => Promise<void>,
+	each: (w: World, session: SessionId, n: number, folder: string) => Promise<void>,
 	lanes = 3,
 ) {
 	const { folder, done } = await ownFolder(name);
@@ -122,7 +134,7 @@ async function onSessions(
 		await Promise.all(
 			Array.from({ length: Math.min(lanes, times) }, async (_, lane) => {
 				const session = await w.make(`${name} ${lane}`);
-				for (let n = next++; n < times; n = next++) await each(w, session, n);
+				for (let n = next++; n < times; n = next++) await each(w, session, n, folder);
 			}),
 		);
 	} finally {
@@ -263,3 +275,240 @@ const race = (times: number, take: Take, whens: readonly When[]) => {
 };
 export const carrera = (times: number, take: Take) => race(times, take, ["en medio", "al borde"]);
 export const carreraAlEntrar = (times: number, take: Take) => race(times, take, ["al entrar"]);
+
+const AT_WORK = {
+	comando: "command",
+	terco: "stubborn",
+	suelto: "loose",
+	modelo: "model",
+	"en cola": "command",
+} as const;
+
+/**
+ * A session archived with something of ours at work, `times` times for each kind of work and each way: `archivar`
+ * alone, or `sellar` first. One more send of ours comes with the archive, and another one after it; then it is restored.
+ */
+export const archivar = (times: number, take: Take) => {
+	const cases = Object.keys(AT_WORK).flatMap((what) => ["archivar", "sellar"].map((way) => ({ what, way })));
+	return onSessions("archivar", times * cases.length, async (w, _lane, n, folder) => {
+		const { what, way } = cases[n % cases.length]!;
+		const session = await w.make(`archivar ${n}`);
+		const it = doing(w, session);
+		const beat = join(folder, `beat-${n}`);
+		await it.send("uno", { beat, ms: 3_000, as: AT_WORK[what as keyof typeof AT_WORK] });
+		await eventually("a sign of life", async () => (await beatsOf(beat)).at.length > 0);
+		if (what === "en cola") await it.send("dos", { say: "hola" });
+		const pid = await w.worker(session);
+		await pause(between(50, 300));
+		const gap = Math.round(between(-60, 60));
+		const during = pause(Math.max(0, gap)).then(() => outcomeOf(it.send("durante", { say: "hola" })));
+		await pause(Math.max(0, -gap));
+		const askedAt = Date.now();
+		const sealed = way === "sellar" ? await w.on(session, (one, root) => one.seal({}, root)) : null;
+		const sealedAt = Date.now();
+		await w.archive(session);
+		const answeredAt = Date.now();
+		const runnerSays = eventually(
+			"the runner without it",
+			async () => (await w.worker(session)) === undefined,
+			10_000,
+		)
+			.then(() => Date.now() - answeredAt)
+			.catch(() => null);
+		const workerLeft = eventually("its worker gone", async () => pid === undefined || gone(pid), 10_000)
+			.then(() => Date.now() - answeredAt)
+			.catch(() => null);
+		await pause(300);
+		const after = outcomeOf(it.send("después", { say: "hola" }));
+		// Longer than the work had left.
+		await pause(3_700);
+		const quiet = await beatsOf(beat);
+		const plain = ({ seen }: { seen: { kind: string; code: string; ms: number } }) => ({
+			...{ kind: seen.kind, code: seen.code, ms: seen.ms },
+		});
+		const sends = { during: plain(await during), after: plain(after) };
+		const woke = (await w.worker(session)) !== undefined;
+		await w.archive(session, false);
+		const restoredAt = Date.now();
+		const found = await afterRestore(w, session, ["uno", "dos", "durante", "después"]);
+		const later = await beatsOf(beat);
+		take({
+			...{ n, what, way, gap, sealed, sealMs: sealedAt - askedAt, archiveMs: answeredAt - sealedAt },
+			// When the work left its last sign, from the archive's answer on.
+			...{
+				wentOnMs: quiet.at.at(-1)! - answeredAt,
+				workerLeftMs: await workerLeft,
+				runnerSaysMs: await runnerSays,
+				woke,
+				sends,
+				found,
+			},
+			...{ startsBefore: quiet.starts, starts: later.starts },
+			beatsAfterRestore: later.at.filter((at) => at > restoredAt).length,
+		});
+		await w.archive(session);
+	});
+};
+
+/** The same with the server dead in the middle, `times` rounds of three sessions; every other round they are sealed. */
+export async function archivarAlMorir(times: number, take: Take) {
+	const { folder, done } = await ownFolder("archivar");
+	try {
+		for (let round = 0; round < times; round++) {
+			const way = round % 2 === 0 ? "archivar" : "sellar";
+			const { killedAt } = await child(folder, "archivar", "begin", String(round), way);
+			const { said } = await child(folder, "archivar", "end", String(round), way, String(killedAt));
+			for (const row of rowsOf(said)) take(row);
+		}
+	} finally {
+		await done();
+	}
+}
+
+const AGAIN = [
+	"terminada",
+	"fallida",
+	"cancelada",
+	"retirada",
+	"en marcha",
+	"en cola",
+	"a la vez",
+	"otro texto",
+] as const;
+
+/** An attempt sent again under its own key, `times` times in each case: three times more, or five at once. */
+export const repetir = (times: number, take: Take) =>
+	onSessions("repetir", times * AGAIN.length, async (w, session, n, folder) => {
+		const it = doing(w, session);
+		const what = AGAIN[n % AGAIN.length]!;
+		const attempt = `propio ${n}`;
+		const beat = join(folder, `beat-${n}`);
+		const long = ["cancelada", "en marcha"].includes(what);
+		const step: Step =
+			what === "fallida"
+				? { think: 1, fails: "propia" }
+				: { beat, ms: long ? 1_000 : 60, as: n % 16 < 8 ? "command" : "model" };
+		if (what === "en cola" || what === "retirada") await it.foreign(`antes ${n}`, { think: 500 }, "followUp");
+		const first = await (what === "a la vez"
+			? Promise.all(Array.from({ length: 5 }, () => it.send(attempt, step))).then((all) => all[0]!)
+			: it.send(attempt, step));
+		if (long) await running(w, session, attempt);
+		if (what === "cancelada" || what === "retirada") await it.cancel(attempt, "own-task");
+		const how = ({ status, reason, answer }: Known) => ({ status, reason, answer });
+		const again: ReturnType<typeof how>[] = [];
+		if (what === "en marcha" || what === "en cola") again.push(how(await it.send(attempt, step)));
+		const ended = how(await settled(w, session, attempt));
+		// In half of them, with something else done in the session meanwhile.
+		if (n % 32 < 16) {
+			await it.send(`otro ${n}`, { say: "ok" });
+			await settled(w, session, `otro ${n}`);
+		}
+		const text: Step = what === "otro texto" ? { say: "OTRO" } : step;
+		for (let one = 0; one < 3; one++) again.push(how(await it.send(attempt, text)));
+		await it.idle();
+		const copies = await w.on(session, (one, root) => one.copies({ attempt }, root));
+		take({ n, what, first: how(first), ended, again, copies, starts: (await beatsOf(beat)).starts });
+	});
+
+/** Sent again once another conversation is the session's main one: to that one, or to the one it was sent to first. */
+export const repetirEnOtra = (times: number, take: Take) =>
+	onSessions("otra", times, async (w, _lane, n) => {
+		const session = await w.make(`otra ${n}`);
+		const it = doing(w, session);
+		const pinned = await w.on(session, (one, root) => one.conversation({ fresh: false }, root));
+		await it.send("uno", { say: "hola" });
+		const ended = await settled(w, session, "uno");
+		const fresh = await w.on(session, (one, root) => one.conversation({ fresh: true }, root));
+		await w.setMain(session, fresh);
+		await eventually(
+			"the other one",
+			async () => (await w.on(session, (one, root) => one.conversation({ fresh: false }, root))) === fresh,
+		);
+		const way = n % 2 === 0 ? "a la principal" : "a la suya";
+		const text = told({ say: "hola" });
+		const again = await w.on(session, (one, root) =>
+			one.send({ attempt: "uno", text, ...(way === "a la suya" ? { pinned } : {}) }, root),
+		);
+		const same = again.answer === ended.answer && again.answer !== "";
+		await it.idle();
+		take({ n, way, same, copies: await w.on(session, (one, root) => one.copies({ attempt: "uno" }, root)) });
+		await w.archive(session);
+	});
+
+/** Eight attempts at different points when their server dies, all sent again to the next one. */
+export async function repetirAlMorir(times: number, take: Take) {
+	const { folder, done } = await ownFolder("repetir");
+	try {
+		for (let round = 0; round <= times; round++) {
+			const { said } = await child(folder, "repetir", String(round), round === times ? "last" : "");
+			for (const row of rowsOf(said)) take(row);
+		}
+	} finally {
+		await done();
+	}
+}
+
+/**
+ * Sessions archived, restored and then touched by nobody: what each does by itself, first in the same server and then
+ * once it starts again. One had the model at work, and the other one also an input waiting.
+ */
+export async function restaurar(times: number, take: Take) {
+	const { folder, done } = await ownFolder("restaurar");
+	try {
+		for (let n = 0; n < times; n++) {
+			const w = await openWorld(folder);
+			const all = await Promise.all(
+				["archivar", "sellar"].map(async (way) => {
+					const session = await w.make(`${way} ${n}`);
+					const it = doing(w, session);
+					const [uno, dos] = [join(folder, `uno-${way}-${n}`), join(folder, `dos-${way}-${n}`)];
+					await it.send("uno", { beat: uno, ms: 1_000, as: "model" });
+					await eventually("a sign of life", async () => (await beatsOf(uno)).at.length > 0);
+					await it.send("dos", { beat: dos, ms: 60, as: "model" });
+					if (way === "sellar") await w.on(session, (one, root) => one.seal({}, root));
+					await w.archive(session);
+					await pause(500);
+					await w.archive(session, false);
+					return { way, session, uno, dos };
+				}),
+			);
+			const starts = async () =>
+				Promise.all(all.map(async ({ uno, dos }) => [(await beatsOf(uno)).starts, (await beatsOf(dos)).starts]));
+			await pause(3_000);
+			const same = await starts();
+			await w.t.stop(context);
+			const next = await openWorld(folder);
+			await pause(6_000);
+			const again = await starts();
+			for (const [at, { way, session }] of all.entries()) {
+				take({ n, way, restored: same[at], restarted: again[at] });
+				await next.archive(session);
+			}
+			await next.t.stop(context);
+		}
+	} finally {
+		await done();
+	}
+}
+
+/** A send of ours to an archived session that is on its way when somebody restores it. */
+export const demorado = (times: number, take: Take) =>
+	onSessions("demorado", times * 2, async (w, _lane, n) => {
+		const way = n % 2 === 0 ? "archivar" : "sellar";
+		const session = await w.make(`demorado ${n}`);
+		const it = doing(w, session);
+		await it.send("uno", { say: "hola" });
+		await settled(w, session, "uno");
+		if (way === "sellar") await w.on(session, (one, root) => one.seal({}, root));
+		await w.archive(session);
+		await eventually("its worker gone", async () => (await w.worker(session)) === undefined);
+		const late = outcomeOf(it.send("tarde", { say: "hola" }));
+		const restoredAfter = Math.round(between(0, 1_200));
+		await pause(restoredAfter);
+		const already = late.seen.kind;
+		await w.archive(session, false);
+		await late.done;
+		const { found } = await afterRestore(w, session, ["tarde"]);
+		take({ n, way, restoredAfter, already, kind: late.seen.kind, code: late.seen.code, late: found.tarde });
+		await w.archive(session);
+	});

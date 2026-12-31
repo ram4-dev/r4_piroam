@@ -64,7 +64,21 @@ export const Attempts = probePlugin.remote("attempts", {
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
 	methods: {
-		send: method(obj({ ...Which, text: str({ min: 1 }) }), Known),
+		/**
+		 * `pinned`: the conversation of the first send, for one sent again; without it, the main one now. Refused
+		 * (`forbidden`) once the session is sealed, unless it is in already: then it is how that one stands.
+		 */
+		send: method(obj({ ...Which, text: str({ min: 1 }), pinned: opt(str()) }), Known),
+		/**
+		 * What an adapter does before it archives: from here on no attempt gets in, and those that are in are stopped or
+		 * taken back. In turn with the sends, and written down, so it holds after a restore. `foreign`: runs left alone, for
+		 * somebody else is in them.
+		 */
+		seal: method(obj({}), obj({ stopped: int(), withdrawn: int(), foreign: int() })),
+		/** How many times the attempt is in the session, whatever the conversation: in the transcript, and waiting. */
+		copies: method(obj(Which), obj({ placed: int(), queued: int() })),
+		/** The main conversation; `fresh`: makes another one, which is not the main one yet. */
+		conversation: method(obj({ fresh: bool() }), str()),
 		look: method(obj(Which), Known),
 		/**
 		 * Three ways to stop an attempt. `stop`: the session's Stop, once its run is seen to have it (the proof of
@@ -120,7 +134,13 @@ export type Step =
 	/** Runs `sleep` in its shell, then answers after `rest` ms, or fails. */
 	| { readonly sleep: number; readonly rest?: number; readonly fails?: string }
 	/** Answers, or fails, after that many ms. */
-	| { readonly think: number; readonly fails?: string };
+	| { readonly think: number; readonly fails?: string }
+	/**
+	 * Works for `ms` and leaves a sign of life in the file `beat` each 20 ms, and one line in `<beat>.starts` each time it
+	 * begins. As a `command`; as one that is `stubborn` (it ignores every signal it can); as one that leaves the work to a
+	 * `loose` program of its own; or as the `model`'s own answer.
+	 */
+	| { readonly beat: string; readonly ms: number; readonly as: "command" | "stubborn" | "loose" | "model" };
 export const told = (step: Step) => `<<${JSON.stringify(step)}>>`;
 
 /** Asked for at the next start: the cancels the server makes as soon as it lives (`<data folder>/cancel.json`). */

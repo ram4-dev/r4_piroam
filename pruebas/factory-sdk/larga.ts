@@ -5,12 +5,19 @@ import { fileURLToPath } from "node:url";
 import {
 	ajenas,
 	alFilo,
+	archivar,
+	archivarAlMorir,
 	arranque,
 	cancelarAlArrancar,
 	carrera,
 	carreraAlEntrar,
 	crear,
+	demorado,
 	mismoArranque,
+	repetir,
+	repetirAlMorir,
+	repetirEnOtra,
+	restaurar,
 	type Take,
 	toFile,
 } from "./experimentos.ts";
@@ -24,6 +31,13 @@ const ALL: Record<string, [times: number, run: (times: number, take: Take) => Pr
 	ajenas: [100, ajenas],
 	carrera: [100, carrera],
 	"carrera-al-entrar": [100, carreraAlEntrar],
+	archivar: [30, archivar],
+	"archivar-al-morir": [60, archivarAlMorir],
+	demorado: [40, demorado],
+	restaurar: [20, restaurar],
+	repetir: [100, repetir],
+	"repetir-en-otra": [40, repetirEnOtra],
+	"repetir-al-morir": [100, repetirAlMorir],
 };
 const [name = "", times] = process.argv.slice(2);
 const found = ALL[name];

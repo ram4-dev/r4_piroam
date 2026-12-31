@@ -13,6 +13,8 @@ Pruebas de ram4-dev/r4_piroam#183 contra el servidor de prueba de Pi Roam 1.11.0
 | ¿Se ve también si el turno termina bien? | **Sí, y cuántos** | 100 de 100 corridas bien contadas: 80 terminadas bien y 20 fallidas |
 | Cancelar justo cuando llega un mensaje ajeno | **Depende de cómo** | Como la POC, 121 mensajes ajenos frenados o retirados de 300. Abortando solo nuestra tarea, 0 de 600 |
 | Cancelar mientras el servidor arranca | **Funciona** | 160 de 160 como debía, también si el servidor muere otra vez en medio |
+| Archivada, ¿no corre ni entra nada más? | **Mientras está archivada, casi.** Al restaurarla, no | 300 de 300 envíos posteriores rechazados. Sin sellarla antes, lo viejo siguió en 150 de 150 restauradas; sellada, en 0 de 150 |
+| Repetir un envío con su clave, ¿entra una sola vez y dice cómo terminó? | **Sí, en la misma conversación** | 1.600 de 1.600, la mitad con el servidor muerto en medio. Si la principal cambió, entró dos veces en 20 de 20 |
 
 La primera hipótesis se cumple, así que la caída **no** tiene que cobrar un intento, si el contrato toma la regla de abajo y no la del diseño.
 
@@ -88,6 +90,44 @@ Cuatro formas, 300 veces cada una: 100 en medio de un comando, 100 cerca de su f
 
 Se pide en cuanto el plugin está vivo (`onLive`). Se cierra unos 3,6 s después (p95, 5,3 s), porque primero tiene que levantar el worker de la sesión. Hasta entonces la máquina sigue ocupada. Repetir el pedido no hace nada de más.
 
+## Archivar
+
+Archivar **congela**, no cancela: lo que corría y lo que esperaba quedan guardados y siguen al volver. 300 sesiones archivadas con trabajo nuestro adentro; cada trabajo dejaba una señal de vida cada 20 ms.
+
+| | Archivar solo | Sellar y archivar |
+|---|---|---|
+| Envío que llega **durante** | Entra en 61 de 150, y corre al restaurar en 61 de 61 | Entra en 74 de 150, y se retira |
+| Envío que llega **después** | Rechazado, 150 de 150 | Rechazado, 150 de 150 |
+| Envío en camino cuando alguien la restaura | Entra en 10 de 40 | Entra en 0 de 40 |
+| Restaurada: sigue algo nuestro al primer toque | 150 de 150 | 0 de 150 |
+| Restaurada y sin tocar, 3 s | 0 de 20 | 0 de 20 |
+| Restaurada, y el servidor reinicia | Arranca solo, 20 de 20 | 0 de 20 |
+| El servidor muere en medio, y al volver se repite el pedido | Sigue lo viejo en 90 de 90 | 0 de 90 |
+
+**Sellar** es del adaptador, no del SDK. En su worker, y en turno con los envíos, anota que la sesión se cerró, retira lo nuestro que espera y aborta nuestra tarea. Desde ahí no entra ningún envío nuevo de la factory, tampoco después de restaurar. Tarda unos 20 ms.
+
+**Cuánto tarda en parar de verdad,** desde que archivar contestó:
+
+| Trabajando en | Mediana | Lo peor |
+|---|---|---|
+| Una respuesta del modelo (60) | Ya había parado | 11 ms |
+| Un comando (180) | Ya había parado | 847 ms |
+| Un programa que el comando dejó suelto con `setsid` (60) | 3,2 s: hasta que terminó solo | No lo frena nadie |
+
+- **Ninguna señal del SDK cubre a los comandos.** El worker se va en unos 50 ms (peor, 257), pero en 14 de los 180 el comando siguió más de 60 ms, y en 8 seguía vivo cuando el SDK ya daba al worker por terminado.
+- **Un programa suelto sobrevive siempre,** también sellando: 60 de 60. Solo lo frena algo de afuera, como una jaula o un cgroup.
+- **El rechazo no es instantáneo:** 0,4 s de mediana y 1,7 s el peor, porque el SDK levanta un worker para decir que no. No corre nada en él. A veces contesta `unavailable`, que es un «no sé»: conviene mirar antes si está archivada.
+
+## Repetir el mismo envío
+
+La clave es el `requestId` de Durable. Se repitió tres veces más, o cinco a la vez, 100 veces por caso: terminado, fallido, cancelado en marcha, retirado de la cola, en marcha, en cola, a la vez y con otro texto. **800 de 800 entraron una sola vez, corrieron una sola vez y contestaron cómo terminó aquel.**
+
+**Con el servidor muerto en medio, otras 800 de 800:** ocho envíos en cada una de 100 muertes. Estaban saliendo, en cola, en marcha, cancelándose, o ya terminados, fallidos o cancelados. Los 300 que ya tenían final contestaron el mismo de antes de la muerte.
+
+- **La clave vale por conversación, no por sesión.** Si alguien cambia la principal de la sesión, repetir «a la principal» entra de nuevo: 20 de 20. Repetido a la conversación del primer envío, 20 de 20 bien.
+- **Con otro texto no avisa:** contesta lo del primero e ignora el nuevo. Si eso tiene que ser un error, lo compara el adaptador.
+- **Una sola entrada no es un solo pedido al modelo.** Si el servidor muere con el modelo contestando, el SDK pide esa respuesta otra vez, dentro del mismo turno: pasó en 65 de los 800. Un comando cortado no se repite: el modelo recibe que quedó interrumpido.
+
 ## Qué debería cambiar en el contrato (ram4-dev/rstack#92)
 
 1. **Causa `observed`:** pide `sent_boot`, `seen_boot`, tokens de respuesta y `server_noted`. Es infraestructura si los dos arranques difieren, no hubo tokens y no hay nota. La «ventana corta» sale.
@@ -95,7 +135,11 @@ Se pide en cuanto el plugin está vivo (`onLive`). Se cierra unos 3,6 s después
 3. **`turn.cancel` responde** `stopped`, `shared` o `already_ended`, y cuántos mensajes ajenos quedaron esperando.
 4. **El adaptador de Roam aborta su tarea, nunca la conversación.**
 5. **Antes de enviar a una sesión ya usada,** se mira su cola: lo que espere entra en nuestra corrida.
-6. **Una sesión perdida** tiene tres salidas: vacía y archivada, con algo adentro, o no encontrada. Las dos últimas las ve una persona.
+6. **`session.archive` es sellar y archivar,** en ese orden, y se repite entero hasta tener respuesta. `session.archived: done` promete que no corre ningún turno ni entra ningún envío de la factory, **tampoco si alguien la restaura**.
+7. **«Ya no corre nada» se parte en dos:** los turnos, que el adaptador puede prometer, y los procesos, que no. La máquina se libera con `done` más un margen de unos segundos (2 s duplican de sobra lo peor visto), o con una prueba de afuera si hay jaula. Lo mismo vale para `cancelled`.
+8. **`submit_idempotent` vale si el envío nombra su conversación:** `Ref` tiene que llevarla, no solo la sesión.
+9. **Mismo `command_id` con otro contenido:** lo rechaza el adaptador, porque el SDK no se queja.
+10. **Una sesión perdida** tiene tres salidas: vacía y archivada, con algo adentro, o no encontrada. Las dos últimas las ve una persona.
 
 Para pedirle a Earendil: un motivo tipado para la caída, y una clave al crear una sesión.
 
@@ -103,6 +147,7 @@ Para pedirle a Earendil: un motivo tipado para la caída, y una clave al crear u
 
 - Las muertes son `SIGKILL` del servidor, con sus workers vivos. No se probó un corte de luz ni un worker muerto con el servidor en pie.
 - `interrupted` y `restart_limit`, los motivos que el SDK sí tipa, no salieron nunca: hacen falta varias caídas seguidas.
+- Sellar con un mensaje ajeno adentro o en cola: la corrida ajena se deja, y al restaurar sigue. No se midió.
 - El modelo es simulado y contesta al instante. Los tiempos son de una máquina compartida y cargada: sirven de orden de magnitud.
 - Vale para la 1.11.0. Con otra versión, corré la versión corta.
 
@@ -114,7 +159,7 @@ Con el Pi de prueba [fuera del repo](../../CONTRIBUTING.md#preparar-el-entorno),
 rm -rf node_modules && npm install --ignore-scripts --no-package-lock
 ln -s "$(cd ../../../pi-roam/node_modules/@earendil-works && pwd)" node_modules/@earendil-works
 npm run check
-npm test                          # la corta: todo, pocas veces; unos 4 minutos
+npm test                          # la corta: todo, pocas veces; unos 7 minutos
 npm run larga -- arranque         # una tanda larga; sin nombre, las lista
 npm run informe                   # las tablas, desde resultados/
 ```
