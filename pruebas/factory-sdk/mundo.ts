@@ -165,7 +165,7 @@ export function gone(pid: number): boolean {
 }
 
 /** Waits until `ready` answers something, and answers it. */
-export async function eventually<T>(what: string, ready: () => Promise<T | undefined | false>, ms = 90_000) {
+export async function eventually<T>(what: string, ready: () => Promise<T | undefined | false>, ms = 300_000) {
 	const until = Date.now() + ms;
 	for (;;) {
 		const found = await ready();
@@ -178,7 +178,10 @@ export async function eventually<T>(what: string, ready: () => Promise<T | undef
 const lookAt = (w: World, session: SessionId, attempt: string) =>
 	w.on(session, (attempts, root) => attempts.look({ attempt }, root));
 
-/** Attempt `attempt` of `session`, once it has an end on record, and the worker noted it (or didn't in 1 s). */
+/**
+ * Attempt `attempt` of `session`, once it has an end on record and the worker noted it. A note that never came is one
+ * the server's fall took: then 1 s is enough; else a slow machine has its time.
+ */
 export async function settled(w: World, session: SessionId, attempt: string) {
 	const ended = () =>
 		eventually(`the end of ${attempt}`, async () => {
@@ -191,7 +194,8 @@ export async function settled(w: World, session: SessionId, attempt: string) {
 		const known = await ended();
 		return known.counted !== "guess" && known;
 	};
-	return eventually("its note", noted, 1_000).catch(() => first);
+	const fell = first.sentBoot !== first.nowBoot;
+	return eventually("its note", noted, fell ? 1_000 : 20_000).catch(() => first);
 }
 /** Once its run has it. */
 export const running = (w: World, session: SessionId, attempt: string) =>
@@ -215,3 +219,7 @@ export async function afterRestore(w: World, session: SessionId, attempts: reado
 	}
 	return { alone, found };
 }
+
+/** What `w`'s server reported as failures so far: their kinds, without the words, which name folders and sessions. */
+export const errorKinds = (w: World) =>
+	w.t.errors.map((error) => `${error.kind}${"object" in error && error.object ? ` ${String(error.object)}` : ""}`);

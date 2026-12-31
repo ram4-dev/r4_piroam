@@ -49,6 +49,8 @@ export const Known = obj({
 	foreignInRun: int(),
 	foreignBefore: int(),
 	foreignQueued: int(),
+	/** Those of its run by the order of the entries alone, whatever `counted` says: to see how often that is wrong. */
+	foreignByOrder: int(),
 	/** Whether a run has it now. */
 	runs: bool(),
 });
@@ -70,9 +72,10 @@ export const Attempts = probePlugin.remote("attempts", {
 		 */
 		send: method(obj({ ...Which, text: str({ min: 1 }), pinned: opt(str()) }), Known),
 		/**
-		 * What an adapter does before it archives: from here on no attempt gets in, and those that are in are stopped or
-		 * taken back. In turn with the sends, and written down, so it holds after a restore. `foreign`: runs left alone, for
-		 * somebody else is in them.
+		 * What an adapter does before it archives: from here on no attempt gets in the session, whatever conversation it is
+		 * sent to and whichever is the main one then, and those that are in are stopped or taken back in every
+		 * conversation. In turn with the sends, and written down, so it holds after a restore. `foreign`: runs left alone,
+		 * for somebody else is in them.
 		 */
 		seal: method(obj({}), obj({ stopped: int(), withdrawn: int(), foreign: int() })),
 		/** How many times the attempt is in the session, whatever the conversation: in the transcript, and waiting. */
@@ -133,12 +136,15 @@ export type Step =
 	| { readonly say: string }
 	/** Runs `sleep` in its shell, then answers after `rest` ms, or fails. */
 	| { readonly sleep: number; readonly rest?: number; readonly fails?: string }
+	/** Waits in its shell until the file `gate` is there, then answers after `rest` ms, or fails. */
+	| { readonly gate: string; readonly rest?: number; readonly fails?: string }
 	/** Answers, or fails, after that many ms. */
 	| { readonly think: number; readonly fails?: string }
 	/**
 	 * Works for `ms` and leaves a sign of life in the file `beat` each 20 ms, and one line in `<beat>.starts` each time it
 	 * begins. As a `command`; as one that is `stubborn` (it ignores every signal it can); as one that leaves the work to a
-	 * `loose` program of its own; or as the `model`'s own answer.
+	 * `loose` program of its own, until the file `<beat>.stop` is there; or as the `model`'s own answer, which is short
+	 * when it is asked for again.
 	 */
 	| { readonly beat: string; readonly ms: number; readonly as: "command" | "stubborn" | "loose" | "model" };
 export const told = (step: Step) => `<<${JSON.stringify(step)}>>`;

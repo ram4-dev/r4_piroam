@@ -7,7 +7,7 @@
 	},
 	"scripts": {
 		"check": "tsc -p . && biome check --error-on-warnings .",
-		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-concurrency=1 --test-timeout=600000 \"test/*.test.ts\"",
+		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-concurrency=1 --test-timeout=1800000 \"test/*.test.ts\"",
 		"larga": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register larga.ts",
 		"informe": "node informe.ts"
 	},

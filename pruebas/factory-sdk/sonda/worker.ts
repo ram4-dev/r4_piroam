@@ -1,6 +1,6 @@
 // On a session's worker: the scripted model, and the attempts, all through the harness's public API.
 
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync } from "node:fs";
 import {
 	AssistantEntry,
 	allow,
@@ -17,6 +17,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { type ConversationKey, conversationId, conversationKey, inputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import {
+	type ConversationId,
 	chord,
 	defineDoc,
 	defineExtension,
@@ -29,9 +30,9 @@ import {
 	hook,
 	InboxDoc,
 	LiveDoc,
-	type SubmissionId,
 	type SubmissionRecord,
 	type TaskId,
+	type Tx,
 } from "@earendil-works/pi-roam/v1/worker";
 import {
 	HarnessPlugins,
@@ -65,9 +66,21 @@ const EndsDoc = defineDoc<{ ends: End[] }>({
 	checkpointWhen: () => true,
 });
 
-/** Set for good once an adapter is done with the session. */
+// A worker slow to start, as on a busy machine: nothing of it runs meanwhile. Only the tests set it.
+const SLOW_MS = Number(process.env.FACTORY_PROBE_SLOW_MS ?? 0);
+if (SLOW_MS > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, SLOW_MS);
+
+/** Set for good once an adapter is done with the session: the session's own, whichever conversation is the main one. */
 const SealDoc = defineDoc<{ sealed: boolean }>({
 	kind: probePlugin.id("seal"),
+	version: 1,
+	scope: "session",
+	initial: () => ({ sealed: false }),
+	checkpointWhen: () => true,
+});
+/** The same, noted in each conversation there was. */
+const SealedConversation = defineDoc<{ sealed: boolean }>({
+	kind: probePlugin.id("sealed-conversation"),
 	version: 1,
 	scope: "conversation",
 	history: "latest",
@@ -95,7 +108,15 @@ async function look(open: OpenHarness, key: ConversationKey, attempt: string, ct
 				mark: "none",
 				counted: "none",
 			},
-			...{ outputTokens: 0, endedAt: 0, foreignInRun: 0, foreignBefore: 0, foreignQueued: 0, runs: false },
+			...{
+				outputTokens: 0,
+				endedAt: 0,
+				foreignInRun: 0,
+				foreignBefore: 0,
+				foreignQueued: 0,
+				foreignByOrder: 0,
+				runs: false,
+			},
 		};
 		const record: SubmissionRecord | undefined = await tx.submissionByRequest(id, attempt);
 		if (record?.type !== "input") return { known, record: undefined, task: undefined };
@@ -126,6 +147,7 @@ async function look(open: OpenHarness, key: ConversationKey, attempt: string, ct
 		const run = end === undefined ? guessed(all, at) : all.filter(({ id }) => end.first <= id && id <= end.last);
 		const inRun = task === undefined ? run.filter(isForeign).length : live.run!.inputs.length - 1;
 		known.foreignInRun = inRun;
+		known.foreignByOrder = guessed(all, at).filter(isForeign).length;
 		known.counted = task !== undefined ? "live" : end === undefined ? "guess" : "end";
 		known.foreignBefore = all.filter((entry) => entry.id < run[0]!.id && isForeign(entry)).length;
 		known.mark = end?.server ?? "none";
@@ -166,11 +188,13 @@ function beating({ beat, ms, as }: Beat): string {
 	const loop = `i=0; while [ $i -lt ${Math.ceil(ms / 25)} ]; do date +%s%3N >> ${beat}; sleep 0.02; i=$((i+1)); done`;
 	const begin = `echo 1 >> ${beat}.starts`;
 	if (as === "stubborn") return `${begin}; trap '' TERM INT HUP; ${loop}`;
-	if (as === "loose") return `${begin}; setsid sh -c '${loop}' >/dev/null 2>&1 & sleep ${ms / 1000}`;
+	const until = `i=0; while [ ! -e ${beat}.stop ] && [ $i -lt 6000 ]; do date +%s%3N >> ${beat}; sleep 0.02; i=$((i+1)); done`;
+	if (as === "loose") return `${begin}; setsid sh -c '${until}' >/dev/null 2>&1 & sleep ${ms / 1000}`;
 	return `${begin}; ${loop}`;
 }
 /** The same work by the model's answer, which stops as a request does: when it is aborted. */
 function thinking({ beat, ms }: Beat, signal: AbortSignal | undefined): Promise<void> {
+	const again = existsSync(`${beat}.starts`);
 	appendFileSync(`${beat}.starts`, "1\n");
 	return new Promise((resolve) => {
 		const end = () => {
@@ -179,7 +203,7 @@ function thinking({ beat, ms }: Beat, signal: AbortSignal | undefined): Promise<
 			resolve();
 		};
 		const each = setInterval(() => appendFileSync(beat, `${Date.now()}\n`), 20);
-		const limit = setTimeout(end, ms);
+		const limit = setTimeout(end, again ? Math.min(ms, 100) : ms);
 		signal?.addEventListener("abort", end);
 	});
 }
@@ -201,6 +225,11 @@ function instructed(): Provider {
 						return fauxAssistantMessage([fauxToolCall("bash", { command: `sleep ${step.sleep}` })], {
 							stopReason: "toolUse",
 						});
+					if ("gate" in step && !ran)
+						return fauxAssistantMessage(
+							[fauxToolCall("bash", { command: `while [ ! -e ${step.gate} ]; do sleep 0.02; done` })],
+							{ stopReason: "toolUse" },
+						);
 					if ("beat" in step && !ran) {
 						if (step.as === "model") await thinking(step, options?.signal);
 						else
@@ -208,7 +237,7 @@ function instructed(): Provider {
 								stopReason: "toolUse",
 							});
 					}
-					const wait = "think" in step ? step.think : "sleep" in step ? step.rest : undefined;
+					const wait = "think" in step ? step.think : "rest" in step ? step.rest : undefined;
 					if (wait !== undefined)
 						await new Promise<void>((resolve) => {
 							const timer = setTimeout(resolve, wait);
@@ -225,6 +254,41 @@ function instructed(): Provider {
 			return faux.provider.streamSimple(model, context, options);
 		},
 	};
+}
+
+/** Every conversation of the session. */
+async function conversationsOf(tx: Tx): Promise<ConversationId[]> {
+	const ids: ConversationId[] = [];
+	for (let cursor: Parameters<typeof tx.scanConversations>[2]; ; ) {
+		const page = await tx.scanConversations({}, 100, cursor);
+		ids.push(...page.items.map(({ id }) => id));
+		if (page.next === undefined) return ids;
+		cursor = page.next;
+	}
+}
+
+/** Stops the run conversation `id` has, when only attempts are in it, and waits for its end; `undefined`: none ran. */
+async function endOwnRun(open: OpenHarness, id: ConversationId, ctx: Context) {
+	for (;;) {
+		const run = await open.durable.commit(async (tx) => {
+			const live = await tx.doc(LiveDoc, id);
+			if (live.run === undefined) return undefined;
+			let foreign = false;
+			for (const input of live.run.inputs) {
+				const record = await tx.submission(input);
+				const entry = record?.entry === undefined ? undefined : await tx.entry(record.entry);
+				foreign ||= !AttemptEntry.is(entry);
+			}
+			return { task: live.run.taskId, foreign };
+		}, ctx);
+		if (run === undefined) return undefined;
+		if (run.foreign) return "foreign";
+		await open.ready(ctx);
+		// It may have gone on to its next task meanwhile: look again.
+		if ((await open.durable.abortTask(run.task, ctx)) !== "marked") continue;
+		await open.durable.waitForTask(run.task, ctx);
+		return "stopped";
+	}
 }
 
 export default defineFacet((host, self) => {
@@ -278,7 +342,9 @@ export default defineFacet((host, self) => {
 					const entry = { kind: AttemptEntry.kind, data: { attempt, boot: ctx.incarnation } };
 					return inTurn(async () => {
 						const known = (await look(open, key, attempt, ctx)).known;
-						const sealed = (await open.durable.snapshot(SealDoc, conversationId(main), ctx))?.sealed === true;
+						const sealed =
+							(await open.durable.snapshot(SealDoc, ctx))?.sealed === true ||
+							(await open.durable.snapshot(SealedConversation, conversationId(key), ctx))?.sealed === true;
 						if (sealed && known.status === "absent") throw forbidden("probe: this session is sealed");
 						if (sealed) return known;
 						await open.submit(key, { text, requestId: attempt, author, entry, whenBusy: "followUp" }, ctx);
@@ -286,40 +352,27 @@ export default defineFacet((host, self) => {
 					});
 				},
 				seal: async (_args, ctx) => {
-					const { open, key } = await opened(ctx);
-					const id = conversationId(key);
+					const { open } = await opened(ctx);
 					return inTurn(async () => {
-						await open.durable.commit(async (tx) => {
-							(await tx.doc(SealDoc, id)).sealed = true;
+						const conversations = await open.durable.commit(async (tx) => {
+							const ids = await conversationsOf(tx);
+							for (const id of ids) (await tx.doc(SealedConversation, id)).sealed = true;
+							(await tx.doc(SealDoc)).sealed = true;
+							return ids;
 						}, ctx);
 						const did = { stopped: 0, withdrawn: 0, foreign: 0 };
-						// Before the run: its end would let what waits begin.
-						const waiting = (await open.durable.snapshot(InboxDoc, id, ctx))?.items ?? [];
-						for (const item of waiting) {
-							if (!("entry" in item) || item.entry?.kind !== AttemptEntry.kind) continue;
-							// Cast: an input's item has its submission's id.
-							const answer = await open.durable.abortSubmission(item.id as SubmissionId, ctx, id);
-							if (answer === "aborted") did.withdrawn++;
+						for (const id of conversations) {
+							// Before the run: its end would let what waits begin.
+							const waiting = (await open.durable.snapshot(InboxDoc, id, ctx))?.items ?? [];
+							for (const item of waiting) {
+								if (!("entry" in item) || item.entry?.kind !== AttemptEntry.kind) continue;
+								const answer = await open.durable.abortSubmission(item.id, ctx, id);
+								if (answer === "aborted") did.withdrawn++;
+							}
+							const ended = await endOwnRun(open, id, ctx);
+							if (ended !== undefined) did[ended]++;
 						}
-						for (;;) {
-							const run = await open.durable.commit(async (tx) => {
-								const live = await tx.doc(LiveDoc, id);
-								if (live.run === undefined) return undefined;
-								let foreign = false;
-								for (const input of live.run.inputs) {
-									const record = await tx.submission(input);
-									const entry = record?.entry === undefined ? undefined : await tx.entry(record.entry);
-									foreign ||= !AttemptEntry.is(entry);
-								}
-								return { task: live.run.taskId, foreign };
-							}, ctx);
-							if (run === undefined) return did;
-							if (run.foreign) return { ...did, foreign: did.foreign + 1 };
-							await open.ready(ctx);
-							if ((await open.durable.abortTask(run.task, ctx)) !== "marked") continue;
-							await open.durable.waitForTask(run.task, ctx);
-							return { ...did, stopped: did.stopped + 1 };
-						}
+						return did;
 					});
 				},
 				copies: async ({ attempt }, ctx) => {
@@ -328,23 +381,17 @@ export default defineFacet((host, self) => {
 						const found = { placed: 0, queued: 0 };
 						const mine = (data: unknown) =>
 							JSON.stringify(data ?? "").includes(`"attempt":${JSON.stringify(attempt)}`);
-						for (let cursor: Parameters<typeof tx.scanConversations>[2]; ; ) {
-							const conversations = await tx.scanConversations({}, 100, cursor);
-							for (const { id } of conversations.items) {
-								const inbox = await tx.doc(InboxDoc, id);
-								found.queued += inbox.items.filter((item) => "entry" in item && mine(item.entry?.data)).length;
-								for (let at: Parameters<typeof tx.scanEntries>[2]; ; ) {
-									const page = await tx.scanEntries({ conversationId: id, order: "ascending" }, 200, at);
-									found.placed += page.items.filter(
-										(entry) => AttemptEntry.is(entry) && mine(entry.data),
-									).length;
-									if (page.next === undefined) break;
-									at = page.next;
-								}
+						for (const id of await conversationsOf(tx)) {
+							const inbox = await tx.doc(InboxDoc, id);
+							found.queued += inbox.items.filter((item) => "entry" in item && mine(item.entry?.data)).length;
+							for (let at: Parameters<typeof tx.scanEntries>[2]; ; ) {
+								const page = await tx.scanEntries({ conversationId: id, order: "ascending" }, 200, at);
+								found.placed += page.items.filter((entry) => AttemptEntry.is(entry) && mine(entry.data)).length;
+								if (page.next === undefined) break;
+								at = page.next;
 							}
-							if (conversations.next === undefined) return found;
-							cursor = conversations.next;
 						}
+						return found;
 					}, ctx);
 				},
 				conversation: async ({ fresh }, ctx) => {

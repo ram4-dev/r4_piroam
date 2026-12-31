@@ -1,11 +1,11 @@
 // The tables of the report, from `resultados/*.jsonl`: `npm run informe`.
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { type Facts, isTyped, RULES } from "./regla.ts";
 import type { Known } from "./sonda/contract.ts";
 
-const rows = <T>(name: string): T[] => {
+export const rows = <T>(name: string): T[] => {
 	const path = fileURLToPath(new URL(`./resultados/${name}.jsonl`, import.meta.url));
 	if (!existsSync(path)) return [];
 	const lines = readFileSync(path, "utf8").split("\n").filter(Boolean);
@@ -15,8 +15,8 @@ const table = (title: string, head: string[], body: (string | number)[][]) => {
 	console.log(`\n### ${title}\n\n| ${head.join(" | ")} |\n|${head.map(() => "---").join("|")}|`);
 	for (const line of body) console.log(`| ${line.join(" | ")} |`);
 };
-const of = (part: number, all: number) => `${part} de ${all}`;
-const at = (values: number[], share: number) =>
+export const of = (part: number, all: number) => `${part} de ${all}`;
+export const at = (values: number[], share: number) =>
 	values.toSorted((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * share))] ?? 0;
 
 export type Fall = {
@@ -88,17 +88,18 @@ function arranque() {
 	const failed = all.filter(({ known }) => known.status === "unanswered");
 	const caused = failed.filter(byTheFall);
 	const own = failed.filter((row) => !byTheFall(row));
+	const before = own.filter((r) => r.role === "falla antes" && r.restarted);
+	const later = own.filter((r) => r.role === "falla después");
+	// The same failures as `before`, asked about while their server lived: one failure, looked at twice.
+	const alive = own.filter((r) => !r.restarted);
 	const rule = (name: string, test: (row: Fall) => boolean) => [
-		name,
-		of(caused.filter(test).length, caused.length),
-		of(own.filter(test).length, own.length),
-		own.filter((r) => test(r) && r.role === "falla antes").length,
-		own.filter((r) => test(r) && r.role === "falla después").length,
+		...[name, of(caused.filter(test).length, caused.length)],
+		...[before, later, alive].map((mine) => of(mine.filter(test).length, mine.length)),
 	];
 	const nobody = RULES["arranque + sin tokens + nadie arriba"];
 	table(
 		"¿La falla fue la caída? Cada regla",
-		["Regla", "Aciertos", "Falsos positivos", "de una falla anterior", "de una posterior"],
+		["Regla", "Caídas", "Falla propia antes", "Falla propia después", "La de antes, vista por el mismo servidor"],
 		[
 			...Object.entries(RULES).map(([name, test]) => rule(name, (row) => test(facts(row)))),
 			...[1_000, 5_000].map((every) =>
@@ -106,7 +107,8 @@ function arranque() {
 			),
 		],
 	);
-	const edge = rows<Fall>("al-filo").filter(({ known }) => known.status === "unanswered");
+	const sentAtEdge = rows<Fall>("al-filo");
+	const edge = sentAtEdge.filter(({ known }) => known.status === "unanswered");
 	if (edge.length > 0) {
 		const theirs = edge.filter(byTheFall);
 		const mine = edge.filter((row) => !byTheFall(row));
@@ -119,7 +121,9 @@ function arranque() {
 			Object.entries(RULES).map(([name, test]) => line(name, (row) => test(facts(row)))),
 		);
 		const before = mine.map(({ known, killedAt }) => killedAt - known.endedAt);
-		console.log(`\nEsas fallas propias, antes de la muerte: de ${Math.min(...before)} a ${Math.max(...before)} ms.`);
+		console.log(
+			`\nEsas fallas propias, antes de la muerte: de ${Math.min(...before)} a ${Math.max(...before)} ms. De ${sentAtEdge.length} envíos, ${sentAtEdge.filter(({ known }) => known.status === "absent").length} no llegaron y no cuentan.`,
+		);
 	}
 	const late = caused.map(({ known, killedAt }) => known.endedAt - killedAt);
 	const down = after.map(({ bootedAt, killedAt }) => bootedAt - killedAt);
@@ -362,14 +366,16 @@ function archivar() {
 				"Forma",
 				"Durante: entró",
 				"Durante: rechazado",
-				"Después: rechazado",
+				"Durante: sin saber",
+				"Después: rechazado o sin saber",
 				"Despertó archivada",
 				"Restaurada y tocada: algo nuestro siguió",
 			],
 			groups.map(({ what, way, mine }) => [
 				...[what, way, share(mine, (r) => r.sends.during.kind === "in")],
 				...[
-					share(mine, (r) => r.sends.during.kind === "refused"),
+					share(mine, (r) => r.sends.during.code === "forbidden"),
+					share(mine, (r) => r.sends.during.kind === "refused" && r.sends.during.code !== "forbidden"),
 					share(mine, (r) => r.sends.after.kind === "refused"),
 				],
 				...[share(mine, (r) => r.woke), share(mine, (r) => wentOn(r.found.found))],
@@ -427,18 +433,39 @@ function archivar() {
 				}),
 			),
 		);
-	const late = rows<{ way: string; already: string; kind: string; late: { status: string } }>("demorado");
+	type Late = { way: string; restoredAfter: number | null; kind: string; ms: number; late: { status: string } };
+	const late = rows<Late>("demorado");
 	if (late.length > 0)
 		table(
-			"Un envío en camino a una archivada, cuando alguien la restaura",
-			["Forma", "Veces", "Ya rechazado antes de restaurar", "Entró"],
-			["archivar", "sellar"].map((way) => {
-				const mine = late.filter((r) => r.way === way);
+			"Un envío a una archivada cuyo worker tarda 1,5 s en arrancar",
+			["Forma", "La restauran mientras tanto", "Veces", "Entró y corrió", "Rechazado", "Hasta la respuesta (ms)"],
+			[
+				["archivar", false],
+				["archivar", true],
+				["sellar", true],
+			].map(([way, restored]) => {
+				const mine = late.filter((r) => r.way === way && (r.restoredAfter !== null) === restored);
 				return [
-					way,
-					mine.length,
-					mine.filter((r) => r.already === "refused").length,
-					mine.filter((r) => r.late.status !== "absent").length,
+					...[String(way), restored === true ? "sí" : "no", mine.length],
+					...[share(mine, (r) => r.late.status === "done"), share(mine, (r) => r.kind === "refused")],
+					worst(mine.map((r) => r.ms)),
+				];
+			}),
+		);
+	type Other = { what: string; code: string; sealed: { stopped: number }; copies: { placed: number; queued: number } };
+	const other = rows<Other>("sellar-en-otra");
+	if (other.length > 0)
+		table(
+			"Sellada, y con otra conversación principal",
+			["Envío", "Veces", "Rechazado por el sello", "Entró", "Corrida nuestra frenada al sellar"],
+			[...new Set(other.map(({ what }) => what))].sort().map((what) => {
+				const mine = other.filter((r) => r.what === what);
+				return [
+					...[what, mine.length, share(mine, (r) => r.code === "forbidden")],
+					...[
+						share(mine, (r) => r.copies.placed + r.copies.queued > 0),
+						mine.filter((r) => r.sealed.stopped > 0).length,
+					],
 				];
 			}),
 		);
@@ -511,4 +538,26 @@ function repetir() {
 		);
 }
 
-if (import.meta.main) for (const print of [arranque, crear, cancelar, ajenas, carrera, archivar, repetir]) print();
+function resto() {
+	const after = rows<{ foreignInRun: number; foreignByOrder: number }>("ajena-despues");
+	console.log(
+		`\nUn mensaje después de una corrida nuestra cancelada, ${after.length} veces. Contado como de ella, con la nota: ${after.filter((r) => r.foreignInRun > 0).length}; solo por el orden: ${after.filter((r) => r.foreignByOrder > 0).length}.`,
+	);
+	const kinds = rows<{ tanda: string; kind: string }>("errores").map(({ tanda, kind }) => `${tanda}: ${kind}`);
+	table(
+		"Errores que reportaron los servidores",
+		["Tanda y clase", "Veces"],
+		[...new Set(kinds)].sort().map((kind) => [kind, kinds.filter((each) => each === kind).length]),
+	);
+}
+
+if (import.meta.main) {
+	for (const print of [arranque, crear, cancelar, ajenas, carrera, archivar, repetir, resto]) print();
+	// Not awaited: it imports this file, which would wait for itself.
+	void import("./cifras.ts").then(({ cifras, leeme }) => {
+		console.log("\n### Cada número del README\n");
+		for (const [name, value] of Object.entries(cifras())) console.log(`- ${name}: ${value}`);
+		if (!process.argv.includes("--escribir")) return;
+		writeFileSync(fileURLToPath(new URL("./README.md", import.meta.url)), leeme());
+	});
+}

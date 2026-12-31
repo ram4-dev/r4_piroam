@@ -1,11 +1,21 @@
 // What a server to be killed does in each experiment: `hijo.ts <folder> <part> [...]`. It says `KILL <ms>` once it is
 // ready to die, and leaves in the folder what the next one needs; what it finds of the last one it says as `ROW <json>`.
 
-import { appendFileSync, renameSync, writeFileSync } from "node:fs";
+import { renameSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT as context, type SessionId } from "@earendil-works/pi-roam/v1";
-import { afterRestore, beatsOf, eventually, openWorld, outcomeOf, pause, running, settled } from "./mundo.ts";
+import {
+	afterRestore,
+	beatsOf,
+	errorKinds,
+	eventually,
+	openWorld,
+	outcomeOf,
+	pause,
+	running,
+	settled,
+} from "./mundo.ts";
 import { type CancelAtStart, type Known, type Step, told } from "./sonda/contract.ts";
 
 const bootedAt = Date.now();
@@ -196,7 +206,7 @@ async function cancelar() {
 						async () => (await w.on(session, (it, root) => it.look({ attempt }, root))).foreignInRun > 0,
 					);
 				} else {
-					await send(role === "corre" ? { sleep: 6 } : { think: 6_000 });
+					await send(role === "corre" ? { sleep: 6, rest: 6_000 } : { think: 6_000 });
 					await running(w, session, attempt);
 				}
 				return { role, session, attempt };
@@ -232,7 +242,7 @@ async function cancelar() {
 			await eventually(
 				"the end of theirs",
 				async () => !["queued", "placed"].includes((await theirs()).status),
-				15_000,
+				120_000,
 			).catch(() => undefined);
 		const { ms, shared, error } = answers.told.find((one) => one.attempt === attempt)!;
 		row({
@@ -302,14 +312,11 @@ async function archivar() {
 				if ((await w.archived(session)) !== "archived") throw error;
 			});
 			const again = outcomeOf(w.on(session, (it, root) => it.send({ attempt: late, text }, root)));
-			await Promise.race([again.done, pause(6_000)]);
+			// Nobody restores it while it waits: a worker has to start for the refusal, and the SDK gives it 60 s.
+			await Promise.race([again.done, pause(100_000)]);
 			const whileArchived = { ...again.seen, value: undefined };
 			await w.archive(session, false);
 			const restoredAt = Date.now();
-			await afterRestore(w, session, []);
-			// One still on its way when the session came back: it may get in now.
-			await Promise.race([again.done, pause(15_000)]);
-			const inTheEnd = again.seen.kind;
 			const found = await afterRestore(w, session, ["uno", "dos", late]);
 			const after = await beatsOf(beat);
 			row({
@@ -321,7 +328,6 @@ async function archivar() {
 					answered: answered.includes(session),
 					woke,
 					whileArchived,
-					inTheEnd,
 				},
 				/** How long its work went on once its server was dead; what an earlier restart began anew isn't in it. */
 				wentOnMs: (before.at.filter((at) => at < bootedAt).at(-1) ?? killedAt) - killedAt,
@@ -416,6 +422,6 @@ async function repetir() {
 
 const PARTS: Record<string, () => Promise<void>> = { arranque, filo, crear, cancelar, archivar, repetir };
 await PARTS[part]!();
-if (w.t.errors.length > 0) appendFileSync(file("errors.log"), `${JSON.stringify(w.t.errors)}\n`);
+if (w.t.errors.length > 0) console.log(`ERRORS ${JSON.stringify(errorKinds(w))}`);
 await w.t.stop(context);
 process.exit(0);

@@ -8,14 +8,20 @@ import { fileURLToPath } from "node:url";
 
 const FLAGS = ["--disable-warning=ExperimentalWarning", "--import", "@earendil-works/pi-roam/v1/testing/register"];
 /** One start: longer than any on a busy machine; past it the child is ended and the experiment fails. */
-const LIMIT_MS = 240_000;
+const LIMIT_MS = 900_000;
 
-/** A folder for one experiment, everything its servers write below it; `done` removes it. */
+const TEMPORARY = tmpdir();
+/** A folder for one experiment, everything below it, also what the SDK leaves in the temporary folder; `done` removes it. */
 export async function ownFolder(name: string) {
-	const folder = await realpath(await mkdtemp(join(tmpdir(), `factory-${name}-`)));
+	const folder = await realpath(await mkdtemp(join(TEMPORARY, `factory-${name}-`)));
 	await mkdir(join(folder, "data"), { mode: 0o700 });
 	await mkdir(join(folder, "tmp"));
-	return { folder, done: () => rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }) };
+	process.env.TMPDIR = join(folder, "tmp");
+	const done = async () => {
+		process.env.TMPDIR = TEMPORARY;
+		await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+	};
+	return { folder, done };
 }
 
 /**
